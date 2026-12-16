@@ -1,0 +1,13 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+// Install once per clone: hk install --mise
+hooks {
+  ["pre-commit"] {
+    steps {
+      ["gitleaks"] = (Builtins.gitleaks) {
+        scan = "staged"
+      }
+    }
+  }
+}
