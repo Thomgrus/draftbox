@@ -8,9 +8,9 @@ import type { CreateSpace } from "./ports/driving.ts";
 
 export function createSpace(deps: {
   readonly creators: CreatorAllowlist;
-  readonly ids: Pick<IdGenerator, "spaceSlug">;
+  readonly ids: IdGenerator;
   readonly clock: Clock;
-  readonly spaces: Pick<SpaceRepository, "save">;
+  readonly spaces: SpaceRepository;
 }): CreateSpace {
   return {
     async execute({ actor, name }) {
