@@ -11,7 +11,7 @@ export function createSpace(deps: {
   readonly creators: CreatorAllowlist;
   readonly ids: IdGenerator;
   readonly clock: Clock;
-  readonly spaces: SpaceRepository;
+  readonly spaces: Pick<SpaceRepository, "insert">;
 }): CreateSpace {
   return {
     async execute({ actor, name }) {

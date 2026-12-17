@@ -10,3 +10,7 @@ export interface CreateSpace {
     Result<Space, "creator-not-allowed" | "invalid-space-name" | "slug-taken">
   >;
 }
+
+export interface ListMySpaces {
+  execute(query: { readonly actor: Email }): Promise<readonly Space[]>;
+}

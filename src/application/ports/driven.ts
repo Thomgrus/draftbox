@@ -4,6 +4,7 @@ import type { Space, SpaceSlug } from "../../domain/space.ts";
 
 export interface SpaceRepository {
   insert(space: Space): Promise<Result<void, "slug-taken">>;
+  listByOwner(owner: Email): Promise<readonly Space[]>;
 }
 
 export interface Clock {
