@@ -1,3 +1,5 @@
+min_version = { hard = "2026.11.15" }
+
 [settings]
 lockfile = true
 
