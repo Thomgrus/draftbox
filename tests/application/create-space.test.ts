@@ -1,29 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { createSpace } from "../../src/application/create-space.ts";
 import type { AccessGrant } from "../../src/domain/access.ts";
-import { type Email, parseEmail } from "../../src/domain/email.ts";
-import {
-  parseSpaceSlug,
-  type Space,
-  type SpaceSlug,
-} from "../../src/domain/space.ts";
+import { parseEmail } from "../../src/domain/email.ts";
+import { parseSpaceSlug, type Space } from "../../src/domain/space.ts";
+import { unwrap } from "../unwrap.ts";
 
-function email(input: string): Email {
-  const result = parseEmail(input);
-  if (!result.ok) throw new Error(result.error);
-  return result.value;
-}
-
-function spaceSlug(input: string): SpaceSlug {
-  const result = parseSpaceSlug(input);
-  if (!result.ok) throw new Error(result.error);
-  return result.value;
-}
-
-const creator = email("creator@example.com");
-const other = email("other@example.com");
-const outsider = email("outsider@example.com");
-const slug = spaceSlug("k3x9q2m7a1b4");
+const creator = unwrap(parseEmail("creator@example.com"));
+const other = unwrap(parseEmail("other@example.com"));
+const outsider = unwrap(parseEmail("outsider@example.com"));
+const slug = unwrap(parseSpaceSlug("k3x9q2m7a1b4"));
 const now = new Date("2026-01-01T00:00:00Z");
 const creatorOwnsSlug: AccessGrant = {
   email: creator,

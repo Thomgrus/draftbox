@@ -6,36 +6,19 @@ import {
   ownedSpaces,
 } from "../../src/domain/access.ts";
 import type { Draft, DraftId } from "../../src/domain/draft.ts";
-import { type Email, parseEmail } from "../../src/domain/email.ts";
+import { parseEmail } from "../../src/domain/email.ts";
 import {
   parseSpaceName,
   parseSpaceSlug,
   type Space,
 } from "../../src/domain/space.ts";
+import { unwrap } from "../unwrap.ts";
 
-function email(input: string): Email {
-  const result = parseEmail(input);
-  if (!result.ok) throw new Error(result.error);
-  return result.value;
-}
-
-function spaceSlug(input: string) {
-  const result = parseSpaceSlug(input);
-  if (!result.ok) throw new Error(result.error);
-  return result.value;
-}
-
-function spaceName(input: string) {
-  const result = parseSpaceName(input);
-  if (!result.ok) throw new Error(result.error);
-  return result.value;
-}
-
-const owner = email("owner@example.com");
-const viewer = email("viewer@example.com");
+const owner = unwrap(parseEmail("owner@example.com"));
+const viewer = unwrap(parseEmail("viewer@example.com"));
 const space: Space = {
-  slug: spaceSlug("k3x9q2m7a1b4"),
-  name: spaceName("Landing pages"),
+  slug: unwrap(parseSpaceSlug("k3x9q2m7a1b4")),
+  name: unwrap(parseSpaceName("Landing pages")),
   createdAt: new Date("2026-01-01T00:00:00Z"),
 };
 const draft: Draft = {
@@ -75,7 +58,7 @@ describe("canViewDraft", () => {
       {
         scope: "space",
         email: viewer,
-        space: spaceSlug("a1b2c3d4e5f6"),
+        space: unwrap(parseSpaceSlug("a1b2c3d4e5f6")),
         role: "viewer",
       },
     ],
@@ -92,7 +75,7 @@ describe("canViewDraft", () => {
       "this draft but for another email",
       {
         scope: "draft",
-        email: email("other@example.com"),
+        email: unwrap(parseEmail("other@example.com")),
         draft: draft.id,
         role: "viewer",
       },
@@ -104,7 +87,7 @@ describe("canViewDraft", () => {
   test("denies a draft grant when the draft belongs to another space", () => {
     const foreignDraft: Draft = {
       ...draft,
-      spaceId: spaceSlug("a1b2c3d4e5f6"),
+      spaceId: unwrap(parseSpaceSlug("a1b2c3d4e5f6")),
     };
     const grant: AccessGrant = {
       scope: "draft",
@@ -152,6 +135,8 @@ describe("isSpaceOwner", () => {
   });
 
   test("does not hold on another space", () => {
-    expect(isSpaceOwner(spaceSlug("a1b2c3d4e5f6"), owner, grants)).toBe(false);
+    expect(
+      isSpaceOwner(unwrap(parseSpaceSlug("a1b2c3d4e5f6")), owner, grants),
+    ).toBe(false);
   });
 });
