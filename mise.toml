@@ -13,26 +13,30 @@ pnpm = "12.29.0"
 [tasks.install]
 description = "Install the locked package dependencies."
 run = "pnpm install --frozen-lockfile"
-sources = ["package.json", "pnpm-lock.yaml"]
+sources = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
 outputs = ["node_modules/.pnpm/lock.yaml"]
 
 [tasks.lint]
-description = "Lint and format-check TypeScript with Biome."
+description = "Lint and format-check with Biome, check the layer rules with dependency-cruiser, and find dead code with knip."
 depends = ["install"]
-run = "pnpm exec biome check"
-sources = ["biome.json", "pnpm-lock.yaml", "*.ts", "src/**/*.ts", "tests/**/*.ts"]
+run = [
+  "pnpm exec biome check",
+  "pnpm exec depcruise src --output-type err-long",
+  "pnpm exec knip",
+]
+sources = ["biome.json", ".dependency-cruiser.mjs", "knip.jsonc", "package.json", "pnpm-lock.yaml", "src/**/*.ts", "tests/**/*.ts"]
 
 [tasks.typecheck]
 description = "Typecheck all TypeScript, tests included, with tsc."
 depends = ["install"]
 run = "pnpm exec tsc"
-sources = ["tsconfig.json", "pnpm-lock.yaml", "*.ts", "src/**/*.ts", "tests/**/*.ts"]
+sources = ["tsconfig.json", "pnpm-lock.yaml", "src/**/*.ts", "tests/**/*.ts"]
 
 [tasks.test]
-description = "Run the unit and architecture tests with Vitest."
+description = "Run the unit tests and the dependency-cruiser rule tests with Vitest."
 depends = ["install"]
 run = "pnpm exec vitest run"
-sources = ["tsconfig.json", "pnpm-lock.yaml", "*.ts", "src/**/*.ts", "tests/**/*.ts"]
+sources = [".dependency-cruiser.mjs", "tsconfig.json", "pnpm-lock.yaml", "src/**/*.ts", "tests/**/*.ts"]
 
 [tasks.check]
 description = "Run lint, typecheck, and test."
