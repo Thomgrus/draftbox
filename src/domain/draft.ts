@@ -6,7 +6,7 @@ export type DraftId = Brand<string, "DraftId">;
 
 export type DraftFilePath = Brand<string, "DraftFilePath">;
 
-export type DraftFile = {
+type DraftFile = {
   readonly path: DraftFilePath;
   readonly contentType: string;
 };
