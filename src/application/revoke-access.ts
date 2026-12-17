@@ -1,15 +1,10 @@
 import { authorizeSpaceOwner } from "./authorize-space-owner.ts";
-import type {
-  AccessRepository,
-  DraftRepository,
-  SpaceRepository,
-} from "./ports/driven.ts";
+import type { AccessRepository, DraftRepository } from "./ports/driven.ts";
 import type { RevokeAccess } from "./ports/driving.ts";
 
 export function revokeAccess(deps: {
-  readonly spaces: Pick<SpaceRepository, "findBySlug">;
   readonly drafts: Pick<DraftRepository, "findById">;
-  readonly access: Pick<AccessRepository, "delete">;
+  readonly access: Pick<AccessRepository, "listByEmail" | "delete">;
 }): RevokeAccess {
   return {
     async execute({ actor, grant }) {

@@ -32,6 +32,14 @@ export function ownedSpaces(
     .map((grant) => grant.space);
 }
 
+export function isSpaceOwner(
+  space: SpaceSlug,
+  actor: Email,
+  grants: readonly AccessGrant[],
+): boolean {
+  return ownedSpaces(actor, grants).includes(space);
+}
+
 export function canViewDraft(
   space: Space,
   draft: Draft,

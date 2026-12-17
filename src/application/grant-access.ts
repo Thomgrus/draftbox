@@ -1,15 +1,10 @@
 import { authorizeSpaceOwner } from "./authorize-space-owner.ts";
-import type {
-  AccessRepository,
-  DraftRepository,
-  SpaceRepository,
-} from "./ports/driven.ts";
+import type { AccessRepository, DraftRepository } from "./ports/driven.ts";
 import type { GrantAccess } from "./ports/driving.ts";
 
 export function grantAccess(deps: {
-  readonly spaces: Pick<SpaceRepository, "findBySlug">;
   readonly drafts: Pick<DraftRepository, "findById">;
-  readonly access: Pick<AccessRepository, "save">;
+  readonly access: Pick<AccessRepository, "listByEmail" | "save">;
 }): GrantAccess {
   return {
     async execute({ actor, grant }) {

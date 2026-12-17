@@ -1,12 +1,11 @@
-import type { ViewerGrant } from "../domain/access.ts";
+import { isSpaceOwner, type ViewerGrant } from "../domain/access.ts";
 import type { Email } from "../domain/email.ts";
 import type { Result } from "../domain/result.ts";
-import type { Space } from "../domain/space.ts";
-import type { DraftRepository, SpaceRepository } from "./ports/driven.ts";
+import type { AccessRepository, DraftRepository } from "./ports/driven.ts";
 
 type Deps = {
-  readonly spaces: Pick<SpaceRepository, "findBySlug">;
   readonly drafts: Pick<DraftRepository, "findById">;
+  readonly access: Pick<AccessRepository, "listByEmail">;
 };
 
 export async function authorizeSpaceOwner(
@@ -14,21 +13,22 @@ export async function authorizeSpaceOwner(
   actor: Email,
   grant: ViewerGrant,
 ): Promise<Result<void, "space-not-found">> {
-  const space = await findGrantSpace(deps, grant);
-  // Someone else's space reads as a missing space: a non-owner cannot
-  // probe which spaces or drafts exist.
-  if (space?.owner !== actor) return { ok: false, error: "space-not-found" };
-  return { ok: true, value: undefined };
+  // Every space has an owner grant, so a space the actor does not own and a
+  // missing space read the same: a non-owner cannot probe which spaces or
+  // drafts exist.
+  return (await ownsGrantSpace(deps, actor, grant))
+    ? { ok: true, value: undefined }
+    : { ok: false, error: "space-not-found" };
 }
 
-// A draft-scoped grant names a draft, so its space is the draft's space.
-// A missing draft reads as a missing space: the caller learns nothing more.
-async function findGrantSpace(
+async function ownsGrantSpace(
   deps: Deps,
+  actor: Email,
   grant: ViewerGrant,
-): Promise<Space | undefined> {
-  if (grant.scope === "space") return deps.spaces.findBySlug(grant.space);
+): Promise<boolean> {
+  const grants = await deps.access.listByEmail(actor);
+  if (grant.scope === "space") return isSpaceOwner(grant.space, actor, grants);
+  // A draft-scoped grant names a draft, so its space is the draft's space.
   const draft = await deps.drafts.findById(grant.draft);
-  if (draft === undefined) return undefined;
-  return deps.spaces.findBySlug(draft.spaceId);
+  return draft !== undefined && isSpaceOwner(draft.spaceId, actor, grants);
 }

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   type AccessGrant,
   canViewDraft,
+  isSpaceOwner,
   ownedSpaces,
 } from "../../src/domain/access.ts";
 import type { Draft, DraftId } from "../../src/domain/draft.ts";
@@ -139,5 +140,19 @@ describe("ownedSpaces", () => {
     ],
   ])("does not count %s", (_, grant) => {
     expect(ownedSpaces(owner, [grant])).toEqual([]);
+  });
+});
+
+describe("isSpaceOwner", () => {
+  const grants: AccessGrant[] = [
+    { email: owner, scope: "space", space: space.slug, role: "owner" },
+  ];
+
+  test("holds on a space the email has an owner grant on", () => {
+    expect(isSpaceOwner(space.slug, owner, grants)).toBe(true);
+  });
+
+  test("does not hold on another space", () => {
+    expect(isSpaceOwner(spaceSlug("a1b2c3d4e5f6"), owner, grants)).toBe(false);
   });
 });

@@ -28,6 +28,12 @@ const draft: Draft = {
   files: [],
   createdAt: new Date("2026-01-02T00:00:00Z"),
 };
+const ownerGrant: AccessGrant = {
+  email: owner,
+  scope: "space",
+  space: space.slug,
+  role: "owner",
+};
 const orphanDraft: Draft = {
   ...draft,
   id: "draft-orphan" as DraftId,
@@ -54,7 +60,7 @@ function sameGrant(a: AccessGrant, b: AccessGrant): boolean {
 function setup(initialGrants: AccessGrant[] = []) {
   const spaces = [space];
   const drafts = [draft, orphanDraft];
-  let grants = [...initialGrants];
+  let grants = [ownerGrant, ...initialGrants];
   const deps = {
     spaces: {
       findBySlug: async (slug: Space["slug"]) =>
@@ -133,14 +139,17 @@ describe.each([
     expect(result).toEqual({ ok: false, error: "space-not-found" });
   });
 
-  test("refuses an actor who does not own the space, as a missing space", async () => {
-    const result = await setup()[useCase].execute({
-      actor: viewer,
-      grant: spaceGrant,
-    });
+  test.each([
+    ["the space", spaceGrant],
+    ["a draft of the space", draftGrant],
+  ])(
+    "refuses an actor who does not own %s, as a missing space",
+    async (_, grant) => {
+      const result = await setup()[useCase].execute({ actor: viewer, grant });
 
-    expect(result).toEqual({ ok: false, error: "space-not-found" });
-  });
+      expect(result).toEqual({ ok: false, error: "space-not-found" });
+    },
+  );
 });
 
 describe("GrantAccess", () => {
