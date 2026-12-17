@@ -1,0 +1,35 @@
+import { parseSpaceName } from "../domain/space.ts";
+import type {
+  Clock,
+  CreatorAllowlist,
+  IdGenerator,
+  SpaceRepository,
+} from "./ports/driven.ts";
+import type { CreateSpace } from "./ports/driving.ts";
+
+export function createSpace(deps: {
+  readonly creators: CreatorAllowlist;
+  readonly ids: IdGenerator;
+  readonly clock: Clock;
+  readonly spaces: SpaceRepository;
+}): CreateSpace {
+  return {
+    async execute({ actor, name }) {
+      if (!deps.creators.includes(actor)) {
+        return { ok: false, error: "creator-not-allowed" };
+      }
+      const parsedName = parseSpaceName(name);
+      if (!parsedName.ok) {
+        return parsedName;
+      }
+      const space = {
+        slug: deps.ids.spaceSlug(),
+        name: parsedName.value,
+        owner: actor,
+        createdAt: deps.clock.now(),
+      };
+      const inserted = await deps.spaces.insert(space);
+      return inserted.ok ? { ok: true, value: space } : inserted;
+    },
+  };
+}

@@ -2,7 +2,11 @@ import { describe, expect, test } from "vitest";
 import { type AccessGrant, canViewDraft } from "../../src/domain/access.ts";
 import type { Draft, DraftId } from "../../src/domain/draft.ts";
 import { type Email, parseEmail } from "../../src/domain/email.ts";
-import { parseSpaceSlug, type Space } from "../../src/domain/space.ts";
+import {
+  parseSpaceName,
+  parseSpaceSlug,
+  type Space,
+} from "../../src/domain/space.ts";
 
 function email(input: string): Email {
   const result = parseEmail(input);
@@ -16,11 +20,17 @@ function spaceSlug(input: string) {
   return result.value;
 }
 
+function spaceName(input: string) {
+  const result = parseSpaceName(input);
+  if (!result.ok) throw new Error(result.error);
+  return result.value;
+}
+
 const owner = email("owner@example.com");
 const viewer = email("viewer@example.com");
 const space: Space = {
   slug: spaceSlug("k3x9q2m7a1b4"),
-  name: "Landing pages",
+  name: spaceName("Landing pages"),
   owner,
   createdAt: new Date("2026-01-01T00:00:00Z"),
 };
