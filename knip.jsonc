@@ -1,8 +1,5 @@
 {
   "$schema": "./node_modules/knip/schema-jsonc.json",
-  // The ports are the application's public interface; adapters and use cases will import them.
-  "entry": ["src/application/ports/*.ts"],
-  "project": ["src/**/*.ts"],
   // dependency-cruiser loads it at runtime because .dependency-cruiser.mjs sets parser: "swc".
   "ignoreDependencies": ["@swc/core"]
 }
