@@ -13,6 +13,7 @@ describe("parseEmail", () => {
     ["an input without an @", "alice"],
     ["inner whitespace", "alice smith@example.com"],
     ["a domain without a dot", "alice@example"],
+    ["a second @", "alice@example.com@example.org"],
   ])("rejects %s", (_, input) => {
     expect(parseEmail(input)).toEqual({ ok: false, error: "invalid-email" });
   });

@@ -10,7 +10,8 @@ describe("parseSpaceSlug", () => {
   });
 
   test.each([
-    ["the wrong length", "k3x9q2m7a1b"],
+    ["fewer than twelve characters", "k3x9q2m7a1b"],
+    ["more than twelve characters", "k3x9q2m7a1b4c"],
     ["uppercase letters", "K3X9Q2M7A1B4"],
   ])("rejects %s", (_, input) => {
     expect(parseSpaceSlug(input)).toEqual({
