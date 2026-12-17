@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/knip/schema-jsonc.json",
-  // The domain modules are the public domain API; the application layer will import them.
-  "entry": ["src/domain/*.ts"],
+  // DraftFile is exported for the exported Draft type that uses it in the same file.
+  "ignoreExportsUsedInFile": { "type": true },
   // dependency-cruiser loads it at runtime because .dependency-cruiser.mjs sets parser: "swc".
   "ignoreDependencies": ["@swc/core"]
 }
