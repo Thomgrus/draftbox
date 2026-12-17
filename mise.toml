@@ -38,3 +38,8 @@ run = "pnpm exec vitest run"
 [tasks.check]
 description = "Run lint (Biome, dependency-cruiser, knip), typecheck (tsc) and test (Vitest)."
 depends = ["lint", "typecheck", "test"]
+
+[tasks.mutate]
+description = "Run mutation testing with Stryker on the domain and application layers."
+depends = ["install"]
+run = "pnpm exec stryker run"

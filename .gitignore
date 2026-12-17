@@ -19,5 +19,8 @@ pnpm-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 
+.stryker-tmp/
+reports/
+
 mise.local.toml
 mise.local.lock
