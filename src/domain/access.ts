@@ -1,6 +1,6 @@
 import type { Draft, DraftId } from "./draft.ts";
 import type { Email } from "./email.ts";
-import type { Space, SpaceSlug } from "./space.ts";
+import type { SpaceSlug } from "./space.ts";
 
 export type AccessGrant =
   | {
@@ -13,16 +13,15 @@ export type AccessGrant =
 export function canViewDraft(
   viewer: Email,
   draft: Draft,
-  space: Space,
   grants: readonly AccessGrant[],
 ): boolean {
   return (
-    viewer === space.owner ||
+    viewer === draft.space.owner ||
     grants.some(
       (grant) =>
         grant.email === viewer &&
         (grant.scope === "space"
-          ? grant.space === draft.space
+          ? grant.space === draft.space.slug
           : grant.draft === draft.id),
     )
   );
