@@ -1,3 +1,4 @@
+import type { DraftId } from "../../domain/draft.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Space } from "../../domain/space.ts";
@@ -13,4 +14,11 @@ export interface CreateSpace {
 
 export interface ListMySpaces {
   execute(query: { readonly actor: Email }): Promise<readonly Space[]>;
+}
+
+export interface CanViewDraft {
+  execute(query: {
+    readonly viewer: Email;
+    readonly draft: DraftId;
+  }): Promise<boolean>;
 }

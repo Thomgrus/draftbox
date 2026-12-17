@@ -1,10 +1,21 @@
+import type { AccessGrant } from "../../domain/access.ts";
+import type { Draft, DraftId } from "../../domain/draft.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 
 export interface SpaceRepository {
   insert(space: Space): Promise<Result<void, "slug-taken">>;
+  findBySlug(slug: SpaceSlug): Promise<Space | undefined>;
   listByOwner(owner: Email): Promise<readonly Space[]>;
+}
+
+export interface DraftRepository {
+  findById(id: DraftId): Promise<Draft | undefined>;
+}
+
+export interface AccessRepository {
+  listByEmail(email: Email): Promise<readonly AccessGrant[]>;
 }
 
 export interface Clock {
