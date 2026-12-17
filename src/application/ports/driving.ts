@@ -44,7 +44,7 @@ export interface RevokeAccess {
   execute(command: {
     readonly actor: Email;
     readonly grant: AccessGrant;
-  }): Promise<Result<void, SpaceManagementError>>;
+  }): Promise<Result<void, SpaceManagementError | "draft-not-found">>;
 }
 
 export interface CanViewDraft {
