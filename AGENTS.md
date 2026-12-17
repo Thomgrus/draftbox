@@ -1,6 +1,6 @@
 # AGENTS.md
 
-When you fix a mistake or catch a bad pattern, encode the lesson at the lowest level below that can hold it. Prose is the last resort.
+When you work on something, put each piece at the lowest level below that is enough.
 
 1. Codebase shape: types that make illegal states unrepresentable, clear module boundaries, no dead code or legacy API left to copy.
 2. Static analysis: type checking, lint rules, import boundaries, dead code and unused exports.
