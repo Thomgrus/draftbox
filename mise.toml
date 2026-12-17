@@ -12,22 +12,34 @@ hk = "2.17.0"
 node = "26.15.0"
 pnpm = "12.29.0"
 
+[tasks.install]
+description = "Install the locked package dependencies."
+run = "pnpm install --frozen-lockfile"
+sources = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+outputs = ["node_modules/.pnpm/lock.yaml"]
+
 [tasks.lint]
-description = "Lint application code. Passes until application source exists."
-run = "echo 'lint: no application code yet'"
-sources = ["mise.toml", "package.json", "src/**/*.{js,jsx,ts,tsx,mjs,cjs}", "app/**/*.{js,jsx,ts,tsx,mjs,cjs}"]
+description = "Lint and format-check with Biome, check the layer rules with dependency-cruiser, and find dead code with knip."
+depends = ["install"]
+run = [
+  "pnpm exec biome check",
+  "[ ! -d src ] || pnpm exec depcruise src --output-type err-long",
+  "pnpm exec knip",
+]
+sources = ["biome.json", ".dependency-cruiser.mjs", "knip.jsonc", "package.json", "pnpm-lock.yaml", "src/**/*.ts", "tests/**/*.ts"]
 
 [tasks.typecheck]
-description = "Typecheck application code. Passes until application source exists."
-run = "echo 'typecheck: no application code yet'"
-sources = ["mise.toml", "package.json", "tsconfig.json", "src/**/*.{ts,tsx}", "app/**/*.{ts,tsx}"]
+description = "Typecheck all TypeScript, tests included, with tsc."
+depends = ["install"]
+run = "pnpm exec tsc"
+sources = ["tsconfig.json", "pnpm-lock.yaml", "src/**/*.ts", "tests/**/*.ts"]
 
 [tasks.test]
-description = "Test application code. Passes until application source exists."
-run = "echo 'test: no application code yet'"
-sources = ["mise.toml", "package.json", "**/*.{test,spec}.{js,jsx,ts,tsx}"]
+description = "Run the unit tests and the dependency-cruiser rule tests with Vitest."
+depends = ["install"]
+run = "pnpm exec vitest run"
+sources = [".dependency-cruiser.mjs", "tsconfig.json", "pnpm-lock.yaml", "src/**/*.ts", "tests/**/*.ts"]
 
 [tasks.check]
 description = "Run lint, typecheck, and test."
 depends = ["lint", "typecheck", "test"]
-sources = ["mise.toml"]
