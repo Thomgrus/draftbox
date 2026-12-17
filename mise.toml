@@ -15,8 +15,6 @@ pnpm = "12.29.0"
 [tasks.install]
 description = "Install the locked package dependencies."
 run = "pnpm install --frozen-lockfile"
-sources = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
-outputs = ["node_modules/.pnpm/lock.yaml"]
 
 [tasks.lint]
 description = "Lint and format-check with Biome, and find dead code with knip."
@@ -25,7 +23,6 @@ run = [
   "pnpm exec biome check",
   "pnpm exec knip",
 ]
-sources = ["biome.json", ".dependency-cruiser.mjs", "knip.jsonc", "package.json", "pnpm-lock.yaml", "src/**/*.ts"]
 
 [tasks.check]
 description = "Run lint."
