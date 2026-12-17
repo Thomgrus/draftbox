@@ -10,13 +10,11 @@ import {
 import { unwrap } from "../unwrap.ts";
 
 const actor = unwrap(parseEmail("actor@example.com"));
-const owner = unwrap(parseEmail("owner@example.com"));
 
 function space(slug: string): Space {
   return {
     slug: unwrap(parseSpaceSlug(slug)),
     name: unwrap(parseSpaceName("Landing pages")),
-    owner,
     createdAt: new Date("2026-01-01T00:00:00Z"),
   };
 }

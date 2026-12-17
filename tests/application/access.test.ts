@@ -17,7 +17,6 @@ const viewer = unwrap(parseEmail("viewer@example.com"));
 const space: Space = {
   slug: unwrap(parseSpaceSlug("k3x9q2m7a1b4")),
   name: unwrap(parseSpaceName("Landing pages")),
-  owner,
   createdAt: new Date("2026-01-01T00:00:00Z"),
 };
 const draft: Draft = {

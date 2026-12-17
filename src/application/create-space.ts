@@ -1,4 +1,4 @@
-import { parseSpaceName } from "../domain/space.ts";
+import { parseSpaceName, type Space } from "../domain/space.ts";
 import type {
   AccessRepository,
   Clock,
@@ -24,10 +24,9 @@ export function createSpace(deps: {
       if (!parsedName.ok) {
         return parsedName;
       }
-      const space = {
+      const space: Space = {
         slug: deps.ids.spaceSlug(),
         name: parsedName.value,
-        owner: actor,
         createdAt: deps.clock.now(),
       };
       const inserted = await deps.spaces.insert(space);

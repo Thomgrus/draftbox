@@ -47,14 +47,12 @@ export function canViewDraft(
   grants: readonly AccessGrant[],
 ): boolean {
   if (draft.spaceId !== space.slug) return false;
-  return (
-    viewer === space.owner ||
-    grants.some(
-      (grant) =>
-        grant.email === viewer &&
-        (grant.scope === "space"
-          ? grant.space === space.slug
-          : grant.draft === draft.id),
-    )
+  // Owners and viewers of the space both see its drafts.
+  return grants.some(
+    (grant) =>
+      grant.email === viewer &&
+      (grant.scope === "space"
+        ? grant.space === space.slug
+        : grant.draft === draft.id),
   );
 }

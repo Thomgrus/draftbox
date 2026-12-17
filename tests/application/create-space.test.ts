@@ -63,7 +63,6 @@ describe("CreateSpace", () => {
     const expected = {
       slug,
       name: "Landing pages",
-      owner: creator,
       createdAt: now,
     };
 
