@@ -8,6 +8,9 @@ hooks {
       ["gitleaks"] = (Builtins.gitleaks) {
         scan = "staged"
       }
+      ["check"] {
+        check = "mise run check"
+      }
     }
   }
 }
