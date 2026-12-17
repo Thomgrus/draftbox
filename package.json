@@ -1,0 +1,13 @@
+{
+  "name": "draftbox",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "26.6.12",
+    "archunit": "2.5.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
