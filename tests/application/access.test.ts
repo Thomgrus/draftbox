@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { canViewDraft } from "../../src/application/can-view-draft.ts";
 import { grantAccess } from "../../src/application/grant-access.ts";
 import { revokeAccess } from "../../src/application/revoke-access.ts";
-import type { AccessGrant } from "../../src/domain/access.ts";
+import type { AccessGrant, ViewerGrant } from "../../src/domain/access.ts";
 import type { Draft, DraftId } from "../../src/domain/draft.ts";
 import { parseEmail } from "../../src/domain/email.ts";
 import {
@@ -34,21 +34,21 @@ const orphanDraft: Draft = {
   spaceId: unwrap(parseSpaceSlug("zzzzzzzzzzzz")),
 };
 
-const spaceGrant: AccessGrant = {
+const spaceGrant: ViewerGrant = {
+  email: viewer,
   scope: "space",
-  email: viewer,
   space: space.slug,
+  role: "viewer",
 };
-const draftGrant: AccessGrant = {
-  scope: "draft",
+const draftGrant: ViewerGrant = {
   email: viewer,
+  scope: "draft",
   draft: draft.id,
+  role: "viewer",
 };
 
 function sameGrant(a: AccessGrant, b: AccessGrant): boolean {
-  return a.scope === "space"
-    ? b.scope === "space" && a.email === b.email && a.space === b.space
-    : b.scope === "draft" && a.email === b.email && a.draft === b.draft;
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function setup(initialGrants: AccessGrant[] = []) {
@@ -67,7 +67,7 @@ function setup(initialGrants: AccessGrant[] = []) {
       save: async (grant: AccessGrant) => {
         if (!grants.some((g) => sameGrant(g, grant))) grants.push(grant);
       },
-      delete: async (grant: AccessGrant) => {
+      delete: async (grant: ViewerGrant) => {
         grants = grants.filter((g) => !sameGrant(g, grant));
       },
       listByEmail: async (email: typeof viewer) =>
@@ -105,9 +105,7 @@ describe("CanViewDraft", () => {
   });
 
   test("denies a draft whose space is missing, even to a granted viewer", async () => {
-    const { view } = setup([
-      { scope: "draft", email: viewer, draft: orphanDraft.id },
-    ]);
+    const { view } = setup([{ ...draftGrant, draft: orphanDraft.id }]);
 
     expect(await view.execute({ viewer, draft: orphanDraft.id })).toBe(false);
   });

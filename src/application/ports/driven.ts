@@ -1,4 +1,4 @@
-import type { AccessGrant } from "../../domain/access.ts";
+import type { AccessGrant, ViewerGrant } from "../../domain/access.ts";
 import type { Draft, DraftId } from "../../domain/draft.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Result } from "../../domain/result.ts";
@@ -18,7 +18,7 @@ export interface DraftRepository {
 // missing one changes nothing and does not fail.
 export interface AccessRepository {
   save(grant: AccessGrant): Promise<void>;
-  delete(grant: AccessGrant): Promise<void>;
+  delete(grant: ViewerGrant): Promise<void>;
   listByEmail(email: Email): Promise<readonly AccessGrant[]>;
 }
 

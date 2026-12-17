@@ -1,4 +1,4 @@
-import type { AccessGrant } from "../../domain/access.ts";
+import type { ViewerGrant } from "../../domain/access.ts";
 import type { DraftId } from "../../domain/draft.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Result } from "../../domain/result.ts";
@@ -27,13 +27,13 @@ export interface CanViewDraft {
 export interface GrantAccess {
   execute(command: {
     readonly actor: Email;
-    readonly grant: AccessGrant;
+    readonly grant: ViewerGrant;
   }): Promise<Result<void, "space-not-found">>;
 }
 
 export interface RevokeAccess {
   execute(command: {
     readonly actor: Email;
-    readonly grant: AccessGrant;
+    readonly grant: ViewerGrant;
   }): Promise<Result<void, "space-not-found">>;
 }

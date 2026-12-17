@@ -53,8 +53,14 @@ describe("canViewDraft", () => {
   });
 
   test.each<[string, AccessGrant]>([
-    ["the whole space", { scope: "space", email: viewer, space: space.slug }],
-    ["this draft", { scope: "draft", email: viewer, draft: draft.id }],
+    [
+      "the whole space",
+      { scope: "space", email: viewer, space: space.slug, role: "viewer" },
+    ],
+    [
+      "this draft",
+      { scope: "draft", email: viewer, draft: draft.id, role: "viewer" },
+    ],
   ])("allows an email granted on %s", (_, grant) => {
     expect(canViewDraft(space, draft, viewer, [grant])).toBe(true);
   });
@@ -62,15 +68,30 @@ describe("canViewDraft", () => {
   test.each<[string, AccessGrant]>([
     [
       "another space",
-      { scope: "space", email: viewer, space: spaceSlug("a1b2c3d4e5f6") },
+      {
+        scope: "space",
+        email: viewer,
+        space: spaceSlug("a1b2c3d4e5f6"),
+        role: "viewer",
+      },
     ],
     [
       "another draft",
-      { scope: "draft", email: viewer, draft: "draft-2" as DraftId },
+      {
+        scope: "draft",
+        email: viewer,
+        draft: "draft-2" as DraftId,
+        role: "viewer",
+      },
     ],
     [
       "this draft but for another email",
-      { scope: "draft", email: email("other@example.com"), draft: draft.id },
+      {
+        scope: "draft",
+        email: email("other@example.com"),
+        draft: draft.id,
+        role: "viewer",
+      },
     ],
   ])("denies an email granted only on %s", (_, grant) => {
     expect(canViewDraft(space, draft, viewer, [grant])).toBe(false);
@@ -85,6 +106,7 @@ describe("canViewDraft", () => {
       scope: "draft",
       email: owner,
       draft: draft.id,
+      role: "viewer",
     };
     expect(canViewDraft(space, foreignDraft, owner, [grant])).toBe(false);
   });

@@ -1,4 +1,4 @@
-import type { AccessGrant } from "../domain/access.ts";
+import type { ViewerGrant } from "../domain/access.ts";
 import type { Email } from "../domain/email.ts";
 import type { Result } from "../domain/result.ts";
 import type { Space } from "../domain/space.ts";
@@ -12,7 +12,7 @@ type Deps = {
 export async function authorizeSpaceOwner(
   deps: Deps,
   actor: Email,
-  grant: AccessGrant,
+  grant: ViewerGrant,
 ): Promise<Result<void, "space-not-found">> {
   const space = await findGrantSpace(deps, grant);
   // Someone else's space reads as a missing space: a non-owner cannot
@@ -25,7 +25,7 @@ export async function authorizeSpaceOwner(
 // A missing draft reads as a missing space: the caller learns nothing more.
 async function findGrantSpace(
   deps: Deps,
-  grant: AccessGrant,
+  grant: ViewerGrant,
 ): Promise<Space | undefined> {
   if (grant.scope === "space") return deps.spaces.findBySlug(grant.space);
   const draft = await deps.drafts.findById(grant.draft);
