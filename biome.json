@@ -2,5 +2,15 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": { "includes": ["**/*.ts"] },
-  "formatter": { "useEditorconfig": true }
+  "formatter": { "useEditorconfig": true },
+  "linter": {
+    "rules": {
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error",
+        "noUnusedFunctionParameters": "error",
+        "noUnreachable": "error"
+      }
+    }
+  }
 }
