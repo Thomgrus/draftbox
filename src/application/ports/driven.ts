@@ -7,7 +7,8 @@ import type { Space, SpaceSlug } from "../../domain/space.ts";
 export interface SpaceRepository {
   insert(space: Space): Promise<Result<void, "slug-taken">>;
   findBySlug(slug: SpaceSlug): Promise<Space | undefined>;
-  listByOwner(owner: Email): Promise<readonly Space[]>;
+  // Slugs with no stored space are skipped.
+  findBySlugs(slugs: readonly SpaceSlug[]): Promise<readonly Space[]>;
 }
 
 export interface DraftRepository {

@@ -22,6 +22,16 @@ export type ViewerGrant = SpaceGrant<"viewer"> | DraftGrant;
 
 export type AccessGrant = SpaceGrant<"owner"> | ViewerGrant;
 
+export function ownedSpaces(
+  owner: Email,
+  grants: readonly AccessGrant[],
+): readonly SpaceSlug[] {
+  return grants
+    .filter((grant) => grant.role === "owner")
+    .filter((grant) => grant.email === owner)
+    .map((grant) => grant.space);
+}
+
 export function canViewDraft(
   space: Space,
   draft: Draft,

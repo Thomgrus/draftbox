@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { type AccessGrant, canViewDraft } from "../../src/domain/access.ts";
+import {
+  type AccessGrant,
+  canViewDraft,
+  ownedSpaces,
+} from "../../src/domain/access.ts";
 import type { Draft, DraftId } from "../../src/domain/draft.ts";
 import { type Email, parseEmail } from "../../src/domain/email.ts";
 import {
@@ -109,5 +113,31 @@ describe("canViewDraft", () => {
       role: "viewer",
     };
     expect(canViewDraft(space, foreignDraft, owner, [grant])).toBe(false);
+  });
+});
+
+describe("ownedSpaces", () => {
+  test("lists the spaces an email holds an owner grant on", () => {
+    const grant: AccessGrant = {
+      email: owner,
+      scope: "space",
+      space: space.slug,
+      role: "owner",
+    };
+
+    expect(ownedSpaces(owner, [grant])).toEqual([space.slug]);
+  });
+
+  test.each<[string, AccessGrant]>([
+    [
+      "a viewer grant on the space",
+      { email: owner, scope: "space", space: space.slug, role: "viewer" },
+    ],
+    [
+      "another email's owner grant",
+      { email: viewer, scope: "space", space: space.slug, role: "owner" },
+    ],
+  ])("does not count %s", (_, grant) => {
+    expect(ownedSpaces(owner, [grant])).toEqual([]);
   });
 });
