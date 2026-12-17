@@ -24,8 +24,10 @@ export interface DraftRepository {
   findById(id: DraftId): Promise<Draft | undefined>;
 }
 
-// save and delete are idempotent: saving a stored grant or deleting a
-// missing one changes nothing and does not fail.
+// A grant's identity is (email, scope, target, role). save adds a grant once,
+// and delete removes only that grant, so deleting a viewer grant leaves an
+// owner grant on the same space and email in place. Saving a stored grant or
+// deleting a missing one changes nothing and does not fail.
 export interface AccessRepository {
   save(grant: ViewerGrant): Promise<void>;
   delete(grant: ViewerGrant): Promise<void>;

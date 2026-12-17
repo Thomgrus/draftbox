@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { canViewDraft } from "../../src/application/can-view-draft.ts";
 import { grantAccess } from "../../src/application/grant-access.ts";
+import { listMySpaces } from "../../src/application/list-my-spaces.ts";
 import { revokeAccess } from "../../src/application/revoke-access.ts";
-import type { AccessGrant, ViewerGrant } from "../../src/domain/access.ts";
+import type { OwnerGrant, ViewerGrant } from "../../src/domain/access.ts";
 import type { Draft, DraftId } from "../../src/domain/draft.ts";
 import { parseEmail } from "../../src/domain/email.ts";
 import {
@@ -11,6 +12,7 @@ import {
   type Space,
 } from "../../src/domain/space.ts";
 import { unwrap } from "../unwrap.ts";
+import { inMemoryStore } from "./in-memory-store.ts";
 
 const owner = unwrap(parseEmail("owner@example.com"));
 const viewer = unwrap(parseEmail("viewer@example.com"));
@@ -27,7 +29,7 @@ const draft: Draft = {
   files: [],
   createdAt: new Date("2026-01-02T00:00:00Z"),
 };
-const ownerGrant: AccessGrant = {
+const ownerGrant: OwnerGrant = {
   email: owner,
   scope: "space",
   space: space.slug,
@@ -52,40 +54,17 @@ const draftGrant: ViewerGrant = {
   role: "viewer",
 };
 
-function sameGrant(a: AccessGrant, b: AccessGrant): boolean {
-  if (a.email !== b.email || a.role !== b.role) return false;
-  return a.scope === "space"
-    ? b.scope === "space" && a.space === b.space
-    : b.scope === "draft" && a.draft === b.draft;
-}
-
-function setup(initialGrants: AccessGrant[] = []) {
-  const spaces = [space];
-  const drafts = [draft, orphanDraft];
-  let grants = [ownerGrant, ...initialGrants];
-  const deps = {
-    spaces: {
-      findBySlug: async (slug: Space["slug"]) =>
-        spaces.find((s) => s.slug === slug),
-    },
-    drafts: {
-      findById: async (id: DraftId) => drafts.find((d) => d.id === id),
-    },
-    access: {
-      save: async (grant: AccessGrant) => {
-        if (!grants.some((g) => sameGrant(g, grant))) grants.push(grant);
-      },
-      delete: async (grant: ViewerGrant) => {
-        grants = grants.filter((g) => !sameGrant(g, grant));
-      },
-      listByEmail: async (email: typeof viewer) =>
-        grants.filter((g) => g.email === email),
-    },
-  };
-  const view = canViewDraft(deps);
+function setup(initialGrants: ViewerGrant[] = []) {
+  const store = inMemoryStore({
+    spaces: [space],
+    drafts: [draft, orphanDraft],
+    grants: [ownerGrant, ...initialGrants],
+  });
+  const view = canViewDraft(store);
   return {
-    grant: grantAccess(deps),
-    revoke: revokeAccess(deps),
+    grant: grantAccess(store),
+    revoke: revokeAccess(store),
+    list: listMySpaces(store),
     view,
     viewerCanView: () => view.execute({ viewer, draft: draft.id }),
   };
@@ -192,6 +171,21 @@ describe("RevokeAccess", () => {
     const result = await revoke.execute({ actor: owner, grant: spaceGrant });
 
     expect(result).toEqual({ ok: true, value: undefined });
+  });
+
+  test("leaves the owner owning the space after revoking their own viewer grant", async () => {
+    const { grant, revoke, view, list } = setup();
+    const ownViewerGrant: ViewerGrant = { ...spaceGrant, email: owner };
+    await grant.execute({ actor: owner, grant: ownViewerGrant });
+
+    await revoke.execute({ actor: owner, grant: ownViewerGrant });
+
+    expect(await view.execute({ viewer: owner, draft: draft.id })).toBe(true);
+    expect(await list.execute({ actor: owner })).toEqual([space]);
+    expect(await grant.execute({ actor: owner, grant: spaceGrant })).toEqual({
+      ok: true,
+      value: undefined,
+    });
   });
 
   test("revokes nothing when refused", async () => {

@@ -8,6 +8,7 @@ import {
   type Space,
 } from "../../src/domain/space.ts";
 import { unwrap } from "../unwrap.ts";
+import { inMemoryStore } from "./in-memory-store.ts";
 
 const actor = unwrap(parseEmail("actor@example.com"));
 
@@ -21,18 +22,11 @@ function space(slug: string): Space {
 
 const mine = space("aaaaaaaaaaa1");
 const viewed = space("aaaaaaaaaaa2");
-const stored = [mine, viewed];
 
 function listFor(grants: AccessGrant[]) {
-  return listMySpaces({
-    spaces: {
-      findBySlugs: async (slugs) =>
-        stored.filter((s) => slugs.includes(s.slug)),
-    },
-    access: {
-      listByEmail: async (email) => grants.filter((g) => g.email === email),
-    },
-  }).execute({ actor });
+  return listMySpaces(
+    inMemoryStore({ spaces: [mine, viewed], grants }),
+  ).execute({ actor });
 }
 
 describe("ListMySpaces", () => {
