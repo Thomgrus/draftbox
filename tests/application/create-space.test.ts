@@ -31,8 +31,12 @@ function setup() {
     ids: { spaceSlug: () => slug },
     clock: { now: () => now },
     spaces: {
-      save: async (space) => {
+      insert: async (space) => {
+        if (saved.some((existing) => existing.slug === space.slug)) {
+          return { ok: false, error: "slug-taken" };
+        }
         saved.push(space);
+        return { ok: true, value: undefined };
       },
     },
   });
@@ -77,5 +81,14 @@ describe("CreateSpace", () => {
 
     expect(result).toEqual({ ok: false, error: "invalid-space-name" });
     expect(saved).toEqual([]);
+  });
+
+  test("refuses a slug that is already taken", async () => {
+    const { useCase } = setup();
+    await useCase.execute({ actor: creator, name: "Landing pages" });
+
+    const result = await useCase.execute({ actor: creator, name: "Pricing" });
+
+    expect(result).toEqual({ ok: false, error: "slug-taken" });
   });
 });

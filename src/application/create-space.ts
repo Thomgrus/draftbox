@@ -28,8 +28,8 @@ export function createSpace(deps: {
         owner: actor,
         createdAt: deps.clock.now(),
       };
-      await deps.spaces.save(space);
-      return { ok: true, value: space };
+      const inserted = await deps.spaces.insert(space);
+      return inserted.ok ? { ok: true, value: space } : inserted;
     },
   };
 }

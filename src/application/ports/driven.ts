@@ -1,8 +1,9 @@
 import type { Email } from "../../domain/email.ts";
+import type { Result } from "../../domain/result.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 
 export interface SpaceRepository {
-  save(space: Space): Promise<void>;
+  insert(space: Space): Promise<Result<void, "slug-taken">>;
 }
 
 export interface Clock {
