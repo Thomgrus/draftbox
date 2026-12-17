@@ -1,7 +1,5 @@
 # AGENTS.md
 
-Run `mise run check` before calling any work done.
-
 When you fix a mistake or catch a bad pattern, encode the lesson at the lowest level below that can hold it. Prose is the last resort.
 
 1. Codebase shape: types that make illegal states unrepresentable, clear module boundaries, no dead code or legacy API left to copy.
