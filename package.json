@@ -1,0 +1,14 @@
+{
+  "name": "draftbox",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@swc/core": "1.16.31",
+    "@types/node": "26.6.12",
+    "dependency-cruiser": "18.9.1",
+    "knip": "6.56.0",
+    "typescript": "7.0.2"
+  }
+}

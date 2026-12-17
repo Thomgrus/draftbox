@@ -12,22 +12,18 @@ hk = "2.17.0"
 node = "26.15.0"
 pnpm = "12.29.0"
 
+[tasks.install]
+description = "Install the locked package dependencies."
+run = "pnpm install --frozen-lockfile"
+
 [tasks.lint]
-description = "Lint application code. Passes until application source exists."
-run = "echo 'lint: no application code yet'"
-sources = ["mise.toml", "package.json", "src/**/*.{js,jsx,ts,tsx,mjs,cjs}", "app/**/*.{js,jsx,ts,tsx,mjs,cjs}"]
-
-[tasks.typecheck]
-description = "Typecheck application code. Passes until application source exists."
-run = "echo 'typecheck: no application code yet'"
-sources = ["mise.toml", "package.json", "tsconfig.json", "src/**/*.{ts,tsx}", "app/**/*.{ts,tsx}"]
-
-[tasks.test]
-description = "Test application code. Passes until application source exists."
-run = "echo 'test: no application code yet'"
-sources = ["mise.toml", "package.json", "**/*.{test,spec}.{js,jsx,ts,tsx}"]
+description = "Lint and format-check with Biome, and find dead code with knip."
+depends = ["install"]
+run = [
+  "pnpm exec biome check",
+  "pnpm exec knip",
+]
 
 [tasks.check]
-description = "Run lint, typecheck, and test."
-depends = ["lint", "typecheck", "test"]
-sources = ["mise.toml"]
+description = "Run lint."
+depends = ["lint"]

@@ -1,0 +1,42 @@
+/** @type {import("dependency-cruiser").IConfiguration} */
+export default {
+  forbidden: [
+    {
+      name: "domain-imports-only-domain",
+      comment:
+        "src/domain may import only src/domain: no other layer, npm package or Node built-in. Fix the root cause: if the domain needs I/O or a library, declare a port in src/application/ports and implement it in src/adapters; if the imported code is pure domain logic, move it into src/domain.",
+      severity: "error",
+      from: { path: "^src/domain/" },
+      to: { pathNot: "^src/domain/" },
+    },
+    {
+      name: "application-imports-only-domain-and-application",
+      comment:
+        "src/application may import only src/domain and src/application: no adapter, npm package or Node built-in. Fix the root cause: declare what the use case needs as a port in src/application/ports, implement it in src/adapters, and let src/composition pass the implementation in.",
+      severity: "error",
+      from: { path: "^src/application/" },
+      to: { pathNot: "^src/(domain|application)/" },
+    },
+    {
+      name: "only-composition-imports-adapters",
+      comment:
+        "Only the composition root, src/composition, may import src/adapters. Fix the root cause: depend on the port the adapter implements (src/application/ports) and let src/composition pass the adapter in.",
+      severity: "error",
+      from: { pathNot: "^src/(adapters|composition)/" },
+      to: { path: "^src/adapters/" },
+    },
+    {
+      name: "no-import-cycles",
+      comment:
+        "Modules import each other in a cycle; type-only imports count. Fix the root cause: extract the code both sides need into a module that both import, or invert one dependency so it points toward the more stable module.",
+      severity: "error",
+      from: {},
+      to: { circular: true },
+    },
+  ],
+  options: {
+    // TypeScript 7.0 has no compiler API for dependency-cruiser, so swc parses the sources.
+    parser: "swc",
+    doNotFollow: { path: "node_modules" },
+  },
+};
