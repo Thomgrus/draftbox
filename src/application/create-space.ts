@@ -1,5 +1,6 @@
 import { parseSpaceName } from "../domain/space.ts";
 import type {
+  AccessRepository,
   Clock,
   CreatorAllowlist,
   IdGenerator,
@@ -12,6 +13,7 @@ export function createSpace(deps: {
   readonly ids: IdGenerator;
   readonly clock: Clock;
   readonly spaces: Pick<SpaceRepository, "insert">;
+  readonly access: Pick<AccessRepository, "save">;
 }): CreateSpace {
   return {
     async execute({ actor, name }) {
@@ -29,7 +31,15 @@ export function createSpace(deps: {
         createdAt: deps.clock.now(),
       };
       const inserted = await deps.spaces.insert(space);
-      return inserted.ok ? { ok: true, value: space } : inserted;
+      // A taken slug is someone else's space: owning it would hijack it.
+      if (!inserted.ok) return inserted;
+      await deps.access.save({
+        email: actor,
+        scope: "space",
+        space: space.slug,
+        role: "owner",
+      });
+      return { ok: true, value: space };
     },
   };
 }
