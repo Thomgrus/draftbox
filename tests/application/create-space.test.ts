@@ -25,17 +25,13 @@ function setup() {
     ids: { spaceSlug: () => slug },
     clock: { now: () => now },
     spaces: {
-      insert: async (space) => {
+      insert: async (space, ownerGrant) => {
         if (saved.some((existing) => existing.slug === space.slug)) {
           return { ok: false, error: "slug-taken" };
         }
         saved.push(space);
+        grants.push(ownerGrant);
         return { ok: true, value: undefined };
-      },
-    },
-    access: {
-      save: async (grant) => {
-        grants.push(grant);
       },
     },
   });

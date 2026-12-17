@@ -1,6 +1,6 @@
+import type { OwnerGrant } from "../domain/access.ts";
 import { parseSpaceName, type Space } from "../domain/space.ts";
 import type {
-  AccessRepository,
   Clock,
   CreatorAllowlist,
   IdGenerator,
@@ -13,7 +13,6 @@ export function createSpace(deps: {
   readonly ids: IdGenerator;
   readonly clock: Clock;
   readonly spaces: Pick<SpaceRepository, "insert">;
-  readonly access: Pick<AccessRepository, "save">;
 }): CreateSpace {
   return {
     async execute({ actor, name }) {
@@ -29,15 +28,14 @@ export function createSpace(deps: {
         name: parsedName.value,
         createdAt: deps.clock.now(),
       };
-      const inserted = await deps.spaces.insert(space);
-      // A taken slug is someone else's space: owning it would hijack it.
-      if (!inserted.ok) return inserted;
-      await deps.access.save({
+      const ownerGrant: OwnerGrant = {
         email: actor,
         scope: "space",
         space: space.slug,
         role: "owner",
-      });
+      };
+      const inserted = await deps.spaces.insert(space, ownerGrant);
+      if (!inserted.ok) return inserted;
       return { ok: true, value: space };
     },
   };

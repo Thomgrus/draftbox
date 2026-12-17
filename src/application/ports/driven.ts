@@ -1,11 +1,20 @@
-import type { AccessGrant, ViewerGrant } from "../../domain/access.ts";
+import type {
+  AccessGrant,
+  OwnerGrant,
+  ViewerGrant,
+} from "../../domain/access.ts";
 import type { Draft, DraftId } from "../../domain/draft.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 
 export interface SpaceRepository {
-  insert(space: Space): Promise<Result<void, "slug-taken">>;
+  // Stores the space and its owner grant atomically; on a taken slug, stores
+  // neither.
+  insert(
+    space: Space,
+    ownerGrant: OwnerGrant,
+  ): Promise<Result<void, "slug-taken">>;
   findBySlug(slug: SpaceSlug): Promise<Space | undefined>;
   // Slugs with no stored space are skipped.
   findBySlugs(slugs: readonly SpaceSlug[]): Promise<readonly Space[]>;
@@ -18,7 +27,7 @@ export interface DraftRepository {
 // save and delete are idempotent: saving a stored grant or deleting a
 // missing one changes nothing and does not fail.
 export interface AccessRepository {
-  save(grant: AccessGrant): Promise<void>;
+  save(grant: ViewerGrant): Promise<void>;
   delete(grant: ViewerGrant): Promise<void>;
   listByEmail(email: Email): Promise<readonly AccessGrant[]>;
 }

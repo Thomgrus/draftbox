@@ -20,7 +20,9 @@ type DraftGrant = {
 // The only grants anyone can give or take away, so no one can revoke an owner.
 export type ViewerGrant = SpaceGrant<"viewer"> | DraftGrant;
 
-export type AccessGrant = SpaceGrant<"owner"> | ViewerGrant;
+export type OwnerGrant = SpaceGrant<"owner">;
+
+export type AccessGrant = OwnerGrant | ViewerGrant;
 
 export function ownedSpaces(
   owner: Email,
