@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseSpaceSlug } from "../../src/domain/space.ts";
+import { parseSpaceName, parseSpaceSlug } from "../../src/domain/space.ts";
 
 describe("parseSpaceSlug", () => {
   test("accepts twelve lowercase letters or digits", () => {
@@ -16,6 +16,25 @@ describe("parseSpaceSlug", () => {
     expect(parseSpaceSlug(input)).toEqual({
       ok: false,
       error: "invalid-space-slug",
+    });
+  });
+});
+
+describe("parseSpaceName", () => {
+  test("trims and accepts up to 100 characters", () => {
+    expect(parseSpaceName(` ${"a".repeat(100)} `)).toEqual({
+      ok: true,
+      value: "a".repeat(100),
+    });
+  });
+
+  test.each([
+    ["a whitespace-only name", "   "],
+    ["more than 100 characters", "a".repeat(101)],
+  ])("rejects %s", (_, input) => {
+    expect(parseSpaceName(input)).toEqual({
+      ok: false,
+      error: "invalid-space-name",
     });
   });
 });

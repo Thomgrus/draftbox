@@ -4,6 +4,8 @@ import type { Result } from "./result.ts";
 
 export type SpaceSlug = Brand<string, "SpaceSlug">;
 
+export type SpaceName = Brand<string, "SpaceName">;
+
 export type Space = {
   readonly slug: SpaceSlug;
   readonly name: string;
@@ -19,4 +21,15 @@ export function parseSpaceSlug(
   return SPACE_SLUG_FORMAT.test(input)
     ? { ok: true, value: input as SpaceSlug }
     : { ok: false, error: "invalid-space-slug" };
+}
+
+const SPACE_NAME_MAX_LENGTH = 100;
+
+export function parseSpaceName(
+  input: string,
+): Result<SpaceName, "invalid-space-name"> {
+  const name = input.trim();
+  return name.length > 0 && name.length <= SPACE_NAME_MAX_LENGTH
+    ? { ok: true, value: name as SpaceName }
+    : { ok: false, error: "invalid-space-name" };
 }
