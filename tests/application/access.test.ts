@@ -53,7 +53,10 @@ const draftGrant: ViewerGrant = {
 };
 
 function sameGrant(a: AccessGrant, b: AccessGrant): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  if (a.email !== b.email || a.role !== b.role) return false;
+  return a.scope === "space"
+    ? b.scope === "space" && a.space === b.space
+    : b.scope === "draft" && a.draft === b.draft;
 }
 
 function setup(initialGrants: AccessGrant[] = []) {
