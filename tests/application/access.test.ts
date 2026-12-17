@@ -135,13 +135,13 @@ describe.each([
     expect(result).toEqual({ ok: false, error: "space-not-found" });
   });
 
-  test("refuses an actor who does not own the space", async () => {
+  test("refuses an actor who does not own the space, as a missing space", async () => {
     const result = await setup()[useCase].execute({
       actor: viewer,
       grant: spaceGrant,
     });
 
-    expect(result).toEqual({ ok: false, error: "not-space-owner" });
+    expect(result).toEqual({ ok: false, error: "space-not-found" });
   });
 });
 

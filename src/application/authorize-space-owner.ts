@@ -3,7 +3,6 @@ import type { Email } from "../domain/email.ts";
 import type { Result } from "../domain/result.ts";
 import type { Space } from "../domain/space.ts";
 import type { DraftRepository, SpaceRepository } from "./ports/driven.ts";
-import type { AccessManagementError } from "./ports/driving.ts";
 
 type Deps = {
   readonly spaces: Pick<SpaceRepository, "findBySlug">;
@@ -14,10 +13,11 @@ export async function authorizeSpaceOwner(
   deps: Deps,
   actor: Email,
   grant: AccessGrant,
-): Promise<Result<void, AccessManagementError>> {
+): Promise<Result<void, "space-not-found">> {
   const space = await findGrantSpace(deps, grant);
-  if (space === undefined) return { ok: false, error: "space-not-found" };
-  if (space.owner !== actor) return { ok: false, error: "not-space-owner" };
+  // Someone else's space reads as a missing space: a non-owner cannot
+  // probe which spaces or drafts exist.
+  if (space?.owner !== actor) return { ok: false, error: "space-not-found" };
   return { ok: true, value: undefined };
 }
 

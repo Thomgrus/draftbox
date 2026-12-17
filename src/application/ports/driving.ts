@@ -24,18 +24,16 @@ export interface CanViewDraft {
   }): Promise<boolean>;
 }
 
-export type AccessManagementError = "space-not-found" | "not-space-owner";
-
 export interface GrantAccess {
   execute(command: {
     readonly actor: Email;
     readonly grant: AccessGrant;
-  }): Promise<Result<void, AccessManagementError>>;
+  }): Promise<Result<void, "space-not-found">>;
 }
 
 export interface RevokeAccess {
   execute(command: {
     readonly actor: Email;
     readonly grant: AccessGrant;
-  }): Promise<Result<void, AccessManagementError>>;
+  }): Promise<Result<void, "space-not-found">>;
 }
