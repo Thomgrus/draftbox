@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { canViewDraft } from "../../src/application/can-view-draft.ts";
+import { grantAccess } from "../../src/application/grant-access.ts";
+import { revokeAccess } from "../../src/application/revoke-access.ts";
 import type { AccessGrant } from "../../src/domain/access.ts";
 import type { Draft, DraftId } from "../../src/domain/draft.ts";
 import { parseEmail } from "../../src/domain/email.ts";
@@ -32,9 +34,27 @@ const orphanDraft: Draft = {
   spaceId: unwrap(parseSpaceSlug("zzzzzzzzzzzz")),
 };
 
-function setup(grants: AccessGrant[] = []) {
+const spaceGrant: AccessGrant = {
+  scope: "space",
+  email: viewer,
+  space: space.slug,
+};
+const draftGrant: AccessGrant = {
+  scope: "draft",
+  email: viewer,
+  draft: draft.id,
+};
+
+function sameGrant(a: AccessGrant, b: AccessGrant): boolean {
+  return a.scope === "space"
+    ? b.scope === "space" && a.email === b.email && a.space === b.space
+    : b.scope === "draft" && a.email === b.email && a.draft === b.draft;
+}
+
+function setup(initialGrants: AccessGrant[] = []) {
   const spaces = [space];
   const drafts = [draft, orphanDraft];
+  let grants = [...initialGrants];
   const deps = {
     spaces: {
       findBySlug: async (slug: Space["slug"]) =>
@@ -44,18 +64,28 @@ function setup(grants: AccessGrant[] = []) {
       findById: async (id: DraftId) => drafts.find((d) => d.id === id),
     },
     access: {
+      save: async (grant: AccessGrant) => {
+        if (!grants.some((g) => sameGrant(g, grant))) grants.push(grant);
+      },
+      delete: async (grant: AccessGrant) => {
+        grants = grants.filter((g) => !sameGrant(g, grant));
+      },
       listByEmail: async (email: typeof viewer) =>
         grants.filter((g) => g.email === email),
     },
   };
-  return { view: canViewDraft(deps) };
+  const view = canViewDraft(deps);
+  return {
+    grant: grantAccess(deps),
+    revoke: revokeAccess(deps),
+    view,
+    viewerCanView: () => view.execute({ viewer, draft: draft.id }),
+  };
 }
 
 describe("CanViewDraft", () => {
   test("lets a viewer granted on the space view its draft", async () => {
-    const { view } = setup([
-      { scope: "space", email: viewer, space: space.slug },
-    ]);
+    const { view } = setup([spaceGrant]);
 
     expect(await view.execute({ viewer, draft: draft.id })).toBe(true);
   });
@@ -80,5 +110,86 @@ describe("CanViewDraft", () => {
     ]);
 
     expect(await view.execute({ viewer, draft: orphanDraft.id })).toBe(false);
+  });
+});
+
+describe.each([
+  ["GrantAccess", "grant"],
+  ["RevokeAccess", "revoke"],
+] as const)("%s", (_, useCase) => {
+  test("refuses a space that does not exist", async () => {
+    const result = await setup()[useCase].execute({
+      actor: owner,
+      grant: { ...spaceGrant, space: unwrap(parseSpaceSlug("zzzzzzzzzzzz")) },
+    });
+
+    expect(result).toEqual({ ok: false, error: "space-not-found" });
+  });
+
+  test("refuses a draft-scoped grant on a draft that does not exist, as a missing space", async () => {
+    const result = await setup()[useCase].execute({
+      actor: owner,
+      grant: { ...draftGrant, draft: "missing" as DraftId },
+    });
+
+    expect(result).toEqual({ ok: false, error: "space-not-found" });
+  });
+
+  test("refuses an actor who does not own the space", async () => {
+    const result = await setup()[useCase].execute({
+      actor: viewer,
+      grant: spaceGrant,
+    });
+
+    expect(result).toEqual({ ok: false, error: "not-space-owner" });
+  });
+});
+
+describe("GrantAccess", () => {
+  test.each([
+    ["the whole space", spaceGrant],
+    ["one draft", draftGrant],
+  ])("lets the owner grant access to %s", async (_, grant) => {
+    const { grant: useCase, viewerCanView } = setup();
+
+    const result = await useCase.execute({ actor: owner, grant });
+
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(await viewerCanView()).toBe(true);
+  });
+
+  test("grants nothing when refused", async () => {
+    const { grant, viewerCanView } = setup();
+
+    await grant.execute({ actor: viewer, grant: spaceGrant });
+
+    expect(await viewerCanView()).toBe(false);
+  });
+});
+
+describe("RevokeAccess", () => {
+  test("lets the owner revoke a grant", async () => {
+    const { revoke, viewerCanView } = setup([draftGrant]);
+
+    const result = await revoke.execute({ actor: owner, grant: draftGrant });
+
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(await viewerCanView()).toBe(false);
+  });
+
+  test("succeeds on a grant that was never given", async () => {
+    const { revoke } = setup();
+
+    const result = await revoke.execute({ actor: owner, grant: spaceGrant });
+
+    expect(result).toEqual({ ok: true, value: undefined });
+  });
+
+  test("revokes nothing when refused", async () => {
+    const { revoke, viewerCanView } = setup([spaceGrant]);
+
+    await revoke.execute({ actor: viewer, grant: spaceGrant });
+
+    expect(await viewerCanView()).toBe(true);
   });
 });

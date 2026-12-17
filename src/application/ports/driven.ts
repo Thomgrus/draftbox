@@ -14,7 +14,11 @@ export interface DraftRepository {
   findById(id: DraftId): Promise<Draft | undefined>;
 }
 
+// save and delete are idempotent: saving a stored grant or deleting a
+// missing one changes nothing and does not fail.
 export interface AccessRepository {
+  save(grant: AccessGrant): Promise<void>;
+  delete(grant: AccessGrant): Promise<void>;
   listByEmail(email: Email): Promise<readonly AccessGrant[]>;
 }
 
