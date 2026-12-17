@@ -1,6 +1,6 @@
 import type { Brand } from "./brand.ts";
 import type { Result } from "./result.ts";
-import type { Space } from "./space.ts";
+import type { SpaceSlug } from "./space.ts";
 
 export type DraftId = Brand<string, "DraftId">;
 
@@ -13,7 +13,7 @@ export type DraftFile = {
 
 export type Draft = {
   readonly id: DraftId;
-  readonly space: Space;
+  readonly spaceId: SpaceSlug;
   readonly label: string;
   readonly source: string;
   readonly files: readonly DraftFile[];

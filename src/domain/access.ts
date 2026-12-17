@@ -1,6 +1,6 @@
 import type { Draft, DraftId } from "./draft.ts";
 import type { Email } from "./email.ts";
-import type { SpaceSlug } from "./space.ts";
+import type { Space, SpaceSlug } from "./space.ts";
 
 export type AccessGrant =
   | {
@@ -11,17 +11,19 @@ export type AccessGrant =
   | { readonly scope: "draft"; readonly email: Email; readonly draft: DraftId };
 
 export function canViewDraft(
-  viewer: Email,
+  space: Space,
   draft: Draft,
+  viewer: Email,
   grants: readonly AccessGrant[],
 ): boolean {
+  if (draft.spaceId !== space.slug) return false;
   return (
-    viewer === draft.space.owner ||
+    viewer === space.owner ||
     grants.some(
       (grant) =>
         grant.email === viewer &&
         (grant.scope === "space"
-          ? grant.space === draft.space.slug
+          ? grant.space === space.slug
           : grant.draft === draft.id),
     )
   );

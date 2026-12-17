@@ -26,7 +26,7 @@ const space: Space = {
 };
 const draft: Draft = {
   id: "draft-1" as DraftId,
-  space,
+  spaceId: space.slug,
   label: "Hero v2",
   source: "upload",
   files: [],
@@ -35,18 +35,18 @@ const draft: Draft = {
 
 describe("canViewDraft", () => {
   test("lets the space owner view without any grant", () => {
-    expect(canViewDraft(owner, draft, [])).toBe(true);
+    expect(canViewDraft(space, draft, owner, [])).toBe(true);
   });
 
   test("denies an email without a grant", () => {
-    expect(canViewDraft(viewer, draft, [])).toBe(false);
+    expect(canViewDraft(space, draft, viewer, [])).toBe(false);
   });
 
   test.each<[string, AccessGrant]>([
     ["the whole space", { scope: "space", email: viewer, space: space.slug }],
     ["this draft", { scope: "draft", email: viewer, draft: draft.id }],
   ])("allows an email granted on %s", (_, grant) => {
-    expect(canViewDraft(viewer, draft, [grant])).toBe(true);
+    expect(canViewDraft(space, draft, viewer, [grant])).toBe(true);
   });
 
   test.each<[string, AccessGrant]>([
@@ -63,6 +63,19 @@ describe("canViewDraft", () => {
       { scope: "draft", email: email("other@example.com"), draft: draft.id },
     ],
   ])("denies an email granted only on %s", (_, grant) => {
-    expect(canViewDraft(viewer, draft, [grant])).toBe(false);
+    expect(canViewDraft(space, draft, viewer, [grant])).toBe(false);
+  });
+
+  test("denies even the owner with a draft grant when the draft belongs to another space", () => {
+    const foreignDraft: Draft = {
+      ...draft,
+      spaceId: spaceSlug("a1b2c3d4e5f6"),
+    };
+    const grant: AccessGrant = {
+      scope: "draft",
+      email: owner,
+      draft: draft.id,
+    };
+    expect(canViewDraft(space, foreignDraft, owner, [grant])).toBe(false);
   });
 });
