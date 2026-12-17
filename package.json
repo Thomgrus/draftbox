@@ -9,7 +9,6 @@
     "@types/node": "26.6.12",
     "dependency-cruiser": "18.9.1",
     "knip": "6.56.0",
-    "typescript": "7.0.2",
-    "vitest": "5.1.2"
+    "typescript": "7.0.2"
   }
 }

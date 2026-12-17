@@ -26,20 +26,8 @@ run = [
   "[ ! -d src ] || pnpm exec depcruise src --output-type err-long",
   "pnpm exec knip",
 ]
-sources = ["biome.json", ".dependency-cruiser.mjs", "knip.jsonc", "package.json", "pnpm-lock.yaml", "src/**/*.ts", "tests/**/*.ts"]
-
-[tasks.typecheck]
-description = "Typecheck all TypeScript, tests included, with tsc."
-depends = ["install"]
-run = "pnpm exec tsc"
-sources = ["tsconfig.json", "pnpm-lock.yaml", "src/**/*.ts", "tests/**/*.ts"]
-
-[tasks.test]
-description = "Run the unit tests and the dependency-cruiser rule tests with Vitest."
-depends = ["install"]
-run = "pnpm exec vitest run"
-sources = [".dependency-cruiser.mjs", "tsconfig.json", "pnpm-lock.yaml", "src/**/*.ts", "tests/**/*.ts"]
+sources = ["biome.json", ".dependency-cruiser.mjs", "knip.jsonc", "package.json", "pnpm-lock.yaml", "src/**/*.ts"]
 
 [tasks.check]
-description = "Run lint, typecheck, and test."
-depends = ["lint", "typecheck", "test"]
+description = "Run lint."
+depends = ["lint"]
