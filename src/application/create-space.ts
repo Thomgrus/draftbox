@@ -1,3 +1,4 @@
+import { parseSpaceName } from "../domain/space.ts";
 import type {
   Clock,
   CreatorAllowlist,
@@ -17,9 +18,13 @@ export function createSpace(deps: {
       if (!deps.creators.includes(actor)) {
         return { ok: false, error: "creator-not-allowed" };
       }
+      const parsedName = parseSpaceName(name);
+      if (!parsedName.ok) {
+        return parsedName;
+      }
       const space = {
         slug: deps.ids.spaceSlug(),
-        name,
+        name: parsedName.value,
         owner: actor,
         createdAt: deps.clock.now(),
       };

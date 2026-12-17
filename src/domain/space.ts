@@ -8,7 +8,7 @@ export type SpaceName = Brand<string, "SpaceName">;
 
 export type Space = {
   readonly slug: SpaceSlug;
-  readonly name: string;
+  readonly name: SpaceName;
   readonly owner: Email;
   readonly createdAt: Date;
 };

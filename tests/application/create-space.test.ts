@@ -69,4 +69,13 @@ describe("CreateSpace", () => {
     expect(result).toEqual({ ok: false, error: "creator-not-allowed" });
     expect(saved).toEqual([]);
   });
+
+  test("refuses an invalid name and saves nothing", async () => {
+    const { useCase, saved } = setup();
+
+    const result = await useCase.execute({ actor: creator, name: "   " });
+
+    expect(result).toEqual({ ok: false, error: "invalid-space-name" });
+    expect(saved).toEqual([]);
+  });
 });
