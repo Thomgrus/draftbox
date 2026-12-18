@@ -25,9 +25,11 @@ const PROTOTYPE_ID_FORMAT = /^[a-z0-9]{12}$/;
 export function parsePrototypeId(
   input: string,
 ): Result<PrototypeId, "invalid-prototype-id"> {
-  return PROTOTYPE_ID_FORMAT.test(input)
-    ? { ok: true, value: input as PrototypeId }
-    : { ok: false, error: "invalid-prototype-id" };
+  if (!PROTOTYPE_ID_FORMAT.test(input)) {
+    return { ok: false, error: "invalid-prototype-id" };
+  }
+  // biome-ignore lint/plugin/no-type-assertion: this function is the check that earns the type
+  return { ok: true, value: input as PrototypeId };
 }
 
 const PROTOTYPE_LABEL_MAX_LENGTH = 100;
@@ -36,9 +38,11 @@ export function parsePrototypeLabel(
   input: string,
 ): Result<PrototypeLabel, "invalid-prototype-label"> {
   const label = input.trim();
-  return label.length > 0 && label.length <= PROTOTYPE_LABEL_MAX_LENGTH
-    ? { ok: true, value: label as PrototypeLabel }
-    : { ok: false, error: "invalid-prototype-label" };
+  if (!(label.length > 0 && label.length <= PROTOTYPE_LABEL_MAX_LENGTH)) {
+    return { ok: false, error: "invalid-prototype-label" };
+  }
+  // biome-ignore lint/plugin/no-type-assertion: this function is the check that earns the type
+  return { ok: true, value: label as PrototypeLabel };
 }
 
 export function parsePrototypeFilePath(
@@ -51,7 +55,9 @@ export function parsePrototypeFilePath(
       .every(
         (segment) => segment !== "" && segment !== "." && segment !== "..",
       );
-  return isRelativeAndContained
-    ? { ok: true, value: input as PrototypeFilePath }
-    : { ok: false, error: "invalid-prototype-file-path" };
+  if (!isRelativeAndContained) {
+    return { ok: false, error: "invalid-prototype-file-path" };
+  }
+  // biome-ignore lint/plugin/no-type-assertion: this function is the check that earns the type
+  return { ok: true, value: input as PrototypeFilePath };
 }

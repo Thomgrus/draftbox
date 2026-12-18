@@ -7,7 +7,9 @@ const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function parseEmail(input: string): Result<Email, "invalid-email"> {
   const email = input.trim().toLowerCase();
-  return EMAIL_FORMAT.test(email)
-    ? { ok: true, value: email as Email }
-    : { ok: false, error: "invalid-email" };
+  if (!EMAIL_FORMAT.test(email)) {
+    return { ok: false, error: "invalid-email" };
+  }
+  // biome-ignore lint/plugin/no-type-assertion: this function is the check that earns the type
+  return { ok: true, value: email as Email };
 }

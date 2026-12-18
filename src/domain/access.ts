@@ -27,6 +27,7 @@ export function foundSpaceAccess(owner: Email): SpaceAccess {
     members: new Map([[owner, "owner"]]),
     prototypeViewers: new Map(),
   };
+  // biome-ignore lint/plugin/no-type-assertion: founding is the only way to get a first SpaceAccess
   return lists as SpaceAccess;
 }
 
