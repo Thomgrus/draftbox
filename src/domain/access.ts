@@ -1,4 +1,3 @@
-import type { Brand } from "./brand.ts";
 import type { Email } from "./email.ts";
 import type { PrototypeId } from "./prototype.ts";
 import type { Result } from "./result.ts";
@@ -10,29 +9,23 @@ export type AccessTarget =
   | { readonly scope: "space" }
   | { readonly scope: "prototype"; readonly prototypeId: PrototypeId };
 
-type AccessLists = {
-  // One role per email: holding owner and viewer on the same space is not a
-  // state.
-  readonly members: ReadonlyMap<Email, Role>;
+// Who can do what on one space. A space always has its one owner, because
+// this type cannot be written without one. An owner who also appears in
+// viewers is still the owner.
+export type SpaceAccess = {
+  readonly owner: Email;
+  readonly viewers: ReadonlySet<Email>;
   // Sharing a single prototype only ever lets someone view it.
   readonly prototypeViewers: ReadonlyMap<PrototypeId, ReadonlySet<Email>>;
 };
 
-// Who can do what on one space. Holds at least one owner: only the functions
-// below build one, and none of them removes an owner.
-export type SpaceAccess = Brand<AccessLists, "SpaceAccess">;
-
 export function foundSpaceAccess(owner: Email): SpaceAccess {
-  const lists: AccessLists = {
-    members: new Map([[owner, "owner"]]),
-    prototypeViewers: new Map(),
-  };
-  // biome-ignore lint/plugin/no-type-assertion: the lists were just built with an owner, which is all a SpaceAccess promises
-  return lists as SpaceAccess;
+  return { owner, viewers: new Set(), prototypeViewers: new Map() };
 }
 
 export function roleOf(access: SpaceAccess, email: Email): Role | undefined {
-  return access.members.get(email);
+  if (email === access.owner) return "owner";
+  return access.viewers.has(email) ? "viewer" : undefined;
 }
 
 // Owners and viewers are the members of a space. Someone who was only shared
@@ -41,8 +34,8 @@ export function isMember(access: SpaceAccess, email: Email): boolean {
   return roleOf(access, email) !== undefined;
 }
 
-// Managing a space is sharing it and adding prototypes to it. Only its owners
-// do.
+// Managing a space is sharing it and adding prototypes to it. Only its owner
+// does.
 export function canManageSpace(access: SpaceAccess, email: Email): boolean {
   return roleOf(access, email) === "owner";
 }
@@ -58,9 +51,8 @@ export function canViewPrototype(
   );
 }
 
-// Lets email view the target. Granting the space to a member changes nothing,
-// so it never demotes an owner. Prototype shares are kept apart from space
-// roles.
+// Lets email view the target. Granting the space to its owner changes
+// nothing. Prototype shares are kept apart from space roles.
 export function grant(
   access: SpaceAccess,
   actor: Email,
@@ -69,9 +61,9 @@ export function grant(
 ): Result<SpaceAccess, "not-owner"> {
   if (!canManageSpace(access, actor)) return { ok: false, error: "not-owner" };
   if (target.scope === "space") {
-    if (isMember(access, email)) return { ok: true, value: access };
-    const members = new Map(access.members).set(email, "viewer");
-    return { ok: true, value: { ...access, members } };
+    if (email === access.owner) return { ok: true, value: access };
+    const viewers = new Set(access.viewers).add(email);
+    return { ok: true, value: { ...access, viewers } };
   }
   const viewers = new Set(access.prototypeViewers.get(target.prototypeId)).add(
     email,
@@ -84,7 +76,7 @@ export function grant(
 }
 
 // Takes back what grant gave: a viewer's role on the space, or a share of one
-// prototype. An owner keeps their role, and revoking a space role leaves
+// prototype. The owner keeps their role, and revoking a space role leaves
 // prototype shares in place.
 export function revoke(
   access: SpaceAccess,
@@ -94,10 +86,9 @@ export function revoke(
 ): Result<SpaceAccess, "not-owner"> {
   if (!canManageSpace(access, actor)) return { ok: false, error: "not-owner" };
   if (target.scope === "space") {
-    if (roleOf(access, email) !== "viewer") return { ok: true, value: access };
-    const members = new Map(access.members);
-    members.delete(email);
-    return { ok: true, value: { ...access, members } };
+    const viewers = new Set(access.viewers);
+    viewers.delete(email);
+    return { ok: true, value: { ...access, viewers } };
   }
   const viewers = new Set(access.prototypeViewers.get(target.prototypeId));
   viewers.delete(email);

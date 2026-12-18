@@ -89,7 +89,7 @@ function setup(
 }
 
 describe("CreatePrototype", () => {
-  test("lets an owner add a prototype to the space", async () => {
+  test("lets the owner add a prototype to the space", async () => {
     const { createAs, listAs } = setup();
     const expected = {
       id: firstId,
