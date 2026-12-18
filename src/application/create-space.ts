@@ -1,3 +1,4 @@
+import { foundSpaceAccess } from "../domain/access.ts";
 import { parseSpaceName, type Space } from "../domain/space.ts";
 import type {
   Clock,
@@ -27,7 +28,7 @@ export function createSpace(deps: {
         name: parsedName.value,
         createdAt: deps.clock.now(),
       };
-      const inserted = await deps.spaces.insert(space, actor);
+      const inserted = await deps.spaces.insert(space, foundSpaceAccess(actor));
       if (!inserted.ok) return inserted;
       return { ok: true, value: space };
     },

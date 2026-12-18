@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { listMySpaces } from "../../src/application/list-my-spaces.ts";
-import type { AccessGrant } from "../../src/domain/access.ts";
+import { foundSpaceAccess, grant } from "../../src/domain/access.ts";
 import { parseEmail } from "../../src/domain/email.ts";
 import {
   parseSpaceName,
@@ -11,6 +11,7 @@ import { unwrap } from "../unwrap.ts";
 import { inMemoryStore } from "./in-memory-store.ts";
 
 const actor = unwrap(parseEmail("actor@example.com"));
+const someoneElse = unwrap(parseEmail("someone@example.com"));
 
 function space(slug: string): Space {
   return {
@@ -22,27 +23,25 @@ function space(slug: string): Space {
 
 const mine = space("aaaaaaaaaaa1");
 const viewed = space("aaaaaaaaaaa2");
-
-function listFor(grants: AccessGrant[]) {
-  return listMySpaces(
-    inMemoryStore({ spaces: [mine, viewed], grants }),
-  ).execute({ actor });
-}
+const unrelated = space("aaaaaaaaaaa3");
 
 describe("ListMySpaces", () => {
-  test("returns a space the actor owns", async () => {
-    const result = await listFor([
-      { email: actor, scope: "space", space: mine.slug, role: "owner" },
-    ]);
+  test("returns the spaces the actor owns, not those they only view", async () => {
+    const store = inMemoryStore({
+      spaces: [
+        { space: mine, access: foundSpaceAccess(actor) },
+        {
+          space: viewed,
+          access: unwrap(
+            grant(foundSpaceAccess(someoneElse), someoneElse, actor, {
+              scope: "space",
+            }),
+          ),
+        },
+        { space: unrelated, access: foundSpaceAccess(someoneElse) },
+      ],
+    });
 
-    expect(result).toEqual([mine]);
-  });
-
-  test("leaves out a space the actor can only view", async () => {
-    const result = await listFor([
-      { email: actor, scope: "space", space: viewed.slug, role: "viewer" },
-    ]);
-
-    expect(result).toEqual([]);
+    expect(await listMySpaces(store).execute({ actor })).toEqual([mine]);
   });
 });

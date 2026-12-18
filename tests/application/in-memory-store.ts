@@ -1,64 +1,64 @@
 import type {
-  AccessRepository,
   DraftRepository,
+  SpaceAccessRepository,
   SpaceRepository,
 } from "../../src/application/ports/driven.ts";
-import type { AccessGrant } from "../../src/domain/access.ts";
+import {
+  type Role,
+  roleOf,
+  type SpaceAccess,
+} from "../../src/domain/access.ts";
 import type { Draft } from "../../src/domain/draft.ts";
-import type { Space } from "../../src/domain/space.ts";
+import type { Space, SpaceSlug } from "../../src/domain/space.ts";
+
+type StoredSpace = { readonly space: Space; access: SpaceAccess };
 
 // One store behind every repository, so use cases see each other's writes.
 export function inMemoryStore(
   seed: {
-    readonly spaces?: readonly Space[];
+    readonly spaces?: readonly StoredSpace[];
     readonly drafts?: readonly Draft[];
-    readonly grants?: readonly AccessGrant[];
   } = {},
 ): {
   readonly spaces: SpaceRepository;
+  readonly access: SpaceAccessRepository;
   readonly drafts: DraftRepository;
-  readonly access: AccessRepository;
 } {
-  const spaces = [...(seed.spaces ?? [])];
+  const stored = new Map<SpaceSlug, StoredSpace>(
+    (seed.spaces ?? []).map((entry) => [entry.space.slug, { ...entry }]),
+  );
   const drafts = seed.drafts ?? [];
-  let grants = [...(seed.grants ?? [])];
   return {
     spaces: {
-      async insert(space, owner) {
-        if (spaces.some((s) => s.slug === space.slug)) {
-          return { ok: false, error: "slug-taken" };
-        }
-        spaces.push(space);
-        grants.push({
-          email: owner,
-          scope: "space",
-          space: space.slug,
-          role: "owner",
-        });
+      async insert(space, access) {
+        if (stored.has(space.slug)) return { ok: false, error: "slug-taken" };
+        stored.set(space.slug, { space, access });
         return { ok: true, value: undefined };
       },
-      findBySlug: async (slug) => spaces.find((s) => s.slug === slug),
       findBySlugs: async (slugs) =>
-        spaces.filter((s) => slugs.includes(s.slug)),
+        slugs.flatMap((slug) => stored.get(slug)?.space ?? []),
+    },
+    access: {
+      find: async (slug) => stored.get(slug)?.access,
+      async update(slug, change) {
+        const entry = stored.get(slug);
+        if (entry === undefined) return { ok: false, error: "space-not-found" };
+        const changed = change(entry.access);
+        if (!changed.ok) return changed;
+        entry.access = changed.value;
+        return { ok: true, value: undefined };
+      },
+      async rolesOf(email) {
+        const roles = new Map<SpaceSlug, Role>();
+        for (const [slug, { access }] of stored) {
+          const role = roleOf(access, email);
+          if (role !== undefined) roles.set(slug, role);
+        }
+        return roles;
+      },
     },
     drafts: {
       findById: async (id) => drafts.find((d) => d.id === id),
     },
-    access: {
-      async save(grant) {
-        if (!grants.some((g) => sameGrant(g, grant))) grants.push(grant);
-      },
-      async delete(grant) {
-        grants = grants.filter((g) => !sameGrant(g, grant));
-      },
-      listByEmail: async (email) => grants.filter((g) => g.email === email),
-    },
   };
-}
-
-function sameGrant(a: AccessGrant, b: AccessGrant): boolean {
-  if (a.email !== b.email || a.role !== b.role) return false;
-  return a.scope === "space"
-    ? b.scope === "space" && a.space === b.space
-    : b.scope === "draft" && a.draft === b.draft;
 }

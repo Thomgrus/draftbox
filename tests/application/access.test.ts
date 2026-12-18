@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { spaceOwnerAuthorizer } from "../../src/application/authorize-space-owner.ts";
 import { canViewDraft } from "../../src/application/can-view-draft.ts";
 import { grantAccess } from "../../src/application/grant-access.ts";
-import { listMySpaces } from "../../src/application/list-my-spaces.ts";
 import { revokeAccess } from "../../src/application/revoke-access.ts";
-import type { OwnerGrant, ViewerGrant } from "../../src/domain/access.ts";
+import {
+  type AccessTarget,
+  foundSpaceAccess,
+  grant,
+} from "../../src/domain/access.ts";
 import type { Draft, DraftId } from "../../src/domain/draft.ts";
 import { parseEmail } from "../../src/domain/email.ts";
 import {
@@ -17,72 +19,68 @@ import { inMemoryStore } from "./in-memory-store.ts";
 
 const owner = unwrap(parseEmail("owner@example.com"));
 const viewer = unwrap(parseEmail("viewer@example.com"));
-const space: Space = {
-  slug: unwrap(parseSpaceSlug("k3x9q2m7a1b4")),
-  name: unwrap(parseSpaceName("Landing pages")),
-  createdAt: new Date("2026-01-01T00:00:00Z"),
-};
-const draft: Draft = {
-  id: "draft-1" as DraftId,
-  spaceId: space.slug,
-  label: "Hero v2",
-  source: "upload",
-  files: [],
-  createdAt: new Date("2026-01-02T00:00:00Z"),
-};
-const ownerGrant: OwnerGrant = {
-  email: owner,
-  scope: "space",
-  space: space.slug,
-  role: "owner",
-};
-const orphanDraft: Draft = {
-  ...draft,
-  id: "draft-orphan" as DraftId,
-  spaceId: unwrap(parseSpaceSlug("zzzzzzzzzzzz")),
-};
 
-const spaceGrant: ViewerGrant = {
-  email: viewer,
-  scope: "space",
-  space: space.slug,
-  role: "viewer",
-};
-const draftGrant: ViewerGrant = {
-  email: viewer,
-  scope: "draft",
-  draft: draft.id,
-  role: "viewer",
-};
+function space(slug: string): Space {
+  return {
+    slug: unwrap(parseSpaceSlug(slug)),
+    name: unwrap(parseSpaceName("Landing pages")),
+    createdAt: new Date("2026-01-01T00:00:00Z"),
+  };
+}
 
-function setup(initialGrants: ViewerGrant[] = []) {
+function draftOf(id: string, spaceOf: Space): Draft {
+  return {
+    id: id as DraftId,
+    spaceId: spaceOf.slug,
+    label: "Hero v2",
+    source: "upload",
+    files: [],
+    createdAt: new Date("2026-01-02T00:00:00Z"),
+  };
+}
+
+const landing = space("k3x9q2m7a1b4");
+const pricing = space("a1b2c3d4e5f6");
+const missingSpace = space("zzzzzzzzzzzz");
+const draft = draftOf("draft-1", landing);
+const pricingDraft = draftOf("draft-2", pricing);
+const orphanDraft = draftOf("draft-orphan", missingSpace);
+const goneDraft = "draft-gone" as DraftId;
+
+const wholeSpace: AccessTarget = { scope: "space" };
+const oneDraft: AccessTarget = { scope: "draft", draft: draft.id };
+
+function setup(sharedWithViewer: readonly AccessTarget[] = []) {
+  const landingAccess = sharedWithViewer.reduce(
+    (access, target) => unwrap(grant(access, owner, viewer, target)),
+    foundSpaceAccess(owner),
+  );
   const store = inMemoryStore({
-    spaces: [space],
-    drafts: [draft, orphanDraft],
-    grants: [ownerGrant, ...initialGrants],
+    spaces: [
+      { space: landing, access: landingAccess },
+      { space: pricing, access: foundSpaceAccess(owner) },
+    ],
+    drafts: [draft, pricingDraft, orphanDraft],
   });
-  const authorizer = spaceOwnerAuthorizer(store);
   const view = canViewDraft(store);
   return {
-    grant: grantAccess({ authorizer, access: store.access }),
-    revoke: revokeAccess({ authorizer, access: store.access }),
-    list: listMySpaces(store),
+    grant: grantAccess(store),
+    revoke: revokeAccess(store),
     view,
     viewerCanView: () => view.execute({ viewer, draft: draft.id }),
   };
 }
 
+const notFound = { ok: false, error: "space-not-found" };
+const done = { ok: true, value: undefined };
+
 describe("CanViewDraft", () => {
   test("lets a viewer granted on the space view its draft", async () => {
-    const { view } = setup([spaceGrant]);
-
-    expect(await view.execute({ viewer, draft: draft.id })).toBe(true);
+    expect(await setup([wholeSpace]).viewerCanView()).toBe(true);
   });
 
   test("denies a viewer without a grant", async () => {
-    const { view } = setup();
-
-    expect(await view.execute({ viewer, draft: draft.id })).toBe(false);
+    expect(await setup().viewerCanView()).toBe(false);
   });
 
   test("denies a missing draft, even to a space owner", async () => {
@@ -93,10 +91,12 @@ describe("CanViewDraft", () => {
     ).toBe(false);
   });
 
-  test("denies a draft whose space is missing, even to a granted viewer", async () => {
-    const { view } = setup([{ ...draftGrant, draft: orphanDraft.id }]);
+  test("denies a draft whose space is missing", async () => {
+    const { view } = setup();
 
-    expect(await view.execute({ viewer, draft: orphanDraft.id })).toBe(false);
+    expect(await view.execute({ viewer: owner, draft: orphanDraft.id })).toBe(
+      false,
+    );
   });
 });
 
@@ -107,93 +107,112 @@ describe.each([
   test("refuses a space that does not exist", async () => {
     const result = await setup()[useCase].execute({
       actor: owner,
-      grant: { ...spaceGrant, space: unwrap(parseSpaceSlug("zzzzzzzzzzzz")) },
+      space: missingSpace.slug,
+      email: viewer,
+      target: wholeSpace,
     });
 
-    expect(result).toEqual({ ok: false, error: "space-not-found" });
+    expect(result).toEqual(notFound);
   });
 
-  test("refuses a draft-scoped grant on a draft that does not exist, as a missing space", async () => {
-    const result = await setup()[useCase].execute({
-      actor: owner,
-      grant: { ...draftGrant, draft: "missing" as DraftId },
+  test("refuses an actor who does not own the space, as a missing space", async () => {
+    const result = await setup([wholeSpace])[useCase].execute({
+      actor: viewer,
+      space: landing.slug,
+      email: viewer,
+      target: wholeSpace,
     });
 
-    expect(result).toEqual({ ok: false, error: "space-not-found" });
+    expect(result).toEqual(notFound);
   });
-
-  test.each([
-    ["the space", spaceGrant],
-    ["a draft of the space", draftGrant],
-  ])(
-    "refuses an actor who does not own %s, as a missing space",
-    async (_, grant) => {
-      const result = await setup()[useCase].execute({ actor: viewer, grant });
-
-      expect(result).toEqual({ ok: false, error: "space-not-found" });
-    },
-  );
 });
 
 describe("GrantAccess", () => {
   test.each([
-    ["the whole space", spaceGrant],
-    ["one draft", draftGrant],
-  ])("lets the owner grant access to %s", async (_, grant) => {
+    ["the whole space", wholeSpace],
+    ["one draft", oneDraft],
+  ])("lets the owner grant access to %s", async (_, target) => {
     const { grant: useCase, viewerCanView } = setup();
 
-    const result = await useCase.execute({ actor: owner, grant });
+    const result = await useCase.execute({
+      actor: owner,
+      space: landing.slug,
+      email: viewer,
+      target,
+    });
 
-    expect(result).toEqual({ ok: true, value: undefined });
+    expect(result).toEqual(done);
     expect(await viewerCanView()).toBe(true);
   });
 
-  test("grants nothing when refused", async () => {
-    const { grant, viewerCanView } = setup();
+  test.each([
+    ["does not exist", goneDraft],
+    ["belongs to another space", pricingDraft.id],
+  ])("refuses a draft that %s, as a missing space", async (_, draftId) => {
+    const result = await setup().grant.execute({
+      actor: owner,
+      space: landing.slug,
+      email: viewer,
+      target: { scope: "draft", draft: draftId },
+    });
 
-    await grant.execute({ actor: viewer, grant: spaceGrant });
+    expect(result).toEqual(notFound);
+  });
+
+  test("grants nothing when refused", async () => {
+    const { grant: useCase, viewerCanView } = setup();
+
+    await useCase.execute({
+      actor: viewer,
+      space: landing.slug,
+      email: viewer,
+      target: wholeSpace,
+    });
 
     expect(await viewerCanView()).toBe(false);
   });
 });
 
 describe("RevokeAccess", () => {
-  test("lets the owner revoke a grant", async () => {
-    const { revoke, viewerCanView } = setup([draftGrant]);
+  test.each([
+    ["the whole space", wholeSpace],
+    ["one draft", oneDraft],
+  ])("lets the owner revoke access to %s", async (_, target) => {
+    const { revoke, viewerCanView } = setup([target]);
 
-    const result = await revoke.execute({ actor: owner, grant: draftGrant });
+    const result = await revoke.execute({
+      actor: owner,
+      space: landing.slug,
+      email: viewer,
+      target,
+    });
 
-    expect(result).toEqual({ ok: true, value: undefined });
+    expect(result).toEqual(done);
     expect(await viewerCanView()).toBe(false);
   });
 
-  test("succeeds on a grant that was never given", async () => {
-    const { revoke } = setup();
+  test("takes back a share of a draft that no longer exists", async () => {
+    const { revoke } = setup([{ scope: "draft", draft: goneDraft }]);
 
-    const result = await revoke.execute({ actor: owner, grant: spaceGrant });
-
-    expect(result).toEqual({ ok: true, value: undefined });
-  });
-
-  test("leaves the owner owning the space after revoking their own viewer grant", async () => {
-    const { grant, revoke, view, list } = setup();
-    const ownViewerGrant: ViewerGrant = { ...spaceGrant, email: owner };
-    await grant.execute({ actor: owner, grant: ownViewerGrant });
-
-    await revoke.execute({ actor: owner, grant: ownViewerGrant });
-
-    expect(await view.execute({ viewer: owner, draft: draft.id })).toBe(true);
-    expect(await list.execute({ actor: owner })).toEqual([space]);
-    expect(await grant.execute({ actor: owner, grant: spaceGrant })).toEqual({
-      ok: true,
-      value: undefined,
+    const result = await revoke.execute({
+      actor: owner,
+      space: landing.slug,
+      email: viewer,
+      target: { scope: "draft", draft: goneDraft },
     });
+
+    expect(result).toEqual(done);
   });
 
   test("revokes nothing when refused", async () => {
-    const { revoke, viewerCanView } = setup([spaceGrant]);
+    const { revoke, viewerCanView } = setup([wholeSpace]);
 
-    await revoke.execute({ actor: viewer, grant: spaceGrant });
+    await revoke.execute({
+      actor: viewer,
+      space: landing.slug,
+      email: viewer,
+      target: wholeSpace,
+    });
 
     expect(await viewerCanView()).toBe(true);
   });

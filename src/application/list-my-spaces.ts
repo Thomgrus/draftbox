@@ -1,15 +1,17 @@
-import { ownedSpaces } from "../domain/access.ts";
-import type { AccessRepository, SpaceRepository } from "./ports/driven.ts";
+import type { SpaceAccessRepository, SpaceRepository } from "./ports/driven.ts";
 import type { ListMySpaces } from "./ports/driving.ts";
 
 export function listMySpaces(deps: {
   readonly spaces: Pick<SpaceRepository, "findBySlugs">;
-  readonly access: Pick<AccessRepository, "listByEmail">;
+  readonly access: Pick<SpaceAccessRepository, "rolesOf">;
 }): ListMySpaces {
   return {
     async execute({ actor }) {
-      const grants = await deps.access.listByEmail(actor);
-      return deps.spaces.findBySlugs(ownedSpaces(actor, grants));
+      const roles = await deps.access.rolesOf(actor);
+      const owned = [...roles]
+        .filter(([, role]) => role === "owner")
+        .map(([slug]) => slug);
+      return deps.spaces.findBySlugs(owned);
     },
   };
 }
