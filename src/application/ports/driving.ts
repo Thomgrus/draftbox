@@ -1,3 +1,5 @@
+import type { ViewerGrant } from "../../domain/access.ts";
+import type { DraftId } from "../../domain/draft.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Space } from "../../domain/space.ts";
@@ -9,4 +11,29 @@ export interface CreateSpace {
   }): Promise<
     Result<Space, "creator-not-allowed" | "invalid-space-name" | "slug-taken">
   >;
+}
+
+export interface ListMySpaces {
+  execute(query: { readonly actor: Email }): Promise<readonly Space[]>;
+}
+
+export interface CanViewDraft {
+  execute(query: {
+    readonly viewer: Email;
+    readonly draft: DraftId;
+  }): Promise<boolean>;
+}
+
+export interface GrantAccess {
+  execute(command: {
+    readonly actor: Email;
+    readonly grant: ViewerGrant;
+  }): Promise<Result<void, "space-not-found">>;
+}
+
+export interface RevokeAccess {
+  execute(command: {
+    readonly actor: Email;
+    readonly grant: ViewerGrant;
+  }): Promise<Result<void, "space-not-found">>;
 }

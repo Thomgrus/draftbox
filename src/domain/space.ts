@@ -1,5 +1,4 @@
 import type { Brand } from "./brand.ts";
-import type { Email } from "./email.ts";
 import type { Result } from "./result.ts";
 
 export type SpaceSlug = Brand<string, "SpaceSlug">;
@@ -9,7 +8,6 @@ export type SpaceName = Brand<string, "SpaceName">;
 export type Space = {
   readonly slug: SpaceSlug;
   readonly name: SpaceName;
-  readonly owner: Email;
   readonly createdAt: Date;
 };
 

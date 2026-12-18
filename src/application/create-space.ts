@@ -1,4 +1,4 @@
-import { parseSpaceName } from "../domain/space.ts";
+import { parseSpaceName, type Space } from "../domain/space.ts";
 import type {
   Clock,
   CreatorAllowlist,
@@ -11,7 +11,7 @@ export function createSpace(deps: {
   readonly creators: CreatorAllowlist;
   readonly ids: IdGenerator;
   readonly clock: Clock;
-  readonly spaces: SpaceRepository;
+  readonly spaces: Pick<SpaceRepository, "insert">;
 }): CreateSpace {
   return {
     async execute({ actor, name }) {
@@ -22,14 +22,14 @@ export function createSpace(deps: {
       if (!parsedName.ok) {
         return parsedName;
       }
-      const space = {
+      const space: Space = {
         slug: deps.ids.spaceSlug(),
         name: parsedName.value,
-        owner: actor,
         createdAt: deps.clock.now(),
       };
-      const inserted = await deps.spaces.insert(space);
-      return inserted.ok ? { ok: true, value: space } : inserted;
+      const inserted = await deps.spaces.insert(space, actor);
+      if (!inserted.ok) return inserted;
+      return { ok: true, value: space };
     },
   };
 }
