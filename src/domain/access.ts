@@ -29,8 +29,8 @@ export function roleOf(access: SpaceAccess, email: Email): Role | undefined {
   return access.viewers.has(email) ? "viewer" : undefined;
 }
 
-// The owner and the viewers are the members of a space. Someone who was only shared
-// single prototypes is not one.
+// The owner and the viewers are the members of a space. Someone who was only
+// shared single prototypes is not one.
 export function isMember(access: SpaceAccess, email: Email): boolean {
   return roleOf(access, email) !== undefined;
 }
