@@ -1,0 +1,10 @@
+language js(typescript)
+
+TsAsExpression() as $assertion where {
+  not $assertion <: r"(?s).* as const",
+  register_diagnostic(
+    span = $assertion,
+    message = "Type assertion. A cast claims a type without checking anything. For a branded type such as Email, call the domain function that checks the value, such as parseEmail; inside the domain, earn the type with a type guard (input is Email). For other types, let the compiler infer or narrow.",
+    severity = "error"
+  )
+}
