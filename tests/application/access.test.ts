@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { canViewDraft } from "../../src/application/can-view-draft.ts";
+import { canViewPrototype } from "../../src/application/can-view-prototype.ts";
 import { grantAccess } from "../../src/application/grant-access.ts";
 import { revokeAccess } from "../../src/application/revoke-access.ts";
 import {
@@ -7,8 +7,8 @@ import {
   foundSpaceAccess,
   grant,
 } from "../../src/domain/access.ts";
-import type { Draft, DraftId } from "../../src/domain/draft.ts";
 import { parseEmail } from "../../src/domain/email.ts";
+import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
 import {
   parseSpaceName,
   parseSpaceSlug,
@@ -28,9 +28,9 @@ function space(slug: string): Space {
   };
 }
 
-function draftOf(id: string, spaceOf: Space): Draft {
+function prototypeOf(id: string, spaceOf: Space): Prototype {
   return {
-    id: id as DraftId,
+    id: id as PrototypeId,
     spaceId: spaceOf.slug,
     label: "Hero v2",
     source: "upload",
@@ -42,13 +42,16 @@ function draftOf(id: string, spaceOf: Space): Draft {
 const landing = space("k3x9q2m7a1b4");
 const pricing = space("a1b2c3d4e5f6");
 const missingSpace = space("zzzzzzzzzzzz");
-const draft = draftOf("draft-1", landing);
-const pricingDraft = draftOf("draft-2", pricing);
-const orphanDraft = draftOf("draft-orphan", missingSpace);
-const goneDraft = "draft-gone" as DraftId;
+const prototype = prototypeOf("prototype-1", landing);
+const pricingPrototype = prototypeOf("prototype-2", pricing);
+const orphanPrototype = prototypeOf("prototype-orphan", missingSpace);
+const gonePrototype = "prototype-gone" as PrototypeId;
 
 const wholeSpace: AccessTarget = { scope: "space" };
-const oneDraft: AccessTarget = { scope: "draft", draft: draft.id };
+const onePrototype: AccessTarget = {
+  scope: "prototype",
+  prototypeId: prototype.id,
+};
 
 function setup(sharedWithViewer: readonly AccessTarget[] = []) {
   const landingAccess = sharedWithViewer.reduce(
@@ -60,22 +63,22 @@ function setup(sharedWithViewer: readonly AccessTarget[] = []) {
       { space: landing, access: landingAccess },
       { space: pricing, access: foundSpaceAccess(owner) },
     ],
-    drafts: [draft, pricingDraft, orphanDraft],
+    prototypes: [prototype, pricingPrototype, orphanPrototype],
   });
-  const view = canViewDraft(store);
+  const view = canViewPrototype(store);
   return {
     grant: grantAccess(store),
     revoke: revokeAccess(store),
     view,
-    viewerCanView: () => view.execute({ viewer, draft: draft.id }),
+    viewerCanView: () => view.execute({ viewer, prototypeId: prototype.id }),
   };
 }
 
 const notFound = { ok: false, error: "space-not-found" };
 const done = { ok: true, value: undefined };
 
-describe("CanViewDraft", () => {
-  test("lets a viewer granted on the space view its draft", async () => {
+describe("CanViewPrototype", () => {
+  test("lets a viewer granted on the space view its prototype", async () => {
     expect(await setup([wholeSpace]).viewerCanView()).toBe(true);
   });
 
@@ -83,20 +86,23 @@ describe("CanViewDraft", () => {
     expect(await setup().viewerCanView()).toBe(false);
   });
 
-  test("denies a missing draft, even to a space owner", async () => {
+  test("denies a missing prototype, even to a space owner", async () => {
     const { view } = setup();
 
     expect(
-      await view.execute({ viewer: owner, draft: "missing" as DraftId }),
+      await view.execute({
+        viewer: owner,
+        prototypeId: "missing" as PrototypeId,
+      }),
     ).toBe(false);
   });
 
-  test("denies a draft whose space is missing", async () => {
+  test("denies a prototype whose space is missing", async () => {
     const { view } = setup();
 
-    expect(await view.execute({ viewer: owner, draft: orphanDraft.id })).toBe(
-      false,
-    );
+    expect(
+      await view.execute({ viewer: owner, prototypeId: orphanPrototype.id }),
+    ).toBe(false);
   });
 });
 
@@ -130,7 +136,7 @@ describe.each([
 describe("GrantAccess", () => {
   test.each([
     ["the whole space", wholeSpace],
-    ["one draft", oneDraft],
+    ["one prototype", onePrototype],
   ])("lets the owner grant access to %s", async (_, target) => {
     const { grant: useCase, viewerCanView } = setup();
 
@@ -146,18 +152,21 @@ describe("GrantAccess", () => {
   });
 
   test.each([
-    ["does not exist", goneDraft],
-    ["belongs to another space", pricingDraft.id],
-  ])("refuses a draft that %s, as a missing space", async (_, draftId) => {
-    const result = await setup().grant.execute({
-      actor: owner,
-      space: landing.slug,
-      email: viewer,
-      target: { scope: "draft", draft: draftId },
-    });
+    ["does not exist", gonePrototype],
+    ["belongs to another space", pricingPrototype.id],
+  ])(
+    "refuses a prototype that %s, as a missing space",
+    async (_, prototypeId) => {
+      const result = await setup().grant.execute({
+        actor: owner,
+        space: landing.slug,
+        email: viewer,
+        target: { scope: "prototype", prototypeId },
+      });
 
-    expect(result).toEqual(notFound);
-  });
+      expect(result).toEqual(notFound);
+    },
+  );
 
   test("grants nothing when refused", async () => {
     const { grant: useCase, viewerCanView } = setup();
@@ -176,7 +185,7 @@ describe("GrantAccess", () => {
 describe("RevokeAccess", () => {
   test.each([
     ["the whole space", wholeSpace],
-    ["one draft", oneDraft],
+    ["one prototype", onePrototype],
   ])("lets the owner revoke access to %s", async (_, target) => {
     const { revoke, viewerCanView } = setup([target]);
 
@@ -191,14 +200,16 @@ describe("RevokeAccess", () => {
     expect(await viewerCanView()).toBe(false);
   });
 
-  test("takes back a share of a draft that no longer exists", async () => {
-    const { revoke } = setup([{ scope: "draft", draft: goneDraft }]);
+  test("takes back a share of a prototype that no longer exists", async () => {
+    const { revoke } = setup([
+      { scope: "prototype", prototypeId: gonePrototype },
+    ]);
 
     const result = await revoke.execute({
       actor: owner,
       space: landing.slug,
       email: viewer,
-      target: { scope: "draft", draft: goneDraft },
+      target: { scope: "prototype", prototypeId: gonePrototype },
     });
 
     expect(result).toEqual(done);
