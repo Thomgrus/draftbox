@@ -1,24 +1,18 @@
 import { canViewDraft as allowsViewing } from "../domain/access.ts";
-import type {
-  AccessRepository,
-  DraftRepository,
-  SpaceRepository,
-} from "./ports/driven.ts";
+import type { DraftRepository, SpaceAccessRepository } from "./ports/driven.ts";
 import type { CanViewDraft } from "./ports/driving.ts";
 
 export function canViewDraft(deps: {
-  readonly spaces: Pick<SpaceRepository, "findBySlug">;
   readonly drafts: Pick<DraftRepository, "findById">;
-  readonly access: Pick<AccessRepository, "listByEmail">;
+  readonly access: Pick<SpaceAccessRepository, "find">;
 }): CanViewDraft {
   return {
     async execute({ viewer, draft: draftId }) {
       const draft = await deps.drafts.findById(draftId);
       if (draft === undefined) return false;
-      const space = await deps.spaces.findBySlug(draft.spaceId);
-      if (space === undefined) return false;
-      const grants = await deps.access.listByEmail(viewer);
-      return allowsViewing(draft, viewer, grants);
+      const access = await deps.access.find(draft.spaceId);
+      if (access === undefined) return false;
+      return allowsViewing(access, draft.id, viewer);
     },
   };
 }

@@ -1,17 +1,18 @@
-import type { SpaceOwnerAuthorizer } from "./authorize-space-owner.ts";
-import type { AccessRepository } from "./ports/driven.ts";
+import { revoke } from "../domain/access.ts";
+import type { SpaceAccessRepository } from "./ports/driven.ts";
 import type { RevokeAccess } from "./ports/driving.ts";
 
 export function revokeAccess(deps: {
-  readonly authorizer: SpaceOwnerAuthorizer;
-  readonly access: Pick<AccessRepository, "delete">;
+  readonly access: Pick<SpaceAccessRepository, "update">;
 }): RevokeAccess {
   return {
-    async execute({ actor, grant }) {
-      const authorized = await deps.authorizer.authorize(actor, grant);
-      if (!authorized.ok) return authorized;
-      await deps.access.delete(grant);
-      return authorized;
+    // A draft-scoped revocation does not look the draft up, so a share of a
+    // deleted draft can still be taken back.
+    async execute({ actor, space, email, target }) {
+      const updated = await deps.access.update(space, (current) =>
+        revoke(current, actor, email, target),
+      );
+      return updated.ok ? updated : { ok: false, error: "space-not-found" };
     },
   };
 }
