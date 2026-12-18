@@ -11,7 +11,8 @@ export type AccessTarget =
 
 // Who can do what on one space. A space always has its one owner, because
 // this type cannot be written without one. An owner who also appears in
-// viewers is still the owner.
+// viewers is still the owner, but grant never puts them there: viewers is
+// stored and shown as it is, so it lists only people who are viewers.
 export type SpaceAccess = {
   readonly owner: Email;
   readonly viewers: ReadonlySet<Email>;
@@ -28,7 +29,7 @@ export function roleOf(access: SpaceAccess, email: Email): Role | undefined {
   return access.viewers.has(email) ? "viewer" : undefined;
 }
 
-// Owners and viewers are the members of a space. Someone who was only shared
+// The owner and the viewers are the members of a space. Someone who was only shared
 // single prototypes is not one.
 export function isMember(access: SpaceAccess, email: Email): boolean {
   return roleOf(access, email) !== undefined;
