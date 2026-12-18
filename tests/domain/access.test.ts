@@ -1,24 +1,27 @@
 import { describe, expect, test } from "vitest";
 import {
   type AccessTarget,
-  canViewDraft,
+  canViewPrototype,
   foundSpaceAccess,
   grant,
   revoke,
   roleOf,
   type SpaceAccess,
 } from "../../src/domain/access.ts";
-import type { DraftId } from "../../src/domain/draft.ts";
 import { type Email, parseEmail } from "../../src/domain/email.ts";
+import type { PrototypeId } from "../../src/domain/prototype.ts";
 import { unwrap } from "../unwrap.ts";
 
 const owner = unwrap(parseEmail("owner@example.com"));
 const viewer = unwrap(parseEmail("viewer@example.com"));
 const outsider = unwrap(parseEmail("outsider@example.com"));
-const draft = "draft-1" as DraftId;
-const otherDraft = "draft-2" as DraftId;
+const prototypeId = "prototype-1" as PrototypeId;
+const otherPrototypeId = "prototype-2" as PrototypeId;
 const wholeSpace: AccessTarget = { scope: "space" };
-const oneDraft: AccessTarget = { scope: "draft", draft };
+const onePrototype: AccessTarget = {
+  scope: "prototype",
+  prototypeId,
+};
 
 const founded = foundSpaceAccess(owner);
 
@@ -33,25 +36,25 @@ function revoked(access: SpaceAccess, email: Email, target: AccessTarget) {
 describe("foundSpaceAccess", () => {
   test("makes the founder the only one who can view", () => {
     expect(roleOf(founded, owner)).toBe("owner");
-    expect(canViewDraft(founded, draft, owner)).toBe(true);
-    expect(canViewDraft(founded, draft, viewer)).toBe(false);
+    expect(canViewPrototype(founded, prototypeId, owner)).toBe(true);
+    expect(canViewPrototype(founded, prototypeId, viewer)).toBe(false);
   });
 });
 
-describe("canViewDraft", () => {
-  test("lets a viewer of the space see every draft", () => {
+describe("canViewPrototype", () => {
+  test("lets a viewer of the space see every prototype", () => {
     const access = granted(founded, viewer, wholeSpace);
 
-    expect(canViewDraft(access, draft, viewer)).toBe(true);
-    expect(canViewDraft(access, otherDraft, viewer)).toBe(true);
+    expect(canViewPrototype(access, prototypeId, viewer)).toBe(true);
+    expect(canViewPrototype(access, otherPrototypeId, viewer)).toBe(true);
   });
 
-  test("lets someone shared one draft see only that draft", () => {
-    const access = granted(founded, viewer, oneDraft);
+  test("lets someone shared one prototype see only that prototype", () => {
+    const access = granted(founded, viewer, onePrototype);
 
-    expect(canViewDraft(access, draft, viewer)).toBe(true);
-    expect(canViewDraft(access, otherDraft, viewer)).toBe(false);
-    expect(canViewDraft(access, draft, outsider)).toBe(false);
+    expect(canViewPrototype(access, prototypeId, viewer)).toBe(true);
+    expect(canViewPrototype(access, otherPrototypeId, viewer)).toBe(false);
+    expect(canViewPrototype(access, prototypeId, outsider)).toBe(false);
   });
 });
 
@@ -91,7 +94,7 @@ describe("revoke", () => {
     );
 
     expect(roleOf(access, viewer)).toBeUndefined();
-    expect(canViewDraft(access, draft, viewer)).toBe(false);
+    expect(canViewPrototype(access, prototypeId, viewer)).toBe(false);
   });
 
   test("leaves an owner's role in place", () => {
@@ -100,37 +103,37 @@ describe("revoke", () => {
     expect(roleOf(access, owner)).toBe("owner");
   });
 
-  test("takes a draft share back", () => {
+  test("takes a prototype share back", () => {
     const access = revoked(
-      granted(founded, viewer, oneDraft),
+      granted(founded, viewer, onePrototype),
       viewer,
-      oneDraft,
+      onePrototype,
     );
 
-    expect(canViewDraft(access, draft, viewer)).toBe(false);
+    expect(canViewPrototype(access, prototypeId, viewer)).toBe(false);
   });
 
-  test("leaves draft shares in place when it takes a space role back", () => {
+  test("leaves prototype shares in place when it takes a space role back", () => {
     const shared = granted(
-      granted(founded, viewer, oneDraft),
+      granted(founded, viewer, onePrototype),
       viewer,
       wholeSpace,
     );
 
     const access = revoked(shared, viewer, wholeSpace);
 
-    expect(canViewDraft(access, draft, viewer)).toBe(true);
-    expect(canViewDraft(access, otherDraft, viewer)).toBe(false);
+    expect(canViewPrototype(access, prototypeId, viewer)).toBe(true);
+    expect(canViewPrototype(access, otherPrototypeId, viewer)).toBe(false);
   });
 
-  test("leaves a space role in place when it takes a draft share back", () => {
+  test("leaves a space role in place when it takes a prototype share back", () => {
     const shared = granted(
-      granted(founded, viewer, oneDraft),
+      granted(founded, viewer, onePrototype),
       viewer,
       wholeSpace,
     );
 
-    const access = revoked(shared, viewer, oneDraft);
+    const access = revoked(shared, viewer, onePrototype);
 
     expect(roleOf(access, viewer)).toBe("viewer");
   });

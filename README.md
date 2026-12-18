@@ -1,2 +1,2 @@
 # draftbox
-Private sharing of website prototypes and drafts, grouped in spaces, with Google OAuth access.
+Private sharing of website prototypes, grouped in spaces, with Google OAuth access.

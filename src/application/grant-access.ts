@@ -1,16 +1,19 @@
 import { grant } from "../domain/access.ts";
-import type { DraftRepository, SpaceAccessRepository } from "./ports/driven.ts";
+import type {
+  PrototypeRepository,
+  SpaceAccessRepository,
+} from "./ports/driven.ts";
 import type { GrantAccess } from "./ports/driving.ts";
 
 export function grantAccess(deps: {
-  readonly drafts: Pick<DraftRepository, "findById">;
+  readonly prototypes: Pick<PrototypeRepository, "findById">;
   readonly access: Pick<SpaceAccessRepository, "update">;
 }): GrantAccess {
   return {
     async execute({ actor, space, email, target }) {
-      if (target.scope === "draft") {
-        const draft = await deps.drafts.findById(target.draft);
-        if (draft?.spaceId !== space) {
+      if (target.scope === "prototype") {
+        const prototype = await deps.prototypes.findById(target.prototypeId);
+        if (prototype?.spaceId !== space) {
           return { ok: false, error: "space-not-found" };
         }
       }

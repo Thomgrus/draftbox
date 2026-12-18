@@ -1,6 +1,6 @@
 import type { Role, SpaceAccess } from "../../domain/access.ts";
-import type { Draft, DraftId } from "../../domain/draft.ts";
 import type { Email } from "../../domain/email.ts";
+import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 
@@ -26,13 +26,13 @@ export interface SpaceAccessRepository {
     space: SpaceSlug,
     change: (current: SpaceAccess) => Result<SpaceAccess, E>,
   ): Promise<Result<void, E | "space-not-found">>;
-  // The role email holds on each space it is a member of. Draft shares are
+  // The role email holds on each space it is a member of. Prototype shares are
   // not listed.
   rolesOf(email: Email): Promise<ReadonlyMap<SpaceSlug, Role>>;
 }
 
-export interface DraftRepository {
-  findById(id: DraftId): Promise<Draft | undefined>;
+export interface PrototypeRepository {
+  findById(id: PrototypeId): Promise<Prototype | undefined>;
 }
 
 export interface Clock {

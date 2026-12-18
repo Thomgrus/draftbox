@@ -1,5 +1,5 @@
 import type {
-  DraftRepository,
+  PrototypeRepository,
   SpaceAccessRepository,
   SpaceRepository,
 } from "../../src/application/ports/driven.ts";
@@ -8,7 +8,7 @@ import {
   roleOf,
   type SpaceAccess,
 } from "../../src/domain/access.ts";
-import type { Draft } from "../../src/domain/draft.ts";
+import type { Prototype } from "../../src/domain/prototype.ts";
 import type { Space, SpaceSlug } from "../../src/domain/space.ts";
 
 type StoredSpace = { readonly space: Space; access: SpaceAccess };
@@ -17,17 +17,17 @@ type StoredSpace = { readonly space: Space; access: SpaceAccess };
 export function inMemoryStore(
   seed: {
     readonly spaces?: readonly StoredSpace[];
-    readonly drafts?: readonly Draft[];
+    readonly prototypes?: readonly Prototype[];
   } = {},
 ): {
   readonly spaces: SpaceRepository;
   readonly access: SpaceAccessRepository;
-  readonly drafts: DraftRepository;
+  readonly prototypes: PrototypeRepository;
 } {
   const stored = new Map<SpaceSlug, StoredSpace>(
     (seed.spaces ?? []).map((entry) => [entry.space.slug, { ...entry }]),
   );
-  const drafts = seed.drafts ?? [];
+  const prototypes = seed.prototypes ?? [];
   return {
     spaces: {
       async insert(space, access) {
@@ -57,8 +57,8 @@ export function inMemoryStore(
         return roles;
       },
     },
-    drafts: {
-      findById: async (id) => drafts.find((d) => d.id === id),
+    prototypes: {
+      findById: async (id) => prototypes.find((p) => p.id === id),
     },
   };
 }

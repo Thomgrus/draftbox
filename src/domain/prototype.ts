@@ -2,27 +2,27 @@ import type { Brand } from "./brand.ts";
 import type { Result } from "./result.ts";
 import type { SpaceSlug } from "./space.ts";
 
-export type DraftId = Brand<string, "DraftId">;
+export type PrototypeId = Brand<string, "PrototypeId">;
 
-export type DraftFilePath = Brand<string, "DraftFilePath">;
+export type PrototypeFilePath = Brand<string, "PrototypeFilePath">;
 
-type DraftFile = {
-  readonly path: DraftFilePath;
+type PrototypeFile = {
+  readonly path: PrototypeFilePath;
   readonly contentType: string;
 };
 
-export type Draft = {
-  readonly id: DraftId;
+export type Prototype = {
+  readonly id: PrototypeId;
   readonly spaceId: SpaceSlug;
   readonly label: string;
   readonly source: string;
-  readonly files: readonly DraftFile[];
+  readonly files: readonly PrototypeFile[];
   readonly createdAt: Date;
 };
 
-export function parseDraftFilePath(
+export function parsePrototypeFilePath(
   input: string,
-): Result<DraftFilePath, "invalid-draft-file-path"> {
+): Result<PrototypeFilePath, "invalid-prototype-file-path"> {
   const isRelativeAndContained =
     !input.includes("\\") &&
     input
@@ -31,6 +31,6 @@ export function parseDraftFilePath(
         (segment) => segment !== "" && segment !== "." && segment !== "..",
       );
   return isRelativeAndContained
-    ? { ok: true, value: input as DraftFilePath }
-    : { ok: false, error: "invalid-draft-file-path" };
+    ? { ok: true, value: input as PrototypeFilePath }
+    : { ok: false, error: "invalid-prototype-file-path" };
 }
