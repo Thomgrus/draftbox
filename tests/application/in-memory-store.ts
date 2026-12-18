@@ -27,7 +27,7 @@ export function inMemoryStore(
   const stored = new Map<SpaceSlug, StoredSpace>(
     (seed.spaces ?? []).map((entry) => [entry.space.slug, { ...entry }]),
   );
-  const prototypes = seed.prototypes ?? [];
+  const prototypes = [...(seed.prototypes ?? [])];
   return {
     spaces: {
       async insert(space, access) {
@@ -58,7 +58,16 @@ export function inMemoryStore(
       },
     },
     prototypes: {
+      async insert(prototype) {
+        if (prototypes.some((p) => p.id === prototype.id)) {
+          return { ok: false, error: "prototype-id-taken" };
+        }
+        prototypes.push(prototype);
+        return { ok: true, value: undefined };
+      },
       findById: async (id) => prototypes.find((p) => p.id === id),
+      findBySpace: async (space) =>
+        prototypes.filter((p) => p.spaceId === space),
     },
   };
 }

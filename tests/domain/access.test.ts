@@ -1,22 +1,24 @@
 import { describe, expect, test } from "vitest";
 import {
   type AccessTarget,
+  canManageSpace,
   canViewPrototype,
   foundSpaceAccess,
   grant,
+  isMember,
   revoke,
   roleOf,
   type SpaceAccess,
 } from "../../src/domain/access.ts";
 import { type Email, parseEmail } from "../../src/domain/email.ts";
-import type { PrototypeId } from "../../src/domain/prototype.ts";
+import { parsePrototypeId } from "../../src/domain/prototype.ts";
 import { unwrap } from "../unwrap.ts";
 
 const owner = unwrap(parseEmail("owner@example.com"));
 const viewer = unwrap(parseEmail("viewer@example.com"));
 const outsider = unwrap(parseEmail("outsider@example.com"));
-const prototypeId = "prototype-1" as PrototypeId;
-const otherPrototypeId = "prototype-2" as PrototypeId;
+const prototypeId = unwrap(parsePrototypeId("p1aaaaaaaaaa"));
+const otherPrototypeId = unwrap(parsePrototypeId("p2aaaaaaaaaa"));
 const wholeSpace: AccessTarget = { scope: "space" };
 const onePrototype: AccessTarget = {
   scope: "prototype",
@@ -38,6 +40,32 @@ describe("foundSpaceAccess", () => {
     expect(roleOf(founded, owner)).toBe("owner");
     expect(canViewPrototype(founded, prototypeId, owner)).toBe(true);
     expect(canViewPrototype(founded, prototypeId, viewer)).toBe(false);
+  });
+});
+
+describe("isMember", () => {
+  test("counts owners and viewers of the space", () => {
+    const access = granted(founded, viewer, wholeSpace);
+
+    expect(isMember(access, owner)).toBe(true);
+    expect(isMember(access, viewer)).toBe(true);
+  });
+
+  test("leaves out someone who was only shared one prototype", () => {
+    const access = granted(founded, viewer, onePrototype);
+
+    expect(isMember(access, viewer)).toBe(false);
+    expect(isMember(access, outsider)).toBe(false);
+  });
+});
+
+describe("canManageSpace", () => {
+  test("lets an owner manage the space, not a viewer or an outsider", () => {
+    const access = granted(founded, viewer, wholeSpace);
+
+    expect(canManageSpace(access, owner)).toBe(true);
+    expect(canManageSpace(access, viewer)).toBe(false);
+    expect(canManageSpace(access, outsider)).toBe(false);
   });
 });
 

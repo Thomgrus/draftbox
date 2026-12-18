@@ -32,7 +32,12 @@ export interface SpaceAccessRepository {
 }
 
 export interface PrototypeRepository {
+  // Stores nothing when a prototype already has this id. The caller has
+  // checked that the prototype's space exists.
+  insert(prototype: Prototype): Promise<Result<void, "prototype-id-taken">>;
   findById(id: PrototypeId): Promise<Prototype | undefined>;
+  // In no particular order. Empty when no space has this slug.
+  findBySpace(space: SpaceSlug): Promise<readonly Prototype[]>;
 }
 
 export interface Clock {
@@ -41,6 +46,7 @@ export interface Clock {
 
 export interface IdGenerator {
   spaceSlug(): SpaceSlug;
+  prototypeId(): PrototypeId;
 }
 
 export interface CreatorAllowlist {
