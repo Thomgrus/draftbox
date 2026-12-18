@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
   type AccessTarget,
+  canManageSpace,
   canViewPrototype,
   foundSpaceAccess,
   grant,
+  isMember,
   revoke,
   roleOf,
   type SpaceAccess,
@@ -38,6 +40,32 @@ describe("foundSpaceAccess", () => {
     expect(roleOf(founded, owner)).toBe("owner");
     expect(canViewPrototype(founded, prototypeId, owner)).toBe(true);
     expect(canViewPrototype(founded, prototypeId, viewer)).toBe(false);
+  });
+});
+
+describe("isMember", () => {
+  test("counts owners and viewers of the space", () => {
+    const access = granted(founded, viewer, wholeSpace);
+
+    expect(isMember(access, owner)).toBe(true);
+    expect(isMember(access, viewer)).toBe(true);
+  });
+
+  test("leaves out someone who was only shared one prototype", () => {
+    const access = granted(founded, viewer, onePrototype);
+
+    expect(isMember(access, viewer)).toBe(false);
+    expect(isMember(access, outsider)).toBe(false);
+  });
+});
+
+describe("canManageSpace", () => {
+  test("lets an owner manage the space, not a viewer or an outsider", () => {
+    const access = granted(founded, viewer, wholeSpace);
+
+    expect(canManageSpace(access, owner)).toBe(true);
+    expect(canManageSpace(access, viewer)).toBe(false);
+    expect(canManageSpace(access, outsider)).toBe(false);
   });
 });
 
