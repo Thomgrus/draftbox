@@ -13,4 +13,11 @@ hooks {
       }
     }
   }
+  ["pre-push"] {
+    steps {
+      ["mutate"] {
+        check = "mise run mutate"
+      }
+    }
+  }
 }
