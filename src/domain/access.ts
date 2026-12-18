@@ -34,14 +34,25 @@ export function roleOf(access: SpaceAccess, email: Email): Role | undefined {
   return access.members.get(email);
 }
 
+// Owners and viewers are the members of a space. Someone who was only shared
+// single prototypes is not one.
+export function isMember(access: SpaceAccess, email: Email): boolean {
+  return roleOf(access, email) !== undefined;
+}
+
+// Managing a space is sharing it and adding prototypes to it. Only its owners
+// do.
+export function canManageSpace(access: SpaceAccess, email: Email): boolean {
+  return roleOf(access, email) === "owner";
+}
+
 export function canViewPrototype(
   access: SpaceAccess,
   prototypeId: PrototypeId,
   viewer: Email,
 ): boolean {
-  // Owners and viewers of the space both see its prototypes.
   return (
-    roleOf(access, viewer) !== undefined ||
+    isMember(access, viewer) ||
     access.prototypeViewers.get(prototypeId)?.has(viewer) === true
   );
 }
@@ -55,10 +66,9 @@ export function grant(
   email: Email,
   target: AccessTarget,
 ): Result<SpaceAccess, "not-owner"> {
-  if (roleOf(access, actor) !== "owner")
-    return { ok: false, error: "not-owner" };
+  if (!canManageSpace(access, actor)) return { ok: false, error: "not-owner" };
   if (target.scope === "space") {
-    if (roleOf(access, email) !== undefined) return { ok: true, value: access };
+    if (isMember(access, email)) return { ok: true, value: access };
     const members = new Map(access.members).set(email, "viewer");
     return { ok: true, value: { ...access, members } };
   }
@@ -81,8 +91,7 @@ export function revoke(
   email: Email,
   target: AccessTarget,
 ): Result<SpaceAccess, "not-owner"> {
-  if (roleOf(access, actor) !== "owner")
-    return { ok: false, error: "not-owner" };
+  if (!canManageSpace(access, actor)) return { ok: false, error: "not-owner" };
   if (target.scope === "space") {
     if (roleOf(access, email) !== "viewer") return { ok: true, value: access };
     const members = new Map(access.members);

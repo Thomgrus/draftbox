@@ -1,4 +1,4 @@
-import { canViewPrototype, roleOf } from "../domain/access.ts";
+import { canViewPrototype, isMember } from "../domain/access.ts";
 import type {
   PrototypeRepository,
   SpaceAccessRepository,
@@ -19,7 +19,7 @@ export function listSpacePrototypes(deps: {
       const visible = prototypes.filter((prototype) =>
         canViewPrototype(access, prototype.id, actor),
       );
-      if (visible.length === 0 && roleOf(access, actor) === undefined) {
+      if (visible.length === 0 && !isMember(access, actor)) {
         return { ok: false, error: "space-not-found" };
       }
       return {

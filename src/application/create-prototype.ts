@@ -1,4 +1,4 @@
-import { roleOf } from "../domain/access.ts";
+import { canManageSpace } from "../domain/access.ts";
 import { type Prototype, parsePrototypeLabel } from "../domain/prototype.ts";
 import type {
   Clock,
@@ -19,7 +19,7 @@ export function createPrototype(deps: {
       // Nothing removes an owner or a space, so this check still holds when
       // the prototype is stored.
       const access = await deps.access.find(space);
-      if (access === undefined || roleOf(access, actor) !== "owner") {
+      if (access === undefined || !canManageSpace(access, actor)) {
         return { ok: false, error: "space-not-found" };
       }
       const parsedLabel = parsePrototypeLabel(label);
