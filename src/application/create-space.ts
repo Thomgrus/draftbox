@@ -10,7 +10,7 @@ import type { CreateSpace } from "./ports/driving.ts";
 
 export function createSpace(deps: {
   readonly creators: CreatorAllowlist;
-  readonly ids: IdGenerator;
+  readonly ids: Pick<IdGenerator, "spaceSlug">;
   readonly clock: Clock;
   readonly spaces: Pick<SpaceRepository, "insert">;
 }): CreateSpace {

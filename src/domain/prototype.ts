@@ -4,21 +4,42 @@ import type { SpaceSlug } from "./space.ts";
 
 export type PrototypeId = Brand<string, "PrototypeId">;
 
+export type PrototypeLabel = Brand<string, "PrototypeLabel">;
+
 export type PrototypeFilePath = Brand<string, "PrototypeFilePath">;
 
-type PrototypeFile = {
-  readonly path: PrototypeFilePath;
-  readonly contentType: string;
-};
-
+// What links and access grants point to. It stays the same while the site it
+// shows is replaced.
 export type Prototype = {
   readonly id: PrototypeId;
   readonly spaceId: SpaceSlug;
-  readonly label: string;
-  readonly source: string;
-  readonly files: readonly PrototypeFile[];
+  readonly label: PrototypeLabel;
   readonly createdAt: Date;
 };
+
+// A prototype is served from a subdomain named after its id, so that the
+// root-relative links of its pages resolve inside it. The id therefore has to
+// be a valid DNS label.
+const PROTOTYPE_ID_FORMAT = /^[a-z0-9]{12}$/;
+
+export function parsePrototypeId(
+  input: string,
+): Result<PrototypeId, "invalid-prototype-id"> {
+  return PROTOTYPE_ID_FORMAT.test(input)
+    ? { ok: true, value: input as PrototypeId }
+    : { ok: false, error: "invalid-prototype-id" };
+}
+
+const PROTOTYPE_LABEL_MAX_LENGTH = 100;
+
+export function parsePrototypeLabel(
+  input: string,
+): Result<PrototypeLabel, "invalid-prototype-label"> {
+  const label = input.trim();
+  return label.length > 0 && label.length <= PROTOTYPE_LABEL_MAX_LENGTH
+    ? { ok: true, value: label as PrototypeLabel }
+    : { ok: false, error: "invalid-prototype-label" };
+}
 
 export function parsePrototypeFilePath(
   input: string,

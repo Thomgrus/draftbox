@@ -9,14 +9,14 @@ import {
   type SpaceAccess,
 } from "../../src/domain/access.ts";
 import { type Email, parseEmail } from "../../src/domain/email.ts";
-import type { PrototypeId } from "../../src/domain/prototype.ts";
+import { parsePrototypeId } from "../../src/domain/prototype.ts";
 import { unwrap } from "../unwrap.ts";
 
 const owner = unwrap(parseEmail("owner@example.com"));
 const viewer = unwrap(parseEmail("viewer@example.com"));
 const outsider = unwrap(parseEmail("outsider@example.com"));
-const prototypeId = "prototype-1" as PrototypeId;
-const otherPrototypeId = "prototype-2" as PrototypeId;
+const prototypeId = unwrap(parsePrototypeId("p1aaaaaaaaaa"));
+const otherPrototypeId = unwrap(parsePrototypeId("p2aaaaaaaaaa"));
 const wholeSpace: AccessTarget = { scope: "space" };
 const onePrototype: AccessTarget = {
   scope: "prototype",

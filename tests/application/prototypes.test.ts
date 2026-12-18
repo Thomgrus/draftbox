@@ -1,0 +1,199 @@
+import { describe, expect, test } from "vitest";
+import { canViewPrototype } from "../../src/application/can-view-prototype.ts";
+import { createPrototype } from "../../src/application/create-prototype.ts";
+import { grantAccess } from "../../src/application/grant-access.ts";
+import { listSpacePrototypes } from "../../src/application/list-space-prototypes.ts";
+import { foundSpaceAccess, grant } from "../../src/domain/access.ts";
+import { type Email, parseEmail } from "../../src/domain/email.ts";
+import { parsePrototypeId } from "../../src/domain/prototype.ts";
+import {
+  parseSpaceName,
+  parseSpaceSlug,
+  type Space,
+} from "../../src/domain/space.ts";
+import { unwrap } from "../unwrap.ts";
+import { inMemoryStore } from "./in-memory-store.ts";
+
+const owner = unwrap(parseEmail("owner@example.com"));
+const member = unwrap(parseEmail("member@example.com"));
+const guest = unwrap(parseEmail("guest@example.com"));
+const stranger = unwrap(parseEmail("stranger@example.com"));
+
+function space(slug: string): Space {
+  return {
+    slug: unwrap(parseSpaceSlug(slug)),
+    name: unwrap(parseSpaceName("Landing pages")),
+    createdAt: new Date("2026-01-01T00:00:00Z"),
+  };
+}
+
+const landing = space("k3x9q2m7a1b4");
+const missingSpace = space("zzzzzzzzzzzz");
+
+const firstId = unwrap(parsePrototypeId("p1aaaaaaaaaa"));
+const secondId = unwrap(parsePrototypeId("p2aaaaaaaaaa"));
+const thirdId = unwrap(parsePrototypeId("p3aaaaaaaaaa"));
+
+const january = new Date("2026-01-10T00:00:00Z");
+const february = new Date("2026-02-10T00:00:00Z");
+const march = new Date("2026-03-10T00:00:00Z");
+
+const notFound = { ok: false, error: "space-not-found" };
+
+// Each created prototype takes the next id and the next date.
+function setup(
+  ids = [firstId, secondId, thirdId],
+  dates = [january, february, march],
+) {
+  const store = inMemoryStore({
+    spaces: [
+      {
+        space: landing,
+        access: unwrap(
+          grant(foundSpaceAccess(owner), owner, member, { scope: "space" }),
+        ),
+      },
+    ],
+  });
+  let nextId = 0;
+  let nextDate = 0;
+  const create = createPrototype({
+    access: store.access,
+    prototypes: store.prototypes,
+    ids: {
+      prototypeId() {
+        const id = ids[nextId];
+        nextId += 1;
+        if (id === undefined) throw new Error("no prototype id left");
+        return id;
+      },
+    },
+    clock: {
+      now() {
+        const now = dates[nextDate];
+        nextDate += 1;
+        if (now === undefined) throw new Error("no date left");
+        return now;
+      },
+    },
+  });
+  const list = listSpacePrototypes(store);
+  return {
+    createAs: (actor: Email, label: string, slug = landing.slug) =>
+      create.execute({ actor, space: slug, label }),
+    listAs: (actor: Email, slug = landing.slug) =>
+      list.execute({ actor, space: slug }),
+    grant: grantAccess(store),
+    view: canViewPrototype(store),
+  };
+}
+
+describe("CreatePrototype", () => {
+  test("lets an owner add a prototype to the space", async () => {
+    const { createAs, listAs } = setup();
+    const expected = {
+      id: firstId,
+      spaceId: landing.slug,
+      label: "Hero v2",
+      createdAt: january,
+    };
+
+    const result = await createAs(owner, " Hero v2 ");
+
+    expect(result).toEqual({ ok: true, value: expected });
+    expect(await listAs(owner)).toEqual({ ok: true, value: [expected] });
+  });
+
+  test.each([
+    ["a viewer of the space", member, landing],
+    ["a stranger to the space", stranger, landing],
+    ["an actor naming a space that does not exist", owner, missingSpace],
+  ])(
+    "refuses %s, as a missing space, and creates nothing",
+    async (_, actor, target) => {
+      const { createAs, listAs } = setup();
+
+      const result = await createAs(actor, "Hero v2", target.slug);
+
+      expect(result).toEqual(notFound);
+      expect(await listAs(owner)).toEqual({ ok: true, value: [] });
+    },
+  );
+
+  test("refuses an invalid label and creates nothing", async () => {
+    const { createAs, listAs } = setup();
+
+    const result = await createAs(owner, "   ");
+
+    expect(result).toEqual({ ok: false, error: "invalid-prototype-label" });
+    expect(await listAs(owner)).toEqual({ ok: true, value: [] });
+  });
+
+  test("refuses an id that is already taken and keeps the first prototype", async () => {
+    const { createAs, listAs } = setup([firstId, firstId]);
+    const first = unwrap(await createAs(owner, "Hero v2"));
+
+    const result = await createAs(owner, "Pricing table");
+
+    expect(result).toEqual({ ok: false, error: "prototype-id-taken" });
+    expect(await listAs(owner)).toEqual({ ok: true, value: [first] });
+  });
+});
+
+describe("ListSpacePrototypes", () => {
+  test("shows a member every prototype of the space, newest first", async () => {
+    const { createAs, listAs } = setup(
+      [firstId, secondId, thirdId],
+      [february, march, january],
+    );
+    const fromFebruary = unwrap(await createAs(owner, "Hero v2"));
+    const fromMarch = unwrap(await createAs(owner, "Pricing table"));
+    const fromJanuary = unwrap(await createAs(owner, "Footer"));
+
+    expect(await listAs(member)).toEqual({
+      ok: true,
+      value: [fromMarch, fromFebruary, fromJanuary],
+    });
+  });
+
+  test("orders prototypes created at the same instant by id", async () => {
+    const { createAs, listAs } = setup([secondId, firstId], [january, january]);
+    const second = unwrap(await createAs(owner, "Hero v2"));
+    const first = unwrap(await createAs(owner, "Pricing table"));
+
+    expect(await listAs(member)).toEqual({ ok: true, value: [first, second] });
+  });
+
+  test("shows someone shared one prototype only that prototype, which they can then open", async () => {
+    const { createAs, listAs, grant: share, view } = setup();
+    await createAs(owner, "Hero v2");
+    const shared = unwrap(await createAs(owner, "Pricing table"));
+
+    await share.execute({
+      actor: owner,
+      space: landing.slug,
+      email: guest,
+      target: { scope: "prototype", prototypeId: shared.id },
+    });
+
+    expect(await listAs(guest)).toEqual({ ok: true, value: [shared] });
+    expect(await view.execute({ viewer: guest, prototypeId: shared.id })).toBe(
+      true,
+    );
+  });
+
+  test("shows a member an empty list when the space has no prototype", async () => {
+    expect(await setup().listAs(member)).toEqual({ ok: true, value: [] });
+  });
+
+  test("refuses someone who can view nothing in the space, as a missing space", async () => {
+    const { createAs, listAs } = setup();
+    await createAs(owner, "Hero v2");
+
+    expect(await listAs(stranger)).toEqual(notFound);
+  });
+
+  test("refuses a space that does not exist", async () => {
+    expect(await setup().listAs(owner, missingSpace.slug)).toEqual(notFound);
+  });
+});

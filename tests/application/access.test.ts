@@ -8,7 +8,11 @@ import {
   grant,
 } from "../../src/domain/access.ts";
 import { parseEmail } from "../../src/domain/email.ts";
-import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
+import {
+  type Prototype,
+  parsePrototypeId,
+  parsePrototypeLabel,
+} from "../../src/domain/prototype.ts";
 import {
   parseSpaceName,
   parseSpaceSlug,
@@ -30,11 +34,9 @@ function space(slug: string): Space {
 
 function prototypeOf(id: string, spaceOf: Space): Prototype {
   return {
-    id: id as PrototypeId,
+    id: unwrap(parsePrototypeId(id)),
     spaceId: spaceOf.slug,
-    label: "Hero v2",
-    source: "upload",
-    files: [],
+    label: unwrap(parsePrototypeLabel("Hero v2")),
     createdAt: new Date("2026-01-02T00:00:00Z"),
   };
 }
@@ -42,10 +44,10 @@ function prototypeOf(id: string, spaceOf: Space): Prototype {
 const landing = space("k3x9q2m7a1b4");
 const pricing = space("a1b2c3d4e5f6");
 const missingSpace = space("zzzzzzzzzzzz");
-const prototype = prototypeOf("prototype-1", landing);
-const pricingPrototype = prototypeOf("prototype-2", pricing);
-const orphanPrototype = prototypeOf("prototype-orphan", missingSpace);
-const gonePrototypeId = "prototype-gone" as PrototypeId;
+const prototype = prototypeOf("p1aaaaaaaaaa", landing);
+const pricingPrototype = prototypeOf("p2aaaaaaaaaa", pricing);
+const orphanPrototype = prototypeOf("p3aaaaaaaaaa", missingSpace);
+const gonePrototypeId = unwrap(parsePrototypeId("p4aaaaaaaaaa"));
 
 const wholeSpace: AccessTarget = { scope: "space" };
 const onePrototype: AccessTarget = {
@@ -92,7 +94,7 @@ describe("CanViewPrototype", () => {
     expect(
       await view.execute({
         viewer: owner,
-        prototypeId: "missing" as PrototypeId,
+        prototypeId: gonePrototypeId,
       }),
     ).toBe(false);
   });
