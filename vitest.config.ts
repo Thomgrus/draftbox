@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  // Only tests/: a leftover Stryker sandbox in .stryker-tmp/ holds copies of the tests.
+  // Only tests/: an interrupted or crashed Stryker run leaves its sandbox, with copies of the tests, in .stryker-tmp/.
   test: { include: ["tests/**/*.test.ts"] },
 });
