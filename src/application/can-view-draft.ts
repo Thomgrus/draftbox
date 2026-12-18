@@ -18,7 +18,7 @@ export function canViewDraft(deps: {
       const space = await deps.spaces.findBySlug(draft.spaceId);
       if (space === undefined) return false;
       const grants = await deps.access.listByEmail(viewer);
-      return allowsViewing(space, draft, viewer, grants);
+      return allowsViewing(draft, viewer, grants);
     },
   };
 }
