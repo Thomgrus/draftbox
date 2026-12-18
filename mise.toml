@@ -23,8 +23,8 @@ run = [
   "pnpm exec biome check",
   "pnpm exec depcruise src --config .dependency-cruiser.mjs --output-type err-long",
   "pnpm exec knip",
-  # Biome wraps code at the max_line_length of .editorconfig but leaves
-  # comments as written. Keep the 80 below equal to it.
+  # Biome wraps code at the lineWidth of biome.json but leaves comments as
+  # written. Keep the 80 below equal to it.
   '''git ls-files '*.ts' | xargs awk 'length > 80 && /^[[:space:]]*\/\// && !/biome-ignore/ { print FILENAME ":" FNR ": comment line is over 80 columns, rewrap it"; found = 1 } END { exit found }' ''',
 ]
 
