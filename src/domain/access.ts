@@ -27,6 +27,7 @@ export function foundSpaceAccess(owner: Email): SpaceAccess {
     members: new Map([[owner, "owner"]]),
     prototypeViewers: new Map(),
   };
+  // biome-ignore lint/plugin/no-type-assertion: the lists were just built with an owner, which is all a SpaceAccess promises
   return lists as SpaceAccess;
 }
 

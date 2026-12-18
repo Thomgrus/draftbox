@@ -22,36 +22,46 @@ export type Prototype = {
 // be a valid DNS label.
 const PROTOTYPE_ID_FORMAT = /^[a-z0-9]{12}$/;
 
+function isPrototypeId(input: string): input is PrototypeId {
+  return PROTOTYPE_ID_FORMAT.test(input);
+}
+
 export function parsePrototypeId(
   input: string,
 ): Result<PrototypeId, "invalid-prototype-id"> {
-  return PROTOTYPE_ID_FORMAT.test(input)
-    ? { ok: true, value: input as PrototypeId }
+  return isPrototypeId(input)
+    ? { ok: true, value: input }
     : { ok: false, error: "invalid-prototype-id" };
 }
 
 const PROTOTYPE_LABEL_MAX_LENGTH = 100;
 
+function isPrototypeLabel(input: string): input is PrototypeLabel {
+  return input.length > 0 && input.length <= PROTOTYPE_LABEL_MAX_LENGTH;
+}
+
 export function parsePrototypeLabel(
   input: string,
 ): Result<PrototypeLabel, "invalid-prototype-label"> {
   const label = input.trim();
-  return label.length > 0 && label.length <= PROTOTYPE_LABEL_MAX_LENGTH
-    ? { ok: true, value: label as PrototypeLabel }
+  return isPrototypeLabel(label)
+    ? { ok: true, value: label }
     : { ok: false, error: "invalid-prototype-label" };
+}
+
+function isPrototypeFilePath(input: string): input is PrototypeFilePath {
+  return (
+    !input.includes("\\") &&
+    input
+      .split("/")
+      .every((segment) => segment !== "" && segment !== "." && segment !== "..")
+  );
 }
 
 export function parsePrototypeFilePath(
   input: string,
 ): Result<PrototypeFilePath, "invalid-prototype-file-path"> {
-  const isRelativeAndContained =
-    !input.includes("\\") &&
-    input
-      .split("/")
-      .every(
-        (segment) => segment !== "" && segment !== "." && segment !== "..",
-      );
-  return isRelativeAndContained
-    ? { ok: true, value: input as PrototypeFilePath }
+  return isPrototypeFilePath(input)
+    ? { ok: true, value: input }
     : { ok: false, error: "invalid-prototype-file-path" };
 }
