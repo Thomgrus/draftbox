@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { spaceOwnerAuthorizer } from "../../src/application/authorize-space-owner.ts";
 import { canViewDraft } from "../../src/application/can-view-draft.ts";
 import { grantAccess } from "../../src/application/grant-access.ts";
 import { listMySpaces } from "../../src/application/list-my-spaces.ts";
@@ -60,10 +61,11 @@ function setup(initialGrants: ViewerGrant[] = []) {
     drafts: [draft, orphanDraft],
     grants: [ownerGrant, ...initialGrants],
   });
+  const authorizer = spaceOwnerAuthorizer(store);
   const view = canViewDraft(store);
   return {
-    grant: grantAccess(store),
-    revoke: revokeAccess(store),
+    grant: grantAccess({ authorizer, access: store.access }),
+    revoke: revokeAccess({ authorizer, access: store.access }),
     list: listMySpaces(store),
     view,
     viewerCanView: () => view.execute({ viewer, draft: draft.id }),
