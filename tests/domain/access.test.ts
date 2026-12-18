@@ -44,7 +44,7 @@ describe("foundSpaceAccess", () => {
 });
 
 describe("isMember", () => {
-  test("counts owners and viewers of the space", () => {
+  test("counts the owner and the viewers of the space", () => {
     const access = granted(founded, viewer, wholeSpace);
 
     expect(isMember(access, owner)).toBe(true);
@@ -60,7 +60,7 @@ describe("isMember", () => {
 });
 
 describe("canManageSpace", () => {
-  test("lets an owner manage the space, not a viewer or an outsider", () => {
+  test("lets the owner manage the space, not a viewer or an outsider", () => {
     const access = granted(founded, viewer, wholeSpace);
 
     expect(canManageSpace(access, owner)).toBe(true);
@@ -108,8 +108,11 @@ describe("grant", () => {
     expect(roleOf(granted(founded, viewer, wholeSpace), viewer)).toBe("viewer");
   });
 
-  test("never demotes an owner granted the space", () => {
-    expect(roleOf(granted(founded, owner, wholeSpace), owner)).toBe("owner");
+  test("changes nothing when the owner is granted the space", () => {
+    const access = granted(founded, owner, wholeSpace);
+
+    expect(roleOf(access, owner)).toBe("owner");
+    expect(access).toEqual(founded);
   });
 });
 
@@ -125,7 +128,7 @@ describe("revoke", () => {
     expect(canViewPrototype(access, prototypeId, viewer)).toBe(false);
   });
 
-  test("leaves an owner's role in place", () => {
+  test("leaves the owner's role in place", () => {
     const access = revoked(founded, owner, wholeSpace);
 
     expect(roleOf(access, owner)).toBe("owner");
