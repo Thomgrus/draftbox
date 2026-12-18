@@ -58,7 +58,7 @@ export function inMemoryStore(
       },
     },
     prototypes: {
-      findById: async (id) => prototypes.find((d) => d.id === id),
+      findById: async (id) => prototypes.find((p) => p.id === id),
     },
   };
 }

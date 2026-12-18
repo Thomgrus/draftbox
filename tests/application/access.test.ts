@@ -45,7 +45,7 @@ const missingSpace = space("zzzzzzzzzzzz");
 const prototype = prototypeOf("prototype-1", landing);
 const pricingPrototype = prototypeOf("prototype-2", pricing);
 const orphanPrototype = prototypeOf("prototype-orphan", missingSpace);
-const gonePrototype = "prototype-gone" as PrototypeId;
+const gonePrototypeId = "prototype-gone" as PrototypeId;
 
 const wholeSpace: AccessTarget = { scope: "space" };
 const onePrototype: AccessTarget = {
@@ -152,7 +152,7 @@ describe("GrantAccess", () => {
   });
 
   test.each([
-    ["does not exist", gonePrototype],
+    ["does not exist", gonePrototypeId],
     ["belongs to another space", pricingPrototype.id],
   ])(
     "refuses a prototype that %s, as a missing space",
@@ -202,14 +202,14 @@ describe("RevokeAccess", () => {
 
   test("takes back a share of a prototype that no longer exists", async () => {
     const { revoke } = setup([
-      { scope: "prototype", prototypeId: gonePrototype },
+      { scope: "prototype", prototypeId: gonePrototypeId },
     ]);
 
     const result = await revoke.execute({
       actor: owner,
       space: landing.slug,
       email: viewer,
-      target: { scope: "prototype", prototypeId: gonePrototype },
+      target: { scope: "prototype", prototypeId: gonePrototypeId },
     });
 
     expect(result).toEqual(done);

@@ -25,8 +25,9 @@ export interface CanViewPrototype {
 }
 
 // The actor, an owner of space, lets email view target, or takes that back.
-// A missing space, a prototype outside the space and an actor who does not own the
-// space all read as space-not-found, so a non-owner cannot probe what exists.
+// A missing space, a prototype outside the space and an actor who does not own
+// the space all read as space-not-found, so a non-owner cannot probe what
+// exists.
 type AccessCommand = {
   readonly actor: Email;
   readonly space: SpaceSlug;

@@ -36,18 +36,19 @@ export function roleOf(access: SpaceAccess, email: Email): Role | undefined {
 
 export function canViewPrototype(
   access: SpaceAccess,
-  prototype: PrototypeId,
+  prototypeId: PrototypeId,
   viewer: Email,
 ): boolean {
   // Owners and viewers of the space both see its prototypes.
   return (
     roleOf(access, viewer) !== undefined ||
-    access.prototypeViewers.get(prototype)?.has(viewer) === true
+    access.prototypeViewers.get(prototypeId)?.has(viewer) === true
   );
 }
 
 // Lets email view the target. Granting the space to a member changes nothing,
-// so it never demotes an owner. Prototype shares are kept apart from space roles.
+// so it never demotes an owner. Prototype shares are kept apart from space
+// roles.
 export function grant(
   access: SpaceAccess,
   actor: Email,
@@ -72,8 +73,8 @@ export function grant(
 }
 
 // Takes back what grant gave: a viewer's role on the space, or a share of one
-// prototype. An owner keeps their role, and revoking a space role leaves prototype
-// shares in place.
+// prototype. An owner keeps their role, and revoking a space role leaves
+// prototype shares in place.
 export function revoke(
   access: SpaceAccess,
   actor: Email,

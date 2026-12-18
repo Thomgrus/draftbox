@@ -15,12 +15,12 @@ import { unwrap } from "../unwrap.ts";
 const owner = unwrap(parseEmail("owner@example.com"));
 const viewer = unwrap(parseEmail("viewer@example.com"));
 const outsider = unwrap(parseEmail("outsider@example.com"));
-const prototype = "prototype-1" as PrototypeId;
-const otherPrototype = "prototype-2" as PrototypeId;
+const prototypeId = "prototype-1" as PrototypeId;
+const otherPrototypeId = "prototype-2" as PrototypeId;
 const wholeSpace: AccessTarget = { scope: "space" };
 const onePrototype: AccessTarget = {
   scope: "prototype",
-  prototypeId: prototype,
+  prototypeId,
 };
 
 const founded = foundSpaceAccess(owner);
@@ -36,8 +36,8 @@ function revoked(access: SpaceAccess, email: Email, target: AccessTarget) {
 describe("foundSpaceAccess", () => {
   test("makes the founder the only one who can view", () => {
     expect(roleOf(founded, owner)).toBe("owner");
-    expect(canViewPrototype(founded, prototype, owner)).toBe(true);
-    expect(canViewPrototype(founded, prototype, viewer)).toBe(false);
+    expect(canViewPrototype(founded, prototypeId, owner)).toBe(true);
+    expect(canViewPrototype(founded, prototypeId, viewer)).toBe(false);
   });
 });
 
@@ -45,16 +45,16 @@ describe("canViewPrototype", () => {
   test("lets a viewer of the space see every prototype", () => {
     const access = granted(founded, viewer, wholeSpace);
 
-    expect(canViewPrototype(access, prototype, viewer)).toBe(true);
-    expect(canViewPrototype(access, otherPrototype, viewer)).toBe(true);
+    expect(canViewPrototype(access, prototypeId, viewer)).toBe(true);
+    expect(canViewPrototype(access, otherPrototypeId, viewer)).toBe(true);
   });
 
   test("lets someone shared one prototype see only that prototype", () => {
     const access = granted(founded, viewer, onePrototype);
 
-    expect(canViewPrototype(access, prototype, viewer)).toBe(true);
-    expect(canViewPrototype(access, otherPrototype, viewer)).toBe(false);
-    expect(canViewPrototype(access, prototype, outsider)).toBe(false);
+    expect(canViewPrototype(access, prototypeId, viewer)).toBe(true);
+    expect(canViewPrototype(access, otherPrototypeId, viewer)).toBe(false);
+    expect(canViewPrototype(access, prototypeId, outsider)).toBe(false);
   });
 });
 
@@ -94,7 +94,7 @@ describe("revoke", () => {
     );
 
     expect(roleOf(access, viewer)).toBeUndefined();
-    expect(canViewPrototype(access, prototype, viewer)).toBe(false);
+    expect(canViewPrototype(access, prototypeId, viewer)).toBe(false);
   });
 
   test("leaves an owner's role in place", () => {
@@ -110,7 +110,7 @@ describe("revoke", () => {
       onePrototype,
     );
 
-    expect(canViewPrototype(access, prototype, viewer)).toBe(false);
+    expect(canViewPrototype(access, prototypeId, viewer)).toBe(false);
   });
 
   test("leaves prototype shares in place when it takes a space role back", () => {
@@ -122,8 +122,8 @@ describe("revoke", () => {
 
     const access = revoked(shared, viewer, wholeSpace);
 
-    expect(canViewPrototype(access, prototype, viewer)).toBe(true);
-    expect(canViewPrototype(access, otherPrototype, viewer)).toBe(false);
+    expect(canViewPrototype(access, prototypeId, viewer)).toBe(true);
+    expect(canViewPrototype(access, otherPrototypeId, viewer)).toBe(false);
   });
 
   test("leaves a space role in place when it takes a prototype share back", () => {
