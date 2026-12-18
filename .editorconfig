@@ -5,9 +5,11 @@ charset = utf-8
 end_of_line = lf
 indent_style = space
 indent_size = 2
-max_line_length = 80
 insert_final_newline = true
 trim_trailing_whitespace = true
 
 [*.md]
 trim_trailing_whitespace = false
+
+[*.ts]
+max_line_length = 80
