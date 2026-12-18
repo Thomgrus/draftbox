@@ -1,2 +1,10 @@
 allowBuilds:
   "@swc/core": false
+# Security overrides for transitive deps of @stryker-mutator/core 10.1.1, which pins
+# vulnerable ranges. Drop once Stryker ships patched pins.
+minimumReleaseAgeExclude:
+  - "@isaacs/nonrecursive-glob-match@1.1.8"
+  - minimatch@11.0.18
+overrides:
+  minimatch: ^11.0.18 # GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4
+  qs: ^6.17.2 # Dependabot alerts 1-4
