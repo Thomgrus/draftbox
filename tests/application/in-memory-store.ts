@@ -24,12 +24,17 @@ export function inMemoryStore(
   let grants = [...(seed.grants ?? [])];
   return {
     spaces: {
-      async insert(space, ownerGrant) {
+      async insert(space, owner) {
         if (spaces.some((s) => s.slug === space.slug)) {
           return { ok: false, error: "slug-taken" };
         }
         spaces.push(space);
-        grants.push(ownerGrant);
+        grants.push({
+          email: owner,
+          scope: "space",
+          space: space.slug,
+          role: "owner",
+        });
         return { ok: true, value: undefined };
       },
       findBySlug: async (slug) => spaces.find((s) => s.slug === slug),
