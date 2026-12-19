@@ -3,11 +3,7 @@ import type { Email } from "../../domain/email.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
-import type {
-  Manifest,
-  PrototypeVersion,
-  VersionFile,
-} from "../../domain/version.ts";
+import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 
 export interface SpaceRepository {
   // Stores the space and its initial access atomically; on a taken slug,
@@ -59,13 +55,19 @@ export interface PrototypeFileStore {
 }
 
 export interface PrototypeVersionRepository {
-  // Stores a new version numbered one above the prototype's latest, or 1 for
-  // its first, as one step: two appends never get the same number. The caller
-  // has checked that the prototype exists.
-  append(
+  // undefined while the prototype has no version.
+  latest(prototypeId: PrototypeId): Promise<PrototypeVersion | undefined>;
+  // Asks next which version follows the prototype's latest, and resolves to
+  // its answer. next answers either with a version numbered one above the
+  // latest, 1 for a first version, which is then stored, or with a version
+  // that has the latest's number, which means nothing changes and nothing is
+  // stored. Two publications of one prototype never store the same number:
+  // when another one got in first, next is asked again with the new latest.
+  // next is pure, so asking it again is safe. The caller has checked that the
+  // prototype exists.
+  publish(
     prototypeId: PrototypeId,
-    files: Manifest,
-    createdAt: Date,
+    next: (latest: PrototypeVersion | undefined) => PrototypeVersion,
   ): Promise<PrototypeVersion>;
 }
 

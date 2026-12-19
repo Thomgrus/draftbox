@@ -12,6 +12,7 @@ import {
 } from "../../src/domain/access.ts";
 import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
 import type { Space, SpaceSlug } from "../../src/domain/space.ts";
+import type { PrototypeVersion } from "../../src/domain/version.ts";
 
 type StoredContent = { readonly hash: string; readonly size: number };
 
@@ -40,7 +41,7 @@ export function inMemoryStore(
   const uploaded = new Set<string>();
   const keyOf = (prototypeId: PrototypeId, { hash, size }: StoredContent) =>
     `${prototypeId}/${hash}/${size}`;
-  const versionCounts = new Map<PrototypeId, number>();
+  const latestVersions = new Map<PrototypeId, PrototypeVersion>();
   return {
     spaces: {
       async insert(space, access) {
@@ -89,10 +90,14 @@ export function inMemoryStore(
         ),
     },
     versions: {
-      async append(prototypeId, files, createdAt) {
-        const number = (versionCounts.get(prototypeId) ?? 0) + 1;
-        versionCounts.set(prototypeId, number);
-        return { prototypeId, number, files, createdAt };
+      latest: async (prototypeId) => latestVersions.get(prototypeId),
+      async publish(prototypeId, next) {
+        const latest = latestVersions.get(prototypeId);
+        const version = next(latest);
+        if (version.number !== latest?.number) {
+          latestVersions.set(prototypeId, version);
+        }
+        return version;
       },
     },
     upload(prototypeId, content) {

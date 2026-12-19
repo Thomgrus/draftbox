@@ -142,3 +142,34 @@ export function contentsOf(manifest: Manifest): readonly VersionFile[] {
   }
   return [...contents.values()];
 }
+
+function sameFiles(one: Manifest, other: Manifest): boolean {
+  return (
+    one.size === other.size &&
+    [...one].every(([path, file]) => {
+      const counterpart = other.get(path);
+      return (
+        counterpart !== undefined &&
+        counterpart.hash === file.hash &&
+        counterpart.size === file.size
+      );
+    })
+  );
+}
+
+// The version a publication of files leads to. Publishing the files the
+// latest version already has leads to that version, so a publication that is
+// sent twice makes one version.
+export function versionAfter(
+  latest: PrototypeVersion | undefined,
+  publication: {
+    readonly prototypeId: PrototypeId;
+    readonly files: Manifest;
+    readonly createdAt: Date;
+  },
+): PrototypeVersion {
+  if (latest !== undefined && sameFiles(latest.files, publication.files)) {
+    return latest;
+  }
+  return { ...publication, number: (latest?.number ?? 0) + 1 };
+}
