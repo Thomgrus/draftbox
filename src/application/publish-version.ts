@@ -1,4 +1,4 @@
-import { contentsOf } from "../domain/version.ts";
+import { contentsOf, versionAfter } from "../domain/version.ts";
 import { ownerManifest } from "./owner-manifest.ts";
 import type {
   Clock,
@@ -13,7 +13,7 @@ export function publishVersion(deps: {
   readonly prototypes: Pick<PrototypeRepository, "findById">;
   readonly access: Pick<SpaceAccessRepository, "find">;
   readonly files: Pick<PrototypeFileStore, "missing">;
-  readonly versions: Pick<PrototypeVersionRepository, "append">;
+  readonly versions: Pick<PrototypeVersionRepository, "publish">;
   readonly clock: Clock;
 }): PublishVersion {
   return {
@@ -27,10 +27,14 @@ export function publishVersion(deps: {
       if (missing.length > 0) {
         return { ok: false, error: "files-missing" };
       }
-      const version = await deps.versions.append(
+      const publication = {
+        prototypeId: command.prototypeId,
+        files: manifest.value,
+        createdAt: deps.clock.now(),
+      };
+      const version = await deps.versions.publish(
         command.prototypeId,
-        manifest.value,
-        deps.clock.now(),
+        (latest) => versionAfter(latest, publication),
       );
       return { ok: true, value: version };
     },

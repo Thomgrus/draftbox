@@ -2,6 +2,7 @@ import type { AccessTarget } from "../../domain/access.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
+import type { Served } from "../../domain/serving.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 import type {
   ManifestError,
@@ -77,7 +78,10 @@ export interface PrepareVersion {
 
 // Makes the files the prototype's new version, once every content is
 // uploaded. Until then it refuses with files-missing and publishes nothing.
-// Publishing the same files twice makes two versions.
+// Publishing the files the latest version already has makes no new version
+// and answers with that one, so a publication whose answer was lost can be
+// sent again. If another publication got in between, sending it again makes
+// those files the latest version once more.
 export interface PublishVersion {
   execute(
     command: VersionCommand,
@@ -87,6 +91,18 @@ export interface PublishVersion {
       "prototype-not-found" | ManifestError | "files-missing"
     >
   >;
+}
+
+// What the prototype's latest version answers to a request for path, the
+// decoded path of the URL without its leading slash. A missing prototype, a
+// viewer who may not see it, a prototype with no version and a path with no
+// file all read as not-found.
+export interface ServePrototypeFile {
+  execute(query: {
+    readonly viewer: Email;
+    readonly prototypeId: PrototypeId;
+    readonly path: string;
+  }): Promise<Result<Served, "not-found">>;
 }
 
 export interface CanViewPrototype {

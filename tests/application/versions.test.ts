@@ -185,11 +185,23 @@ describe("PublishVersion", () => {
 
     const numbers = [
       unwrap(await publishAs(owner, hero)).number,
-      unwrap(await publishAs(owner, hero)).number,
+      unwrap(await publishAs(owner, hero, [page])).number,
       unwrap(await publishAs(owner, pricing)).number,
     ];
 
     expect(numbers).toEqual([1, 2, 1]);
+  });
+
+  test("makes one version of a publication that is sent twice", async () => {
+    const { publishAs, upload } = setup();
+    upload(hero, page, style);
+    const first = unwrap(await publishAs(owner));
+
+    const again = unwrap(await publishAs(owner));
+    const next = unwrap(await publishAs(owner, hero, [page]));
+
+    expect(again).toEqual(first);
+    expect(next.number).toBe(2);
   });
 
   test("refuses while a content is not uploaded, and publishes nothing", async () => {

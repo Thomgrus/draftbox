@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
+import { parsePrototypeId } from "../../src/domain/prototype.ts";
 import {
   contentsOf,
   parseContentHash,
   parseManifest,
+  versionAfter,
 } from "../../src/domain/version.ts";
 import { unwrap } from "../unwrap.ts";
 
@@ -135,5 +137,52 @@ describe("contentsOf", () => {
       { hash: hashA, size: 5 },
       { hash: hashA, size: 10 },
     ]);
+  });
+});
+
+describe("versionAfter", () => {
+  const prototypeId = unwrap(parsePrototypeId("p1aaaaaaaaaa"));
+  const january = new Date("2026-01-10T00:00:00Z");
+  const february = new Date("2026-02-10T00:00:00Z");
+  const site = [file("index.html", 10, hashA), file("css/site.css", 20, hashB)];
+
+  function publication(entries: typeof site, createdAt: Date) {
+    return { prototypeId, files: unwrap(parseManifest(entries)), createdAt };
+  }
+
+  const first = versionAfter(undefined, publication(site, january));
+
+  test("makes a prototype's first publication its version 1", () => {
+    expect(first).toEqual({ ...publication(site, january), number: 1 });
+  });
+
+  test.each([
+    ["one more file", [...site, file("js/app.js")]],
+    ["one file fewer", [file("index.html", 10, hashA)]],
+    [
+      "a file under another path",
+      [file("index.html", 10, hashA), file("css/main.css", 20, hashB)],
+    ],
+    [
+      "a file with another content",
+      [file("index.html", 10, hashA), file("css/site.css", 20, hashA)],
+    ],
+    [
+      "a file with another size",
+      [file("index.html", 10, hashA), file("css/site.css", 21, hashB)],
+    ],
+  ])("numbers a publication with %s one above the latest", (_, entries) => {
+    expect(versionAfter(first, publication(entries, february))).toEqual({
+      ...publication(entries, february),
+      number: 2,
+    });
+  });
+
+  test("answers a publication of the latest version's files with that version", () => {
+    const sameFilesInAnotherOrder = [...site].reverse();
+
+    expect(
+      versionAfter(first, publication(sameFilesInAnotherOrder, february)),
+    ).toBe(first);
   });
 });
