@@ -22,6 +22,16 @@ describe("parseSpaceSlug", () => {
 });
 
 describe("parseSpaceName", () => {
+  test.each([
+    ["a control character", "Landing\u0000pages"],
+    ["ill-formed Unicode", "Landing\uD800pages"],
+  ])("rejects %s", (_, input) => {
+    expect(parseSpaceName(input)).toEqual({
+      ok: false,
+      error: "invalid-space-name",
+    });
+  });
+
   test("trims and accepts up to 100 characters", () => {
     expect(parseSpaceName(` ${"a".repeat(100)} `)).toEqual({
       ok: true,

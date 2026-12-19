@@ -1,6 +1,7 @@
 import type { Brand } from "./brand.ts";
 import type { Result } from "./result.ts";
 import type { SpaceSlug } from "./space.ts";
+import { isPlainText } from "./text.ts";
 
 export type PrototypeId = Brand<string, "PrototypeId">;
 
@@ -37,7 +38,11 @@ export function parsePrototypeId(
 const PROTOTYPE_LABEL_MAX_LENGTH = 100;
 
 function isPrototypeLabel(input: string): input is PrototypeLabel {
-  return input.length > 0 && input.length <= PROTOTYPE_LABEL_MAX_LENGTH;
+  return (
+    input.length > 0 &&
+    input.length <= PROTOTYPE_LABEL_MAX_LENGTH &&
+    isPlainText(input)
+  );
 }
 
 export function parsePrototypeLabel(

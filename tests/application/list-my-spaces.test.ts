@@ -44,4 +44,24 @@ describe("ListMySpaces", () => {
 
     expect(await listMySpaces(store).execute({ actor })).toEqual([mine]);
   });
+
+  test("lists the newest space first, and spaces of one date by slug", async () => {
+    const older = { ...space("bbbbbbbbbbb1"), createdAt: new Date(1000) };
+    const newer = { ...space("bbbbbbbbbbb2"), createdAt: new Date(3000) };
+    const twinA = { ...space("bbbbbbbbbbb3"), createdAt: new Date(2000) };
+    const twinB = { ...space("bbbbbbbbbbb4"), createdAt: new Date(2000) };
+    const store = inMemoryStore({
+      spaces: [twinB, older, newer, twinA].map((owned) => ({
+        space: owned,
+        access: foundSpaceAccess(actor),
+      })),
+    });
+
+    expect(await listMySpaces(store).execute({ actor })).toEqual([
+      newer,
+      twinA,
+      twinB,
+      older,
+    ]);
+  });
 });

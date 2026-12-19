@@ -2,6 +2,13 @@ import { describe, expect, test } from "vitest";
 import { parseEmail } from "../../src/domain/email.ts";
 
 describe("parseEmail", () => {
+  test.each([
+    ["a control character", "a\u0000b@example.com"],
+    ["ill-formed Unicode", "a\uD800b@example.com"],
+  ])("rejects %s", (_, input) => {
+    expect(parseEmail(input)).toEqual({ ok: false, error: "invalid-email" });
+  });
+
   test("normalizes to trimmed lowercase", () => {
     expect(parseEmail("  Alice@Example.COM ")).toEqual({
       ok: true,

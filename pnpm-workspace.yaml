@@ -1,4 +1,8 @@
 allowBuilds:
+  # Their install script only recreates the symlinks of the Postgres libraries.
+  "@embedded-postgres/darwin-arm64": true
+  "@embedded-postgres/linux-arm64": true
+  "@embedded-postgres/linux-x64": true
   "@swc/core": false
 # Security overrides for transitive deps of @stryker-mutator/core 10.1.1, which pins
 # vulnerable ranges. Drop once Stryker ships patched pins.

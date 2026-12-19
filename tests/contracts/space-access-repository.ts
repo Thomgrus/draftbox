@@ -1,0 +1,257 @@
+import { describe, expect, test } from "vitest";
+import type { SpaceAccess } from "../../src/domain/access.ts";
+import { parseEmail } from "../../src/domain/email.ts";
+import type { Result } from "../../src/domain/result.ts";
+import { unwrap } from "../unwrap.ts";
+import {
+  clients,
+  guest,
+  hero,
+  landing,
+  type OpenStore,
+  owner,
+  portal,
+  pricing,
+  space,
+  viewer,
+} from "./store.ts";
+
+const stored = { ok: true, value: undefined };
+
+function to(access: SpaceAccess): () => Result<SpaceAccess, never> {
+  return () => ({ ok: true, value: access });
+}
+
+export function spaceAccessRepositoryContract(open: OpenStore): void {
+  describe("SpaceAccessRepository", () => {
+    test("finds no access for a space that is not stored", async () => {
+      const store = await open();
+
+      expect(await store.access.find(landing.slug)).toBeUndefined();
+    });
+
+    test("hands the stored access to change and stores what it returns", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.prototypes.insert(hero);
+      await store.prototypes.insert(pricing);
+      const shared: SpaceAccess = {
+        owner,
+        viewers: new Set([viewer]),
+        prototypeViewers: new Map([
+          [hero.id, new Set([guest, viewer])],
+          [pricing.id, new Set([guest])],
+        ]),
+      };
+      const seen: SpaceAccess[] = [];
+
+      const first = await store.access.update(landing.slug, to(shared));
+      const second = await store.access.update(landing.slug, (current) => {
+        seen.push(current);
+        return { ok: true, value: current };
+      });
+
+      expect(first).toEqual(stored);
+      expect(second).toEqual(stored);
+      expect(seen).toEqual([shared]);
+      expect(await store.access.find(landing.slug)).toEqual(shared);
+    });
+
+    test("replaces the stored access: what change leaves out is gone", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.prototypes.insert(hero);
+      await store.access.update(
+        landing.slug,
+        to({
+          owner,
+          viewers: new Set([viewer, guest]),
+          prototypeViewers: new Map([[hero.id, new Set([viewer, guest])]]),
+        }),
+      );
+      const reduced: SpaceAccess = {
+        owner: viewer,
+        viewers: new Set([guest]),
+        prototypeViewers: new Map([[hero.id, new Set([guest])]]),
+      };
+
+      await store.access.update(landing.slug, to(reduced));
+
+      expect(await store.access.find(landing.slug)).toEqual(reduced);
+    });
+
+    test("lets nobody view a prototype whose last viewer is taken away", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.prototypes.insert(hero);
+      await store.access.update(
+        landing.slug,
+        to({
+          owner,
+          viewers: new Set(),
+          prototypeViewers: new Map([[hero.id, new Set([guest])]]),
+        }),
+      );
+
+      await store.access.update(
+        landing.slug,
+        to({
+          owner,
+          viewers: new Set(),
+          prototypeViewers: new Map([[hero.id, new Set()]]),
+        }),
+      );
+
+      const access = await store.access.find(landing.slug);
+      expect(access?.owner).toBe(owner);
+      expect([...(access?.prototypeViewers.get(hero.id) ?? [])]).toEqual([]);
+    });
+
+    test("stores nothing for a space that is not stored", async () => {
+      const store = await open();
+      let asked = false;
+
+      const updated = await store.access.update(landing.slug, (current) => {
+        asked = true;
+        return { ok: true, value: current };
+      });
+
+      expect(updated).toEqual({ ok: false, error: "space-not-found" });
+      expect(asked).toBe(false);
+      expect(await store.access.find(landing.slug)).toBeUndefined();
+    });
+
+    test("answers with the failure of change and stores nothing", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.access.update(
+        landing.slug,
+        to({ owner, viewers: new Set([viewer]), prototypeViewers: new Map() }),
+      );
+
+      const updated = await store.access.update(landing.slug, () => ({
+        ok: false,
+        error: "not-owner",
+      }));
+      const after = await store.access.update(landing.slug, (current) => ({
+        ok: true,
+        value: current,
+      }));
+
+      expect(updated).toEqual({ ok: false, error: "not-owner" });
+      expect(after).toEqual(stored);
+      expect(await store.access.find(landing.slug)).toEqual({
+        owner,
+        viewers: new Set([viewer]),
+        prototypeViewers: new Map(),
+      });
+    });
+
+    test("keeps the access of each space apart", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.spaces.insert(clients, viewer);
+      await store.prototypes.insert(hero);
+      await store.prototypes.insert(portal);
+      const ofLanding: SpaceAccess = {
+        owner,
+        viewers: new Set([guest]),
+        prototypeViewers: new Map([[hero.id, new Set([viewer])]]),
+      };
+      const ofClients: SpaceAccess = {
+        owner: viewer,
+        viewers: new Set([owner]),
+        prototypeViewers: new Map([[portal.id, new Set([guest])]]),
+      };
+
+      await store.access.update(landing.slug, to(ofLanding));
+      await store.access.update(clients.slug, to(ofClients));
+      await store.access.update(landing.slug, to(ofLanding));
+
+      expect(await store.access.find(landing.slug)).toEqual(ofLanding);
+      expect(await store.access.find(clients.slug)).toEqual(ofClients);
+    });
+
+    test("loses none of the updates of one space made at once", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      const invited = Array.from({ length: 20 }, (_, i) =>
+        unwrap(parseEmail(`invited-${i}@example.com`)),
+      );
+
+      const updates = await Promise.all(
+        invited.map((email) =>
+          store.access.update(landing.slug, (current) => ({
+            ok: true,
+            value: {
+              ...current,
+              viewers: new Set(current.viewers).add(email),
+            },
+          })),
+        ),
+      );
+
+      expect(updates).toEqual(invited.map(() => stored));
+      expect((await store.access.find(landing.slug))?.viewers).toEqual(
+        new Set(invited),
+      );
+    });
+
+    test("lists the role someone holds on each space they are a member of", async () => {
+      const store = await open();
+      const shared = space("b1b2c3d4e5f6", "Shared with a prototype only");
+      const unrelated = space("c1b2c3d4e5f6", "Unrelated");
+      await store.spaces.insert(landing, owner);
+      await store.spaces.insert(clients, guest);
+      await store.spaces.insert(shared, guest);
+      await store.spaces.insert(unrelated, guest);
+      await store.prototypes.insert({ ...hero, spaceId: shared.slug });
+      await store.access.update(
+        clients.slug,
+        to({
+          owner: guest,
+          viewers: new Set([owner, viewer]),
+          prototypeViewers: new Map(),
+        }),
+      );
+      await store.access.update(
+        shared.slug,
+        to({
+          owner: guest,
+          viewers: new Set(),
+          prototypeViewers: new Map([[hero.id, new Set([owner])]]),
+        }),
+      );
+
+      expect(await store.access.rolesOf(owner)).toEqual(
+        new Map([
+          [landing.slug, "owner"],
+          [clients.slug, "viewer"],
+        ]),
+      );
+      expect(await store.access.rolesOf(viewer)).toEqual(
+        new Map([[clients.slug, "viewer"]]),
+      );
+    });
+
+    test("lists no role for someone who is a member of no space", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+
+      expect(await store.access.rolesOf(viewer)).toEqual(new Map());
+    });
+
+    test("lists an owner who is also among the viewers as the owner", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.access.update(
+        landing.slug,
+        to({ owner, viewers: new Set([owner]), prototypeViewers: new Map() }),
+      );
+
+      expect(await store.access.rolesOf(owner)).toEqual(
+        new Map([[landing.slug, "owner"]]),
+      );
+    });
+  });
+}

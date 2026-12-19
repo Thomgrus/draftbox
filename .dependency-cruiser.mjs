@@ -26,6 +26,14 @@ export default {
       to: { path: "^src/adapters/" },
     },
     {
+      name: "only-the-postgres-adapter-imports-the-driver",
+      comment:
+        "Only src/adapters/postgres may import pg. Fix the root cause: declare what you need to store or read as a port in src/application/ports and implement it in src/adapters/postgres.",
+      severity: "error",
+      from: { pathNot: "^src/adapters/postgres/" },
+      to: { path: "node_modules/pg/" },
+    },
+    {
       name: "no-import-cycles",
       comment:
         "Modules import each other in a cycle; type-only imports count. Fix the root cause: extract the code both sides need into a module that both import, or invert one dependency so it points toward the more stable module.",

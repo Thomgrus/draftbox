@@ -32,15 +32,20 @@ depends = ["install"]
 run = "pnpm exec tsc"
 
 [tasks.test]
-description = "Run the tests with Vitest."
+description = "Run the tests with Vitest: those in memory, and those of the Postgres adapter on a Postgres started for the run."
 depends = ["install"]
 run = "pnpm exec vitest run"
+
+[tasks.migrate]
+description = "Apply the pending migrations of db/migrations to the database that DATABASE_URL names."
+depends = ["install"]
+run = "pnpm exec dbmate --no-dump-schema up"
 
 [tasks.check]
 description = "Run lint (Biome, dependency-cruiser, knip), typecheck (tsc) and test (Vitest)."
 depends = ["lint", "typecheck", "test"]
 
 [tasks.mutate]
-description = "Run mutation testing with Stryker on the domain and application layers."
+description = "Run mutation testing with Stryker on the domain, application and adapter layers."
 depends = ["install"]
 run = "pnpm exec stryker run"

@@ -1,0 +1,136 @@
+import { describe, expect, test } from "vitest";
+import type { Prototype } from "../../src/domain/prototype.ts";
+import {
+  type PrototypeVersion,
+  parseManifest,
+} from "../../src/domain/version.ts";
+import { unwrap } from "../unwrap.ts";
+import { hero, landing, type OpenStore, owner, pricing } from "./store.ts";
+
+const site = unwrap(
+  parseManifest([
+    { path: "index.html", hash: "a".repeat(64), size: 120 },
+    { path: "css/site.css", hash: "b".repeat(64), size: 0 },
+    { path: "docs/Résumé (v2).pdf", hash: "c".repeat(64), size: 4_194_304 },
+  ]),
+);
+const redesign = unwrap(
+  parseManifest([{ path: "index.html", hash: "d".repeat(64), size: 7 }]),
+);
+
+function version(
+  prototype: Prototype,
+  number: number,
+  files = site,
+): PrototypeVersion {
+  return {
+    prototypeId: prototype.id,
+    number,
+    files,
+    createdAt: new Date(`2026-03-0${number}T08:30:00.789Z`),
+  };
+}
+
+export function prototypeVersionRepositoryContract(open: OpenStore): void {
+  describe("PrototypeVersionRepository", () => {
+    test("has no latest version for a prototype with no version", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.prototypes.insert(hero);
+
+      expect(await store.versions.latest(hero.id)).toBeUndefined();
+    });
+
+    test("stores the first version next answers with", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.prototypes.insert(hero);
+      const asked: (PrototypeVersion | undefined)[] = [];
+
+      const published = await store.versions.publish(hero.id, (latest) => {
+        asked.push(latest);
+        return version(hero, 1);
+      });
+
+      expect(asked).toEqual([undefined]);
+      expect(published).toEqual(version(hero, 1));
+      expect(await store.versions.latest(hero.id)).toEqual(version(hero, 1));
+    });
+
+    test("asks next with the latest version and stores the one after it", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.prototypes.insert(hero);
+      await store.versions.publish(hero.id, () => version(hero, 1));
+      const asked: (PrototypeVersion | undefined)[] = [];
+
+      const published = await store.versions.publish(hero.id, (latest) => {
+        asked.push(latest);
+        return version(hero, 2, redesign);
+      });
+
+      expect(asked).toEqual([version(hero, 1)]);
+      expect(published).toEqual(version(hero, 2, redesign));
+      expect(await store.versions.latest(hero.id)).toEqual(
+        version(hero, 2, redesign),
+      );
+    });
+
+    test("stores nothing when next answers with the latest's number", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.prototypes.insert(hero);
+      await store.versions.publish(hero.id, () => version(hero, 1));
+      await store.versions.publish(hero.id, () => version(hero, 2, redesign));
+
+      const published = await store.versions.publish(hero.id, () =>
+        version(hero, 2, site),
+      );
+
+      expect(published).toEqual(version(hero, 2, site));
+      expect(await store.versions.latest(hero.id)).toEqual(
+        version(hero, 2, redesign),
+      );
+    });
+
+    test("keeps the versions of each prototype apart", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.prototypes.insert(hero);
+      await store.prototypes.insert(pricing);
+      await store.versions.publish(hero.id, () => version(hero, 1));
+      await store.versions.publish(hero.id, () => version(hero, 2));
+      const asked: (PrototypeVersion | undefined)[] = [];
+
+      await store.versions.publish(pricing.id, (latest) => {
+        asked.push(latest);
+        return version(pricing, 1, redesign);
+      });
+
+      expect(asked).toEqual([undefined]);
+      expect(await store.versions.latest(hero.id)).toEqual(version(hero, 2));
+      expect(await store.versions.latest(pricing.id)).toEqual(
+        version(pricing, 1, redesign),
+      );
+    });
+
+    test("gives each of the publications made at once its own number", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner);
+      await store.prototypes.insert(hero);
+
+      const published = await Promise.all(
+        Array.from({ length: 9 }, () =>
+          store.versions.publish(hero.id, (latest) =>
+            version(hero, (latest?.number ?? 0) + 1),
+          ),
+        ),
+      );
+
+      expect(
+        published.map(({ number }) => number).sort((a, b) => a - b),
+      ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(await store.versions.latest(hero.id)).toEqual(version(hero, 9));
+    });
+  });
+}

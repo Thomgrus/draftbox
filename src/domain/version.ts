@@ -74,8 +74,9 @@ type ManifestShapeError =
   | "duplicate-file-path"
   | "missing-entry-page";
 
-// What makes entries a manifest at all, whatever the limits are.
-function manifestOf(
+// What makes entries a manifest at all, whatever the limits are. Reads back
+// the files of a stored version, which the limits no longer apply to.
+export function manifestOf(
   entries: readonly ManifestEntry[],
 ): Result<Manifest, ManifestShapeError> {
   const files = new Map<PrototypeFilePath, VersionFile>();
