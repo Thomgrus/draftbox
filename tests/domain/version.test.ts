@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { parsePrototypeId } from "../../src/domain/prototype.ts";
 import {
   contentsOf,
+  manifestOf,
   parseContentHash,
   parseManifest,
   versionAfter,
@@ -106,6 +107,23 @@ describe("parseManifest", () => {
     ["no file at all", [], "missing-entry-page"],
   ])("rejects %s", (_, entries, error) => {
     expect(parseManifest(entries)).toEqual({ ok: false, error });
+  });
+});
+
+describe("manifestOf", () => {
+  test("reads back files that are over the limits of a new version", () => {
+    const stored = Array.from({ length: 201 }, (_, i) =>
+      file(i === 0 ? "index.html" : `${i}.bin`, 5 * megabyte),
+    );
+
+    expect(unwrap(manifestOf(stored)).size).toBe(201);
+  });
+
+  test("refuses files that make no manifest", () => {
+    expect(manifestOf([file("about.html")])).toEqual({
+      ok: false,
+      error: "missing-entry-page",
+    });
   });
 });
 

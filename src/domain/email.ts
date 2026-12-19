@@ -1,12 +1,13 @@
 import type { Brand } from "./brand.ts";
 import type { Result } from "./result.ts";
+import { isPlainText } from "./text.ts";
 
 export type Email = Brand<string, "Email">;
 
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function isEmail(input: string): input is Email {
-  return EMAIL_FORMAT.test(input);
+  return EMAIL_FORMAT.test(input) && isPlainText(input);
 }
 
 export function parseEmail(input: string): Result<Email, "invalid-email"> {

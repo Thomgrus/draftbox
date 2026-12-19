@@ -11,7 +11,12 @@ export function listMySpaces(deps: {
       const owned = [...roles]
         .filter(([, role]) => role === "owner")
         .map(([slug]) => slug);
-      return deps.spaces.findBySlugs(owned);
+      const spaces = await deps.spaces.findBySlugs(owned);
+      return spaces.toSorted(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() ||
+          a.slug.localeCompare(b.slug),
+      );
     },
   };
 }

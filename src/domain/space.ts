@@ -1,5 +1,6 @@
 import type { Brand } from "./brand.ts";
 import type { Result } from "./result.ts";
+import { isPlainText } from "./text.ts";
 
 export type SpaceSlug = Brand<string, "SpaceSlug">;
 
@@ -28,7 +29,11 @@ export function parseSpaceSlug(
 const SPACE_NAME_MAX_LENGTH = 100;
 
 function isSpaceName(input: string): input is SpaceName {
-  return input.length > 0 && input.length <= SPACE_NAME_MAX_LENGTH;
+  return (
+    input.length > 0 &&
+    input.length <= SPACE_NAME_MAX_LENGTH &&
+    isPlainText(input)
+  );
 }
 
 export function parseSpaceName(

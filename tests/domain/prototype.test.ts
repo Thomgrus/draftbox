@@ -27,6 +27,16 @@ describe("parsePrototypeId", () => {
 });
 
 describe("parsePrototypeLabel", () => {
+  test.each([
+    ["a control character", "Hero\u0000v2"],
+    ["ill-formed Unicode", "Hero\uD800v2"],
+  ])("rejects %s", (_, input) => {
+    expect(parsePrototypeLabel(input)).toEqual({
+      ok: false,
+      error: "invalid-prototype-label",
+    });
+  });
+
   test("trims and accepts up to 100 characters", () => {
     expect(parsePrototypeLabel(` ${"a".repeat(100)} `)).toEqual({
       ok: true,

@@ -6,6 +6,7 @@ import type {
   SpaceRepository,
 } from "../../src/application/ports/driven.ts";
 import {
+  foundSpaceAccess,
   type Role,
   roleOf,
   type SpaceAccess,
@@ -44,13 +45,13 @@ export function inMemoryStore(
   const latestVersions = new Map<PrototypeId, PrototypeVersion>();
   return {
     spaces: {
-      async insert(space, access) {
+      async insert(space, owner) {
         if (stored.has(space.slug)) return { ok: false, error: "slug-taken" };
-        stored.set(space.slug, { space, access });
+        stored.set(space.slug, { space, access: foundSpaceAccess(owner) });
         return { ok: true, value: undefined };
       },
       findBySlugs: async (slugs) =>
-        slugs.flatMap((slug) => stored.get(slug)?.space ?? []),
+        [...new Set(slugs)].flatMap((slug) => stored.get(slug)?.space ?? []),
     },
     access: {
       find: async (slug) => stored.get(slug)?.access,

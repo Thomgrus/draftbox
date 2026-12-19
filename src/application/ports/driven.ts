@@ -6,13 +6,11 @@ import type { Space, SpaceSlug } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 
 export interface SpaceRepository {
-  // Stores the space and its initial access atomically; on a taken slug,
-  // stores neither.
-  insert(
-    space: Space,
-    access: SpaceAccess,
-  ): Promise<Result<void, "slug-taken">>;
-  // Slugs with no stored space are skipped.
+  // Stores the space and the access of a space that owner has just founded,
+  // atomically; on a taken slug, stores neither.
+  insert(space: Space, owner: Email): Promise<Result<void, "slug-taken">>;
+  // Each stored space that has one of the slugs, once, in no particular
+  // order.
   findBySlugs(slugs: readonly SpaceSlug[]): Promise<readonly Space[]>;
 }
 
@@ -22,7 +20,9 @@ export interface SpaceAccessRepository {
   // Reads the space's access, applies change and stores what it returns, as
   // one step that no other update of the same space interleaves with. Stores
   // nothing when the space is missing or change fails. change does no IO, so
-  // the step stays short.
+  // the step stays short. The caller has checked that the prototypes the new
+  // access shares exist in this space. A prototype that is left with no
+  // viewer may be read back without its empty entry.
   update<E extends string>(
     space: SpaceSlug,
     change: (current: SpaceAccess) => Result<SpaceAccess, E>,

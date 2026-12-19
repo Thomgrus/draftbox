@@ -9,9 +9,15 @@
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@swc/core": "1.16.31",
     "@types/node": "26.6.12",
+    "@types/pg": "^8.23.1",
+    "dbmate": "2.39.0",
     "dependency-cruiser": "18.9.1",
+    "embedded-postgres": "17.9.0-beta.17",
     "knip": "6.56.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
   }
 }
