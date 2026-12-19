@@ -46,11 +46,13 @@ describe("parsePrototypeLabel", () => {
 });
 
 describe("parsePrototypeFilePath", () => {
-  test("accepts a relative path", () => {
-    expect(parsePrototypeFilePath("assets/css/site.css")).toEqual({
-      ok: true,
-      value: "assets/css/site.css",
-    });
+  test.each([
+    ["a relative path", "assets/css/site.css"],
+    ["accented letters in composed form", "pages/pr\u00e9sentation.html"],
+    ["spaces and brackets", "blog/[slug] (draft).html"],
+    ["512 characters", `${"a".repeat(507)}.html`],
+  ])("accepts %s", (_, input) => {
+    expect(parsePrototypeFilePath(input)).toEqual({ ok: true, value: input });
   });
 
   test.each([
@@ -58,6 +60,14 @@ describe("parsePrototypeFilePath", () => {
     ["a current-directory segment", "./index.html"],
     ["a parent-directory segment", "../index.html"],
     ["a backslash", "assets\\site.css"],
+    ["more than 512 characters", `${"a".repeat(508)}.html`],
+    ["a question mark", "search?q.html"],
+    ["a hash sign", "page#top.html"],
+    ["a percent sign", "100%.png"],
+    ["a line break", "a\nb.html"],
+    ["a null character", "a\u0000b.html"],
+    ["accented letters in decomposed form", "pages/pre\u0301sentation.html"],
+    ["half of a surrogate pair", "a\ud800b.html"],
   ])("rejects %s", (_, input) => {
     expect(parsePrototypeFilePath(input)).toEqual({
       ok: false,

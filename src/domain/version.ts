@@ -1,0 +1,144 @@
+import type { Brand } from "./brand.ts";
+import {
+  type PrototypeFilePath,
+  type PrototypeId,
+  parsePrototypeFilePath,
+} from "./prototype.ts";
+import type { Result } from "./result.ts";
+
+// The SHA-256 of a file's content, in lowercase hexadecimal.
+export type ContentHash = Brand<string, "ContentHash">;
+
+const CONTENT_HASH_FORMAT = /^[0-9a-f]{64}$/;
+
+function isContentHash(input: string): input is ContentHash {
+  return CONTENT_HASH_FORMAT.test(input);
+}
+
+export function parseContentHash(
+  input: string,
+): Result<ContentHash, "invalid-content-hash"> {
+  return isContentHash(input)
+    ? { ok: true, value: input }
+    : { ok: false, error: "invalid-content-hash" };
+}
+
+// A number of bytes.
+type FileSize = Brand<number, "FileSize">;
+
+function isFileSize(input: number): input is FileSize {
+  return Number.isSafeInteger(input) && input >= 0;
+}
+
+// One file's content: what it is and how many bytes it takes.
+export type VersionFile = {
+  readonly hash: ContentHash;
+  readonly size: FileSize;
+};
+
+// The files of one version, by path. It has an entry page, so a version can
+// always be opened.
+export type Manifest = Brand<
+  ReadonlyMap<PrototypeFilePath, VersionFile>,
+  "Manifest"
+>;
+
+// One published state of a prototype's site. It never changes.
+export type PrototypeVersion = {
+  readonly prototypeId: PrototypeId;
+  // 1 for the prototype's first version, then 2, and so on.
+  readonly number: number;
+  readonly files: Manifest;
+  readonly createdAt: Date;
+};
+
+const ENTRY_PAGE = "index.html";
+
+function hasEntryPage(
+  files: ReadonlyMap<PrototypeFilePath, VersionFile>,
+): files is Manifest {
+  const byPath: ReadonlyMap<string, VersionFile> = files;
+  return byPath.has(ENTRY_PAGE);
+}
+
+type ManifestEntry = {
+  readonly path: string;
+  readonly hash: string;
+  readonly size: number;
+};
+
+type ManifestShapeError =
+  | "invalid-prototype-file-path"
+  | "invalid-content-hash"
+  | "invalid-file-size"
+  | "duplicate-file-path"
+  | "missing-entry-page";
+
+// What makes entries a manifest at all, whatever the limits are.
+function manifestOf(
+  entries: readonly ManifestEntry[],
+): Result<Manifest, ManifestShapeError> {
+  const files = new Map<PrototypeFilePath, VersionFile>();
+  for (const entry of entries) {
+    const path = parsePrototypeFilePath(entry.path);
+    if (!path.ok) return path;
+    const hash = parseContentHash(entry.hash);
+    if (!hash.ok) return hash;
+    if (!isFileSize(entry.size)) {
+      return { ok: false, error: "invalid-file-size" };
+    }
+    if (files.has(path.value)) {
+      return { ok: false, error: "duplicate-file-path" };
+    }
+    files.set(path.value, { hash: hash.value, size: entry.size });
+  }
+  return hasEntryPage(files)
+    ? { ok: true, value: files }
+    : { ok: false, error: "missing-entry-page" };
+}
+
+const MAX_FILES = 200;
+// Files are served through a hosting function, which cannot send a larger
+// body.
+const MAX_FILE_SIZE = 4 * 1024 * 1024;
+const MAX_VERSION_SIZE = 20 * 1024 * 1024;
+
+export type ManifestError =
+  | ManifestShapeError
+  | "too-many-files"
+  | "file-too-large"
+  | "version-too-large";
+
+// A manifest that comes in for a new version. The limits apply to it only: a
+// version published under higher limits stays valid.
+export function parseManifest(
+  entries: readonly ManifestEntry[],
+): Result<Manifest, ManifestError> {
+  if (entries.length > MAX_FILES) {
+    return { ok: false, error: "too-many-files" };
+  }
+  const manifest = manifestOf(entries);
+  if (!manifest.ok) return manifest;
+  let versionSize = 0;
+  for (const { size } of manifest.value.values()) {
+    if (size > MAX_FILE_SIZE) {
+      return { ok: false, error: "file-too-large" };
+    }
+    versionSize += size;
+  }
+  if (versionSize > MAX_VERSION_SIZE) {
+    return { ok: false, error: "version-too-large" };
+  }
+  return manifest;
+}
+
+// The contents a version needs, each once even when several paths share it.
+// The same hash declared with two sizes makes two contents: at most one of
+// them can ever be held.
+export function contentsOf(manifest: Manifest): readonly VersionFile[] {
+  const contents = new Map<string, VersionFile>();
+  for (const file of manifest.values()) {
+    contents.set(`${file.hash}/${file.size}`, file);
+  }
+  return [...contents.values()];
+}

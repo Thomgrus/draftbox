@@ -49,9 +49,18 @@ export function parsePrototypeLabel(
     : { ok: false, error: "invalid-prototype-label" };
 }
 
+const PROTOTYPE_FILE_PATH_MAX_LENGTH = 512;
+// What a URL path cannot carry as it is, a backslash, and control characters.
+const UNSERVABLE_CHARACTER = /[?#%\\\p{Cc}]/u;
+
+// A path is stored for as long as its version and becomes part of a URL, so
+// it has one spelling only: well-formed, composed (NFC) Unicode.
 function isPrototypeFilePath(input: string): input is PrototypeFilePath {
   return (
-    !input.includes("\\") &&
+    input.length <= PROTOTYPE_FILE_PATH_MAX_LENGTH &&
+    input.isWellFormed() &&
+    input === input.normalize("NFC") &&
+    !UNSERVABLE_CHARACTER.test(input) &&
     input
       .split("/")
       .every((segment) => segment !== "" && segment !== "." && segment !== "..")

@@ -1,0 +1,232 @@
+import { describe, expect, test } from "vitest";
+import { prepareVersion } from "../../src/application/prepare-version.ts";
+import { publishVersion } from "../../src/application/publish-version.ts";
+import { foundSpaceAccess, grant } from "../../src/domain/access.ts";
+import { type Email, parseEmail } from "../../src/domain/email.ts";
+import {
+  type Prototype,
+  parsePrototypeId,
+  parsePrototypeLabel,
+} from "../../src/domain/prototype.ts";
+import {
+  parseSpaceName,
+  parseSpaceSlug,
+  type Space,
+} from "../../src/domain/space.ts";
+import { unwrap } from "../unwrap.ts";
+import { inMemoryStore } from "./in-memory-store.ts";
+
+const owner = unwrap(parseEmail("owner@example.com"));
+const viewer = unwrap(parseEmail("viewer@example.com"));
+
+function space(slug: string): Space {
+  return {
+    slug: unwrap(parseSpaceSlug(slug)),
+    name: unwrap(parseSpaceName("Landing pages")),
+    createdAt: new Date("2026-01-01T00:00:00Z"),
+  };
+}
+
+function prototypeOf(id: string, spaceOf: Space): Prototype {
+  return {
+    id: unwrap(parsePrototypeId(id)),
+    spaceId: spaceOf.slug,
+    label: unwrap(parsePrototypeLabel("Hero v2")),
+    createdAt: new Date("2026-01-02T00:00:00Z"),
+  };
+}
+
+const landing = space("k3x9q2m7a1b4");
+const clients = space("a1b2c3d4e5f6");
+const missingSpace = space("zzzzzzzzzzzz");
+const hero = prototypeOf("p1aaaaaaaaaa", landing);
+const pricing = prototypeOf("p2aaaaaaaaaa", clients);
+const orphan = prototypeOf("p3aaaaaaaaaa", missingSpace);
+const gone = prototypeOf("p4aaaaaaaaaa", landing);
+
+const page = { path: "index.html", hash: "a".repeat(64), size: 120 };
+const style = { path: "css/site.css", hash: "b".repeat(64), size: 40 };
+const site = [page, style];
+const now = new Date("2026-03-01T00:00:00Z");
+
+const notFound = { ok: false, error: "prototype-not-found" };
+const filesMissing = { ok: false, error: "files-missing" };
+
+function setup() {
+  const store = inMemoryStore({
+    spaces: [
+      {
+        space: landing,
+        access: unwrap(
+          grant(foundSpaceAccess(owner), owner, viewer, { scope: "space" }),
+        ),
+      },
+      { space: clients, access: foundSpaceAccess(owner) },
+    ],
+    prototypes: [hero, pricing, orphan],
+  });
+  const prepare = prepareVersion(store);
+  const publish = publishVersion({ ...store, clock: { now: () => now } });
+  return {
+    upload(prototype: Prototype, ...contents: readonly (typeof page)[]) {
+      for (const content of contents) store.upload(prototype.id, content);
+    },
+    prepareAs: (actor: Email, prototype = hero, files = site) =>
+      prepare.execute({ actor, prototypeId: prototype.id, files }),
+    publishAs: (actor: Email, prototype = hero, files = site) =>
+      publish.execute({ actor, prototypeId: prototype.id, files }),
+  };
+}
+
+function content({ hash, size }: typeof page) {
+  return { hash, size };
+}
+
+describe.each([
+  ["PrepareVersion", "prepareAs"],
+  ["PublishVersion", "publishAs"],
+] as const)("%s", (_, useCase) => {
+  test.each([
+    ["a viewer of the space", viewer, hero],
+    ["a prototype that does not exist", owner, gone],
+    ["a prototype whose space is missing", owner, orphan],
+  ])("refuses %s, as a missing prototype", async (_, actor, prototype) => {
+    const { upload, ...useCases } = setup();
+    upload(prototype, page, style);
+
+    expect(await useCases[useCase](actor, prototype)).toEqual(notFound);
+  });
+
+  test("refuses files that do not make a version", async () => {
+    const { upload, ...useCases } = setup();
+    upload(hero, style);
+
+    const result = await useCases[useCase](owner, hero, [style]);
+
+    expect(result).toEqual({ ok: false, error: "missing-entry-page" });
+  });
+});
+
+describe("PrepareVersion", () => {
+  test("asks for every content of a prototype that holds none", async () => {
+    const { prepareAs } = setup();
+
+    expect(await prepareAs(owner)).toEqual({
+      ok: true,
+      value: [content(page), content(style)],
+    });
+  });
+
+  test("asks only for the contents the prototype does not hold", async () => {
+    const { prepareAs, upload } = setup();
+    upload(hero, page);
+
+    expect(await prepareAs(owner)).toEqual({
+      ok: true,
+      value: [content(style)],
+    });
+  });
+
+  test("asks once for a content that several paths share", async () => {
+    const { prepareAs } = setup();
+
+    const result = await prepareAs(owner, hero, [
+      page,
+      { ...page, path: "copy.html" },
+    ]);
+
+    expect(result).toEqual({ ok: true, value: [content(page)] });
+  });
+
+  test("still asks for a content that only a prototype of another space holds", async () => {
+    const { prepareAs, upload } = setup();
+    upload(pricing, page, style);
+
+    expect(await prepareAs(owner)).toEqual({
+      ok: true,
+      value: [content(page), content(style)],
+    });
+  });
+
+  test("still asks for a content uploaded with another size", async () => {
+    const { prepareAs, upload } = setup();
+    upload(hero, { ...page, size: page.size + 1 }, style);
+
+    expect(await prepareAs(owner)).toEqual({
+      ok: true,
+      value: [content(page)],
+    });
+  });
+});
+
+describe("PublishVersion", () => {
+  test("publishes the files as the prototype's first version", async () => {
+    const { publishAs, upload } = setup();
+    upload(hero, page, style);
+
+    expect(await publishAs(owner)).toEqual({
+      ok: true,
+      value: {
+        prototypeId: hero.id,
+        number: 1,
+        files: new Map([
+          ["index.html", content(page)],
+          ["css/site.css", content(style)],
+        ]),
+        createdAt: now,
+      },
+    });
+  });
+
+  test("numbers each prototype's versions from 1", async () => {
+    const { publishAs, upload } = setup();
+    upload(hero, page, style);
+    upload(pricing, page, style);
+
+    const numbers = [
+      unwrap(await publishAs(owner, hero)).number,
+      unwrap(await publishAs(owner, hero)).number,
+      unwrap(await publishAs(owner, pricing)).number,
+    ];
+
+    expect(numbers).toEqual([1, 2, 1]);
+  });
+
+  test("refuses while a content is not uploaded, and publishes nothing", async () => {
+    const { publishAs, upload } = setup();
+    upload(hero, page);
+
+    const refused = await publishAs(owner);
+    upload(hero, style);
+    const published = unwrap(await publishAs(owner));
+
+    expect(refused).toEqual(filesMissing);
+    expect(published.number).toBe(1);
+  });
+
+  test("refuses contents that only a prototype of another space holds", async () => {
+    const { publishAs, upload } = setup();
+    upload(pricing, page, style);
+
+    expect(await publishAs(owner)).toEqual(filesMissing);
+  });
+
+  test("refuses a content uploaded with another size", async () => {
+    const { publishAs, upload } = setup();
+    upload(hero, { ...page, size: page.size + 1 }, style);
+
+    expect(await publishAs(owner)).toEqual(filesMissing);
+  });
+
+  test("refuses a size declared below what was uploaded for the same hash", async () => {
+    const { publishAs, upload } = setup();
+    upload(hero, page);
+
+    const result = await publishAs(owner, hero, [
+      { ...page, size: 5 },
+      { ...page, path: "copy.html" },
+    ]);
+
+    expect(result).toEqual(filesMissing);
+  });
+});
