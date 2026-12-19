@@ -17,13 +17,14 @@ description = "Install the locked package dependencies."
 run = "pnpm install --frozen-lockfile"
 
 [tasks.lint]
-description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, and check comment width."
+description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, check comment width, and regenerate the query types to check that they are up to date."
 depends = ["install"]
 run = [
   "pnpm exec biome check",
   "pnpm exec depcruise src --config .dependency-cruiser.mjs --output-type err-long",
   "pnpm exec knip",
   "node lint/comment-width.ts",
+  "node db/query-types.ts",
 ]
 
 [tasks.typecheck]

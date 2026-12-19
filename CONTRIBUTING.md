@@ -21,3 +21,9 @@ Keep a test only if it passes both checks:
 Derive expected values from the requirement, never from the code under test. Pair every "this never happens" with a case where it does.
 
 Run `mise run mutate` to break the behavior automatically: a surviving mutant is a change no test catches. It is slow, so `mise run check` leaves it out and the pre-push hook runs it instead.
+
+## Queries
+
+A query is written in a `.sql` file next to the repository that runs it, never as a string in TypeScript. `node db/query-types.ts` asks a Postgres that has the schema of `db/migrations` what each query takes and returns, and writes the types in a `.queries.ts` file next to it. Check that file in, and never edit it.
+
+`mise run check` regenerates these files and fails when that changed one. A query that names a column the schema does not have fails there too.

@@ -6,48 +6,45 @@ import {
   parsePrototypeLabel,
 } from "../../domain/prototype.ts";
 import { parseSpaceSlug } from "../../domain/space.ts";
-import { date, type Row, rows, stored, text } from "./row.ts";
+import {
+  findPrototypeById,
+  findPrototypesBySpace,
+  type IFindPrototypeByIdResult,
+  insertPrototype,
+} from "./prototype.queries.ts";
+import { stored } from "./row.ts";
 
-const COLUMNS = "id, space_slug, label, created_at";
-
-function prototypeOf(row: Row): Prototype {
+function prototypeOf(row: IFindPrototypeByIdResult): Prototype {
   return {
-    id: stored(parsePrototypeId(text(row, "id"))),
-    spaceId: stored(parseSpaceSlug(text(row, "space_slug"))),
-    label: stored(parsePrototypeLabel(text(row, "label"))),
-    createdAt: date(row, "created_at"),
+    id: stored(parsePrototypeId(row.id)),
+    spaceId: stored(parseSpaceSlug(row.space_slug)),
+    label: stored(parsePrototypeLabel(row.label)),
+    createdAt: row.created_at,
   };
 }
 
 export function postgresPrototypeRepository(pool: Pool): PrototypeRepository {
   return {
     async insert(prototype) {
-      const inserted = await rows(
+      const inserted = await insertPrototype.run(
+        {
+          id: prototype.id,
+          spaceSlug: prototype.spaceId,
+          label: prototype.label,
+          createdAt: prototype.createdAt,
+        },
         pool,
-        `INSERT INTO prototypes (${COLUMNS})
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (id) DO NOTHING
-         RETURNING id`,
-        [prototype.id, prototype.spaceId, prototype.label, prototype.createdAt],
       );
       return inserted.length === 0
         ? { ok: false, error: "prototype-id-taken" }
         : { ok: true, value: undefined };
     },
     async findById(id) {
-      const [found] = await rows(
-        pool,
-        `SELECT ${COLUMNS} FROM prototypes WHERE id = $1`,
-        [id],
-      );
+      const [found] = await findPrototypeById.run({ id }, pool);
       return found === undefined ? undefined : prototypeOf(found);
     },
     async findBySpace(space) {
-      const found = await rows(
-        pool,
-        `SELECT ${COLUMNS} FROM prototypes WHERE space_slug = $1`,
-        [space],
-      );
+      const found = await findPrototypesBySpace.run({ space }, pool);
       return found.map(prototypeOf);
     },
   };

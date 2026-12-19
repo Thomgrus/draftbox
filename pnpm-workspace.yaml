@@ -3,6 +3,8 @@ allowBuilds:
   "@embedded-postgres/darwin-arm64": true
   "@embedded-postgres/linux-arm64": true
   "@embedded-postgres/linux-x64": true
+  # Install-time telemetry pulled in by PgTyped: never run.
+  "@scarf/scarf": false
   "@swc/core": false
 # Security overrides for transitive deps of @stryker-mutator/core 10.1.1, which pins
 # vulnerable ranges. Drop once Stryker ships patched pins.
