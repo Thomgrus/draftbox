@@ -3,6 +3,11 @@ import type { Email } from "../../domain/email.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
+import type {
+  ManifestError,
+  PrototypeVersion,
+  VersionFile,
+} from "../../domain/version.ts";
 
 export interface CreateSpace {
   execute(command: {
@@ -43,6 +48,45 @@ export interface ListSpacePrototypes {
     readonly actor: Email;
     readonly space: SpaceSlug;
   }): Promise<Result<readonly Prototype[], "space-not-found">>;
+}
+
+// The actor, the owner of the prototype's space, describes the files of a new
+// version of the prototype. A missing prototype and an actor who does not own
+// its space both read as prototype-not-found.
+export type VersionCommand = {
+  readonly actor: Email;
+  readonly prototypeId: PrototypeId;
+  readonly files: readonly {
+    readonly path: string;
+    // The SHA-256 of the file's content, in lowercase hexadecimal.
+    readonly hash: string;
+    // In bytes.
+    readonly size: number;
+  }[];
+};
+
+// Tells which contents of the version still have to be uploaded, each once,
+// in the order of the files. It stores nothing.
+export interface PrepareVersion {
+  execute(
+    command: VersionCommand,
+  ): Promise<
+    Result<readonly VersionFile[], "prototype-not-found" | ManifestError>
+  >;
+}
+
+// Makes the files the prototype's new version, once every content is
+// uploaded. Until then it refuses with files-missing and publishes nothing.
+// Publishing the same files twice makes two versions.
+export interface PublishVersion {
+  execute(
+    command: VersionCommand,
+  ): Promise<
+    Result<
+      PrototypeVersion,
+      "prototype-not-found" | ManifestError | "files-missing"
+    >
+  >;
 }
 
 export interface CanViewPrototype {

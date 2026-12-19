@@ -1,5 +1,7 @@
 import type {
+  PrototypeFileStore,
   PrototypeRepository,
+  PrototypeVersionRepository,
   SpaceAccessRepository,
   SpaceRepository,
 } from "../../src/application/ports/driven.ts";
@@ -8,8 +10,10 @@ import {
   roleOf,
   type SpaceAccess,
 } from "../../src/domain/access.ts";
-import type { Prototype } from "../../src/domain/prototype.ts";
+import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
 import type { Space, SpaceSlug } from "../../src/domain/space.ts";
+
+type StoredContent = { readonly hash: string; readonly size: number };
 
 type StoredSpace = { readonly space: Space; access: SpaceAccess };
 
@@ -23,11 +27,20 @@ export function inMemoryStore(
   readonly spaces: SpaceRepository;
   readonly access: SpaceAccessRepository;
   readonly prototypes: PrototypeRepository;
+  readonly files: PrototypeFileStore;
+  readonly versions: PrototypeVersionRepository;
+  // Stands for the browser sending one content to storage, which works out
+  // the hash and the size itself.
+  readonly upload: (prototypeId: PrototypeId, content: StoredContent) => void;
 } {
   const stored = new Map<SpaceSlug, StoredSpace>(
     (seed.spaces ?? []).map((entry) => [entry.space.slug, { ...entry }]),
   );
   const prototypes = [...(seed.prototypes ?? [])];
+  const uploaded = new Set<string>();
+  const keyOf = (prototypeId: PrototypeId, { hash, size }: StoredContent) =>
+    `${prototypeId}/${hash}/${size}`;
+  const versionCounts = new Map<PrototypeId, number>();
   return {
     spaces: {
       async insert(space, access) {
@@ -68,6 +81,22 @@ export function inMemoryStore(
       findById: async (id) => prototypes.find((p) => p.id === id),
       findBySpace: async (space) =>
         prototypes.filter((p) => p.spaceId === space),
+    },
+    files: {
+      missing: async (prototypeId, contents) =>
+        contents.filter(
+          (content) => !uploaded.has(keyOf(prototypeId, content)),
+        ),
+    },
+    versions: {
+      async append(prototypeId, files, createdAt) {
+        const number = (versionCounts.get(prototypeId) ?? 0) + 1;
+        versionCounts.set(prototypeId, number);
+        return { prototypeId, number, files, createdAt };
+      },
+    },
+    upload(prototypeId, content) {
+      uploaded.add(keyOf(prototypeId, content));
     },
   };
 }
