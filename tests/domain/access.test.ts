@@ -108,11 +108,66 @@ describe("grant", () => {
     expect(roleOf(granted(founded, viewer, wholeSpace), viewer)).toBe("viewer");
   });
 
-  test("changes nothing when the owner is granted the space", () => {
-    const access = granted(founded, owner, wholeSpace);
+  test.each([
+    ["the space", wholeSpace],
+    ["a prototype", onePrototype],
+  ])("changes nothing when the owner is granted %s", (_, target) => {
+    const access = granted(founded, owner, target);
 
     expect(roleOf(access, owner)).toBe("owner");
     expect(access).toEqual(founded);
+  });
+});
+
+// 499 viewers of the space and one share of a prototype: 500 grants.
+function full(): SpaceAccess {
+  const viewers = Array.from({ length: 499 }, (_, index) =>
+    unwrap(parseEmail(`viewer${index}@example.com`)),
+  );
+  return granted(
+    viewers.reduce(
+      (access, email) => granted(access, email, wholeSpace),
+      founded,
+    ),
+    viewer,
+    onePrototype,
+  );
+}
+
+describe("grant, on a space that holds 500 grants", () => {
+  test.each([
+    ["the space", wholeSpace],
+    ["a prototype", onePrototype],
+    [
+      "another prototype",
+      { scope: "prototype", prototypeId: otherPrototypeId },
+    ],
+  ] as const)("refuses a new grant on %s", (_, target) => {
+    expect(grant(full(), owner, outsider, target)).toEqual({
+      ok: false,
+      error: "too-many-grants",
+    });
+  });
+
+  test("changes nothing when the grant is already held", () => {
+    const access = full();
+
+    expect(granted(access, viewer, onePrototype)).toEqual(access);
+  });
+
+  test("grants again once a grant is revoked", () => {
+    const access = revoked(full(), viewer, onePrototype);
+
+    expect(roleOf(granted(access, outsider, wholeSpace), outsider)).toBe(
+      "viewer",
+    );
+  });
+
+  test("still refuses an actor who is not the owner as such", () => {
+    expect(grant(full(), outsider, outsider, wholeSpace)).toEqual({
+      ok: false,
+      error: "not-owner",
+    });
   });
 });
 

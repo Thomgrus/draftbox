@@ -170,6 +170,28 @@ describe("GrantAccess", () => {
     },
   );
 
+  test("refuses the owner a grant beyond the 500 a space holds", async () => {
+    const { grant: useCase, viewerCanView } = setup();
+    for (let index = 0; index < 500; index += 1) {
+      await useCase.execute({
+        actor: owner,
+        space: landing.slug,
+        email: unwrap(parseEmail(`viewer${index}@example.com`)),
+        target: wholeSpace,
+      });
+    }
+
+    const result = await useCase.execute({
+      actor: owner,
+      space: landing.slug,
+      email: viewer,
+      target: wholeSpace,
+    });
+
+    expect(result).toEqual({ ok: false, error: "too-many-grants" });
+    expect(await viewerCanView()).toBe(false);
+  });
+
   test("grants nothing when refused", async () => {
     const { grant: useCase, viewerCanView } = setup();
 
