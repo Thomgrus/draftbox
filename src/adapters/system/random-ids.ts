@@ -13,8 +13,11 @@ function draw(): string {
   ).join("");
 }
 
+// What was drawn has not the format of an id.
+export class InvalidDrawError extends Error {}
+
 function drawn<T>(parsed: Result<T, string>): T {
-  if (!parsed.ok) throw new Error(`drew an id that is ${parsed.error}`);
+  if (!parsed.ok) throw new InvalidDrawError(parsed.error);
   return parsed.value;
 }
 
@@ -26,7 +29,6 @@ export function idsFrom(draw: () => string): IdGenerator {
   };
 }
 
-// An id is the address of a space or of a prototype, and knowing it must not
-// be a way in: it is drawn from the system's source of randomness, which
-// cannot be guessed, and each of its values is as likely as any other.
+// An id is part of an address. Drawn from the system's source of randomness,
+// the ids in use cannot be listed by guessing.
 export const randomIds = idsFrom(draw);

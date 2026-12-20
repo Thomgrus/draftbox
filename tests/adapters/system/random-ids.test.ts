@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { idsFrom, randomIds } from "../../../src/adapters/system/random-ids.ts";
+import {
+  InvalidDrawError,
+  idsFrom,
+  randomIds,
+} from "../../../src/adapters/system/random-ids.ts";
 import { parsePrototypeId } from "../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../src/domain/space.ts";
 
@@ -39,7 +43,7 @@ describe("random ids", () => {
   test("refuses to hand over a draw that has not the format of an id", () => {
     const ids = idsFrom(() => "not an id");
 
-    expect(ids.spaceSlug).toThrow("drew an id that is invalid-space-slug");
-    expect(ids.prototypeId).toThrow("drew an id that is invalid-prototype-id");
+    expect(ids.spaceSlug).toThrow(InvalidDrawError);
+    expect(ids.prototypeId).toThrow(InvalidDrawError);
   });
 });

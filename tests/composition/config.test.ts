@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { parseConfig } from "../../src/composition/config.ts";
 
 const env = {
-  DRAFTBOX_DOMAIN: "draftbox.crossplane.example",
+  DRAFTBOX_DOMAIN: "draft-box.x.example",
   DRAFTBOX_CREATORS: "owner@example.com, Second@Example.com",
 };
 
@@ -11,7 +11,7 @@ describe("parseConfig", () => {
     expect(parseConfig(env)).toEqual({
       ok: true,
       value: {
-        domain: "draftbox.crossplane.example",
+        domain: "draft-box.x.example",
         creators: new Set(["owner@example.com", "second@example.com"]),
       },
     });
@@ -26,6 +26,10 @@ describe("parseConfig", () => {
     ["an empty label", { DRAFTBOX_DOMAIN: "draftbox..example" }],
     ["a final dot", { DRAFTBOX_DOMAIN: "draftbox.example." }],
     ["a first dot", { DRAFTBOX_DOMAIN: ".draftbox.example" }],
+    ["a label that starts with a hyphen", { DRAFTBOX_DOMAIN: "-a.example" }],
+    ["a label that ends with a hyphen", { DRAFTBOX_DOMAIN: "a-.example" }],
+    ["a last label that starts with a hyphen", { DRAFTBOX_DOMAIN: "a.-b" }],
+    ["a last label that ends with a hyphen", { DRAFTBOX_DOMAIN: "a.b-" }],
   ])("refuses a domain that is %s", (_, domain) => {
     expect(
       parseConfig({ ...env, DRAFTBOX_DOMAIN: undefined, ...domain }),

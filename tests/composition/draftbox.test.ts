@@ -141,4 +141,17 @@ describe("draftbox", () => {
     expect(response.status).toBe(404);
     expect(await response.text()).toBe("");
   });
+
+  test("does not answer as the API at a prototype's address", async () => {
+    const { call } = setup();
+
+    const response = await call(
+      owner,
+      "POST",
+      `https://p1aaaaaaaaaa.${DOMAIN}/api/spaces`,
+      { name: "Landing" },
+    );
+
+    expect(response.status).toBe(405);
+  });
 });
