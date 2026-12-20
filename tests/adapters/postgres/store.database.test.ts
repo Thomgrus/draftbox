@@ -1,11 +1,8 @@
 import { Pool } from "pg";
 import { afterAll, describe, expect, inject, test } from "vitest";
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
-import { postgresPrototypeRepository } from "../../../src/adapters/postgres/prototype-repository.ts";
-import { postgresPrototypeVersionRepository } from "../../../src/adapters/postgres/prototype-version-repository.ts";
 import { StoredDataError } from "../../../src/adapters/postgres/row.ts";
-import { postgresSpaceAccessRepository } from "../../../src/adapters/postgres/space-access-repository.ts";
-import { postgresSpaceRepository } from "../../../src/adapters/postgres/space-repository.ts";
+import { postgresStore } from "../../../src/adapters/postgres/store.ts";
 import { parseManifest } from "../../../src/domain/version.ts";
 import { prototypeRepositoryContract } from "../../contracts/prototype-repository.ts";
 import { prototypeVersionRepositoryContract } from "../../contracts/prototype-version-repository.ts";
@@ -21,16 +18,6 @@ import {
   viewer,
 } from "../../contracts/store.ts";
 import { unwrap } from "../../unwrap.ts";
-
-function storeOn(pool: Pool): Store {
-  const database = postgresDatabase(pool);
-  return {
-    spaces: postgresSpaceRepository(database),
-    access: postgresSpaceAccessRepository(database),
-    prototypes: postgresPrototypeRepository(database),
-    versions: postgresPrototypeVersionRepository(database),
-  };
-}
 
 const CONNECTIONS = 10;
 const pool = new Pool({
@@ -56,7 +43,7 @@ async function open(): Promise<Store> {
   await Promise.all(
     Array.from({ length: CONNECTIONS }, () => pool.query("SELECT 1")),
   );
-  return storeOn(pool);
+  return postgresStore(postgresDatabase(pool));
 }
 
 const site = unwrap(
@@ -89,7 +76,11 @@ describe("Postgres store", () => {
       value: shared,
     }));
 
-    expect(await storeOn(elsewhere).access.find(landing.slug)).toEqual(shared);
+    expect(
+      await postgresStore(postgresDatabase(elsewhere)).access.find(
+        landing.slug,
+      ),
+    ).toEqual(shared);
   });
 
   test("commits a publication: other connections read it", async () => {
@@ -99,7 +90,9 @@ describe("Postgres store", () => {
 
     await store.versions.publish(hero.id, () => first);
 
-    expect(await storeOn(elsewhere).versions.latest(hero.id)).toEqual(first);
+    expect(
+      await postgresStore(postgresDatabase(elsewhere)).versions.latest(hero.id),
+    ).toEqual(first);
   });
 
   test("stores none of an access update that fails halfway", async () => {
