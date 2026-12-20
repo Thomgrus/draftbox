@@ -45,7 +45,13 @@ export function inMemoryStore(
   const latestVersions = new Map<PrototypeId, PrototypeVersion>();
   return {
     spaces: {
-      async insert(space, owner) {
+      async insert(space, owner, mayFound) {
+        const owned = [...stored.values()].filter(
+          ({ access }) => access.owner === owner,
+        );
+        if (!mayFound(owned.length)) {
+          return { ok: false, error: "too-many-spaces" };
+        }
         if (stored.has(space.slug)) return { ok: false, error: "slug-taken" };
         stored.set(space.slug, { space, access: foundSpaceAccess(owner) });
         return { ok: true, value: undefined };
@@ -60,7 +66,8 @@ export function inMemoryStore(
         if (entry === undefined) return { ok: false, error: "space-not-found" };
         const changed = change(entry.access);
         if (!changed.ok) return changed;
-        entry.access = changed.value;
+        const { viewers, prototypeViewers } = changed.value;
+        entry.access = { owner: entry.access.owner, viewers, prototypeViewers };
         return { ok: true, value: undefined };
       },
       async rolesOf(email) {
@@ -73,7 +80,11 @@ export function inMemoryStore(
       },
     },
     prototypes: {
-      async insert(prototype) {
+      async insert(prototype, mayAdd) {
+        const held = prototypes.filter((p) => p.spaceId === prototype.spaceId);
+        if (!mayAdd(held.length)) {
+          return { ok: false, error: "too-many-prototypes" };
+        }
         if (prototypes.some((p) => p.id === prototype.id)) {
           return { ok: false, error: "prototype-id-taken" };
         }

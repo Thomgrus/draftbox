@@ -16,7 +16,7 @@ export function createPrototype(deps: {
   readonly access: Pick<SpaceAccessRepository, "find">;
   readonly ids: Pick<IdGenerator, "prototypeId">;
   readonly clock: Clock;
-  readonly prototypes: Pick<PrototypeRepository, "insert" | "findBySpace">;
+  readonly prototypes: Pick<PrototypeRepository, "insert">;
 }): CreatePrototype {
   return {
     async execute({ actor, space, label }) {
@@ -30,19 +30,13 @@ export function createPrototype(deps: {
       if (!parsedLabel.ok) {
         return parsedLabel;
       }
-      // Counted before the prototype is stored, not with it: prototypes
-      // added at once can take the space past the limit.
-      const held = await deps.prototypes.findBySpace(space);
-      if (!mayAddPrototype(held.length)) {
-        return { ok: false, error: "too-many-prototypes" };
-      }
       const prototype: Prototype = {
         id: deps.ids.prototypeId(),
         spaceId: space,
         label: parsedLabel.value,
         createdAt: deps.clock.now(),
       };
-      const inserted = await deps.prototypes.insert(prototype);
+      const inserted = await deps.prototypes.insert(prototype, mayAddPrototype);
       if (!inserted.ok) return inserted;
       return { ok: true, value: prototype };
     },

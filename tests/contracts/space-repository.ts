@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { grant } from "../../src/domain/access.ts";
 import {
+  always,
   clients,
   landing,
   type OpenStore,
@@ -13,7 +15,7 @@ export function spaceRepositoryContract(open: OpenStore): void {
     test("stores a space with the access of a space just founded", async () => {
       const store = await open();
 
-      const inserted = await store.spaces.insert(landing, owner);
+      const inserted = await store.spaces.insert(landing, owner, always);
 
       expect(inserted).toEqual({ ok: true, value: undefined });
       expect(await store.spaces.findBySlugs([landing.slug])).toEqual([landing]);
@@ -26,11 +28,12 @@ export function spaceRepositoryContract(open: OpenStore): void {
 
     test("refuses a taken slug and keeps the space that has it", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
+      await store.spaces.insert(landing, owner, always);
 
       const inserted = await store.spaces.insert(
         space(landing.slug, "Another name"),
         viewer,
+        always,
       );
 
       expect(inserted).toEqual({ ok: false, error: "slug-taken" });
@@ -42,9 +45,9 @@ export function spaceRepositoryContract(open: OpenStore): void {
       const store = await open();
       const unknown = space("zzzzzzzzzzzz");
       const other = space("b1b2c3d4e5f6", "Not asked for");
-      await store.spaces.insert(landing, owner);
-      await store.spaces.insert(clients, owner);
-      await store.spaces.insert(other, owner);
+      await store.spaces.insert(landing, owner, always);
+      await store.spaces.insert(clients, owner, always);
+      await store.spaces.insert(other, owner, always);
 
       const found = await store.spaces.findBySlugs([
         clients.slug,
@@ -58,7 +61,7 @@ export function spaceRepositoryContract(open: OpenStore): void {
 
     test("finds a space once when its slug is asked for twice", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
+      await store.spaces.insert(landing, owner, always);
 
       const found = await store.spaces.findBySlugs([
         landing.slug,
@@ -70,9 +73,53 @@ export function spaceRepositoryContract(open: OpenStore): void {
 
     test("finds nothing when no slug is asked for", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
+      await store.spaces.insert(landing, owner, always);
 
       expect(await store.spaces.findBySlugs([])).toEqual([]);
+    });
+
+    test("tells mayFound how many spaces the owner owns, leaving out those of others and those the owner views", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner, always);
+      await store.spaces.insert(clients, viewer, always);
+      await store.access.update(clients.slug, (access) =>
+        grant(access, viewer, owner, { scope: "space" }),
+      );
+      const told: number[] = [];
+
+      await store.spaces.insert(space("b1b2c3d4e5f6"), owner, (owned) => {
+        told.push(owned);
+        return true;
+      });
+
+      expect(told).toEqual([1]);
+    });
+
+    test("stores nothing when mayFound refuses", async () => {
+      const store = await open();
+
+      const inserted = await store.spaces.insert(landing, owner, () => false);
+
+      expect(inserted).toEqual({ ok: false, error: "too-many-spaces" });
+      expect(await store.spaces.findBySlugs([landing.slug])).toEqual([]);
+    });
+
+    test("stores one of the spaces founded at once by an owner who may own one", async () => {
+      const store = await open();
+      const founded = Array.from({ length: 20 }, (_, index) =>
+        space(`atonce${index}`.padEnd(12, "x")),
+      );
+
+      const inserted = await Promise.all(
+        founded.map((each) =>
+          store.spaces.insert(each, owner, (owned) => owned < 1),
+        ),
+      );
+
+      expect(inserted.filter((result) => result.ok)).toHaveLength(1);
+      expect(
+        await store.spaces.findBySlugs(founded.map((each) => each.slug)),
+      ).toHaveLength(1);
     });
   });
 }

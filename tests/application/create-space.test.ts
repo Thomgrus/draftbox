@@ -1,9 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { createSpace } from "../../src/application/create-space.ts";
 import { listMySpaces } from "../../src/application/list-my-spaces.ts";
-import { foundSpaceAccess, grant } from "../../src/domain/access.ts";
 import { parseEmail } from "../../src/domain/email.ts";
-import { parseSpaceName, parseSpaceSlug } from "../../src/domain/space.ts";
+import { parseSpaceSlug } from "../../src/domain/space.ts";
 import { unwrap } from "../unwrap.ts";
 import { inMemoryStore } from "./in-memory-store.ts";
 
@@ -18,7 +17,6 @@ function setup(spaceSlug = () => slug, store = inMemoryStore()) {
     creators: { includes: (actor) => actor !== outsider },
     ids: { spaceSlug },
     clock: { now: () => now },
-    access: store.access,
     spaces: store.spaces,
   });
   const list = listMySpaces(store);
@@ -89,23 +87,5 @@ describe("CreateSpace", () => {
     expect(refused).toEqual({ ok: false, error: "too-many-spaces" });
     expect(await spacesOf(creator)).toHaveLength(50);
     expect(accepted.ok).toBe(true);
-  });
-
-  test("does not count the spaces someone only views", async () => {
-    const viewed = Array.from({ length: 50 }, (_, index) => ({
-      space: {
-        slug: unwrap(parseSpaceSlug(`viewed${index}`.padEnd(12, "x"))),
-        name: unwrap(parseSpaceName("Landing pages")),
-        createdAt: now,
-      },
-      access: unwrap(
-        grant(foundSpaceAccess(other), other, creator, { scope: "space" }),
-      ),
-    }));
-    const { create } = setup(() => slug, inMemoryStore({ spaces: viewed }));
-
-    const result = await create.execute({ actor: creator, name: "Pricing" });
-
-    expect(result.ok).toBe(true);
   });
 });

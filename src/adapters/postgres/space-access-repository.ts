@@ -1,6 +1,6 @@
 import { eq, inArray, or } from "drizzle-orm";
 import type { SpaceAccessRepository } from "../../application/ports/driven.ts";
-import type { SpaceAccess } from "../../domain/access.ts";
+import type { SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSpaceSlug, type SpaceSlug } from "../../domain/space.ts";
@@ -38,10 +38,10 @@ async function accessOf(
   };
 }
 
-async function replaceAccess(
+async function replaceViewers(
   transaction: Transaction,
   space: SpaceSlug,
-  access: SpaceAccess,
+  access: SpaceGrants,
 ): Promise<void> {
   const viewers = [...access.viewers].map((email) => ({
     spaceSlug: space,
@@ -50,10 +50,6 @@ async function replaceAccess(
   const shares = [...access.prototypeViewers].flatMap(([prototypeId, emails]) =>
     [...emails].map((email) => ({ spaceSlug: space, prototypeId, email })),
   );
-  await transaction
-    .update(spaces)
-    .set({ ownerEmail: access.owner })
-    .where(eq(spaces.slug, space));
   await transaction
     .delete(spaceViewers)
     .where(eq(spaceViewers.spaceSlug, space));
@@ -88,7 +84,7 @@ export function postgresSpaceAccessRepository(
         }
         const changed = change(current);
         if (!changed.ok) return changed;
-        await replaceAccess(transaction, space, changed.value);
+        await replaceViewers(transaction, space, changed.value);
         return { ok: true, value: undefined };
       }, LOCK_THEN_READ),
     async rolesOf(email) {

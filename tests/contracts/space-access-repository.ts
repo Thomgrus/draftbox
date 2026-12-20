@@ -4,6 +4,7 @@ import { parseEmail } from "../../src/domain/email.ts";
 import type { Result } from "../../src/domain/result.ts";
 import { unwrap } from "../unwrap.ts";
 import {
+  always,
   clients,
   guest,
   hero,
@@ -32,9 +33,9 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
 
     test("hands the stored access to change and stores what it returns", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
-      await store.prototypes.insert(hero);
-      await store.prototypes.insert(pricing);
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
+      await store.prototypes.insert(pricing, always);
       const shared: SpaceAccess = {
         owner,
         viewers: new Set([viewer]),
@@ -59,8 +60,8 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
 
     test("replaces the stored access: what change leaves out is gone", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
-      await store.prototypes.insert(hero);
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
       await store.access.update(
         landing.slug,
         to({
@@ -70,7 +71,7 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
         }),
       );
       const reduced: SpaceAccess = {
-        owner: viewer,
+        owner,
         viewers: new Set([guest]),
         prototypeViewers: new Map([[hero.id, new Set([guest])]]),
       };
@@ -82,8 +83,8 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
 
     test("lets nobody view a prototype whose last viewer is taken away", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
-      await store.prototypes.insert(hero);
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
       await store.access.update(
         landing.slug,
         to({
@@ -107,6 +108,26 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
       expect([...(access?.prototypeViewers.get(hero.id) ?? [])]).toEqual([]);
     });
 
+    test("keeps the owner, whoever change names as one", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner, always);
+
+      await store.access.update(
+        landing.slug,
+        to({
+          owner: guest,
+          viewers: new Set([viewer]),
+          prototypeViewers: new Map(),
+        }),
+      );
+
+      expect(await store.access.find(landing.slug)).toEqual({
+        owner,
+        viewers: new Set([viewer]),
+        prototypeViewers: new Map(),
+      });
+    });
+
     test("stores nothing for a space that is not stored", async () => {
       const store = await open();
       let asked = false;
@@ -123,7 +144,7 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
 
     test("answers with the failure of change and stores nothing", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
+      await store.spaces.insert(landing, owner, always);
       await store.access.update(
         landing.slug,
         to({ owner, viewers: new Set([viewer]), prototypeViewers: new Map() }),
@@ -149,10 +170,10 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
 
     test("keeps the access of each space apart", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
-      await store.spaces.insert(clients, viewer);
-      await store.prototypes.insert(hero);
-      await store.prototypes.insert(portal);
+      await store.spaces.insert(landing, owner, always);
+      await store.spaces.insert(clients, viewer, always);
+      await store.prototypes.insert(hero, always);
+      await store.prototypes.insert(portal, always);
       const ofLanding: SpaceAccess = {
         owner,
         viewers: new Set([guest]),
@@ -174,7 +195,7 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
 
     test("loses none of the updates of one space made at once", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
+      await store.spaces.insert(landing, owner, always);
       const invited = Array.from({ length: 20 }, (_, i) =>
         unwrap(parseEmail(`invited-${i}@example.com`)),
       );
@@ -201,11 +222,11 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
       const store = await open();
       const shared = space("b1b2c3d4e5f6", "Shared with a prototype only");
       const unrelated = space("c1b2c3d4e5f6", "Unrelated");
-      await store.spaces.insert(landing, owner);
-      await store.spaces.insert(clients, guest);
-      await store.spaces.insert(shared, guest);
-      await store.spaces.insert(unrelated, guest);
-      await store.prototypes.insert({ ...hero, spaceId: shared.slug });
+      await store.spaces.insert(landing, owner, always);
+      await store.spaces.insert(clients, guest, always);
+      await store.spaces.insert(shared, guest, always);
+      await store.spaces.insert(unrelated, guest, always);
+      await store.prototypes.insert({ ...hero, spaceId: shared.slug }, always);
       await store.access.update(
         clients.slug,
         to({
@@ -236,14 +257,14 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
 
     test("lists no role for someone who is a member of no space", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
+      await store.spaces.insert(landing, owner, always);
 
       expect(await store.access.rolesOf(viewer)).toEqual(new Map());
     });
 
     test("lists an owner who is also among the viewers as the owner", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
+      await store.spaces.insert(landing, owner, always);
       await store.access.update(
         landing.slug,
         to({ owner, viewers: new Set([owner]), prototypeViewers: new Map() }),

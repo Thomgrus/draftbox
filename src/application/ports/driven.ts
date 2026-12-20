@@ -1,4 +1,4 @@
-import type { Role, SpaceAccess } from "../../domain/access.ts";
+import type { Role, SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
@@ -7,8 +7,15 @@ import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 
 export interface SpaceRepository {
   // Stores the space and the access of a space that owner has just founded,
-  // atomically; on a taken slug, stores neither.
-  insert(space: Space, owner: Email): Promise<Result<void, "slug-taken">>;
+  // atomically; on a taken slug, stores neither. Tells mayFound how many
+  // spaces owner owns and stores nothing when it refuses. Counting and
+  // storing are one step that no other insert for the same owner interleaves
+  // with.
+  insert(
+    space: Space,
+    owner: Email,
+    mayFound: (owned: number) => boolean,
+  ): Promise<Result<void, "too-many-spaces" | "slug-taken">>;
   // Each stored space that has one of the slugs, once, in no particular
   // order.
   findBySlugs(slugs: readonly SpaceSlug[]): Promise<readonly Space[]>;
@@ -17,15 +24,17 @@ export interface SpaceRepository {
 export interface SpaceAccessRepository {
   // undefined when no space has this slug.
   find(space: SpaceSlug): Promise<SpaceAccess | undefined>;
-  // Reads the space's access, applies change and stores what it returns, as
-  // one step that no other update of the same space interleaves with. Stores
-  // nothing when the space is missing or change fails. change does no IO, so
-  // the step stays short. The caller has checked that the prototypes the new
-  // access shares exist in this space. A prototype that is left with no
-  // viewer may be read back without its empty entry.
+  // Reads the space's access, applies change and stores the grants it
+  // returns, as one step that no other update of the same space interleaves
+  // with. Stores nothing when the space is missing or change fails. change
+  // does no IO, so the step stays short. The caller has checked that the
+  // prototypes the new access shares exist in this space. A prototype that is
+  // left with no viewer may be read back without its empty entry. The owner
+  // stays: a space gets its owner where the owner's spaces are counted, in
+  // SpaceRepository.
   update<E extends string>(
     space: SpaceSlug,
-    change: (current: SpaceAccess) => Result<SpaceAccess, E>,
+    change: (current: SpaceAccess) => Result<SpaceGrants, E>,
   ): Promise<Result<void, E | "space-not-found">>;
   // The role email holds on each space it is a member of. Prototype shares are
   // not listed.
@@ -34,8 +43,14 @@ export interface SpaceAccessRepository {
 
 export interface PrototypeRepository {
   // Stores nothing when a prototype already has this id. The caller has
-  // checked that the prototype's space exists.
-  insert(prototype: Prototype): Promise<Result<void, "prototype-id-taken">>;
+  // checked that the prototype's space exists. Tells mayAdd how many
+  // prototypes that space holds and stores nothing when it refuses. Counting
+  // and storing are one step that no other insert into the same space
+  // interleaves with.
+  insert(
+    prototype: Prototype,
+    mayAdd: (held: number) => boolean,
+  ): Promise<Result<void, "too-many-prototypes" | "prototype-id-taken">>;
   findById(id: PrototypeId): Promise<Prototype | undefined>;
   // In no particular order. Empty when no space has this slug.
   findBySpace(space: SpaceSlug): Promise<readonly Prototype[]>;
