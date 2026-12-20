@@ -38,10 +38,10 @@ async function accessOf(
   };
 }
 
-async function replaceAccess(
+async function replaceViewers(
   transaction: Transaction,
   space: SpaceSlug,
-  access: SpaceAccess,
+  access: Pick<SpaceAccess, "viewers" | "prototypeViewers">,
 ): Promise<void> {
   const viewers = [...access.viewers].map((email) => ({
     spaceSlug: space,
@@ -50,10 +50,6 @@ async function replaceAccess(
   const shares = [...access.prototypeViewers].flatMap(([prototypeId, emails]) =>
     [...emails].map((email) => ({ spaceSlug: space, prototypeId, email })),
   );
-  await transaction
-    .update(spaces)
-    .set({ ownerEmail: access.owner })
-    .where(eq(spaces.slug, space));
   await transaction
     .delete(spaceViewers)
     .where(eq(spaceViewers.spaceSlug, space));
@@ -88,7 +84,7 @@ export function postgresSpaceAccessRepository(
         }
         const changed = change(current);
         if (!changed.ok) return changed;
-        await replaceAccess(transaction, space, changed.value);
+        await replaceViewers(transaction, space, changed.value);
         return { ok: true, value: undefined };
       }, LOCK_THEN_READ),
     async rolesOf(email) {

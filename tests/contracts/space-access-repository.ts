@@ -71,7 +71,7 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
         }),
       );
       const reduced: SpaceAccess = {
-        owner: viewer,
+        owner,
         viewers: new Set([guest]),
         prototypeViewers: new Map([[hero.id, new Set([guest])]]),
       };
@@ -106,6 +106,26 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
       const access = await store.access.find(landing.slug);
       expect(access?.owner).toBe(owner);
       expect([...(access?.prototypeViewers.get(hero.id) ?? [])]).toEqual([]);
+    });
+
+    test("keeps the owner, whoever change names as one", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner, always);
+
+      await store.access.update(
+        landing.slug,
+        to({
+          owner: guest,
+          viewers: new Set([viewer]),
+          prototypeViewers: new Map(),
+        }),
+      );
+
+      expect(await store.access.find(landing.slug)).toEqual({
+        owner,
+        viewers: new Set([viewer]),
+        prototypeViewers: new Map(),
+      });
     });
 
     test("stores nothing for a space that is not stored", async () => {

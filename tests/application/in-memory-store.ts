@@ -66,7 +66,8 @@ export function inMemoryStore(
         if (entry === undefined) return { ok: false, error: "space-not-found" };
         const changed = change(entry.access);
         if (!changed.ok) return changed;
-        entry.access = changed.value;
+        const { viewers, prototypeViewers } = changed.value;
+        entry.access = { owner: entry.access.owner, viewers, prototypeViewers };
         return { ok: true, value: undefined };
       },
       async rolesOf(email) {
