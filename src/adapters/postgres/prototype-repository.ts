@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import { eq } from "drizzle-orm";
 import type { PrototypeRepository } from "../../application/ports/driven.ts";
 import {
   type Prototype,
@@ -6,48 +6,45 @@ import {
   parsePrototypeLabel,
 } from "../../domain/prototype.ts";
 import { parseSpaceSlug } from "../../domain/space.ts";
-import { date, type Row, rows, stored, text } from "./row.ts";
+import type { Database } from "./database.ts";
+import { stored } from "./row.ts";
+import { prototypes } from "./schema.ts";
 
-const COLUMNS = "id, space_slug, label, created_at";
-
-function prototypeOf(row: Row): Prototype {
+function prototypeOf(row: typeof prototypes.$inferSelect): Prototype {
   return {
-    id: stored(parsePrototypeId(text(row, "id"))),
-    spaceId: stored(parseSpaceSlug(text(row, "space_slug"))),
-    label: stored(parsePrototypeLabel(text(row, "label"))),
-    createdAt: date(row, "created_at"),
+    id: stored(parsePrototypeId(row.id)),
+    spaceId: stored(parseSpaceSlug(row.spaceSlug)),
+    label: stored(parsePrototypeLabel(row.label)),
+    createdAt: row.createdAt,
   };
 }
 
-export function postgresPrototypeRepository(pool: Pool): PrototypeRepository {
+export function postgresPrototypeRepository(
+  database: Database,
+): PrototypeRepository {
   return {
     async insert(prototype) {
-      const inserted = await rows(
-        pool,
-        `INSERT INTO prototypes (${COLUMNS})
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (id) DO NOTHING
-         RETURNING id`,
-        [prototype.id, prototype.spaceId, prototype.label, prototype.createdAt],
-      );
+      const inserted = await database
+        .insert(prototypes)
+        .values({ ...prototype, spaceSlug: prototype.spaceId })
+        .onConflictDoNothing()
+        .returning({ id: prototypes.id });
       return inserted.length === 0
         ? { ok: false, error: "prototype-id-taken" }
         : { ok: true, value: undefined };
     },
     async findById(id) {
-      const [found] = await rows(
-        pool,
-        `SELECT ${COLUMNS} FROM prototypes WHERE id = $1`,
-        [id],
-      );
+      const [found] = await database
+        .select()
+        .from(prototypes)
+        .where(eq(prototypes.id, id));
       return found === undefined ? undefined : prototypeOf(found);
     },
     async findBySpace(space) {
-      const found = await rows(
-        pool,
-        `SELECT ${COLUMNS} FROM prototypes WHERE space_slug = $1`,
-        [space],
-      );
+      const found = await database
+        .select()
+        .from(prototypes)
+        .where(eq(prototypes.spaceSlug, space));
       return found.map(prototypeOf);
     },
   };
