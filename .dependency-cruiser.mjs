@@ -34,6 +34,14 @@ export default {
       to: { path: "node_modules/pg/" },
     },
     {
+      name: "only-the-http-adapter-imports-hono-and-zod",
+      comment:
+        "Only src/adapters/http may import hono or zod. Fix the root cause: a use case takes values the domain has parsed, and the HTTP adapter is where a request is routed and its body is given a shape.",
+      severity: "error",
+      from: { pathNot: "^src/adapters/http/" },
+      to: { path: "node_modules/(hono|zod)/" },
+    },
+    {
       name: "no-import-cycles",
       comment:
         "Modules import each other in a cycle; type-only imports count. Fix the root cause: extract the code both sides need into a module that both import, or invert one dependency so it points toward the more stable module.",
