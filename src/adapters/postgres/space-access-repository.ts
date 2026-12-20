@@ -1,6 +1,6 @@
 import { eq, inArray, or } from "drizzle-orm";
 import type { SpaceAccessRepository } from "../../application/ports/driven.ts";
-import type { SpaceAccess } from "../../domain/access.ts";
+import type { SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSpaceSlug, type SpaceSlug } from "../../domain/space.ts";
@@ -41,7 +41,7 @@ async function accessOf(
 async function replaceViewers(
   transaction: Transaction,
   space: SpaceSlug,
-  access: Pick<SpaceAccess, "viewers" | "prototypeViewers">,
+  access: SpaceGrants,
 ): Promise<void> {
   const viewers = [...access.viewers].map((email) => ({
     spaceSlug: space,

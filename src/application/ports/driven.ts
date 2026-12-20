@@ -1,4 +1,4 @@
-import type { Role, SpaceAccess } from "../../domain/access.ts";
+import type { Role, SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
@@ -21,22 +21,20 @@ export interface SpaceRepository {
   findBySlugs(slugs: readonly SpaceSlug[]): Promise<readonly Space[]>;
 }
 
-type SpaceViewers = Pick<SpaceAccess, "viewers" | "prototypeViewers">;
-
 export interface SpaceAccessRepository {
   // undefined when no space has this slug.
   find(space: SpaceSlug): Promise<SpaceAccess | undefined>;
-  // Reads the space's access, applies change and stores what it returns, as
-  // one step that no other update of the same space interleaves with. Stores
-  // nothing when the space is missing or change fails. change does no IO, so
-  // the step stays short. The caller has checked that the prototypes the new
-  // access shares exist in this space. A prototype that is left with no
-  // viewer may be read back without its empty entry. The owner stays: a space
-  // gets its owner where the owner's spaces are counted, in
+  // Reads the space's access, applies change and stores the grants it
+  // returns, as one step that no other update of the same space interleaves
+  // with. Stores nothing when the space is missing or change fails. change
+  // does no IO, so the step stays short. The caller has checked that the
+  // prototypes the new access shares exist in this space. A prototype that is
+  // left with no viewer may be read back without its empty entry. The owner
+  // stays: a space gets its owner where the owner's spaces are counted, in
   // SpaceRepository.
   update<E extends string>(
     space: SpaceSlug,
-    change: (current: SpaceAccess) => Result<SpaceViewers, E>,
+    change: (current: SpaceAccess) => Result<SpaceGrants, E>,
   ): Promise<Result<void, E | "space-not-found">>;
   // The role email holds on each space it is a member of. Prototype shares are
   // not listed.

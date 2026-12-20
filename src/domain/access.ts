@@ -21,6 +21,9 @@ export type SpaceAccess = {
   readonly prototypeViewers: ReadonlyMap<PrototypeId, ReadonlySet<Email>>;
 };
 
+// Who was let in, apart from the owner.
+export type SpaceGrants = Pick<SpaceAccess, "viewers" | "prototypeViewers">;
+
 export function foundSpaceAccess(owner: Email): SpaceAccess {
   return { owner, viewers: new Set(), prototypeViewers: new Map() };
 }
