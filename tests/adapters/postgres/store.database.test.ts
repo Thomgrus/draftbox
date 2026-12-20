@@ -12,6 +12,7 @@ import { prototypeVersionRepositoryContract } from "../../contracts/prototype-ve
 import { spaceAccessRepositoryContract } from "../../contracts/space-access-repository.ts";
 import { spaceRepositoryContract } from "../../contracts/space-repository.ts";
 import {
+  always,
   guest,
   hero,
   landing,
@@ -31,7 +32,11 @@ function storeOn(pool: Pool): Store {
   };
 }
 
-const pool = new Pool({ connectionString: inject("databaseUrl") });
+const CONNECTIONS = 10;
+const pool = new Pool({
+  connectionString: inject("databaseUrl"),
+  max: CONNECTIONS,
+});
 // Reads through connections of its own, so it sees only what was committed.
 const elsewhere = new Pool({ connectionString: inject("databaseUrl") });
 
@@ -44,6 +49,12 @@ async function open(): Promise<Store> {
   await pool.query(
     `TRUNCATE spaces, space_viewers, prototypes, prototype_viewers,
        prototype_versions, version_files`,
+  );
+  // A pool opens its connections as it goes, and a first connection that is
+  // already open would be done before the others start. With all of them
+  // open, as many of the things a test does at once do start at once.
+  await Promise.all(
+    Array.from({ length: CONNECTIONS }, () => pool.query("SELECT 1")),
   );
   return storeOn(pool);
 }
@@ -66,7 +77,7 @@ describe("Postgres store", () => {
 
   test("commits an access update: other connections read it", async () => {
     const store = await open();
-    await store.spaces.insert(landing, owner);
+    await store.spaces.insert(landing, owner, always);
     const shared = {
       owner,
       viewers: new Set([viewer]),
@@ -83,8 +94,8 @@ describe("Postgres store", () => {
 
   test("commits a publication: other connections read it", async () => {
     const store = await open();
-    await store.spaces.insert(landing, owner);
-    await store.prototypes.insert(hero);
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
 
     await store.versions.publish(hero.id, () => first);
 
@@ -93,7 +104,7 @@ describe("Postgres store", () => {
 
   test("stores none of an access update that fails halfway", async () => {
     const store = await open();
-    await store.spaces.insert(landing, owner);
+    await store.spaces.insert(landing, owner, always);
     const sharingAPrototypeThatIsNotStored = {
       owner,
       viewers: new Set([viewer]),
@@ -115,8 +126,8 @@ describe("Postgres store", () => {
 
   test("stores none of a publication that fails, and goes on working", async () => {
     const store = await open();
-    await store.spaces.insert(landing, owner);
-    await store.prototypes.insert(hero);
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
     const failure = new Error("next failed");
 
     const failed = store.versions.publish(hero.id, () => {
@@ -130,7 +141,7 @@ describe("Postgres store", () => {
 
   test("refuses to read a stored value that the domain rejects", async () => {
     const store = await open();
-    await store.spaces.insert(landing, owner);
+    await store.spaces.insert(landing, owner, always);
     await pool.query("UPDATE spaces SET owner_email = 'not an email'");
 
     await expect(store.access.find(landing.slug)).rejects.toBeInstanceOf(

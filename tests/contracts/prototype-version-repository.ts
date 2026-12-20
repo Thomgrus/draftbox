@@ -5,7 +5,14 @@ import {
   parseManifest,
 } from "../../src/domain/version.ts";
 import { unwrap } from "../unwrap.ts";
-import { hero, landing, type OpenStore, owner, pricing } from "./store.ts";
+import {
+  always,
+  hero,
+  landing,
+  type OpenStore,
+  owner,
+  pricing,
+} from "./store.ts";
 
 const site = unwrap(
   parseManifest([
@@ -35,16 +42,16 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
   describe("PrototypeVersionRepository", () => {
     test("has no latest version for a prototype with no version", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
-      await store.prototypes.insert(hero);
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
 
       expect(await store.versions.latest(hero.id)).toBeUndefined();
     });
 
     test("stores the first version next answers with", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
-      await store.prototypes.insert(hero);
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
       const asked: (PrototypeVersion | undefined)[] = [];
 
       const published = await store.versions.publish(hero.id, (latest) => {
@@ -59,8 +66,8 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
     test("asks next with the latest version and stores the one after it", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
-      await store.prototypes.insert(hero);
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
       await store.versions.publish(hero.id, () => version(hero, 1));
       const asked: (PrototypeVersion | undefined)[] = [];
 
@@ -78,8 +85,8 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
     test("stores nothing when next answers with the latest's number", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
-      await store.prototypes.insert(hero);
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
       await store.versions.publish(hero.id, () => version(hero, 1));
       await store.versions.publish(hero.id, () => version(hero, 2, redesign));
 
@@ -95,9 +102,9 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
     test("keeps the versions of each prototype apart", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
-      await store.prototypes.insert(hero);
-      await store.prototypes.insert(pricing);
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
+      await store.prototypes.insert(pricing, always);
       await store.versions.publish(hero.id, () => version(hero, 1));
       await store.versions.publish(hero.id, () => version(hero, 2));
       const asked: (PrototypeVersion | undefined)[] = [];
@@ -116,8 +123,8 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
     test("gives each of the publications made at once its own number", async () => {
       const store = await open();
-      await store.spaces.insert(landing, owner);
-      await store.prototypes.insert(hero);
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
 
       const published = await Promise.all(
         Array.from({ length: 9 }, () =>

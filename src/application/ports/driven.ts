@@ -7,8 +7,15 @@ import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 
 export interface SpaceRepository {
   // Stores the space and the access of a space that owner has just founded,
-  // atomically; on a taken slug, stores neither.
-  insert(space: Space, owner: Email): Promise<Result<void, "slug-taken">>;
+  // atomically; on a taken slug, stores neither. Tells mayFound how many
+  // spaces owner owns and stores nothing when it refuses. Counting and
+  // storing are one step that no other insert for the same owner interleaves
+  // with.
+  insert(
+    space: Space,
+    owner: Email,
+    mayFound: (owned: number) => boolean,
+  ): Promise<Result<void, "too-many-spaces" | "slug-taken">>;
   // Each stored space that has one of the slugs, once, in no particular
   // order.
   findBySlugs(slugs: readonly SpaceSlug[]): Promise<readonly Space[]>;
@@ -34,8 +41,14 @@ export interface SpaceAccessRepository {
 
 export interface PrototypeRepository {
   // Stores nothing when a prototype already has this id. The caller has
-  // checked that the prototype's space exists.
-  insert(prototype: Prototype): Promise<Result<void, "prototype-id-taken">>;
+  // checked that the prototype's space exists. Tells mayAdd how many
+  // prototypes that space holds and stores nothing when it refuses. Counting
+  // and storing are one step that no other insert into the same space
+  // interleaves with.
+  insert(
+    prototype: Prototype,
+    mayAdd: (held: number) => boolean,
+  ): Promise<Result<void, "too-many-prototypes" | "prototype-id-taken">>;
   findById(id: PrototypeId): Promise<Prototype | undefined>;
   // In no particular order. Empty when no space has this slug.
   findBySpace(space: SpaceSlug): Promise<readonly Prototype[]>;

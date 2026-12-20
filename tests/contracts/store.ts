@@ -58,3 +58,6 @@ export const clients = space("a1b2c3d4e5f6", "Clients");
 export const hero = prototypeOf("p1aaaaaaaaaa", landing);
 export const pricing = prototypeOf("p2aaaaaaaaaa", landing, "Pricing");
 export const portal = prototypeOf("p3aaaaaaaaaa", clients, "Portal");
+
+// The answer of a limit that nothing reaches.
+export const always = () => true;
