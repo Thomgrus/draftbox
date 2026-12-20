@@ -10,12 +10,19 @@ import type {
   VersionFile,
 } from "../../domain/version.ts";
 
+// too-many-spaces when the actor already owns as many spaces as one may.
 export interface CreateSpace {
   execute(command: {
     readonly actor: Email;
     readonly name: string;
   }): Promise<
-    Result<Space, "creator-not-allowed" | "invalid-space-name" | "slug-taken">
+    Result<
+      Space,
+      | "creator-not-allowed"
+      | "invalid-space-name"
+      | "too-many-spaces"
+      | "slug-taken"
+    >
   >;
 }
 
@@ -27,6 +34,7 @@ export interface ListMySpaces {
 // The actor, the owner of space, adds a prototype to it. The prototype has
 // nothing to show yet. A missing space and an actor who does not own the space
 // both read as space-not-found, so a non-owner cannot probe what exists.
+// too-many-prototypes when the space already holds as many as it may.
 export interface CreatePrototype {
   execute(command: {
     readonly actor: Email;
@@ -35,7 +43,10 @@ export interface CreatePrototype {
   }): Promise<
     Result<
       Prototype,
-      "space-not-found" | "invalid-prototype-label" | "prototype-id-taken"
+      | "space-not-found"
+      | "invalid-prototype-label"
+      | "too-many-prototypes"
+      | "prototype-id-taken"
     >
   >;
 }

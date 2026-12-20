@@ -138,6 +138,24 @@ describe("CreatePrototype", () => {
     expect(result).toEqual({ ok: false, error: "prototype-id-taken" });
     expect(await listAs(owner)).toEqual({ ok: true, value: [first] });
   });
+
+  test("refuses the owner a 101st prototype in a space that holds 100, and anyone else as a missing space", async () => {
+    const { createAs, listAs } = setup(
+      Array.from({ length: 101 }, (_, index) =>
+        unwrap(parsePrototypeId(`p${index}`.padEnd(12, "a"))),
+      ),
+      Array.from({ length: 101 }, () => january),
+    );
+    for (let index = 0; index < 100; index += 1) {
+      await createAs(owner, "Hero v2");
+    }
+
+    const result = await createAs(owner, "Pricing table");
+
+    expect(result).toEqual({ ok: false, error: "too-many-prototypes" });
+    expect(await createAs(member, "Pricing table")).toEqual(notFound);
+    expect(unwrap(await listAs(owner))).toHaveLength(100);
+  });
 });
 
 describe("ListSpacePrototypes", () => {
