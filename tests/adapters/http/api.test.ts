@@ -1,0 +1,600 @@
+import { describe, expect, test } from "vitest";
+import { httpApi } from "../../../src/adapters/http/api.ts";
+import { createPrototype } from "../../../src/application/create-prototype.ts";
+import { createSpace } from "../../../src/application/create-space.ts";
+import { grantAccess } from "../../../src/application/grant-access.ts";
+import { listMySpaces } from "../../../src/application/list-my-spaces.ts";
+import { listSpacePrototypes } from "../../../src/application/list-space-prototypes.ts";
+import { prepareVersion } from "../../../src/application/prepare-version.ts";
+import { publishVersion } from "../../../src/application/publish-version.ts";
+import { revokeAccess } from "../../../src/application/revoke-access.ts";
+import { parseEmail } from "../../../src/domain/email.ts";
+import { parsePrototypeId } from "../../../src/domain/prototype.ts";
+import { parseSpaceSlug } from "../../../src/domain/space.ts";
+import { inMemoryStore } from "../../application/in-memory-store.ts";
+import { unwrap } from "../../unwrap.ts";
+
+const ORIGIN = "https://draftbox.example";
+const owner = "owner@example.com";
+const viewer = "viewer@example.com";
+const outsider = "outsider@example.com";
+const now = "2026-03-01T00:00:00.000Z";
+const slug = "space1xxxxxx";
+const prototypeId = "proto1xxxxxx";
+const page = { path: "index.html", hash: "a".repeat(64), size: 120 };
+
+type Call = {
+  readonly as?: string;
+  readonly body?: unknown;
+  readonly origin?: string | null;
+};
+
+type Overrides = Partial<Parameters<typeof httpApi>[0]>;
+
+function setup(overrides: Overrides = {}) {
+  const store = inMemoryStore();
+  const clock = { now: () => new Date(now) };
+  let spaces = 0;
+  let prototypes = 0;
+  const ids = {
+    spaceSlug() {
+      spaces += 1;
+      return unwrap(parseSpaceSlug(`space${spaces}`.padEnd(12, "x")));
+    },
+    prototypeId() {
+      prototypes += 1;
+      return unwrap(parsePrototypeId(`proto${prototypes}`.padEnd(12, "x")));
+    },
+  };
+  const reported: unknown[] = [];
+  const api = httpApi({
+    // The session of these tests is a header that names who asks.
+    authenticate: async (request) => {
+      const parsed = parseEmail(request.headers.get("x-actor") ?? "");
+      return parsed.ok ? parsed.value : undefined;
+    },
+    origin: ORIGIN,
+    report: (error) => reported.push(error),
+    createSpace: createSpace({
+      ...store,
+      ids,
+      clock,
+      creators: { includes: (actor) => actor !== outsider },
+    }),
+    listMySpaces: listMySpaces(store),
+    createPrototype: createPrototype({ ...store, ids, clock }),
+    listSpacePrototypes: listSpacePrototypes(store),
+    grantAccess: grantAccess(store),
+    revokeAccess: revokeAccess(store),
+    prepareVersion: prepareVersion(store),
+    publishVersion: publishVersion({ ...store, clock }),
+    ...overrides,
+  });
+  async function call(method: string, path: string, options: Call = {}) {
+    const { as = owner, body, origin = ORIGIN } = options;
+    const response = await api(
+      new Request(`${ORIGIN}${path}`, {
+        method,
+        headers: {
+          "x-actor": as,
+          ...(origin === null ? {} : { origin }),
+        },
+        ...(body === undefined
+          ? {}
+          : { body: typeof body === "string" ? body : JSON.stringify(body) }),
+      }),
+    );
+    const text = await response.text();
+    return {
+      status: response.status,
+      type: response.headers.get("content-type"),
+      cache: response.headers.get("cache-control"),
+      body: text === "" ? undefined : JSON.parse(text),
+    };
+  }
+  // A space of owner that holds one prototype.
+  async function seeded() {
+    await call("POST", "/api/spaces", { body: { name: "Landing pages" } });
+    await call("POST", `/api/spaces/${slug}/prototypes`, {
+      body: { label: "Hero v2" },
+    });
+  }
+  return { api, call, seeded, reported, upload: store.upload };
+}
+
+function refusal(status: number, code: string) {
+  return {
+    status,
+    type: "application/problem+json",
+    cache: "no-store",
+    body: { status, code },
+  };
+}
+
+describe("every route", () => {
+  test("refuses a request with no session", async () => {
+    const { call } = setup();
+
+    expect(await call("GET", "/api/spaces", { as: "" })).toEqual(
+      refusal(401, "unauthenticated"),
+    );
+  });
+
+  test.each([
+    ["another origin", "https://proto1xxxxxx.draftbox.example"],
+    ["no origin", null],
+  ])(
+    "refuses a change sent from %s, and changes nothing",
+    async (_, origin) => {
+      const { call } = setup();
+
+      const refused = await call("POST", "/api/spaces", {
+        body: { name: "Landing pages" },
+        origin,
+      });
+
+      const viewers = `/api/spaces/${slug}/viewers/${encodeURIComponent(viewer)}`;
+
+      expect(refused).toEqual(refusal(403, "cross-origin"));
+      expect((await call("GET", "/api/spaces")).body).toEqual({ spaces: [] });
+      expect(await call("PUT", viewers, { origin })).toEqual(
+        refusal(403, "cross-origin"),
+      );
+      expect(await call("DELETE", viewers, { origin })).toEqual(
+        refusal(403, "cross-origin"),
+      );
+    },
+  );
+
+  test.each([["GET"], ["HEAD"]])(
+    "answers a %s that names no origin",
+    async (method) => {
+      const { call } = setup();
+
+      expect((await call(method, "/api/spaces", { origin: null })).status).toBe(
+        200,
+      );
+    },
+  );
+
+  test("answers not-found for a path that is no route", async () => {
+    const { call } = setup();
+
+    expect(await call("GET", "/api/nothing")).toEqual(
+      refusal(404, "not-found"),
+    );
+  });
+
+  test("refuses a body larger than any manifest", async () => {
+    const { call } = setup();
+
+    const refused = await call("POST", "/api/spaces", {
+      body: { name: "a".repeat(400 * 1024) },
+    });
+
+    expect(refused).toEqual(refusal(413, "request-too-large"));
+  });
+
+  test("takes the largest manifest a version may have", async () => {
+    const { call, seeded } = setup();
+    await seeded();
+    const files = Array.from({ length: 200 }, (_, index) => ({
+      path:
+        index === 0
+          ? "index.html"
+          : `${index}`.padEnd(507, "\u6f22").concat(".html"),
+      hash: "a".repeat(64),
+      size: 1,
+    }));
+
+    const prepared = await call(
+      "POST",
+      `/api/prototypes/${prototypeId}/versions/prepare`,
+      { body: { files } },
+    );
+
+    expect(prepared.status).toBe(200);
+  });
+
+  test("keeps a page of another origin from loading an answer", async () => {
+    const { api } = setup();
+    const ask = (method: string, path: string) =>
+      api(
+        new Request(`${ORIGIN}${path}`, {
+          method,
+          headers: { "x-actor": owner, origin: ORIGIN },
+        }),
+      );
+    const viewers = `/api/spaces/${slug}/viewers/${encodeURIComponent(viewer)}`;
+
+    for (const response of [
+      await ask("GET", "/api/spaces"),
+      await ask("DELETE", viewers),
+      await ask("GET", "/api/nothing"),
+    ]) {
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("cross-origin-resource-policy")).toBe(
+        "same-origin",
+      );
+    }
+  });
+
+  test("reports an error it did not expect and says nothing of it", async () => {
+    const failure = new Error("the database is gone");
+    const { call, reported } = setup({
+      createSpace: { execute: () => Promise.reject(failure) },
+    });
+
+    const answered = await call("POST", "/api/spaces", {
+      body: { name: "Landing pages" },
+    });
+
+    expect(answered).toEqual(refusal(500, "internal-error"));
+    expect(reported).toEqual([failure]);
+  });
+});
+
+// Use cases that would accept anything: what is refused is refused before
+// them.
+const accepting: Overrides = {
+  createPrototype: {
+    execute: async () => {
+      throw new Error("asked");
+    },
+  },
+  listSpacePrototypes: { execute: async () => ({ ok: true, value: [] }) },
+  prepareVersion: { execute: async () => ({ ok: true, value: [] }) },
+  publishVersion: {
+    execute: async () => {
+      throw new Error("asked");
+    },
+  },
+};
+
+describe("spaces", () => {
+  test("creates a space and lists it to its owner", async () => {
+    const { call } = setup();
+    const space = { slug, name: "Landing pages", createdAt: now };
+
+    const created = await call("POST", "/api/spaces", {
+      body: { name: "Landing pages" },
+    });
+
+    expect(created).toEqual({
+      status: 201,
+      type: "application/json",
+      cache: "no-store",
+      body: space,
+    });
+    expect(await call("GET", "/api/spaces")).toEqual({
+      status: 200,
+      type: "application/json",
+      cache: "no-store",
+      body: { spaces: [space] },
+    });
+    expect((await call("GET", "/api/spaces", { as: viewer })).body).toEqual({
+      spaces: [],
+    });
+  });
+
+  test.each([
+    ["text that is not JSON", "{"],
+    ["JSON of another shape", { name: 12 }],
+    ["no body", undefined],
+  ])("refuses %s as an invalid request", async (_, body) => {
+    const { call } = setup();
+
+    expect(await call("POST", "/api/spaces", { body })).toEqual(
+      refusal(400, "invalid-request"),
+    );
+  });
+
+  test.each([
+    ["creator-not-allowed", 403],
+    ["too-many-spaces", 409],
+    ["invalid-space-name", 422],
+    ["slug-taken", 503],
+  ] as const)("answers %s with %i", async (error, status) => {
+    const { call } = setup({
+      createSpace: { execute: async () => ({ ok: false, error }) },
+    });
+
+    const refused = await call("POST", "/api/spaces", {
+      body: { name: "Landing pages" },
+    });
+
+    expect(refused).toEqual(refusal(status, error));
+  });
+
+  test("refuses someone who may not create spaces", async () => {
+    const { call } = setup();
+
+    const refused = await call("POST", "/api/spaces", {
+      as: outsider,
+      body: { name: "Landing pages" },
+    });
+
+    expect(refused).toEqual(refusal(403, "creator-not-allowed"));
+  });
+});
+
+describe("a refusal of a use case", () => {
+  const refusing = (error: string) => ({
+    execute: async () => ({ ok: false, error }),
+  });
+  const versions = `/api/prototypes/${prototypeId}/versions`;
+  const prototypes = `/api/spaces/${slug}/prototypes`;
+  const viewers = `/api/spaces/${slug}/viewers/v%40example.com`;
+
+  test.each([
+    ["createPrototype", "POST", prototypes, "too-many-prototypes", 409],
+    ["createPrototype", "POST", prototypes, "prototype-id-taken", 503],
+    ["grantAccess", "PUT", viewers, "too-many-grants", 409],
+    ["prepareVersion", "POST", `${versions}/prepare`, "too-many-files", 422],
+    ["publishVersion", "POST", versions, "invalid-prototype-file-path", 422],
+    ["publishVersion", "POST", versions, "invalid-content-hash", 422],
+    ["publishVersion", "POST", versions, "invalid-file-size", 422],
+    ["publishVersion", "POST", versions, "duplicate-file-path", 422],
+    ["publishVersion", "POST", versions, "file-too-large", 422],
+    ["publishVersion", "POST", versions, "version-too-large", 422],
+  ])(
+    "of %s to %s %s is answered: %s, %i",
+    async (useCase, method, path, error, status) => {
+      const { call } = setup({ [useCase]: refusing(error) });
+
+      const refused = await call(method, path, {
+        body: { label: "Hero v2", files: [page] },
+      });
+
+      expect(refused).toEqual(refusal(status, error));
+    },
+  );
+});
+
+describe("prototypes", () => {
+  test("adds a prototype to a space and lists it", async () => {
+    const { call } = setup();
+    await call("POST", "/api/spaces", { body: { name: "Landing pages" } });
+    const prototype = {
+      id: prototypeId,
+      space: slug,
+      label: "Hero v2",
+      createdAt: now,
+    };
+
+    const created = await call("POST", `/api/spaces/${slug}/prototypes`, {
+      body: { label: "Hero v2" },
+    });
+
+    expect(created.status).toBe(201);
+    expect(created.body).toEqual(prototype);
+    expect(await call("GET", `/api/spaces/${slug}/prototypes`)).toEqual({
+      status: 200,
+      type: "application/json",
+      cache: "no-store",
+      body: { prototypes: [prototype] },
+    });
+  });
+
+  test.each([
+    ["POST", { label: "Hero v2" }],
+    ["GET", undefined],
+  ])(
+    "answers %s on a slug no space can have as a missing space, without asking the use case",
+    async (method, body) => {
+      const { call } = setup(accepting);
+
+      expect(
+        await call(method, "/api/spaces/Not-A-Slug/prototypes", { body }),
+      ).toEqual(refusal(404, "space-not-found"));
+    },
+  );
+
+  test("refuses a body of another shape", async () => {
+    const { call, seeded } = setup();
+    await seeded();
+
+    expect(
+      await call("POST", `/api/spaces/${slug}/prototypes`, { body: {} }),
+    ).toEqual(refusal(400, "invalid-request"));
+  });
+
+  test("answers a use case refusal with its status", async () => {
+    const { call, seeded } = setup();
+    await seeded();
+
+    expect(
+      await call("POST", `/api/spaces/${slug}/prototypes`, {
+        body: { label: " " },
+      }),
+    ).toEqual(refusal(422, "invalid-prototype-label"));
+    expect(
+      await call("GET", `/api/spaces/${slug}/prototypes`, { as: viewer }),
+    ).toEqual(refusal(404, "space-not-found"));
+  });
+});
+
+describe("access", () => {
+  test("lets a viewer into the space, then takes that back", async () => {
+    const { call, seeded } = setup();
+    await seeded();
+    const viewers = `/api/spaces/${slug}/viewers/${encodeURIComponent(viewer)}`;
+    const seen = () =>
+      call("GET", `/api/spaces/${slug}/prototypes`, { as: viewer });
+
+    const granted = await call("PUT", viewers);
+
+    expect(granted).toEqual({
+      status: 204,
+      type: null,
+      cache: "no-store",
+      body: undefined,
+    });
+    expect((await seen()).status).toBe(200);
+    expect((await call("DELETE", viewers)).status).toBe(204);
+    expect((await seen()).status).toBe(404);
+  });
+
+  test("shares one prototype, then takes that back", async () => {
+    const { call, seeded } = setup();
+    await seeded();
+    await call("POST", `/api/spaces/${slug}/prototypes`, {
+      body: { label: "Pricing" },
+    });
+    const share = `/api/spaces/${slug}/prototypes/${prototypeId}/viewers/${encodeURIComponent(viewer)}`;
+    const seen = async () => {
+      const listed = await call("GET", `/api/spaces/${slug}/prototypes`, {
+        as: viewer,
+      });
+      return listed.status === 200
+        ? listed.body.prototypes.map(
+            (prototype: { id: string }) => prototype.id,
+          )
+        : listed.body.code;
+    };
+
+    expect((await call("PUT", share)).status).toBe(204);
+    expect(await seen()).toEqual([prototypeId]);
+    expect((await call("DELETE", share)).status).toBe(204);
+    expect(await seen()).toBe("space-not-found");
+  });
+
+  test.each([
+    ["PUT", "grantAccess"],
+    ["DELETE", "revokeAccess"],
+  ] as const)(
+    "asks on %s for exactly the prototype and the person of the path",
+    async (method, useCase) => {
+      const asked: unknown[] = [];
+      const { call } = setup({
+        [useCase]: {
+          execute: async (command: unknown) => {
+            asked.push(command);
+            return { ok: true, value: undefined };
+          },
+        },
+      });
+
+      await call(
+        method,
+        `/api/spaces/${slug}/prototypes/${prototypeId}/viewers/a+b%40example.com`,
+      );
+
+      expect(asked).toEqual([
+        {
+          actor: owner,
+          space: slug,
+          email: "a+b@example.com",
+          target: { scope: "prototype", prototypeId },
+        },
+      ]);
+    },
+  );
+
+  test.each([["PUT"], ["DELETE"]])(
+    "refuses %s for an address that is not an e-mail",
+    async (method) => {
+      const { call, seeded } = setup();
+      await seeded();
+
+      expect(
+        await call(method, `/api/spaces/${slug}/viewers/not-an-email`),
+      ).toEqual(refusal(422, "invalid-email"));
+    },
+  );
+
+  test.each([
+    ["a slug no space can have", "/api/spaces/Not-A-Slug/viewers/"],
+    [
+      "an id no prototype can have",
+      `/api/spaces/${slug}/prototypes/Not-An-Id/viewers/`,
+    ],
+    ["someone who does not own the space", `/api/spaces/${slug}/viewers/`],
+  ])("answers %s as a missing space", async (_, path) => {
+    const { call, seeded } = setup();
+    await seeded();
+
+    expect(
+      await call("PUT", `${path}${encodeURIComponent(outsider)}`, {
+        as: path.includes("Not") ? owner : viewer,
+      }),
+    ).toEqual(refusal(404, "space-not-found"));
+  });
+});
+
+describe("versions", () => {
+  const versions = `/api/prototypes/${prototypeId}/versions`;
+
+  test("tells what to upload, refuses to publish before it is, then publishes", async () => {
+    const { call, seeded, upload } = setup();
+    await seeded();
+    const body = { files: [page] };
+    const content = { hash: page.hash, size: page.size };
+
+    const prepared = await call("POST", `${versions}/prepare`, { body });
+    const early = await call("POST", versions, { body });
+    upload(unwrap(parsePrototypeId(prototypeId)), content);
+    const published = await call("POST", versions, { body });
+
+    expect(prepared).toEqual({
+      status: 200,
+      type: "application/json",
+      cache: "no-store",
+      body: { missing: [content] },
+    });
+    expect(early).toEqual(refusal(409, "files-missing"));
+    expect(published).toEqual({
+      status: 200,
+      type: "application/json",
+      cache: "no-store",
+      body: {
+        prototype: prototypeId,
+        number: 1,
+        createdAt: now,
+        files: [page],
+      },
+    });
+  });
+
+  test.each([
+    ["", "publish"],
+    ["/prepare", "prepare"],
+  ])(
+    "answers an id no prototype can have as a missing prototype, without asking the use case, to %s",
+    async (suffix) => {
+      const { call } = setup(accepting);
+
+      expect(
+        await call("POST", `/api/prototypes/Not-An-Id/versions${suffix}`, {
+          body: { files: [page] },
+        }),
+      ).toEqual(refusal(404, "prototype-not-found"));
+    },
+  );
+
+  test.each([[""], ["/prepare"]])(
+    "refuses a body of another shape on versions%s",
+    async (suffix) => {
+      const { call, seeded } = setup();
+      await seeded();
+
+      expect(
+        await call("POST", `${versions}${suffix}`, { body: { files: [{}] } }),
+      ).toEqual(refusal(400, "invalid-request"));
+    },
+  );
+
+  test.each([[""], ["/prepare"]])(
+    "answers a use case refusal with its status on versions%s",
+    async (suffix) => {
+      const { call, seeded } = setup();
+      await seeded();
+
+      expect(
+        await call("POST", `${versions}${suffix}`, {
+          body: { files: [{ ...page, path: "about.html" }] },
+        }),
+      ).toEqual(refusal(422, "missing-entry-page"));
+    },
+  );
+});
