@@ -24,9 +24,7 @@ export function grantAccess(deps: {
       return {
         ok: false,
         error:
-          updated.error === "too-many-grants"
-            ? updated.error
-            : "space-not-found",
+          updated.error === "not-owner" ? "space-not-found" : updated.error,
       };
     },
   };
