@@ -1,4 +1,5 @@
 import type { Brand } from "./brand.ts";
+import { LIMITS } from "./limits.ts";
 import type { Result } from "./result.ts";
 import { isPlainText } from "./text.ts";
 
@@ -26,12 +27,10 @@ export function parseSpaceSlug(
     : { ok: false, error: "invalid-space-slug" };
 }
 
-const SPACE_NAME_MAX_LENGTH = 100;
-
 function isSpaceName(input: string): input is SpaceName {
   return (
     input.length > 0 &&
-    input.length <= SPACE_NAME_MAX_LENGTH &&
+    input.length <= LIMITS.spaceNameLength &&
     isPlainText(input)
   );
 }
@@ -43,4 +42,8 @@ export function parseSpaceName(
   return isSpaceName(name)
     ? { ok: true, value: name }
     : { ok: false, error: "invalid-space-name" };
+}
+
+export function mayFoundSpace(owned: number): boolean {
+  return owned < LIMITS.spacesPerOwner;
 }

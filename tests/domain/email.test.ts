@@ -9,6 +9,17 @@ describe("parseEmail", () => {
     expect(parseEmail(input)).toEqual({ ok: false, error: "invalid-email" });
   });
 
+  test("accepts 254 characters and rejects 255", () => {
+    const longest = `${"a".repeat(242)}@example.com`;
+
+    expect(parseEmail(longest)).toEqual({ ok: true, value: longest });
+    expect(parseEmail(` ${longest} `)).toEqual({ ok: true, value: longest });
+    expect(parseEmail(`a${longest}`)).toEqual({
+      ok: false,
+      error: "invalid-email",
+    });
+  });
+
   test("normalizes to trimmed lowercase", () => {
     expect(parseEmail("  Alice@Example.COM ")).toEqual({
       ok: true,

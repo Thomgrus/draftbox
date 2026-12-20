@@ -1,4 +1,5 @@
 import type { Brand } from "./brand.ts";
+import { LIMITS } from "./limits.ts";
 import type { Result } from "./result.ts";
 import type { SpaceSlug } from "./space.ts";
 import { isPlainText } from "./text.ts";
@@ -35,12 +36,10 @@ export function parsePrototypeId(
     : { ok: false, error: "invalid-prototype-id" };
 }
 
-const PROTOTYPE_LABEL_MAX_LENGTH = 100;
-
 function isPrototypeLabel(input: string): input is PrototypeLabel {
   return (
     input.length > 0 &&
-    input.length <= PROTOTYPE_LABEL_MAX_LENGTH &&
+    input.length <= LIMITS.prototypeLabelLength &&
     isPlainText(input)
   );
 }
@@ -54,7 +53,6 @@ export function parsePrototypeLabel(
     : { ok: false, error: "invalid-prototype-label" };
 }
 
-const PROTOTYPE_FILE_PATH_MAX_LENGTH = 512;
 // What a URL path cannot carry as it is, a backslash, and control characters.
 const UNSERVABLE_CHARACTER = /[?#%\\\p{Cc}]/u;
 
@@ -62,7 +60,7 @@ const UNSERVABLE_CHARACTER = /[?#%\\\p{Cc}]/u;
 // it has one spelling only: well-formed, composed (NFC) Unicode.
 function isPrototypeFilePath(input: string): input is PrototypeFilePath {
   return (
-    input.length <= PROTOTYPE_FILE_PATH_MAX_LENGTH &&
+    input.length <= LIMITS.prototypeFilePathLength &&
     input.isWellFormed() &&
     input === input.normalize("NFC") &&
     !UNSERVABLE_CHARACTER.test(input) &&
@@ -78,4 +76,8 @@ export function parsePrototypeFilePath(
   return isPrototypeFilePath(input)
     ? { ok: true, value: input }
     : { ok: false, error: "invalid-prototype-file-path" };
+}
+
+export function mayAddPrototype(held: number): boolean {
+  return held < LIMITS.prototypesPerSpace;
 }

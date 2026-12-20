@@ -1,4 +1,5 @@
 import type { Brand } from "./brand.ts";
+import { LIMITS } from "./limits.ts";
 import {
   type PrototypeFilePath,
   type PrototypeId,
@@ -98,12 +99,6 @@ export function manifestOf(
     : { ok: false, error: "missing-entry-page" };
 }
 
-const MAX_FILES = 200;
-// Files are served through a hosting function, which cannot send a larger
-// body.
-const MAX_FILE_SIZE = 4 * 1024 * 1024;
-const MAX_VERSION_SIZE = 20 * 1024 * 1024;
-
 export type ManifestError =
   | ManifestShapeError
   | "too-many-files"
@@ -115,19 +110,19 @@ export type ManifestError =
 export function parseManifest(
   entries: readonly ManifestEntry[],
 ): Result<Manifest, ManifestError> {
-  if (entries.length > MAX_FILES) {
+  if (entries.length > LIMITS.filesPerVersion) {
     return { ok: false, error: "too-many-files" };
   }
   const manifest = manifestOf(entries);
   if (!manifest.ok) return manifest;
   let versionSize = 0;
   for (const { size } of manifest.value.values()) {
-    if (size > MAX_FILE_SIZE) {
+    if (size > LIMITS.fileSize) {
       return { ok: false, error: "file-too-large" };
     }
     versionSize += size;
   }
-  if (versionSize > MAX_VERSION_SIZE) {
+  if (versionSize > LIMITS.versionSize) {
     return { ok: false, error: "version-too-large" };
   }
   return manifest;

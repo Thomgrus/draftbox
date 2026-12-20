@@ -1,4 +1,5 @@
 import type { Email } from "./email.ts";
+import { LIMITS } from "./limits.ts";
 import type { PrototypeId } from "./prototype.ts";
 import type { Result } from "./result.ts";
 
@@ -52,10 +53,6 @@ export function canViewPrototype(
   );
 }
 
-// A space is shared with a few people, not published. The bound also keeps
-// short what one change of access has to store again.
-const MAX_GRANTS = 500;
-
 // Each viewer of the space is one grant, and so is each share of a prototype:
 // someone who was shared two prototypes holds two.
 function grantCount(access: SpaceAccess): number {
@@ -84,8 +81,7 @@ function withGrant(
 
 // Lets email view the target. Granting to the owner changes nothing, as they
 // view it all already, and neither does granting what email already has.
-// Prototype shares are kept apart from space roles. A space holds 500 grants
-// at most.
+// Prototype shares are kept apart from space roles.
 export function grant(
   access: SpaceAccess,
   actor: Email,
@@ -95,7 +91,7 @@ export function grant(
   if (!canManageSpace(access, actor)) return { ok: false, error: "not-owner" };
   if (email === access.owner) return { ok: true, value: access };
   const granted = withGrant(access, email, target);
-  return grantCount(granted) > MAX_GRANTS
+  return grantCount(granted) > LIMITS.grantsPerSpace
     ? { ok: false, error: "too-many-grants" }
     : { ok: true, value: granted };
 }

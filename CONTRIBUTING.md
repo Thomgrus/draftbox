@@ -21,3 +21,13 @@ Keep a test only if it passes both checks:
 Derive expected values from the requirement, never from the code under test. Pair every "this never happens" with a case where it does.
 
 Run `mise run mutate` to break the behavior automatically: a surviving mutant is a change no test catches. It is slow, so `mise run check` leaves it out and the pre-push hook runs it instead.
+
+## Comments
+
+A comment says why. What the code already says, it does not say again.
+
+- No value copied from the code.
+- If a name or a type can carry it, write no comment.
+- A behavior that a comment promises to a caller has a test that holds it to it. What it asks of the caller, or leaves open, needs none.
+
+Nothing checks that a comment is true, so the less it restates, the less it can get wrong.
