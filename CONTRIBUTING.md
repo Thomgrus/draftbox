@@ -26,7 +26,7 @@ Run `mise run mutate` to break the behavior automatically: a surviving mutant is
 
 A comment says why. What the code already says, it does not say again.
 
-- No value copied from the code: a limit lives in `src/domain/limits.ts`, and the comment does not repeat it.
+- No value copied from the code.
 - If a name or a type can carry it, write no comment.
 - A behavior that a comment promises to a caller has a test that holds it to it. What it asks of the caller, or leaves open, needs none.
 
