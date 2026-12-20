@@ -90,6 +90,7 @@ describe("a prototype's site", () => {
       "cache-control": "private, no-cache",
       "x-content-type-options": "nosniff",
       "cross-origin-resource-policy": "same-origin",
+      "referrer-policy": "same-origin",
     });
   });
 
@@ -167,7 +168,10 @@ describe("a prototype's site", () => {
   test.each([
     ["a path with no file", `${SITE}/missing.js`],
     ["a path that is not valid encoding", `${SITE}/%E0%A4%A`],
-    ["a path that would redirect to another host", `${SITE}//styles`],
+    [
+      "a path that would redirect to another host",
+      `${SITE}//%C3%A9t%C3%A9%202026`,
+    ],
     ["the domain itself", `https://${DOMAIN}/`],
     ["a subdomain that is no prototype id", `https://www.${DOMAIN}/`],
     [

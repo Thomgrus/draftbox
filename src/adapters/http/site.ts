@@ -5,11 +5,13 @@ import type { Authenticate } from "./authenticate.ts";
 // A page of another origin can make the browser ask with the session: these
 // keep it from loading the answer. A browser may keep an answer, but asks
 // again before each use, since the viewer's access and the latest version
-// both change.
+// both change. A link that leaves the prototype does not tell where it was
+// followed from.
 const HEADERS = {
   "cache-control": "private, no-cache",
   "x-content-type-options": "nosniff",
   "cross-origin-resource-policy": "same-origin",
+  "referrer-policy": "same-origin",
 };
 
 const METHODS = ["GET", "HEAD"];
