@@ -124,8 +124,12 @@ type AccessCommand = {
   readonly target: AccessTarget;
 };
 
+// too-many-grants when the space already holds as many grants as it may, and
+// this one would be new.
 export interface GrantAccess {
-  execute(command: AccessCommand): Promise<Result<void, "space-not-found">>;
+  execute(
+    command: AccessCommand,
+  ): Promise<Result<void, "space-not-found" | "too-many-grants">>;
 }
 
 export interface RevokeAccess {

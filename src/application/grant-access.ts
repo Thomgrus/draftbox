@@ -20,7 +20,12 @@ export function grantAccess(deps: {
       const updated = await deps.access.update(space, (current) =>
         grant(current, actor, email, target),
       );
-      return updated.ok ? updated : { ok: false, error: "space-not-found" };
+      if (updated.ok) return updated;
+      return {
+        ok: false,
+        error:
+          updated.error === "not-owner" ? "space-not-found" : updated.error,
+      };
     },
   };
 }

@@ -52,19 +52,25 @@ export function canViewPrototype(
   );
 }
 
-// Lets email view the target. Granting the space to its owner changes
-// nothing. Prototype shares are kept apart from space roles.
-export function grant(
+// A space is shared with a few people, not published. The bound also keeps
+// short what one change of access has to store again.
+const MAX_GRANTS = 500;
+
+// Each viewer of the space is one grant, and so is each share of a prototype:
+// someone who was shared two prototypes holds two.
+function grantCount(access: SpaceAccess): number {
+  return access.prototypeViewers
+    .values()
+    .reduce((count, viewers) => count + viewers.size, access.viewers.size);
+}
+
+function withGrant(
   access: SpaceAccess,
-  actor: Email,
   email: Email,
   target: AccessTarget,
-): Result<SpaceAccess, "not-owner"> {
-  if (!canManageSpace(access, actor)) return { ok: false, error: "not-owner" };
+): SpaceAccess {
   if (target.scope === "space") {
-    if (email === access.owner) return { ok: true, value: access };
-    const viewers = new Set(access.viewers).add(email);
-    return { ok: true, value: { ...access, viewers } };
+    return { ...access, viewers: new Set(access.viewers).add(email) };
   }
   const viewers = new Set(access.prototypeViewers.get(target.prototypeId)).add(
     email,
@@ -73,7 +79,25 @@ export function grant(
     target.prototypeId,
     viewers,
   );
-  return { ok: true, value: { ...access, prototypeViewers } };
+  return { ...access, prototypeViewers };
+}
+
+// Lets email view the target. Granting to the owner changes nothing, as they
+// view it all already, and neither does granting what email already has.
+// Prototype shares are kept apart from space roles. A space holds 500 grants
+// at most.
+export function grant(
+  access: SpaceAccess,
+  actor: Email,
+  email: Email,
+  target: AccessTarget,
+): Result<SpaceAccess, "not-owner" | "too-many-grants"> {
+  if (!canManageSpace(access, actor)) return { ok: false, error: "not-owner" };
+  if (email === access.owner) return { ok: true, value: access };
+  const granted = withGrant(access, email, target);
+  return grantCount(granted) > MAX_GRANTS
+    ? { ok: false, error: "too-many-grants" }
+    : { ok: true, value: granted };
 }
 
 // Takes back what grant gave: a viewer's role on the space, or a share of one
