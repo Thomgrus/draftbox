@@ -6,7 +6,7 @@ allowBuilds:
   "@swc/core": false
   # Pulled in by drizzle-kit. It finds its binary without its install script.
   esbuild: false
-# Security overrides for transitive deps of @stryker-mutator/core 10.1.1, which pins
+# Security overrides for transitive deps of @stryker-mutator/core, which pins
 # vulnerable ranges. Drop once Stryker ships patched pins.
 minimumReleaseAgeExclude:
   - "@isaacs/nonrecursive-glob-match@1.1.8"
