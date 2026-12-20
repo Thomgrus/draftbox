@@ -1,10 +1,10 @@
-import { execFileSync } from "node:child_process";
 import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import type { TestProject } from "vitest/node";
+import { migrate } from "../../../db/migrate.ts";
 
 declare module "vitest" {
   interface ProvidedContext {
@@ -62,7 +62,7 @@ export default async function setup(project: TestProject) {
     postgresFlags: ["-c", "fsync=off"],
     onLog() {},
   });
-  const url = `postgres://postgres:postgres@localhost:${port}/postgres?sslmode=disable`;
+  const url = `postgres://postgres:postgres@localhost:${port}/postgres`;
   const stop = async () => {
     await postgres.stop();
     await rm(directory, { recursive: true, force: true });
@@ -70,10 +70,7 @@ export default async function setup(project: TestProject) {
   try {
     await postgres.initialise();
     await postgres.start();
-    execFileSync("pnpm", ["exec", "dbmate", "--no-dump-schema", "up"], {
-      env: { ...process.env, DATABASE_URL: url },
-      stdio: "pipe",
-    });
+    await migrate(url);
   } catch (error) {
     await stop();
     throw error;

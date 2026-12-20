@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import { afterAll, describe, expect, inject, test } from "vitest";
+import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import { postgresPrototypeRepository } from "../../../src/adapters/postgres/prototype-repository.ts";
 import { postgresPrototypeVersionRepository } from "../../../src/adapters/postgres/prototype-version-repository.ts";
 import { StoredDataError } from "../../../src/adapters/postgres/row.ts";
@@ -21,11 +22,12 @@ import {
 import { unwrap } from "../../unwrap.ts";
 
 function storeOn(pool: Pool): Store {
+  const database = postgresDatabase(pool);
   return {
-    spaces: postgresSpaceRepository(pool),
-    access: postgresSpaceAccessRepository(pool),
-    prototypes: postgresPrototypeRepository(pool),
-    versions: postgresPrototypeVersionRepository(pool),
+    spaces: postgresSpaceRepository(database),
+    access: postgresSpaceAccessRepository(database),
+    prototypes: postgresPrototypeRepository(database),
+    versions: postgresPrototypeVersionRepository(database),
   };
 }
 

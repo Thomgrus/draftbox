@@ -4,6 +4,8 @@ allowBuilds:
   "@embedded-postgres/linux-arm64": true
   "@embedded-postgres/linux-x64": true
   "@swc/core": false
+  # Pulled in by drizzle-kit. It finds its binary without its install script.
+  esbuild: false
 # Security overrides for transitive deps of @stryker-mutator/core 10.1.1, which pins
 # vulnerable ranges. Drop once Stryker ships patched pins.
 minimumReleaseAgeExclude:

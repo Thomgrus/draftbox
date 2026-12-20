@@ -1,123 +1,109 @@
-import type { Pool, PoolClient } from "pg";
+import { eq, inArray, or } from "drizzle-orm";
 import type { SpaceAccessRepository } from "../../application/ports/driven.ts";
-import type { Role, SpaceAccess } from "../../domain/access.ts";
+import type { SpaceAccess } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSpaceSlug, type SpaceSlug } from "../../domain/space.ts";
-import { type Row, rows, stored, text } from "./row.ts";
-import { transaction } from "./transaction.ts";
+import { type Database, LOCK_THEN_READ } from "./database.ts";
+import { stored } from "./row.ts";
+import { prototypeViewers, spaces, spaceViewers } from "./schema.ts";
 
-// One statement, so that the three parts are read from the same state.
-const ACCESS_OF_SPACE = `
-  SELECT 'owner' AS kind, owner_email AS email, NULL AS prototype_id
-  FROM spaces WHERE slug = $1
-  UNION ALL
-  SELECT 'viewer', email, NULL FROM space_viewers WHERE space_slug = $1
-  UNION ALL
-  SELECT 'prototype-viewer', email, prototype_id
-  FROM prototype_viewers WHERE space_slug = $1`;
+// Either the database or a transaction of it.
+type Reader = Pick<Database, "query">;
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 async function accessOf(
-  database: Pool | PoolClient,
+  reader: Reader,
   space: SpaceSlug,
 ): Promise<SpaceAccess | undefined> {
-  let owner: Email | undefined;
-  const viewers = new Set<Email>();
-  const prototypeViewers = new Map<PrototypeId, Set<Email>>();
-  for (const row of await rows(database, ACCESS_OF_SPACE, [space])) {
-    const email = stored(parseEmail(text(row, "email")));
-    const kind = text(row, "kind");
-    if (kind === "owner") {
-      owner = email;
-    } else if (kind === "viewer") {
-      viewers.add(email);
-    } else {
-      const prototypeId = stored(parsePrototypeId(text(row, "prototype_id")));
-      const shared = prototypeViewers.get(prototypeId) ?? new Set();
-      prototypeViewers.set(prototypeId, shared.add(email));
-    }
+  // One statement, so that the three parts are read from the same state.
+  const found = await reader.query.spaces.findFirst({
+    where: eq(spaces.slug, space),
+    columns: { ownerEmail: true },
+    with: { viewers: true, prototypeViewers: true },
+  });
+  if (found === undefined) return undefined;
+  const shares = new Map<PrototypeId, Set<Email>>();
+  for (const share of found.prototypeViewers) {
+    const prototypeId = stored(parsePrototypeId(share.prototypeId));
+    const shared = shares.get(prototypeId) ?? new Set();
+    shares.set(prototypeId, shared.add(stored(parseEmail(share.email))));
   }
-  return owner === undefined ? undefined : { owner, viewers, prototypeViewers };
+  return {
+    owner: stored(parseEmail(found.ownerEmail)),
+    viewers: new Set(
+      found.viewers.map((viewer) => stored(parseEmail(viewer.email))),
+    ),
+    prototypeViewers: shares,
+  };
 }
 
 async function replaceAccess(
-  client: PoolClient,
+  transaction: Transaction,
   space: SpaceSlug,
   access: SpaceAccess,
 ): Promise<void> {
+  const viewers = [...access.viewers].map((email) => ({
+    spaceSlug: space,
+    email,
+  }));
   const shares = [...access.prototypeViewers].flatMap(([prototypeId, emails]) =>
-    [...emails].map((email) => ({ prototypeId, email })),
+    [...emails].map((email) => ({ spaceSlug: space, prototypeId, email })),
   );
-  await rows(client, "UPDATE spaces SET owner_email = $2 WHERE slug = $1", [
-    space,
-    access.owner,
-  ]);
-  await rows(client, "DELETE FROM space_viewers WHERE space_slug = $1", [
-    space,
-  ]);
-  await rows(
-    client,
-    `INSERT INTO space_viewers (space_slug, email)
-     SELECT $1, unnest($2::text[])`,
-    [space, [...access.viewers]],
-  );
-  await rows(client, "DELETE FROM prototype_viewers WHERE space_slug = $1", [
-    space,
-  ]);
-  await rows(
-    client,
-    `INSERT INTO prototype_viewers (space_slug, prototype_id, email)
-     SELECT $1, * FROM unnest($2::text[], $3::text[])`,
-    [
-      space,
-      shares.map((share) => share.prototypeId),
-      shares.map((share) => share.email),
-    ],
-  );
-}
-
-function roleOf(row: Row): Role {
-  return text(row, "role") === "owner" ? "owner" : "viewer";
+  await transaction
+    .update(spaces)
+    .set({ ownerEmail: access.owner })
+    .where(eq(spaces.slug, space));
+  await transaction
+    .delete(spaceViewers)
+    .where(eq(spaceViewers.spaceSlug, space));
+  await transaction
+    .delete(prototypeViewers)
+    .where(eq(prototypeViewers.spaceSlug, space));
+  // An insertion of no row is not a statement.
+  if (viewers.length > 0)
+    await transaction.insert(spaceViewers).values(viewers);
+  if (shares.length > 0) {
+    await transaction.insert(prototypeViewers).values(shares);
+  }
 }
 
 export function postgresSpaceAccessRepository(
-  pool: Pool,
+  database: Database,
 ): SpaceAccessRepository {
   return {
-    find: (space) => accessOf(pool, space),
+    find: (space) => accessOf(database, space),
     update: (space, change) =>
-      transaction(pool, async (client) => {
+      database.transaction(async (transaction) => {
         // Holds the space until the transaction ends, so that another update
         // of the same space waits here and then reads what this one stored.
-        await rows(
-          client,
-          "SELECT FROM spaces WHERE slug = $1 FOR NO KEY UPDATE",
-          [space],
-        );
-        const current = await accessOf(client, space);
+        await transaction
+          .select()
+          .from(spaces)
+          .where(eq(spaces.slug, space))
+          .for("no key update");
+        const current = await accessOf(transaction, space);
         if (current === undefined) {
           return { ok: false, error: "space-not-found" };
         }
         const changed = change(current);
         if (!changed.ok) return changed;
-        await replaceAccess(client, space, changed.value);
+        await replaceAccess(transaction, space, changed.value);
         return { ok: true, value: undefined };
-      }),
+      }, LOCK_THEN_READ),
     async rolesOf(email) {
-      const held = await rows(
-        pool,
-        `SELECT slug,
-           CASE WHEN owner_email = $1 THEN 'owner' ELSE 'viewer' END AS role
-         FROM spaces
-         WHERE owner_email = $1 OR slug IN (
-           SELECT space_slug FROM space_viewers WHERE email = $1
-         )`,
-        [email],
-      );
+      const viewed = database
+        .select({ slug: spaceViewers.spaceSlug })
+        .from(spaceViewers)
+        .where(eq(spaceViewers.email, email));
+      const held = await database
+        .select({ slug: spaces.slug, ownerEmail: spaces.ownerEmail })
+        .from(spaces)
+        .where(or(eq(spaces.ownerEmail, email), inArray(spaces.slug, viewed)));
       return new Map(
         held.map((row) => [
-          stored(parseSpaceSlug(text(row, "slug"))),
-          roleOf(row),
+          stored(parseSpaceSlug(row.slug)),
+          row.ownerEmail === email ? "owner" : "viewer",
         ]),
       );
     },

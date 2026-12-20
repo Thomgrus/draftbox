@@ -17,13 +17,17 @@ description = "Install the locked package dependencies."
 run = "pnpm install --frozen-lockfile"
 
 [tasks.lint]
-description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, and check comment width."
+description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, check comment width, and check that the schema has its migrations."
 depends = ["install"]
 run = [
   "pnpm exec biome check",
   "pnpm exec depcruise src --config .dependency-cruiser.mjs --output-type err-long",
   "pnpm exec knip",
   "node lint/comment-width.ts",
+  # The schema has its migrations: asking for one writes none that is not
+  # already known to git.
+  "pnpm exec drizzle-kit generate",
+  'test -z "$(git ls-files --others --exclude-standard db/drizzle)"',
 ]
 
 [tasks.typecheck]
@@ -37,9 +41,9 @@ depends = ["install"]
 run = "pnpm exec vitest run"
 
 [tasks.migrate]
-description = "Apply the pending migrations of db/migrations to the database that DATABASE_URL names."
+description = "Apply the pending migrations of db/drizzle to the database that DATABASE_URL names."
 depends = ["install"]
-run = "pnpm exec dbmate --no-dump-schema up"
+run = "pnpm exec drizzle-kit migrate"
 
 [tasks.check]
 description = "Run lint (Biome, dependency-cruiser, knip), typecheck (tsc) and test (Vitest)."
