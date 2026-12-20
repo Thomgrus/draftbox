@@ -33,13 +33,17 @@ export function inMemoryStore(
   readonly versions: PrototypeVersionRepository;
   // Stands for the browser sending one content to storage, which works out
   // the hash and the size itself.
-  readonly upload: (prototypeId: PrototypeId, content: StoredContent) => void;
+  readonly upload: (
+    prototypeId: PrototypeId,
+    content: StoredContent,
+    bytes?: Uint8Array<ArrayBuffer>,
+  ) => void;
 } {
   const stored = new Map<SpaceSlug, StoredSpace>(
     (seed.spaces ?? []).map((entry) => [entry.space.slug, { ...entry }]),
   );
   const prototypes = [...(seed.prototypes ?? [])];
-  const uploaded = new Set<string>();
+  const uploaded = new Map<string, Uint8Array<ArrayBuffer>>();
   const keyOf = (prototypeId: PrototypeId, { hash, size }: StoredContent) =>
     `${prototypeId}/${hash}/${size}`;
   const latestVersions = new Map<PrototypeId, PrototypeVersion>();
@@ -100,6 +104,11 @@ export function inMemoryStore(
         contents.filter(
           (content) => !uploaded.has(keyOf(prototypeId, content)),
         ),
+      async read(prototypeId, content) {
+        const bytes = uploaded.get(keyOf(prototypeId, content));
+        if (bytes === undefined) throw new Error("content not held");
+        return new Blob([bytes]).stream();
+      },
     },
     versions: {
       latest: async (prototypeId) => latestVersions.get(prototypeId),
@@ -112,8 +121,8 @@ export function inMemoryStore(
         return version;
       },
     },
-    upload(prototypeId, content) {
-      uploaded.add(keyOf(prototypeId, content));
+    upload(prototypeId, content, bytes = new Uint8Array(content.size)) {
+      uploaded.set(keyOf(prototypeId, content), bytes);
     },
   };
 }

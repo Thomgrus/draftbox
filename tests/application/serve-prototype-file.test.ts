@@ -44,7 +44,7 @@ const orphan = prototypeOf("p3aaaaaaaaaa", missingSpace);
 const gone = prototypeOf("p4aaaaaaaaaa", landing);
 
 const home = { path: "index.html", hash: "a".repeat(64), size: 120 };
-const docs = { path: "docs/index.html", hash: "b".repeat(64), size: 80 };
+const docs = { path: "docs/index.html", hash: "b".repeat(64), size: 13 };
 
 const notFound = { ok: false, error: "not-found" };
 
@@ -62,6 +62,8 @@ async function setup() {
       }),
     );
   }
+  const page = new TextEncoder().encode("<h1>Docs</h1>");
+  store.upload(hero.id, { hash: docs.hash, size: page.length }, page);
   const serve = servePrototypeFile(store);
   return (viewer: typeof owner, prototype: Prototype, path: string) =>
     serve.execute({ viewer, prototypeId: prototype.id, path });
@@ -71,7 +73,7 @@ describe("ServePrototypeFile", () => {
   test("answers someone who may view the prototype with the file", async () => {
     const open = await setup();
 
-    expect(await open(owner, hero, "")).toEqual({
+    expect(await open(owner, hero, "")).toMatchObject({
       ok: true,
       value: {
         kind: "file",
@@ -79,6 +81,18 @@ describe("ServePrototypeFile", () => {
         contentType: "text/html; charset=utf-8",
       },
     });
+  });
+
+  test("hands over the bytes of the file when asked for them", async () => {
+    const open = await setup();
+
+    const served = unwrap(await open(owner, hero, "docs/"));
+    const bytes =
+      served.kind === "file"
+        ? await new Response(await served.content()).text()
+        : undefined;
+
+    expect(bytes).toBe("<h1>Docs</h1>");
   });
 
   test("sends a directory asked for without its final slash to the slash", async () => {

@@ -105,6 +105,14 @@ export interface PublishVersion {
   >;
 }
 
+// A file comes with the way to its bytes, which are read only when content is
+// called: who has the file's content already needs none of them.
+type ServedContent =
+  | (Extract<Served, { kind: "file" }> & {
+      readonly content: () => Promise<ReadableStream<Uint8Array>>;
+    })
+  | Extract<Served, { kind: "redirect" }>;
+
 // What the prototype's latest version answers to a request for path, the
 // decoded path of the URL without its leading slash. A missing prototype, a
 // viewer who may not see it, a prototype with no version and a path with no
@@ -114,7 +122,7 @@ export interface ServePrototypeFile {
     readonly viewer: Email;
     readonly prototypeId: PrototypeId;
     readonly path: string;
-  }): Promise<Result<Served, "not-found">>;
+  }): Promise<Result<ServedContent, "not-found">>;
 }
 
 export interface CanViewPrototype {

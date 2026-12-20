@@ -18,9 +18,7 @@ import { type Prototype, parsePrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import { parseSpaceSlug, type Space } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
-
-// Who sends the request, or undefined when it carries no valid session.
-export type Authenticate = (request: Request) => Promise<Email | undefined>;
+import type { Authenticate } from "./authenticate.ts";
 
 type UseCases = {
   readonly createSpace: CreateSpace;

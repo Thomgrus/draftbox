@@ -67,6 +67,12 @@ export interface PrototypeFileStore {
     prototypeId: PrototypeId,
     contents: readonly VersionFile[],
   ): Promise<readonly VersionFile[]>;
+  // The bytes of a content. The caller has checked that a version of the
+  // prototype has a file with this content.
+  read(
+    prototypeId: PrototypeId,
+    content: VersionFile,
+  ): Promise<ReadableStream<Uint8Array>>;
 }
 
 export interface PrototypeVersionRepository {
