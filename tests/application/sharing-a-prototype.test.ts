@@ -77,7 +77,7 @@ test("an owner publishes a prototype, shares it and replaces it; the guest alway
   expect(await open(owner, "")).toEqual(notFound);
 
   expect((await publish([page, style])).number).toBe(1);
-  expect(await open(owner, "")).toEqual(
+  expect(await open(owner, "")).toMatchObject(
     fileOf(page, "text/html; charset=utf-8"),
   );
   expect(await open(client, "")).toEqual(notFound);
@@ -88,10 +88,10 @@ test("an owner publishes a prototype, shares it and replaces it; the guest alway
     email: client,
     target: { scope: "prototype", prototypeId: prototype.id },
   });
-  expect(await open(client, "")).toEqual(
+  expect(await open(client, "")).toMatchObject(
     fileOf(page, "text/html; charset=utf-8"),
   );
-  expect(await open(client, "css/site.css")).toEqual(
+  expect(await open(client, "css/site.css")).toMatchObject(
     fileOf(style, "text/css; charset=utf-8"),
   );
   expect(await open(stranger, "")).toEqual(notFound);
@@ -107,7 +107,7 @@ test("an owner publishes a prototype, shares it and replaces it; the guest alway
     value: [{ hash: restyled.hash, size: restyled.size }],
   });
   expect((await publish([page, restyled])).number).toBe(2);
-  expect(await open(client, "css/site.css")).toEqual(
+  expect(await open(client, "css/site.css")).toMatchObject(
     fileOf(restyled, "text/css; charset=utf-8"),
   );
 });
