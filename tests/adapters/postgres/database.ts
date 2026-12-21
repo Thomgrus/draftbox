@@ -48,10 +48,6 @@ async function removeAbandonedDirectories(): Promise<void> {
 // Starts a Postgres that lives for one test run, with the migrations applied,
 // and tells the tests where it is.
 export default async function setup(project: TestProject) {
-  // To stop its clusters, embedded-postgres ends the process itself once the
-  // run is over, with the code of a success. This ends it first, with the
-  // code the tests earned.
-  process.once("beforeExit", () => process.exit());
   await removeAbandonedDirectories();
   const directory = await mkdtemp(join(tmpdir(), DIRECTORY_PREFIX));
   const port = await freePort();
