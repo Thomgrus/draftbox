@@ -3,6 +3,7 @@ import type { Email } from "../../domain/email.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Served } from "../../domain/serving.ts";
+import type { SessionToken } from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 import type {
   ManifestError,
@@ -153,4 +154,21 @@ export interface GrantAccess {
 
 export interface RevokeAccess {
   execute(command: AccessCommand): Promise<Result<void, "space-not-found">>;
+}
+
+// Opens a session for someone whose e-mail address was just proven, and
+// hands over the token their browser will show from now on.
+export interface OpenSession {
+  execute(command: { readonly email: Email }): Promise<SessionToken>;
+}
+
+// Who a token stands for, or undefined when no session has it, or when its
+// session is over: too old, or left unused for too long.
+export interface ResolveSession {
+  execute(query: { readonly token: SessionToken }): Promise<Email | undefined>;
+}
+
+// Ends the session of a token, which then stands for no one.
+export interface CloseSession {
+  execute(command: { readonly token: SessionToken }): Promise<void>;
 }

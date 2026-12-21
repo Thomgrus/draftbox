@@ -1,9 +1,6 @@
 import { describe, expect, test } from "vitest";
-import {
-  InvalidDrawError,
-  idsFrom,
-  randomIds,
-} from "../../../src/adapters/system/random-ids.ts";
+import { InvalidDrawError } from "../../../src/adapters/system/drawn.ts";
+import { idsFrom, randomIds } from "../../../src/adapters/system/random-ids.ts";
 import { parsePrototypeId } from "../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../src/domain/space.ts";
 

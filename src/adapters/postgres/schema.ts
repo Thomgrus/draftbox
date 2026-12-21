@@ -124,3 +124,17 @@ export const versionFiles = pgTable(
     check("version_files_size_not_negative", sql`${table.size} >= 0`),
   ],
 );
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: text().primaryKey(),
+    email: text().notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check("sessions_id_format", sql`${table.id} ~ '^[0-9a-f]{64}$'`),
+    check("sessions_email_present", sql`${table.email} <> ''`),
+  ],
+);

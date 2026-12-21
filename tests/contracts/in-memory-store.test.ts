@@ -2,6 +2,7 @@ import { describe } from "vitest";
 import { inMemoryStore } from "../application/in-memory-store.ts";
 import { prototypeRepositoryContract } from "./prototype-repository.ts";
 import { prototypeVersionRepositoryContract } from "./prototype-version-repository.ts";
+import { sessionRepositoryContract } from "./session-repository.ts";
 import { spaceAccessRepositoryContract } from "./space-access-repository.ts";
 import { spaceRepositoryContract } from "./space-repository.ts";
 
@@ -13,4 +14,5 @@ describe("in-memory store", () => {
   spaceAccessRepositoryContract(open);
   prototypeRepositoryContract(open);
   prototypeVersionRepositoryContract(open);
+  sessionRepositoryContract(open);
 });

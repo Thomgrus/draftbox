@@ -1,6 +1,7 @@
 import type {
   PrototypeRepository,
   PrototypeVersionRepository,
+  SessionRepository,
   SpaceAccessRepository,
   SpaceRepository,
 } from "../../src/application/ports/driven.ts";
@@ -23,6 +24,7 @@ export type Store = {
   readonly access: SpaceAccessRepository;
   readonly prototypes: PrototypeRepository;
   readonly versions: PrototypeVersionRepository;
+  readonly sessions: SessionRepository;
 };
 
 // Hands over a storage that holds nothing.

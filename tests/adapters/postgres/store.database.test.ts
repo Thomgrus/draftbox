@@ -6,6 +6,7 @@ import { postgresStore } from "../../../src/adapters/postgres/store.ts";
 import { parseManifest } from "../../../src/domain/version.ts";
 import { prototypeRepositoryContract } from "../../contracts/prototype-repository.ts";
 import { prototypeVersionRepositoryContract } from "../../contracts/prototype-version-repository.ts";
+import { sessionRepositoryContract } from "../../contracts/session-repository.ts";
 import { spaceAccessRepositoryContract } from "../../contracts/space-access-repository.ts";
 import { spaceRepositoryContract } from "../../contracts/space-repository.ts";
 import {
@@ -35,7 +36,7 @@ afterAll(async () => {
 async function open(): Promise<Store> {
   await pool.query(
     `TRUNCATE spaces, space_viewers, prototypes, prototype_viewers,
-       prototype_versions, version_files`,
+       prototype_versions, version_files, sessions`,
   );
   // A pool opens its connections as it goes, and a first connection that is
   // already open would be done before the others start. With all of them
@@ -61,6 +62,7 @@ describe("Postgres store", () => {
   spaceAccessRepositoryContract(open);
   prototypeRepositoryContract(open);
   prototypeVersionRepositoryContract(open);
+  sessionRepositoryContract(open);
 
   test("commits an access update: other connections read it", async () => {
     const store = await open();
