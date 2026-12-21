@@ -21,7 +21,7 @@ function setup() {
   const store = inMemoryStore();
   const reported: unknown[] = [];
   const app = draftbox(
-    unwrap(parseConfig({ DRAFTBOX_DOMAIN: DOMAIN, DRAFTBOX_CREATORS: owner })),
+    unwrap(parseConfig({ DRAFTBOX_ORIGIN: APP, DRAFTBOX_CREATORS: owner })),
     {
       ...store,
       // The session of these tests is a header that names who asks.

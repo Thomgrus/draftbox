@@ -2,45 +2,50 @@ import { describe, expect, test } from "vitest";
 import { parseConfig } from "../../src/composition/config.ts";
 
 const env = {
-  DRAFTBOX_DOMAIN: "draft-box.x.example",
+  DRAFTBOX_ORIGIN: "https://draftbox.example",
   DRAFTBOX_CREATORS: "owner@example.com, Second@Example.com",
 };
 
 describe("parseConfig", () => {
-  test("reads the domain and who may create spaces", () => {
+  test("reads where the application answers and who may create spaces", () => {
     expect(parseConfig(env)).toEqual({
       ok: true,
       value: {
-        domain: "draft-box.x.example",
+        origin: "https://draftbox.example",
         creators: new Set(["owner@example.com", "second@example.com"]),
       },
     });
   });
 
   test.each([
-    ["none", {}],
-    ["a single label", { DRAFTBOX_DOMAIN: "localhost" }],
-    ["a URL", { DRAFTBOX_DOMAIN: "https://draftbox.example" }],
-    ["a port", { DRAFTBOX_DOMAIN: "draftbox.example:8080" }],
-    ["capitals", { DRAFTBOX_DOMAIN: "Draftbox.example" }],
-    ["an empty label", { DRAFTBOX_DOMAIN: "draftbox..example" }],
-    ["a final dot", { DRAFTBOX_DOMAIN: "draftbox.example." }],
-    ["a first dot", { DRAFTBOX_DOMAIN: ".draftbox.example" }],
-    ["a label that starts with a hyphen", { DRAFTBOX_DOMAIN: "-a.example" }],
-    ["a label that ends with a hyphen", { DRAFTBOX_DOMAIN: "a-.example" }],
-    ["a last label that starts with a hyphen", { DRAFTBOX_DOMAIN: "a.-b" }],
-    ["a last label that ends with a hyphen", { DRAFTBOX_DOMAIN: "a.b-" }],
-  ])("refuses a domain that is %s", (_, domain) => {
-    expect(
-      parseConfig({ ...env, DRAFTBOX_DOMAIN: undefined, ...domain }),
-    ).toEqual({
-      ok: false,
-      error: "invalid-domain",
+    "https://draftbox.example:8443",
+    "http://draftbox.localhost:3000",
+    "http://draftbox.localhost",
+  ])("takes %s as an origin", (origin) => {
+    expect(parseConfig({ ...env, DRAFTBOX_ORIGIN: origin })).toMatchObject({
+      ok: true,
+      value: { origin },
     });
   });
 
   test.each([
-    ["no list", undefined],
+    ["a host name alone", "draftbox.example"],
+    ["a URL with a path", "https://draftbox.example/"],
+    ["a URL with a query", "https://draftbox.example?a=1"],
+    ["a URL with a user", "https://user@draftbox.example"],
+    ["spelled with capitals", "https://Draftbox.example"],
+    ["spelled with the port of its scheme", "https://draftbox.example:443"],
+    ["without encryption on another machine", "http://draftbox.example"],
+    ["a host that only ends like localhost", "http://draftboxlocalhost"],
+    ["of another scheme, even locally", "ftp://draftbox.localhost"],
+  ])("refuses an origin that is %s", (_, origin) => {
+    expect(parseConfig({ ...env, DRAFTBOX_ORIGIN: origin })).toEqual({
+      ok: false,
+      error: "invalid-origin",
+    });
+  });
+
+  test.each([
     ["an empty list", ""],
     ["an entry that is no address", "owner@example.com,nobody"],
     ["an empty entry", "owner@example.com,"],
@@ -49,5 +54,12 @@ describe("parseConfig", () => {
       ok: false,
       error: "invalid-creators",
     });
+  });
+
+  test.each([
+    ["missing-origin", { DRAFTBOX_CREATORS: env.DRAFTBOX_CREATORS }],
+    ["missing-creators", { DRAFTBOX_ORIGIN: env.DRAFTBOX_ORIGIN }],
+  ])("says %s of a variable that is not set", (error, partial) => {
+    expect(parseConfig(partial)).toEqual({ ok: false, error });
   });
 });

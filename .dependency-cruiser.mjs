@@ -26,6 +26,14 @@ export default {
       to: { path: "^src/adapters/" },
     },
     {
+      name: "nothing-imports-composition",
+      comment:
+        "Nothing may import src/composition: it is where everything else is put together. Fix the root cause: move what you need out of it, a value into src/domain, a port into src/application/ports, an implementation into src/adapters, and let src/composition pass it in.",
+      severity: "error",
+      from: { pathNot: "^src/composition/" },
+      to: { path: "^src/composition/" },
+    },
+    {
       name: "only-the-postgres-adapter-imports-the-driver",
       comment:
         "Only src/adapters/postgres may import pg. Fix the root cause: declare what you need to store or read as a port in src/application/ports and implement it in src/adapters/postgres.",

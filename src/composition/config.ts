@@ -2,29 +2,35 @@ import type { Brand } from "../domain/brand.ts";
 import { type Email, parseEmail } from "../domain/email.ts";
 import type { Result } from "../domain/result.ts";
 
-// A host name as a URL spells it: lowercase, with no port and no final dot.
-type HostName = Brand<string, "HostName">;
+// Where the application answers, as a URL spells an origin: a scheme, a host
+// and, unless it is the scheme's own, a port.
+type Origin = Brand<string, "Origin">;
 
 // What an installation decides for itself.
 export type Config = {
-  // The application answers at this host name, and each prototype at the
-  // subdomain of it named after the prototype's id.
-  readonly domain: HostName;
+  // Each prototype answers at the subdomain of this origin's host named
+  // after the prototype's id.
+  readonly origin: Origin;
   // Who may create spaces.
   readonly creators: ReadonlySet<Email>;
 };
 
-const LABEL = "[a-z0-9]([a-z0-9-]*[a-z0-9])?";
-const HOST_NAME = new RegExp(`^${LABEL}(\\.${LABEL})+$`);
-
-function isHostName(input: string | undefined): input is HostName {
-  return input?.match(HOST_NAME) != null;
+// A session travels with every request, so only a machine that talks to
+// itself may do without encryption.
+function isEncrypted(url: URL): boolean {
+  return (
+    url.protocol === "https:" ||
+    (url.protocol === "http:" && url.hostname.endsWith(".localhost"))
+  );
 }
 
-function parseCreators(
-  input: string | undefined,
-): ReadonlySet<Email> | undefined {
-  if (input === undefined) return undefined;
+function isOrigin(input: string): input is Origin {
+  if (!URL.canParse(input)) return false;
+  const url = new URL(input);
+  return url.origin === input && isEncrypted(url);
+}
+
+function parseCreators(input: string): ReadonlySet<Email> | undefined {
   const creators = new Set<Email>();
   for (const entry of input.split(",")) {
     const parsed = parseEmail(entry);
@@ -34,14 +40,19 @@ function parseCreators(
   return creators;
 }
 
+type ConfigError =
+  "missing-origin" | "invalid-origin" | "missing-creators" | "invalid-creators";
+
 // DRAFTBOX_CREATORS lists e-mail addresses, separated by commas.
 export function parseConfig(env: {
-  readonly DRAFTBOX_DOMAIN?: string | undefined;
+  readonly DRAFTBOX_ORIGIN?: string | undefined;
   readonly DRAFTBOX_CREATORS?: string | undefined;
-}): Result<Config, "invalid-domain" | "invalid-creators"> {
-  const domain = env.DRAFTBOX_DOMAIN;
-  if (!isHostName(domain)) return { ok: false, error: "invalid-domain" };
-  const creators = parseCreators(env.DRAFTBOX_CREATORS);
+}): Result<Config, ConfigError> {
+  const { DRAFTBOX_ORIGIN: origin, DRAFTBOX_CREATORS: list } = env;
+  if (origin === undefined) return { ok: false, error: "missing-origin" };
+  if (!isOrigin(origin)) return { ok: false, error: "invalid-origin" };
+  if (list === undefined) return { ok: false, error: "missing-creators" };
+  const creators = parseCreators(list);
   if (creators === undefined) return { ok: false, error: "invalid-creators" };
-  return { ok: true, value: { domain, creators } };
+  return { ok: true, value: { origin, creators } };
 }

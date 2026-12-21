@@ -1,6 +1,5 @@
-import { httpApi } from "../adapters/http/api.ts";
+import { httpApp } from "../adapters/http/app.ts";
 import type { Authenticate } from "../adapters/http/authenticate.ts";
-import { prototypeSite } from "../adapters/http/site.ts";
 import { systemClock } from "../adapters/system/clock.ts";
 import { randomIds } from "../adapters/system/random-ids.ts";
 import { createPrototype } from "../application/create-prototype.ts";
@@ -22,9 +21,7 @@ import { servePrototypeFile } from "../application/serve-prototype-file.ts";
 import type { Email } from "../domain/email.ts";
 import type { Config } from "./config.ts";
 
-// The whole application, as a function from a request to its response: the
-// JSON API at the installation's domain, and each prototype's site at its
-// subdomain.
+// The whole application, as a function from a request to its response.
 export function draftbox(
   config: Config,
   adapters: {
@@ -44,10 +41,10 @@ export function draftbox(
     ids: randomIds,
     creators: { includes: (email: Email) => config.creators.has(email) },
   };
-  const api = httpApi({
+  return httpApp({
     authenticate,
     report,
-    origin: `https://${config.domain}`,
+    origin: config.origin,
     createSpace: createSpace(deps),
     listMySpaces: listMySpaces(deps),
     createPrototype: createPrototype(deps),
@@ -56,15 +53,6 @@ export function draftbox(
     revokeAccess: revokeAccess(deps),
     prepareVersion: prepareVersion(deps),
     publishVersion: publishVersion(deps),
-  });
-  const site = prototypeSite({
-    authenticate,
-    report,
-    domain: config.domain,
     servePrototypeFile: servePrototypeFile(deps),
   });
-  return (request) =>
-    new URL(request.url).hostname === config.domain
-      ? api(request)
-      : site(request);
 }
