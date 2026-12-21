@@ -36,9 +36,9 @@ depends = ["install"]
 run = "pnpm exec tsc"
 
 [tasks.test]
-description = "Run the tests with Vitest: those in memory, and those of the Postgres adapter on a Postgres started for the run."
+description = "Run the tests with Vitest: those in memory, and those of the Postgres adapter on a Postgres started for the run. Then check that a failing test fails the run."
 depends = ["install"]
-run = "pnpm exec vitest run"
+run = ["pnpm exec vitest run", "node tests/guard/check.ts"]
 
 [tasks.migrate]
 description = "Apply the pending migrations of db/drizzle to the database that DATABASE_URL names."

@@ -1,5 +1,7 @@
 {
   "$schema": "./node_modules/knip/schema-jsonc.json",
   // dependency-cruiser loads it at runtime because .dependency-cruiser.mjs sets parser: "swc".
-  "ignoreDependencies": ["@swc/core"]
+  "ignoreDependencies": ["@swc/core"],
+  // The second one is run by tests/guard/check.ts.
+  "vitest": { "config": ["vitest.config.ts", "tests/guard/vitest.config.ts"] }
 }
