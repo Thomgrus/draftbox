@@ -1,4 +1,4 @@
-import { isLive, isWorthNoting } from "../domain/session.ts";
+import { isLive, staleSince } from "../domain/session.ts";
 import type {
   Clock,
   SessionRepository,
@@ -21,7 +21,12 @@ export function resolveSession(deps: {
         await deps.sessions.delete(id);
         return undefined;
       }
-      if (isWorthNoting(session, now)) await deps.sessions.noteSeen(id, now);
+      const stale = staleSince(now);
+      // Asking storage only when it would write spares most requests a
+      // round trip.
+      if (session.lastSeenAt <= stale) {
+        await deps.sessions.noteSeen(id, now, stale);
+      }
       return session.email;
     },
   };

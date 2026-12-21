@@ -19,8 +19,15 @@ function setup() {
   const store = inMemoryStore();
   const start = Date.parse("2026-03-01T08:00:00Z");
   let elapsed = 0;
+  let notings = 0;
   const deps = {
-    ...store,
+    sessions: {
+      ...store.sessions,
+      noteSeen(...sighting: Parameters<typeof store.sessions.noteSeen>) {
+        notings += 1;
+        return store.sessions.noteSeen(...sighting);
+      },
+    },
     tokens: randomSessionTokens,
     clock: { now: () => new Date(start + elapsed) },
   };
@@ -34,6 +41,8 @@ function setup() {
       resolve.execute({ token }),
     close: (token: Awaited<ReturnType<typeof open.execute>>) =>
       close.execute({ token }),
+    // How many times storage was asked to write down a sighting.
+    notings: () => notings,
     // Moves the clock to this long after the start.
     at(time: number) {
       elapsed = time;
@@ -58,7 +67,7 @@ describe("sessions", () => {
     expect(await resolve(randomSessionTokens.draw())).toBeUndefined();
   });
 
-  test("storage holds no token", async () => {
+  test("a session is stored under the hash of its token", async () => {
     const { store, open } = setup();
 
     const token = await open(owner);
@@ -124,20 +133,26 @@ describe("sessions", () => {
     expect(sevenDaysIn).toBeUndefined();
   });
 
-  test("a sighting less than a minute after the last is not written down", async () => {
-    const { store, open, resolve, at } = setup();
+  test("a sighting less than a minute after the last is not written down, and storage is not asked", async () => {
+    const { store, open, resolve, at, notings } = setup();
     const token = await open(owner);
     const stored = () => store.sessions.find(randomSessionTokens.idOf(token));
 
     at(MINUTE - 1);
     await resolve(token);
-    const soon = await stored();
+    const soon = { ...(await stored()), notings: notings() };
     at(MINUTE);
     await resolve(token);
-    const aMinuteIn = await stored();
+    const aMinuteIn = { ...(await stored()), notings: notings() };
 
-    expect(soon?.lastSeenAt).toEqual(new Date("2026-03-01T08:00:00Z"));
-    expect(aMinuteIn?.lastSeenAt).toEqual(new Date("2026-03-01T08:01:00Z"));
+    expect(soon).toMatchObject({
+      lastSeenAt: new Date("2026-03-01T08:00:00Z"),
+      notings: 0,
+    });
+    expect(aMinuteIn).toMatchObject({
+      lastSeenAt: new Date("2026-03-01T08:01:00Z"),
+      notings: 1,
+    });
   });
 
   test("opening a session clears away those that are over", async () => {

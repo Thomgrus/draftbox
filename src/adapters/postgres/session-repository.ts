@@ -1,4 +1,4 @@
-import { eq, lte, or } from "drizzle-orm";
+import { and, eq, lte, or } from "drizzle-orm";
 import type { SessionRepository } from "../../application/ports/driven.ts";
 import { parseEmail } from "../../domain/email.ts";
 import type { Database } from "./database.ts";
@@ -25,11 +25,11 @@ export function postgresSessionRepository(
             lastSeenAt: row.lastSeenAt,
           };
     },
-    async noteSeen(id, at) {
+    async noteSeen(id, at, staleSince) {
       await database
         .update(sessions)
         .set({ lastSeenAt: at })
-        .where(eq(sessions.id, id));
+        .where(and(eq(sessions.id, id), lte(sessions.lastSeenAt, staleSince)));
     },
     async delete(id) {
       await database.delete(sessions).where(eq(sessions.id, id));

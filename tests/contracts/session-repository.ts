@@ -26,25 +26,53 @@ export function sessionRepositoryContract(open: OpenStore): void {
       expect(await store.sessions.find(second)).toBeUndefined();
     });
 
-    test("writes down when a session was last seen, and leaves the others", async () => {
+    test("refuses a second session under an id, and keeps the first", async () => {
       const store = await open();
-      const other = { ...session, email: viewer };
       await store.sessions.insert(first, session);
-      await store.sessions.insert(second, other);
 
-      await store.sessions.noteSeen(first, at("10:00:00"));
-
-      expect(await store.sessions.find(first)).toEqual({
+      const inserted = store.sessions.insert(first, {
         ...session,
-        lastSeenAt: at("10:00:00"),
+        email: viewer,
       });
-      expect(await store.sessions.find(second)).toEqual(other);
+
+      await expect(inserted).rejects.toThrow();
+      expect(await store.sessions.find(first)).toEqual(session);
+    });
+
+    test.each([
+      ["before the stale instant", "09:30:00.457"],
+      ["at the stale instant", "09:30:00.456"],
+    ])(
+      "writes down a sighting of a session last seen %s, and leaves the others",
+      async (_, staleSince) => {
+        const store = await open();
+        const other = { ...session, email: viewer };
+        await store.sessions.insert(first, session);
+        await store.sessions.insert(second, other);
+
+        await store.sessions.noteSeen(first, at("10:00:00"), at(staleSince));
+
+        expect(await store.sessions.find(first)).toEqual({
+          ...session,
+          lastSeenAt: at("10:00:00"),
+        });
+        expect(await store.sessions.find(second)).toEqual(other);
+      },
+    );
+
+    test("writes down no sighting of a session last seen after the stale instant", async () => {
+      const store = await open();
+      await store.sessions.insert(first, session);
+
+      await store.sessions.noteSeen(first, at("10:00:00"), at("09:30:00.455"));
+
+      expect(await store.sessions.find(first)).toEqual(session);
     });
 
     test("stores nothing when the session seen is not stored", async () => {
       const store = await open();
 
-      await store.sessions.noteSeen(first, at("10:00:00"));
+      await store.sessions.noteSeen(first, at("10:00:00"), at("10:00:00"));
 
       expect(await store.sessions.find(first)).toBeUndefined();
     });

@@ -94,12 +94,13 @@ export interface PrototypeVersionRepository {
 }
 
 export interface SessionRepository {
-  // The caller draws ids that never repeat.
+  // Rejects when a session already has this id, and keeps that session.
   insert(id: SessionId, session: Session): Promise<void>;
   find(id: SessionId): Promise<Session | undefined>;
-  // Writes down that the session was last seen at an instant. Stores nothing
-  // when there is no such session.
-  noteSeen(id: SessionId, at: Date): Promise<void>;
+  // Writes down that the session was last seen at an instant, if it was last
+  // seen at or before staleSince. Stores nothing when there is no such
+  // session.
+  noteSeen(id: SessionId, at: Date, staleSince: Date): Promise<void>;
   delete(id: SessionId): Promise<void>;
   // Deletes each session opened at or before one instant, or last seen at or
   // before the other.

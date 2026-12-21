@@ -72,6 +72,8 @@ export function isLive(session: Session, now: Date): boolean {
 // would cost a write per file and tell nothing more.
 const SIGHTING_PRECISION = 60 * 1000;
 
-export function isWorthNoting(session: Session, now: Date): boolean {
-  return now.getTime() - session.lastSeenAt.getTime() >= SIGHTING_PRECISION;
+// The latest instant a session can have been last seen at for a sighting at
+// now to be worth writing down.
+export function staleSince(now: Date): Date {
+  return new Date(now.getTime() - SIGHTING_PRECISION);
 }

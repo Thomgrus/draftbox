@@ -127,12 +127,13 @@ export function inMemoryStore(
     },
     sessions: {
       async insert(id, session) {
+        if (sessions.has(id)) throw new Error("session id taken");
         sessions.set(id, session);
       },
       find: async (id) => sessions.get(id),
-      async noteSeen(id, at) {
+      async noteSeen(id, at, staleSince) {
         const session = sessions.get(id);
-        if (session !== undefined) {
+        if (session !== undefined && session.lastSeenAt <= staleSince) {
           sessions.set(id, { ...session, lastSeenAt: at });
         }
       },
