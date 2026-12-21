@@ -22,6 +22,8 @@ Derive expected values from the requirement, never from the code under test. Pai
 
 Run `mise run mutate` to break the behavior automatically: a surviving mutant is a change no test catches. It is slow, so `mise run check` leaves it out and the pre-push hook runs it instead.
 
+Every pull request runs both again on GitHub, so a result does not depend on the hooks of one clone.
+
 ## Comments
 
 A comment says why. What the code already says, it does not say again.
