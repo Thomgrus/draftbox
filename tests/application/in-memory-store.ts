@@ -2,6 +2,7 @@ import type {
   PrototypeFileStore,
   PrototypeRepository,
   PrototypeVersionRepository,
+  SessionRepository,
   SpaceAccessRepository,
   SpaceRepository,
 } from "../../src/application/ports/driven.ts";
@@ -12,6 +13,7 @@ import {
   type SpaceAccess,
 } from "../../src/domain/access.ts";
 import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
+import type { Session, SessionId } from "../../src/domain/session.ts";
 import type { Space, SpaceSlug } from "../../src/domain/space.ts";
 import type { PrototypeVersion } from "../../src/domain/version.ts";
 
@@ -31,6 +33,7 @@ export function inMemoryStore(
   readonly prototypes: PrototypeRepository;
   readonly files: PrototypeFileStore;
   readonly versions: PrototypeVersionRepository;
+  readonly sessions: SessionRepository;
   // Stands for the browser sending one content to storage, which works out
   // the hash and the size itself.
   readonly upload: (
@@ -47,6 +50,7 @@ export function inMemoryStore(
   const keyOf = (prototypeId: PrototypeId, { hash, size }: StoredContent) =>
     `${prototypeId}/${hash}/${size}`;
   const latestVersions = new Map<PrototypeId, PrototypeVersion>();
+  const sessions = new Map<SessionId, Session>();
   return {
     spaces: {
       async insert(space, owner, mayFound) {
@@ -119,6 +123,31 @@ export function inMemoryStore(
           latestVersions.set(prototypeId, version);
         }
         return version;
+      },
+    },
+    sessions: {
+      async insert(id, session) {
+        sessions.set(id, session);
+      },
+      find: async (id) => sessions.get(id),
+      async noteSeen(id, at) {
+        const session = sessions.get(id);
+        if (session !== undefined) {
+          sessions.set(id, { ...session, lastSeenAt: at });
+        }
+      },
+      async delete(id) {
+        sessions.delete(id);
+      },
+      async deleteDead(since) {
+        for (const [id, session] of sessions) {
+          if (
+            session.openedAt <= since.openedAt ||
+            session.lastSeenAt <= since.lastSeenAt
+          ) {
+            sessions.delete(id);
+          }
+        }
       },
     },
     upload(prototypeId, content, bytes = new Uint8Array(content.size)) {

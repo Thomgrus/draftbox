@@ -1,0 +1,48 @@
+import { eq, lte, or } from "drizzle-orm";
+import type { SessionRepository } from "../../application/ports/driven.ts";
+import { parseEmail } from "../../domain/email.ts";
+import type { Database } from "./database.ts";
+import { stored } from "./row.ts";
+import { sessions } from "./schema.ts";
+
+export function postgresSessionRepository(
+  database: Database,
+): SessionRepository {
+  return {
+    async insert(id, session) {
+      await database.insert(sessions).values({ id, ...session });
+    },
+    async find(id) {
+      const [row] = await database
+        .select()
+        .from(sessions)
+        .where(eq(sessions.id, id));
+      return row === undefined
+        ? undefined
+        : {
+            email: stored(parseEmail(row.email)),
+            openedAt: row.openedAt,
+            lastSeenAt: row.lastSeenAt,
+          };
+    },
+    async noteSeen(id, at) {
+      await database
+        .update(sessions)
+        .set({ lastSeenAt: at })
+        .where(eq(sessions.id, id));
+    },
+    async delete(id) {
+      await database.delete(sessions).where(eq(sessions.id, id));
+    },
+    async deleteDead(since) {
+      await database
+        .delete(sessions)
+        .where(
+          or(
+            lte(sessions.openedAt, since.openedAt),
+            lte(sessions.lastSeenAt, since.lastSeenAt),
+          ),
+        );
+    },
+  };
+}

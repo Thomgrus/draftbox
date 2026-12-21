@@ -2,6 +2,7 @@ import type { Role, SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
+import type { Session, SessionId, SessionToken } from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 
@@ -90,6 +91,28 @@ export interface PrototypeVersionRepository {
     prototypeId: PrototypeId,
     next: (latest: PrototypeVersion | undefined) => PrototypeVersion,
   ): Promise<PrototypeVersion>;
+}
+
+export interface SessionRepository {
+  // The caller draws ids that never repeat.
+  insert(id: SessionId, session: Session): Promise<void>;
+  find(id: SessionId): Promise<Session | undefined>;
+  // Writes down that the session was last seen at an instant. Stores nothing
+  // when there is no such session.
+  noteSeen(id: SessionId, at: Date): Promise<void>;
+  delete(id: SessionId): Promise<void>;
+  // Deletes each session opened at or before one instant, or last seen at or
+  // before the other.
+  deleteDead(since: {
+    readonly openedAt: Date;
+    readonly lastSeenAt: Date;
+  }): Promise<void>;
+}
+
+export interface SessionTokens {
+  // A token that nobody can guess.
+  draw(): SessionToken;
+  idOf(token: SessionToken): SessionId;
 }
 
 export interface Clock {

@@ -8,6 +8,13 @@
       "when": 1797723645661,
       "tag": "0000_create_spaces_prototypes_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797859008062,
+      "tag": "0001_create_sessions",
+      "breakpoints": true
     }
   ]
 }
