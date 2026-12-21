@@ -14,3 +14,7 @@ minimumReleaseAgeExclude:
 overrides:
   minimatch: ^11.0.18 # GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4
   qs: ^6.17.2 # Dependabot alerts 1-4
+  # drizzle-kit declares it but never loads it, and it pins esbuild ~0.18.20,
+  # hit by GHSA-67mh-4wv8-2f99 (Dependabot alert 7). Drop once drizzle-kit
+  # stops declaring it.
+  "drizzle-kit>@esbuild-kit/esm-loader": "-"
