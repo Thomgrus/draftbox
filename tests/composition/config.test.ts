@@ -40,6 +40,8 @@ describe("parseConfig", () => {
     ["without encryption on another machine", "http://draftbox.example"],
     ["a host that only ends like localhost", "http://draftboxlocalhost"],
     ["of another scheme, even locally", "ftp://draftbox.localhost"],
+    ["at a host spelled with its final dot", "https://draftbox.example."],
+    ["at an IP address", "https://127.0.0.1"],
   ])("refuses an origin that is %s", (_, origin) => {
     expect(parseConfig({ ...env, DRAFTBOX_ORIGIN: origin })).toEqual({
       ok: false,
@@ -50,8 +52,12 @@ describe("parseConfig", () => {
   test.each([
     "prototypes.localhost",
     "prototype.draftbox.example",
-    "xdraftbox.example",
+    "box.example",
     "other",
+    "a.b",
+    "1a-b.example",
+    "xn--caf-dma.example",
+    `${"a".repeat(63)}.example`,
   ])("takes %s as the prototypes domain", (domain) => {
     expect(
       parseConfig({ ...env, DRAFTBOX_PROTOTYPES_DOMAIN: domain }),
@@ -65,6 +71,17 @@ describe("parseConfig", () => {
     ["a host with a path", "prototypes.example/"],
     ["spelled with capitals", "Prototypes.example"],
     ["spelled with a space", "prototypes .example"],
+    ["spelled with its final dot", "prototypes.example."],
+    ["spelled with an empty label", "prototypes..example"],
+    ["spelled with a wildcard", "*.prototypes.example"],
+    ["spelled with an underscore", "proto_types.example"],
+    ["spelled with an accent", "café.example"],
+    ["with a label that starts with a hyphen", "-prototypes.example"],
+    ["with a label that ends with a hyphen", "prototypes-.example"],
+    ["with a label that is too long", `${"a".repeat(64)}.example`],
+    ["an IP address", "127.0.0.1"],
+    ["a name whose last label starts with a digit", "prototypes.1x"],
+    ["a name whose last label only holds a letter", "prototypes.1x.2a"],
   ])("refuses a prototypes domain that is %s", (_, domain) => {
     expect(parseConfig({ ...env, DRAFTBOX_PROTOTYPES_DOMAIN: domain })).toEqual(
       { ok: false, error: "invalid-prototypes-domain" },

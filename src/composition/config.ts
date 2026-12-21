@@ -6,7 +6,9 @@ import type { Result } from "../domain/result.ts";
 // and, unless it is the scheme's own, a port.
 type Origin = Brand<string, "Origin">;
 
-// A host name as a URL spells it.
+// A name that the domain name system can hold, in lower case and without the
+// final dot. Its last label starts with a letter, which sets it apart from an
+// IP address.
 type HostName = Brand<string, "HostName">;
 
 // What an installation decides for itself.
@@ -14,11 +16,22 @@ export type Config = {
   readonly origin: Origin;
   // Each prototype answers at the subdomain of this domain named after the
   // prototype's id. The application's own host is neither this domain nor
-  // under it, so no address belongs to both.
+  // under it, so no address belongs to both. Whether the two share a
+  // registrable domain is left to the installation.
   readonly prototypesDomain: HostName;
   // Who may create spaces.
   readonly creators: ReadonlySet<Email>;
 };
+
+const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+const LAST_LABEL = /(^|\.)[a-z][^.]*$/;
+
+function isHostName(input: string): input is HostName {
+  return (
+    input.split(".").every((label) => LABEL.test(label)) &&
+    LAST_LABEL.test(input)
+  );
+}
 
 // A session travels with every request, so only a machine that talks to
 // itself may do without encryption.
@@ -32,12 +45,7 @@ function isEncrypted(url: URL): boolean {
 function isOrigin(input: string): input is Origin {
   if (!URL.canParse(input)) return false;
   const url = new URL(input);
-  return url.origin === input && isEncrypted(url);
-}
-
-function isHostName(input: string): input is HostName {
-  const address = `https://${input}`;
-  return URL.canParse(address) && new URL(address).hostname === input;
+  return url.origin === input && isEncrypted(url) && isHostName(url.hostname);
 }
 
 function overlaps(origin: Origin, domain: HostName): boolean {
