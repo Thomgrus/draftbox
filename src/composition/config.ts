@@ -6,11 +6,16 @@ import type { Result } from "../domain/result.ts";
 // and, unless it is the scheme's own, a port.
 type Origin = Brand<string, "Origin">;
 
+// A host name as a URL spells it.
+type HostName = Brand<string, "HostName">;
+
 // What an installation decides for itself.
 export type Config = {
-  // Each prototype answers at the subdomain of this origin's host named
-  // after the prototype's id.
   readonly origin: Origin;
+  // Each prototype answers at the subdomain of this domain named after the
+  // prototype's id. The application's own host is neither this domain nor
+  // under it, so no address belongs to both.
+  readonly prototypesDomain: HostName;
   // Who may create spaces.
   readonly creators: ReadonlySet<Email>;
 };
@@ -30,6 +35,15 @@ function isOrigin(input: string): input is Origin {
   return url.origin === input && isEncrypted(url);
 }
 
+function isHostName(input: string): input is HostName {
+  const address = `https://${input}`;
+  return URL.canParse(address) && new URL(address).hostname === input;
+}
+
+function overlaps(origin: Origin, domain: HostName): boolean {
+  return `.${new URL(origin).hostname}`.endsWith(`.${domain}`);
+}
+
 function parseCreators(input: string): ReadonlySet<Email> | undefined {
   const creators = new Set<Email>();
   for (const entry of input.split(",")) {
@@ -41,18 +55,41 @@ function parseCreators(input: string): ReadonlySet<Email> | undefined {
 }
 
 type ConfigError =
-  "missing-origin" | "invalid-origin" | "missing-creators" | "invalid-creators";
+  | "missing-origin"
+  | "invalid-origin"
+  | "missing-prototypes-domain"
+  | "invalid-prototypes-domain"
+  | "overlapping-prototypes-domain"
+  | "missing-creators"
+  | "invalid-creators";
 
 // DRAFTBOX_CREATORS lists e-mail addresses, separated by commas.
 export function parseConfig(env: {
   readonly DRAFTBOX_ORIGIN?: string | undefined;
+  readonly DRAFTBOX_PROTOTYPES_DOMAIN?: string | undefined;
   readonly DRAFTBOX_CREATORS?: string | undefined;
 }): Result<Config, ConfigError> {
-  const { DRAFTBOX_ORIGIN: origin, DRAFTBOX_CREATORS: list } = env;
+  const {
+    DRAFTBOX_ORIGIN: origin,
+    DRAFTBOX_PROTOTYPES_DOMAIN: domain,
+    DRAFTBOX_CREATORS: list,
+  } = env;
   if (origin === undefined) return { ok: false, error: "missing-origin" };
   if (!isOrigin(origin)) return { ok: false, error: "invalid-origin" };
+  if (domain === undefined) {
+    return { ok: false, error: "missing-prototypes-domain" };
+  }
+  if (!isHostName(domain)) {
+    return { ok: false, error: "invalid-prototypes-domain" };
+  }
+  if (overlaps(origin, domain)) {
+    return { ok: false, error: "overlapping-prototypes-domain" };
+  }
   if (list === undefined) return { ok: false, error: "missing-creators" };
   const creators = parseCreators(list);
   if (creators === undefined) return { ok: false, error: "invalid-creators" };
-  return { ok: true, value: { origin, creators } };
+  return {
+    ok: true,
+    value: { origin, prototypesDomain: domain, creators },
+  };
 }

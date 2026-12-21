@@ -3,15 +3,17 @@ import { parseConfig } from "../../src/composition/config.ts";
 
 const env = {
   DRAFTBOX_ORIGIN: "https://draftbox.example",
+  DRAFTBOX_PROTOTYPES_DOMAIN: "prototypes.example",
   DRAFTBOX_CREATORS: "owner@example.com, Second@Example.com",
 };
 
 describe("parseConfig", () => {
-  test("reads where the application answers and who may create spaces", () => {
+  test("reads where the application and the prototypes answer, and who may create spaces", () => {
     expect(parseConfig(env)).toEqual({
       ok: true,
       value: {
         origin: "https://draftbox.example",
+        prototypesDomain: "prototypes.example",
         creators: new Set(["owner@example.com", "second@example.com"]),
       },
     });
@@ -46,6 +48,43 @@ describe("parseConfig", () => {
   });
 
   test.each([
+    "prototypes.localhost",
+    "prototype.draftbox.example",
+    "xdraftbox.example",
+    "other",
+  ])("takes %s as the prototypes domain", (domain) => {
+    expect(
+      parseConfig({ ...env, DRAFTBOX_PROTOTYPES_DOMAIN: domain }),
+    ).toMatchObject({ ok: true, value: { prototypesDomain: domain } });
+  });
+
+  test.each([
+    ["empty", ""],
+    ["an origin", "https://prototypes.example"],
+    ["a host with a port", "prototypes.example:8443"],
+    ["a host with a path", "prototypes.example/"],
+    ["spelled with capitals", "Prototypes.example"],
+    ["spelled with a space", "prototypes .example"],
+  ])("refuses a prototypes domain that is %s", (_, domain) => {
+    expect(parseConfig({ ...env, DRAFTBOX_PROTOTYPES_DOMAIN: domain })).toEqual(
+      { ok: false, error: "invalid-prototypes-domain" },
+    );
+  });
+
+  test.each([
+    ["the application's own host", "draftbox.example"],
+    ["a domain the application's host is under", "example"],
+  ])("refuses a prototypes domain that is %s", (_, domain) => {
+    expect(
+      parseConfig({
+        ...env,
+        DRAFTBOX_ORIGIN: "https://draftbox.example:8443",
+        DRAFTBOX_PROTOTYPES_DOMAIN: domain,
+      }),
+    ).toEqual({ ok: false, error: "overlapping-prototypes-domain" });
+  });
+
+  test.each([
     ["an empty list", ""],
     ["an entry that is no address", "owner@example.com,nobody"],
     ["an empty entry", "owner@example.com,"],
@@ -57,8 +96,12 @@ describe("parseConfig", () => {
   });
 
   test.each([
-    ["missing-origin", { DRAFTBOX_CREATORS: env.DRAFTBOX_CREATORS }],
-    ["missing-creators", { DRAFTBOX_ORIGIN: env.DRAFTBOX_ORIGIN }],
+    ["missing-origin", { ...env, DRAFTBOX_ORIGIN: undefined }],
+    [
+      "missing-prototypes-domain",
+      { ...env, DRAFTBOX_PROTOTYPES_DOMAIN: undefined },
+    ],
+    ["missing-creators", { ...env, DRAFTBOX_CREATORS: undefined }],
   ])("says %s of a variable that is not set", (error, partial) => {
     expect(parseConfig(partial)).toEqual({ ok: false, error });
   });

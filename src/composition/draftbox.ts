@@ -45,6 +45,7 @@ export function draftbox(
     authenticate,
     report,
     origin: config.origin,
+    prototypesDomain: config.prototypesDomain,
     createSpace: createSpace(deps),
     listMySpaces: listMySpaces(deps),
     createPrototype: createPrototype(deps),
