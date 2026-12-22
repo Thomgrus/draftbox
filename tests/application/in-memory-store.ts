@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type {
   PrototypeFileStore,
   PrototypeRepository,
@@ -5,6 +6,7 @@ import type {
   SessionRepository,
   SpaceAccessRepository,
   SpaceRepository,
+  UploadTarget,
 } from "../../src/application/ports/driven.ts";
 import {
   foundSpaceAccess,
@@ -41,6 +43,9 @@ export function inMemoryStore(
     content: StoredContent,
     bytes?: Uint8Array<ArrayBuffer>,
   ) => void;
+  // Stands for the browser sending bytes to an upload target. Tells whether
+  // storage took them.
+  readonly send: (target: UploadTarget, bytes: Uint8Array) => Promise<boolean>;
 } {
   const stored = new Map<SpaceSlug, StoredSpace>(
     (seed.spaces ?? []).map((entry) => [entry.space.slug, { ...entry }]),
@@ -108,6 +113,11 @@ export function inMemoryStore(
         contents.filter(
           (content) => !uploaded.has(keyOf(prototypeId, content)),
         ),
+      uploadTarget: async (prototypeId, content) => ({
+        url: `memory:${keyOf(prototypeId, content)}`,
+        method: "PUT",
+        headers: {},
+      }),
       async read(prototypeId, content) {
         const bytes = uploaded.get(keyOf(prototypeId, content));
         if (bytes === undefined) throw new Error("content not held");
@@ -153,6 +163,14 @@ export function inMemoryStore(
     },
     upload(prototypeId, content, bytes = new Uint8Array(content.size)) {
       uploaded.set(keyOf(prototypeId, content), bytes);
+    },
+    async send(target, bytes) {
+      const key = target.url.slice("memory:".length);
+      const hash = createHash("sha256").update(bytes).digest("hex");
+      const taken =
+        key.endsWith(`/${hash}/${bytes.length}`) && !uploaded.has(key);
+      if (taken) uploaded.set(key, new Uint8Array(bytes));
+      return taken;
     },
   };
 }

@@ -1,0 +1,84 @@
+import { spawn } from "node:child_process";
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import type { TestProject } from "vitest/node";
+import { freePort, temporaryDirectory } from "../../run-resources.ts";
+
+declare module "vitest" {
+  interface ProvidedContext {
+    storage: {
+      readonly endpoint: string;
+      readonly region: string;
+      readonly accessKeyId: string;
+      readonly secretAccessKey: string;
+    };
+    // The file where the storage writes down each request it gets.
+    storageLog: string;
+  }
+}
+
+const ATTEMPTS = 100;
+const PAUSE = 50;
+
+// Resolves once something answers at the address, whatever it answers.
+async function answers(address: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await fetch(address);
+      return;
+    } catch (error) {
+      if (attempt === ATTEMPTS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, PAUSE));
+    }
+  }
+}
+
+// Starts a storage that speaks the S3 protocol and lives for one test run,
+// and tells the tests where it is. mise puts versitygw on the path.
+export default async function setup(project: TestProject) {
+  const directory = await temporaryDirectory("draftbox-storage-");
+  const port = await freePort();
+  const storage = {
+    endpoint: `http://127.0.0.1:${port}`,
+    region: "us-east-1",
+    accessKeyId: "draftbox",
+    secretAccessKey: "draftbox-secret",
+  };
+  const log = join(directory, "access.log");
+  const buckets = join(directory, "buckets");
+  await mkdir(buckets);
+  const server = spawn(
+    "versitygw",
+    [
+      "--port",
+      `127.0.0.1:${port}`,
+      "--access",
+      storage.accessKeyId,
+      "--secret",
+      storage.secretAccessKey,
+      "--region",
+      storage.region,
+      "--access-log",
+      log,
+      "posix",
+      buckets,
+    ],
+    { stdio: "ignore" },
+  );
+  const stop = async () => {
+    server.kill();
+    await rm(directory, { recursive: true, force: true });
+  };
+  try {
+    await Promise.race([
+      answers(storage.endpoint),
+      new Promise((_, reject) => server.once("error", reject)),
+    ]);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  project.provide("storage", storage);
+  project.provide("storageLog", log);
+  return stop;
+}

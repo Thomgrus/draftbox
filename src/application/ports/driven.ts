@@ -57,6 +57,13 @@ export interface PrototypeRepository {
   findBySpace(space: SpaceSlug): Promise<readonly Prototype[]>;
 }
 
+// Where a browser sends the bytes of one content, and with which headers.
+export type UploadTarget = {
+  readonly url: string;
+  readonly method: "PUT";
+  readonly headers: Readonly<Record<string, string>>;
+};
+
 export interface PrototypeFileStore {
   // Those of contents that the prototype does not hold, in the order given. A
   // content is held once it was uploaded for this prototype with exactly this
@@ -68,6 +75,13 @@ export interface PrototypeFileStore {
     prototypeId: PrototypeId,
     contents: readonly VersionFile[],
   ): Promise<readonly VersionFile[]>;
+  // Where to send a content so that the prototype holds it. The store takes
+  // there only bytes of exactly this size and hash, and never replaces a
+  // content the prototype holds. The target stops working after a while.
+  uploadTarget(
+    prototypeId: PrototypeId,
+    content: VersionFile,
+  ): Promise<UploadTarget>;
   // The bytes of a content. The caller has checked that a version of the
   // prototype has a file with this content.
   read(

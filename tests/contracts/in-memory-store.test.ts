@@ -1,5 +1,6 @@
 import { describe } from "vitest";
 import { inMemoryStore } from "../application/in-memory-store.ts";
+import { prototypeFileStoreContract } from "./prototype-file-store.ts";
 import { prototypeRepositoryContract } from "./prototype-repository.ts";
 import { prototypeVersionRepositoryContract } from "./prototype-version-repository.ts";
 import { sessionRepositoryContract } from "./session-repository.ts";
@@ -15,4 +16,5 @@ describe("in-memory store", () => {
   prototypeRepositoryContract(open);
   prototypeVersionRepositoryContract(open);
   sessionRepositoryContract(open);
+  prototypeFileStoreContract(open);
 });
