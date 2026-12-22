@@ -15,8 +15,9 @@ import { parseSessionToken, type SessionToken } from "../../domain/session.ts";
 const SESSION = "__Host-session";
 const SIGN_IN = "__Host-sign-in";
 
-// Kept from scripts, and sent when the browser is brought here from
-// elsewhere: the provider brings it back that way.
+// Kept from scripts. Sent when a link followed elsewhere brings the browser
+// here, as the identity provider does and as a link to the application
+// does, and with nothing else another site makes the browser ask.
 const ATTRIBUTES = {
   path: "/",
   secure: true,
@@ -52,7 +53,8 @@ export function signInCookie(transaction: SignInTransaction): string {
 // What the cookie of this name that the request shows parses to, or
 // undefined when it shows none, several, or one that does not parse. A
 // browser holds one cookie of such a name at most: several come from
-// something else, which is not told which one would have counted.
+// something else, which is not told which one would have counted. Hono's
+// own reading keeps the first of several without telling.
 function shown<T>(
   request: Request,
   name: string,

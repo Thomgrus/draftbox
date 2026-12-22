@@ -26,7 +26,8 @@ function setup() {
     decline,
     begin: beginSignIn(deps),
     complete: completeSignIn(deps),
-    open: openSession(deps),
+    open: (email: typeof owner) => openSession(deps, email),
+    deps,
     who: (token: Parameters<typeof resolve.execute>[0]["token"]) =>
       resolve.execute({ token }),
   };
@@ -49,8 +50,8 @@ describe("signing in", () => {
 
   test("closes the session the browser presented, and opens another", async () => {
     const { begin, complete, prove, open, who } = setup();
-    const presented = await open.execute({ email: owner });
-    const elsewhere = await open.execute({ email: owner });
+    const presented = await open(owner);
+    const elsewhere = await open(owner);
     const { url, transaction } = await begin.execute();
     const returned = await prove(url, { email: guest });
 
@@ -67,7 +68,7 @@ describe("signing in", () => {
 
   test("leaves the presented session open when the sign-in is refused", async () => {
     const { begin, complete, decline, open, who } = setup();
-    const presented = await open.execute({ email: owner });
+    const presented = await open(owner);
     const { url, transaction } = await begin.execute();
     const returned = await decline(url);
 
@@ -79,6 +80,28 @@ describe("signing in", () => {
 
     expect(refused).toEqual(REFUSED);
     expect(await who(presented)).toBe(owner);
+  });
+
+  test("has closed the presented session when the new one fails to open", async () => {
+    const { begin, prove, open, who, deps } = setup();
+    const failure = new Error("storage is down");
+    const complete = completeSignIn({
+      ...deps,
+      sessions: {
+        ...deps.sessions,
+        async insert() {
+          throw failure;
+        },
+      },
+    });
+    const presented = await open(owner);
+    const { url, transaction } = await begin.execute();
+    const returned = await prove(url, { email: guest });
+
+    const failed = complete.execute({ returned, transaction, presented });
+
+    await expect(failed).rejects.toBe(failure);
+    expect(await who(presented)).toBeUndefined();
   });
 
   test("refuses what came back for another sign-in", async () => {

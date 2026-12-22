@@ -1,4 +1,3 @@
-import { closeSession } from "./close-session.ts";
 import { openSession } from "./open-session.ts";
 import type {
   Clock,
@@ -23,15 +22,14 @@ export function completeSignIn(deps: {
   readonly tokens: SessionTokens;
   readonly clock: Clock;
 }): CompleteSignIn {
-  const open = openSession(deps);
-  const close = closeSession(deps);
   return {
     async execute({ returned, transaction, presented }) {
       const proven = await deps.identity.finish(returned, transaction);
       if (!proven.ok) return proven;
-      if (presented !== undefined) await close.execute({ token: presented });
-      const token = await open.execute({ email: proven.value });
-      return { ok: true, value: token };
+      if (presented !== undefined) {
+        await deps.sessions.delete(deps.tokens.idOf(presented));
+      }
+      return { ok: true, value: await openSession(deps, proven.value) };
     },
   };
 }

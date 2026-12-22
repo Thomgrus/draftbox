@@ -107,14 +107,16 @@ describe("signing in", () => {
       cache: "no-store",
       body: "",
     });
-    expect(sent.cookies).toEqual([
-      [
-        ...KEPT.slice(0, 1),
+    expect(sent.referrer).toBe("no-referrer");
+    expect(sent.cookies).toHaveLength(1);
+    expect(sent.cookies[0]).toHaveLength(KEPT.length + 2);
+    expect(sent.cookies[0]).toEqual(
+      expect.arrayContaining([
+        ...KEPT,
         "Max-Age=600",
-        ...KEPT.slice(1),
         expect.stringMatching(/^__Host-sign-in=.+$/),
-      ],
-    ]);
+      ]),
+    );
   });
 
   test("gives a session for a week to the browser that comes back with a proof, and has it forget the transaction", async () => {
@@ -132,12 +134,15 @@ describe("signing in", () => {
       body: "",
     });
     const [session, forgotten] = returned.cookies;
-    expect(session).toEqual([
-      ...KEPT.slice(0, 1),
-      "Max-Age=604800",
-      ...KEPT.slice(1),
-      expect.stringMatching(/^__Host-session=.+$/),
-    ]);
+    expect(returned.cookies).toHaveLength(2);
+    expect(session).toHaveLength(KEPT.length + 2);
+    expect(session).toEqual(
+      expect.arrayContaining([
+        ...KEPT,
+        "Max-Age=604800",
+        expect.stringMatching(/^__Host-session=.+$/),
+      ]),
+    );
     expect(forgotten).toEqual(FORGET);
     expect(await who(session)).toBe(guest);
   });
