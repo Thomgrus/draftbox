@@ -24,22 +24,22 @@ export type S3Settings = {
 // reaches the storage, and other names depend on how it looks names up.
 const THIS_MACHINE = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 
+// Parts that a signature and the request it signs spell the same way.
+const PATH = /^(\/[A-Za-z0-9._~-]+)*\/?$/;
+
 // The keys sign each request and the files travel in it, so only a storage
 // on this machine may do without encryption.
 function isEndpoint(input: string): input is S3Endpoint {
   if (!URL.canParse(input)) return false;
   const url = new URL(input);
-  const spelled = url.href === input || url.href === `${input}/`;
+  const spelled = `${url.origin}${url.pathname}`;
   const safe =
     url.protocol === "https:" ||
     (url.protocol === "http:" && THIS_MACHINE.test(url.hostname));
   return (
-    spelled &&
-    safe &&
-    url.username === "" &&
-    url.password === "" &&
-    url.search === "" &&
-    url.hash === ""
+    (spelled === input || spelled === `${input}/`) &&
+    PATH.test(url.pathname) &&
+    safe
   );
 }
 
@@ -51,15 +51,17 @@ function isBucket(input: string): input is S3Bucket {
   return /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(input);
 }
 
-// The id travels inside a header, between slashes.
+// A key pasted with a space, a line end or a character that does not show
+// would sign wrongly, so it is refused here and not at the first request.
+const VISIBLE = /^[\x21-\x7e]+$/;
+
+// The id travels in a header, between slashes, in a list set off by commas.
 function isAccessKeyId(input: string): input is S3AccessKeyId {
-  return /^[A-Za-z0-9_.-]+$/.test(input);
+  return VISIBLE.test(input) && !/[/,]/.test(input);
 }
 
-// Visible characters a header can carry, so that a secret pasted with a
-// stray one is refused here and not at the first request.
 function isSecretAccessKey(input: string): input is S3SecretAccessKey {
-  return /^[\x21-\x7e]+$/.test(input);
+  return VISIBLE.test(input);
 }
 
 export type S3SettingsError =
