@@ -2,6 +2,9 @@ amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
 // Install once per clone: hk install --mise
+
+// What the check does not read: a commit that changes nothing else skips it.
+local unchecked = List("**/*.md", ".github/**", "LICENSE")
 hooks {
   ["pre-commit"] {
     steps {
@@ -9,12 +12,15 @@ hooks {
         scan = "staged"
       }
       ["check"] {
+        exclude = unchecked
         check = "mise run check"
       }
     }
   }
   ["pre-push"] {
     steps {
+      // No file filter here: hk does not count a file that a push deletes,
+      // so a push that only deletes tests would skip the mutation.
       ["mutate"] {
         check = "mise run mutate"
       }
