@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import type { PrototypeFileStore } from "../../src/application/ports/driven.ts";
-import type { UploadTarget } from "../../src/domain/upload.ts";
+import type { UploadTarget } from "../../src/application/ports/upload.ts";
 import {
   contentsOf,
   parseManifest,

@@ -62,7 +62,6 @@ export function s3FileStore(
   });
   const endpoint = new URL(settings.endpoint);
   const directory = endpoint.pathname.replace(/\/$/, "");
-  // Set as a path, so that no name in it can lead to another host.
   function addressOf(prototypeId: PrototypeId, content: VersionFile) {
     const address = new URL(endpoint);
     address.pathname = `${directory}/${settings.bucket}/${prototypeId}/${content.hash}`;

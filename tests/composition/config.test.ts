@@ -128,9 +128,10 @@ describe("parseConfig", () => {
   test.each([
     "https://storage.example/behind/a/path",
     "https://storage.example:9000",
+    "https://storage.example/",
     "http://localhost:7070",
-    "http://storage.localhost:7070",
     "http://127.0.0.1:7070",
+    "http://[::1]:7070",
   ])("takes %s as the storage endpoint", (endpoint) => {
     expect(
       parseConfig({ ...env, DRAFTBOX_STORAGE_ENDPOINT: endpoint }),
@@ -140,14 +141,21 @@ describe("parseConfig", () => {
   test.each([
     ["no address", "storage.example"],
     ["without encryption on another machine", "http://storage.example"],
+    ["at another name of this machine", "http://storage.localhost"],
     ["a host that only ends like localhost", "http://storagelocalhost"],
+    ["a host that only ends like this machine", "http://x127.0.0.1"],
+    ["this machine spelled another way", "http://127.1"],
+    ["spelled with capitals", "https://Storage.example"],
+    ["spelled with a space around", " https://storage.example"],
+    ["spelled with steps back in its path", "https://storage.example/a/../b"],
+    ["with an empty query", "https://storage.example?"],
     ["a host that only starts like localhost", "http://localhost.example"],
     ["a host that only looks like this machine", "http://127a0b0c1"],
     ["of another scheme, even locally", "ftp://localhost"],
     ["with a user", "https://user@storage.example"],
     ["with a password", "https://:secret@storage.example"],
-    ["with a query", "https://storage.example?a=1"],
-    ["with a fragment", "https://storage.example#a"],
+    ["with a query", "https://storage.example/?a=1"],
+    ["with a fragment", "https://storage.example/#a"],
   ])("refuses a storage endpoint that is %s", (_, endpoint) => {
     expect(
       parseConfig({ ...env, DRAFTBOX_STORAGE_ENDPOINT: endpoint }),
@@ -162,6 +170,13 @@ describe("parseConfig", () => {
       ).toMatchObject({ ok: true, value: { storage: { bucket } } });
     },
   );
+
+  test.each([
+    ["access key id", "DRAFTBOX_STORAGE_ACCESS_KEY_ID", "AKIA_x.y-9"],
+    ["secret access key", "DRAFTBOX_STORAGE_SECRET_ACCESS_KEY", "!aZ09/+=~"],
+  ])("takes a storage %s spelled %j", (_, variable, value) => {
+    expect(parseConfig({ ...env, [variable]: value }).ok).toBe(true);
+  });
 
   test.each([
     ["too short", "ab"],
@@ -187,8 +202,14 @@ describe("parseConfig", () => {
     ["access-key-id", "DRAFTBOX_STORAGE_ACCESS_KEY_ID", ""],
     ["access-key-id", "DRAFTBOX_STORAGE_ACCESS_KEY_ID", "key id"],
     ["access-key-id", "DRAFTBOX_STORAGE_ACCESS_KEY_ID", "key\n"],
+    ["access-key-id", "DRAFTBOX_STORAGE_ACCESS_KEY_ID", "key/id"],
+    ["access-key-id", "DRAFTBOX_STORAGE_ACCESS_KEY_ID", "/key"],
     ["secret-access-key", "DRAFTBOX_STORAGE_SECRET_ACCESS_KEY", ""],
     ["secret-access-key", "DRAFTBOX_STORAGE_SECRET_ACCESS_KEY", " secret"],
+    ["secret-access-key", "DRAFTBOX_STORAGE_SECRET_ACCESS_KEY", "secret\n"],
+    ["secret-access-key", "DRAFTBOX_STORAGE_SECRET_ACCESS_KEY", "sec\u200bret"],
+    ["secret-access-key", "DRAFTBOX_STORAGE_SECRET_ACCESS_KEY", "s\u0000"],
+    ["secret-access-key", "DRAFTBOX_STORAGE_SECRET_ACCESS_KEY", "\u007fs"],
   ])("refuses a storage %s spelled %j", (name, variable, value) => {
     expect(parseConfig({ ...env, [variable]: value })).toEqual({
       ok: false,

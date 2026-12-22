@@ -5,8 +5,8 @@ import type { Result } from "../../domain/result.ts";
 import type { Served } from "../../domain/serving.ts";
 import type { SessionToken } from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
-import type { Upload } from "../../domain/upload.ts";
 import type { ManifestError, PrototypeVersion } from "../../domain/version.ts";
+import type { Upload } from "./upload.ts";
 
 // too-many-spaces when the actor already owns as many spaces as one may.
 export interface CreateSpace {

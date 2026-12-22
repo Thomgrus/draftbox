@@ -1,4 +1,8 @@
-import { parseS3Settings, type S3Settings } from "../adapters/s3/settings.ts";
+import {
+  parseS3Settings,
+  type S3Settings,
+  type S3SettingsError,
+} from "../adapters/s3/settings.ts";
 import type { Brand } from "../domain/brand.ts";
 import { type Email, parseEmail } from "../domain/email.ts";
 import { PROTOTYPE_ID_LENGTH } from "../domain/prototype.ts";
@@ -74,11 +78,6 @@ function parseCreators(input: string): ReadonlySet<Email> | undefined {
   return creators;
 }
 
-type StorageError = Exclude<
-  ReturnType<typeof parseS3Settings>,
-  { readonly ok: true }
->["error"];
-
 type ConfigError =
   | "missing-origin"
   | "invalid-origin"
@@ -87,7 +86,7 @@ type ConfigError =
   | "overlapping-prototypes-domain"
   | "missing-creators"
   | "invalid-creators"
-  | StorageError;
+  | S3SettingsError;
 
 // DRAFTBOX_CREATORS lists e-mail addresses, separated by commas.
 export function parseConfig(env: {

@@ -13,7 +13,7 @@ import {
   s3FileStore,
 } from "../../../src/adapters/s3/file-store.ts";
 import { parseS3Settings } from "../../../src/adapters/s3/settings.ts";
-import type { UploadTarget } from "../../../src/domain/upload.ts";
+import type { UploadTarget } from "../../../src/application/ports/upload.ts";
 import {
   contentOf,
   prototypeFileStoreContract,
@@ -273,6 +273,15 @@ describe("S3 file store", () => {
     expect(missing).toEqual(contents);
     expect(asked).toBe(40);
     expect(most).toBe(16);
+  });
+
+  test("makes a target without asking storage", async () => {
+    const { files, close } = await standIn(() => {});
+    await close();
+
+    const { url } = await files.uploadTarget(hero.id, page);
+
+    expect(new URL(url).pathname).toBe(`/bucket/${hero.id}/${page.hash}`);
   });
 
   test("fails as unreachable when nothing answers at the endpoint", async () => {
