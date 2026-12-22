@@ -25,15 +25,17 @@ function nonceOf(verifier: string): string {
 // given for this verifier.
 function isRefusal(error: unknown): boolean {
   return (
-    error instanceof oidc.AuthorizationResponseError ||
+    (error instanceof oidc.AuthorizationResponseError &&
+      error.error === "access_denied") ||
     (error instanceof oidc.ResponseBodyError && error.error === "invalid_grant")
   );
 }
 
 // What came back, or what the provider then answered, does not prove this
-// sign-in. A browser causes each of these by altering what it keeps, where
-// it is sent or what it brings back, and so does a provider that answers
-// wrongly: the library tells the two apart by its messages alone.
+// sign-in, and not for one of the reasons above. A browser causes each of
+// these by altering what it keeps, where it is sent or what it brings back,
+// and so does a provider that answers wrongly: the library tells the two
+// apart by its messages alone.
 const DOUBTS: ReadonlySet<string | undefined> = new Set([
   "OAUTH_INVALID_RESPONSE",
   "OAUTH_JWT_CLAIM_COMPARISON_FAILED",
@@ -42,6 +44,7 @@ const DOUBTS: ReadonlySet<string | undefined> = new Set([
 
 function isDoubt(error: unknown): boolean {
   return (
+    error instanceof oidc.AuthorizationResponseError ||
     (error instanceof oidc.ResponseBodyError &&
       error.error === "invalid_request") ||
     (error instanceof oidc.ClientError && DOUBTS.has(error.code))
@@ -58,7 +61,7 @@ export type OidcSettings = {
 
 // Signs in with any OpenID Connect provider, by the authorization code flow.
 // Refuses a sign-in that the provider's answer does not prove, and tells
-// report why whenever the provider may be the one at fault. Fails when the
+// report why when the library cannot say whose doing it is. Fails when the
 // provider cannot be asked or does not know the application.
 // Asks the issuer how it works once, here, over an encrypted connection,
 // and fails when it has no answer within patience seconds.

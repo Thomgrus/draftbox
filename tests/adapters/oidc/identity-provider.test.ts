@@ -140,7 +140,7 @@ describe("OpenID Connect identity provider", () => {
     [
       "no asking who signs in",
       (to: URLSearchParams) => to.set("scope", "email"),
-      [],
+      ["AuthorizationResponseError"],
     ],
     [
       "another challenge",
@@ -206,6 +206,39 @@ describe("OpenID Connect identity provider", () => {
       name: "TypeError",
       cause: { code: expect.stringMatching(NO_ANSWER) },
     });
+  });
+
+  test("refuses, and tells why, when the provider says something went wrong on its side", async () => {
+    const provider = await oidcIdentityProvider(settings(), 5, report);
+    const { url, transaction } = await provider.begin();
+    const back = await world.decline(url);
+
+    back.set("error", "server_error");
+
+    expect(await provider.finish(back, transaction)).toEqual({
+      ok: false,
+      error: "sign-in-refused",
+    });
+    expect(told()).toEqual(["AuthorizationResponseError"]);
+  });
+
+  test("refuses, and tells why, when the provider redeems a code without telling who signed in", async () => {
+    const other = await startProvider();
+    onTestFinished(() => other.stop());
+    const provider = await oidcIdentityProvider(
+      { ...settings(), issuer: other.issuer },
+      5,
+      report,
+    );
+    const { url, transaction } = await provider.begin();
+    const back = await other.prove(url, { email: "guest@example.com" });
+    other.forgetWho();
+
+    expect(await provider.finish(back, transaction)).toEqual({
+      ok: false,
+      error: "sign-in-refused",
+    });
+    expect(told()).toEqual(["ClientError"]);
   });
 
   test("fails, and refuses no one, when the provider breaks down", async () => {

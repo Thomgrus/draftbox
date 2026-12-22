@@ -60,13 +60,12 @@ export async function startProvider() {
       };
     },
   });
-  let broken = false;
+  // What the provider answers in place of redeeming a code, if anything.
+  let instead: { status: number; body?: unknown } | undefined;
   provider.use(async (context, next) => {
-    if (broken && context.path === "/token") {
-      context.status = 500;
-      return;
-    }
-    await next();
+    if (instead === undefined || context.path !== "/token") return next();
+    context.status = instead.status;
+    context.body = instead.body;
   });
   const server = createServer(await certificate(), provider.callback());
   await new Promise<void>((resolve) => {
@@ -135,7 +134,15 @@ export async function startProvider() {
     },
     // From now on, the provider fails to redeem any code.
     breakDown() {
-      broken = true;
+      instead = { status: 500 };
+    },
+    // From now on, the provider redeems any code for tokens that tell
+    // nothing of who signed in.
+    forgetWho() {
+      instead = {
+        status: 200,
+        body: { access_token: "any", token_type: "Bearer" },
+      };
     },
     stop: () =>
       new Promise<void>((resolve) => {
