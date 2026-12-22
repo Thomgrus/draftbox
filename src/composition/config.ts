@@ -1,19 +1,46 @@
 import type { Brand } from "../domain/brand.ts";
 import { type Email, parseEmail } from "../domain/email.ts";
+import { PROTOTYPE_ID_LENGTH } from "../domain/prototype.ts";
 import type { Result } from "../domain/result.ts";
 
 // Where the application answers, as a URL spells an origin: a scheme, a host
-// and, unless it is the scheme's own, a port.
+// name and, unless it is the scheme's own, a port.
 type Origin = Brand<string, "Origin">;
+
+// A name that the domain name system can hold, in lower case and without the
+// final dot. Its last label starts with a letter, which sets it apart from an
+// IP address.
+type HostName = Brand<string, "HostName">;
 
 // What an installation decides for itself.
 export type Config = {
-  // Each prototype answers at the subdomain of this origin's host named
-  // after the prototype's id.
   readonly origin: Origin;
+  // Each prototype answers at the subdomain of this domain named after the
+  // prototype's id. The application's own host is neither this domain nor
+  // under it, so no address belongs to both. Whether the two share a
+  // registrable domain is left to the installation.
+  readonly prototypesDomain: HostName;
   // Who may create spaces.
   readonly creators: ReadonlySet<Email>;
 };
+
+const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+const LAST_LABEL = /(^|\.)[a-z][^.]*$/;
+const NAME_LENGTH = 253;
+
+function isHostName(input: string): input is HostName {
+  return (
+    input.length <= NAME_LENGTH &&
+    input.split(".").every((label) => LABEL.test(label)) &&
+    LAST_LABEL.test(input)
+  );
+}
+
+// Whether the name leaves room for a prototype's id and a dot in front of
+// it.
+function hasRoomForPrototypes(domain: HostName): boolean {
+  return domain.length <= NAME_LENGTH - PROTOTYPE_ID_LENGTH - 1;
+}
 
 // A session travels with every request, so only a machine that talks to
 // itself may do without encryption.
@@ -27,7 +54,11 @@ function isEncrypted(url: URL): boolean {
 function isOrigin(input: string): input is Origin {
   if (!URL.canParse(input)) return false;
   const url = new URL(input);
-  return url.origin === input && isEncrypted(url);
+  return url.origin === input && isEncrypted(url) && isHostName(url.hostname);
+}
+
+function overlaps(origin: Origin, domain: HostName): boolean {
+  return `.${new URL(origin).hostname}`.endsWith(`.${domain}`);
 }
 
 function parseCreators(input: string): ReadonlySet<Email> | undefined {
@@ -41,18 +72,41 @@ function parseCreators(input: string): ReadonlySet<Email> | undefined {
 }
 
 type ConfigError =
-  "missing-origin" | "invalid-origin" | "missing-creators" | "invalid-creators";
+  | "missing-origin"
+  | "invalid-origin"
+  | "missing-prototypes-domain"
+  | "invalid-prototypes-domain"
+  | "overlapping-prototypes-domain"
+  | "missing-creators"
+  | "invalid-creators";
 
 // DRAFTBOX_CREATORS lists e-mail addresses, separated by commas.
 export function parseConfig(env: {
   readonly DRAFTBOX_ORIGIN?: string | undefined;
+  readonly DRAFTBOX_PROTOTYPES_DOMAIN?: string | undefined;
   readonly DRAFTBOX_CREATORS?: string | undefined;
 }): Result<Config, ConfigError> {
-  const { DRAFTBOX_ORIGIN: origin, DRAFTBOX_CREATORS: list } = env;
+  const {
+    DRAFTBOX_ORIGIN: origin,
+    DRAFTBOX_PROTOTYPES_DOMAIN: domain,
+    DRAFTBOX_CREATORS: list,
+  } = env;
   if (origin === undefined) return { ok: false, error: "missing-origin" };
   if (!isOrigin(origin)) return { ok: false, error: "invalid-origin" };
+  if (domain === undefined) {
+    return { ok: false, error: "missing-prototypes-domain" };
+  }
+  if (!isHostName(domain) || !hasRoomForPrototypes(domain)) {
+    return { ok: false, error: "invalid-prototypes-domain" };
+  }
+  if (overlaps(origin, domain)) {
+    return { ok: false, error: "overlapping-prototypes-domain" };
+  }
   if (list === undefined) return { ok: false, error: "missing-creators" };
   const creators = parseCreators(list);
   if (creators === undefined) return { ok: false, error: "invalid-creators" };
-  return { ok: true, value: { origin, creators } };
+  return {
+    ok: true,
+    value: { origin, prototypesDomain: domain, creators },
+  };
 }

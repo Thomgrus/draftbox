@@ -6,8 +6,8 @@ import { parsePrototypeId } from "../../src/domain/prototype.ts";
 import { inMemoryStore } from "../application/in-memory-store.ts";
 import { unwrap } from "../unwrap.ts";
 
-const DOMAIN = "draftbox.example";
-const APP = `https://${DOMAIN}`;
+const APP = "https://draftbox.example";
+const PROTOTYPES = "prototypes.example";
 const owner = "owner@example.com";
 const guest = "guest@example.com";
 const PAGE = "<h1>Hero</h1>";
@@ -21,7 +21,13 @@ function setup() {
   const store = inMemoryStore();
   const reported: unknown[] = [];
   const app = draftbox(
-    unwrap(parseConfig({ DRAFTBOX_ORIGIN: APP, DRAFTBOX_CREATORS: owner })),
+    unwrap(
+      parseConfig({
+        DRAFTBOX_ORIGIN: APP,
+        DRAFTBOX_PROTOTYPES_DOMAIN: PROTOTYPES,
+        DRAFTBOX_CREATORS: owner,
+      }),
+    ),
     {
       ...store,
       // The session of these tests is a header that names who asks.
@@ -75,7 +81,7 @@ describe("draftbox", () => {
       new TextEncoder().encode(PAGE),
     );
     const published = await call(owner, "POST", versions, { files: [page] });
-    const site = `https://${prototype.id}.${DOMAIN}/`;
+    const site = `https://${prototype.id}.${PROTOTYPES}/`;
     const refused = await call(guest, "GET", site);
     const shared = await call(
       owner,
@@ -83,12 +89,18 @@ describe("draftbox", () => {
       `${APP}/api/spaces/${space.slug}/viewers/${guest}`,
     );
     const opened = await call(guest, "GET", site);
+    const elsewhere = await call(
+      guest,
+      "GET",
+      `https://${prototype.id}.draftbox.example/`,
+    );
 
     expect(published.status).toBe(200);
     expect(refused.status).toBe(404);
     expect(shared.status).toBe(204);
     expect(opened.status).toBe(200);
     expect(await opened.text()).toBe(PAGE);
+    expect(elsewhere.status).toBe(404);
     expect(space.slug).not.toBe(prototype.id);
     expect(Date.parse(space.createdAt)).toBeGreaterThanOrEqual(before);
     expect(Date.parse(space.createdAt)).toBeLessThanOrEqual(Date.now());
@@ -133,7 +145,7 @@ describe("draftbox", () => {
     expect(hidden.status).toBe(404);
   });
 
-  test("answers not found at a host that is neither the domain nor a prototype", async () => {
+  test("answers not found at a host that is neither the application's nor a prototype's", async () => {
     const { call } = setup();
 
     const response = await call(owner, "GET", "https://www.other.example/");
@@ -148,7 +160,7 @@ describe("draftbox", () => {
     const response = await call(
       owner,
       "POST",
-      `https://p1aaaaaaaaaa.${DOMAIN}/api/spaces`,
+      `https://p1aaaaaaaaaa.${PROTOTYPES}/api/spaces`,
       { name: "Landing" },
     );
 
