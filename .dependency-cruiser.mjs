@@ -50,6 +50,14 @@ export default {
       to: { path: "node_modules/(hono|zod)/" },
     },
     {
+      name: "only-the-oidc-adapter-imports-openid-client",
+      comment:
+        "Only src/adapters/oidc may import openid-client. Fix the root cause: ask for what you need of the identity provider through the IdentityProvider port in src/application/ports and implement it in src/adapters/oidc.",
+      severity: "error",
+      from: { pathNot: "^src/adapters/oidc/" },
+      to: { path: "node_modules/openid-client/" },
+    },
+    {
       name: "no-import-cycles",
       comment:
         "Modules import each other in a cycle; type-only imports count. Fix the root cause: extract the code both sides need into a module that both import, or invert one dependency so it points toward the more stable module.",
