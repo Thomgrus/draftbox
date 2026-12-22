@@ -7,22 +7,17 @@ import { parseSessionToken, type SessionToken } from "../../domain/session.ts";
 // encrypted connection: no other host, a prototype's for one, can plant it.
 const NAME = "__Host-session";
 
-const ATTRIBUTES = {
-  path: "/",
-  secure: true,
-  httpOnly: true,
-  sameSite: "Lax",
-} as const;
-
 // Tells the browser to forget the session cookie.
 export const NO_SESSION_COOKIE = serialize(NAME, "", {
-  ...ATTRIBUTES,
+  path: "/",
+  secure: true,
   maxAge: 0,
 });
 
 // The token the request shows, or undefined when it shows none, several, or
 // something that is no token. A browser holds one cookie of this name at
-// most, so several are not a browser's doing.
+// most: several come from something else, which is not told which one
+// would have counted.
 export function presentedToken(request: Request): SessionToken | undefined {
   const cookies = request.headers.get("cookie");
   if (cookies === null) return undefined;

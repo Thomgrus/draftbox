@@ -1,7 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { httpApi } from "../../../src/adapters/http/api.ts";
-import { randomSessionTokens } from "../../../src/adapters/system/session-tokens.ts";
-import { closeSession } from "../../../src/application/close-session.ts";
 import { createPrototype } from "../../../src/application/create-prototype.ts";
 import { createSpace } from "../../../src/application/create-space.ts";
 import { grantAccess } from "../../../src/application/grant-access.ts";
@@ -52,7 +50,7 @@ function setup(overrides: Overrides = {}) {
   const session = signIn(store.sessions, clock);
   const api = httpApi({
     resolveSession: session.resolveSession,
-    closeSession: closeSession({ ...store, tokens: randomSessionTokens }),
+    closeSession: session.closeSession,
     origin: ORIGIN,
     report: (error) => reported.push(error),
     createSpace: createSpace({
@@ -114,8 +112,29 @@ function refusal(status: number, code: string) {
 describe("the session", () => {
   const TOKEN = "A".repeat(43);
 
-  function setupSession() {
-    const { api, session } = setup();
+  // What tells a browser to forget the session cookie, in any order: the
+  // cookie emptied and already expired, with the path and the encryption
+  // its name demands.
+  const FORGET = ["Max-Age=0", "Path=/", "Secure", "__Host-session="];
+
+  function told(response: Response) {
+    return {
+      status: response.status,
+      cookie: response.headers.get("set-cookie")?.split("; ").sort(),
+      clearing: response.headers.get("clear-site-data"),
+      cache: response.headers.get("cache-control"),
+    };
+  }
+
+  const SIGNED_OUT = {
+    status: 204,
+    cookie: FORGET,
+    clearing: '"cache", "storage"',
+    cache: "no-store",
+  };
+
+  function setupSession(overrides: Overrides = {}) {
+    const { api, session, reported } = setup(overrides);
     const ask = (method: string, cookie?: string, origin = ORIGIN) =>
       api(
         new Request(`${ORIGIN}/api/session`, {
@@ -123,7 +142,7 @@ describe("the session", () => {
           headers: { origin, ...(cookie === undefined ? {} : { cookie }) },
         }),
       );
-    return { ask, session };
+    return { ask, session, reported };
   }
 
   test("tells who is signed in", async () => {
@@ -137,11 +156,14 @@ describe("the session", () => {
     });
   });
 
-  test("is found among other cookies, whatever the spaces around them", async () => {
+  test("is found among other cookies, one with a name that begins alike, whatever the spaces around them", async () => {
     const { ask, session } = setupSession();
     const cookie = await session.cookie(owner);
 
-    const response = await ask("GET", `theme=dark;  ${cookie} ; other=1`);
+    const response = await ask(
+      "GET",
+      `theme=dark;  ${cookie} ; __Host-session2=1; other=1`,
+    );
 
     expect(response.status).toBe(200);
   });
@@ -171,12 +193,7 @@ describe("the session", () => {
 
     const out = await ask("DELETE", cookie);
 
-    expect(out.status).toBe(204);
-    expect(out.headers.get("set-cookie")).toBe(
-      "__Host-session=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax",
-    );
-    expect(out.headers.get("clear-site-data")).toBe('"cache", "storage"');
-    expect(out.headers.get("cache-control")).toBe("no-store");
+    expect(told(out)).toEqual(SIGNED_OUT);
     expect((await ask("GET", cookie)).status).toBe(401);
     expect((await ask("GET", other)).status).toBe(200);
   });
@@ -190,8 +207,24 @@ describe("the session", () => {
 
     const out = await ask("DELETE", cookie);
 
-    expect(out.status).toBe(204);
-    expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(told(out)).toEqual(SIGNED_OUT);
+  });
+
+  test("does not tell a browser it is signed out when the session could not be ended", async () => {
+    const failure = new Error("storage is down");
+    const { ask, session, reported } = setupSession({
+      closeSession: {
+        async execute() {
+          throw failure;
+        },
+      },
+    });
+
+    const out = await ask("DELETE", await session.cookie(owner));
+
+    expect(out.status).toBe(500);
+    expect(out.headers.get("set-cookie")).toBeNull();
+    expect(reported).toEqual([failure]);
   });
 
   test("is not ended by a page of another origin", async () => {

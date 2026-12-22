@@ -1,4 +1,5 @@
 import { randomSessionTokens } from "../src/adapters/system/session-tokens.ts";
+import { closeSession } from "../src/application/close-session.ts";
 import { openSession } from "../src/application/open-session.ts";
 import type {
   Clock,
@@ -15,6 +16,7 @@ export function signIn(sessions: SessionRepository, clock: Clock) {
   const open = openSession(deps);
   return {
     resolveSession: resolveSession(deps),
+    closeSession: closeSession(deps),
     async cookie(email: string) {
       const token = await open.execute({ email: unwrap(parseEmail(email)) });
       return `__Host-session=${token}`;

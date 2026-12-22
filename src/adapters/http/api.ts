@@ -172,9 +172,7 @@ export function httpApi(
     readonly report: (error: unknown) => void;
   },
 ): (request: Request) => Promise<Response> {
-  const app = new Hono<{
-    Variables: { actor: Email };
-  }>().basePath("/api");
+  const app = new Hono<{ Variables: { actor: Email } }>().basePath("/api");
 
   app.onError((error) => {
     deps.report(error);
@@ -194,8 +192,8 @@ export function httpApi(
     return next();
   });
 
-  // Signing out asks for no session that still stands: a browser whose
-  // session is over is told to forget it all the same.
+  // Signing out does not require a session that still stands: a browser
+  // whose session is over is told to forget it all the same.
   app.delete("/session", async (c) => {
     const token = presentedToken(c.req.raw);
     if (token !== undefined) await deps.closeSession.execute({ token });
@@ -204,7 +202,9 @@ export function httpApi(
       headers: {
         ...HEADERS,
         "set-cookie": NO_SESSION_COOKIE,
-        // What a page kept in this browser is not for who uses it next.
+        // What this host's pages kept in the browser is not for who uses it
+        // next. Not "cookies": that would reach every host of the domain
+        // this one is registered under.
         "clear-site-data": '"cache", "storage"',
       },
     });
