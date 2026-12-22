@@ -10,7 +10,9 @@ const REFUSED = { ok: false, error: "sign-in-refused" } as const;
 
 // A transaction is the nonce and the PKCE verifier of one sign-in, with a
 // dot between them. The state is a digest of it: a transaction that was
-// altered no longer goes with what the browser brings back.
+// altered no longer goes with what the provider gave the browser to bring
+// back, so what is cut out of it below needs no check of its own. A browser
+// that forges the two alike only fails its own sign-in, as an error.
 function stateOf(transaction: string): string {
   return createHash("sha256").update(transaction).digest("base64url");
 }

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import {
   afterAll,
@@ -8,8 +9,10 @@ import {
   test,
 } from "vitest";
 import { oidcIdentityProvider } from "../../../src/adapters/oidc/identity-provider.ts";
+import { parseSignInTransaction } from "../../../src/application/ports/sign-in.ts";
 import { identityProviderContract } from "../../contracts/identity-provider.ts";
 import { freePort } from "../../run-resources.ts";
+import { unwrap } from "../../unwrap.ts";
 import { BACK, CLIENT, startProvider } from "./provider.ts";
 
 let world: Awaited<ReturnType<typeof startProvider>>;
@@ -22,6 +25,9 @@ afterAll(() => world.stop());
 
 // 32 random bytes or a SHA-256, in base64url.
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
+
+// A connection the provider refuses, or one it had kept open and closed.
+const NO_ANSWER = /^(ECONNREFUSED|UND_ERR_SOCKET)$/;
 
 function settings() {
   return {
@@ -86,6 +92,21 @@ describe("OpenID Connect identity provider", () => {
     });
   });
 
+  test("fails the sign-in of a browser that forged its transaction and its state alike", async () => {
+    const provider = await oidcIdentityProvider(settings(), 5);
+    const { url, transaction } = await provider.begin();
+    const back = await world.prove(url, { email: "guest@example.com" });
+    const forged = `forged${transaction}`;
+
+    back.set("state", createHash("sha256").update(forged).digest("base64url"));
+
+    await expect(
+      provider.finish(back, unwrap(parseSignInTransaction(forged))),
+    ).rejects.toMatchObject({
+      cause: { code: "OAUTH_JWT_CLAIM_COMPARISON_FAILED" },
+    });
+  });
+
   test("fails, and refuses no one, when the provider cannot be asked", async () => {
     const other = await startProvider();
     const provider = await oidcIdentityProvider(
@@ -98,7 +119,7 @@ describe("OpenID Connect identity provider", () => {
 
     await expect(provider.finish(back, transaction)).rejects.toMatchObject({
       name: "TypeError",
-      cause: expect.any(Error),
+      cause: { code: expect.stringMatching(NO_ANSWER) },
     });
   });
 
@@ -111,6 +132,7 @@ describe("OpenID Connect identity provider", () => {
     const back = await world.prove(url, { email: "guest@example.com" });
 
     await expect(provider.finish(back, transaction)).rejects.toMatchObject({
+      name: "ResponseBodyError",
       error: "invalid_client",
     });
   });
@@ -121,7 +143,10 @@ describe("OpenID Connect identity provider", () => {
 
     await expect(
       oidcIdentityProvider({ ...settings(), issuer: other.issuer }, 5),
-    ).rejects.toMatchObject({ name: "TypeError", cause: expect.any(Error) });
+    ).rejects.toMatchObject({
+      name: "TypeError",
+      cause: { code: expect.stringMatching(NO_ANSWER) },
+    });
   });
 
   test("does not wait for the issuer longer than its patience", async () => {
