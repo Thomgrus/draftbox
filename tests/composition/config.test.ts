@@ -130,7 +130,7 @@ describe("parseConfig", () => {
     "https://storage.example:9000",
     "https://storage.example/",
     "https://storage.example/behind/a/path/",
-    "https://storage.example/a.b_c~d-9",
+    "https://storage.example/A.b_c~d-9",
     "http://localhost:7070",
     "http://127.0.0.1:7070",
     "http://[::1]:7070",

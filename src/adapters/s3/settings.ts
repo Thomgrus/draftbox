@@ -2,7 +2,8 @@ import type { Brand } from "../../domain/brand.ts";
 import type { Result } from "../../domain/result.ts";
 
 // Where the storage answers: a URL as URLs are spelled, with a path when the
-// storage sits behind one.
+// storage sits behind one. Whether its host exists is left to the first
+// request.
 type S3Endpoint = Brand<string, "S3Endpoint">;
 type S3Region = Brand<string, "S3Region">;
 // Spelled so that it is one part of a path. Whether the storage has such a
@@ -51,11 +52,12 @@ function isBucket(input: string): input is S3Bucket {
   return /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(input);
 }
 
-// A key pasted with a space, a line end or a character that does not show
-// would sign wrongly, so it is refused here and not at the first request.
+// Keys are visible ASCII. One pasted with a space, a line end or any other
+// character would be refused by the storage, so it is refused here and not
+// at the first request.
 const VISIBLE = /^[\x21-\x7e]+$/;
 
-// The id travels in a header, between slashes, in a list set off by commas.
+// The id travels in a header, ended by a slash, in a list set off by commas.
 function isAccessKeyId(input: string): input is S3AccessKeyId {
   return VISIBLE.test(input) && !/[/,]/.test(input);
 }
