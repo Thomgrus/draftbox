@@ -118,6 +118,33 @@ export function identityProviderContract(
       expect(finished).toEqual(REFUSED);
     });
 
+    test("refuses a proof for a transaction that was altered", async () => {
+      const { provider, prove } = await open();
+      const { url, transaction } = await provider.begin();
+      const back = await prove(url, { email: guest });
+      const altered = `${transaction.startsWith("a") ? "b" : "a"}${transaction.slice(1)}`;
+
+      const finished = await provider.finish(
+        back,
+        unwrap(parseSignInTransaction(altered)),
+      );
+
+      expect(finished).toEqual(REFUSED);
+    });
+
+    test.each([
+      ["emptied", (back: URLSearchParams) => back.set("code", "")],
+      ["twice", (back: URLSearchParams) => back.append("code", "x")],
+    ])("refuses a proof that came back with its code %s", async (_, spoil) => {
+      const { provider, prove } = await open();
+      const { url, transaction } = await provider.begin();
+      const back = await prove(url, { email: guest });
+
+      spoil(back);
+
+      expect(await provider.finish(back, transaction)).toEqual(REFUSED);
+    });
+
     test("refuses a proof that came back without its code", async () => {
       const { provider, prove } = await open();
       const { url, transaction } = await provider.begin();
@@ -128,7 +155,7 @@ export function identityProviderContract(
       expect(await provider.finish(back, transaction)).toEqual(REFUSED);
     });
 
-    test.each([["x"], ["a.b.c"]])(
+    test.each([["x"], ["a.b"]])(
       "refuses a proof for a transaction it never began, %s",
       async (made) => {
         const { provider, prove } = await open();

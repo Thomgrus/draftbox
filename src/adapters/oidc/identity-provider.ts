@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { validateAuthResponse } from "oauth4webapi";
 import * as oidc from "openid-client";
 import type { IdentityProvider } from "../../application/ports/driven.ts";
@@ -7,10 +8,11 @@ import { drawn } from "../system/drawn.ts";
 
 const REFUSED = { ok: false, error: "sign-in-refused" } as const;
 
-// A transaction is the state, the nonce and the PKCE verifier of one
-// sign-in, with dots between them. None of the three holds a dot.
-function isTransaction(parts: string[]): parts is [string, string, string] {
-  return parts.length === 3;
+// A transaction is the nonce and the PKCE verifier of one sign-in, with a
+// dot between them. The state is a digest of it: a transaction that was
+// altered no longer goes with what the browser brings back.
+function stateOf(transaction: string): string {
+  return createHash("sha256").update(transaction).digest("base64url");
 }
 
 // The provider refuses the code: it was used already, or was not given for
@@ -47,31 +49,32 @@ export async function oidcIdentityProvider(
   const client = { client_id: settings.clientId };
   return {
     async begin() {
-      const state = oidc.randomState();
       const nonce = oidc.randomNonce();
       const verifier = oidc.randomPKCECodeVerifier();
+      const transaction = drawn(
+        parseSignInTransaction([nonce, verifier].join(".")),
+      );
       const url = oidc.buildAuthorizationUrl(config, {
         redirect_uri: settings.redirectUri,
         scope: "openid email",
-        state,
+        state: stateOf(transaction),
         nonce,
         code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
         code_challenge_method: "S256",
       });
-      const transaction = drawn(
-        parseSignInTransaction([state, nonce, verifier].join(".")),
-      );
       return { url: url.href, transaction };
     },
     async finish(returned, transaction) {
-      const parts = transaction.split(".");
-      if (!isTransaction(parts)) return REFUSED;
-      const [state, nonce, verifier] = parts;
+      const dot = transaction.indexOf(".");
+      const nonce = transaction.slice(0, dot);
+      const verifier = transaction.slice(dot + 1);
+      const state = stateOf(transaction);
       const back = new URL(settings.redirectUri);
       back.search = returned.toString();
       // Reading what came back asks the provider nothing: whatever is wrong
       // with it is the browser's doing, the person declining included.
-      if (!returned.has("code")) return REFUSED;
+      const [code, ...others] = returned.getAll("code");
+      if (!code || others.length > 0) return REFUSED;
       try {
         validateAuthResponse(config.serverMetadata(), client, back, state);
       } catch {

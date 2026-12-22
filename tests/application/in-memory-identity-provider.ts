@@ -20,7 +20,7 @@ export function inMemoryIdentityProvider(): SignInWorld {
     },
     async finish(returned, transaction) {
       if (returned.get("state") !== transaction) return REFUSED;
-      const code = returned.get("code") ?? "";
+      const code = returned.getAll("code").join(" ");
       const proof = proofs.get(code);
       proofs.delete(code);
       if (proof === undefined || !proof.verified) return REFUSED;

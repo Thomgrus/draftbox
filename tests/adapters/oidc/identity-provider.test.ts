@@ -1,5 +1,4 @@
 import { createServer } from "node:net";
-import { ClientError } from "openid-client";
 import {
   afterAll,
   beforeAll,
@@ -98,6 +97,7 @@ describe("OpenID Connect identity provider", () => {
     await other.stop();
 
     await expect(provider.finish(back, transaction)).rejects.toMatchObject({
+      name: "TypeError",
       cause: expect.any(Error),
     });
   });
@@ -121,7 +121,7 @@ describe("OpenID Connect identity provider", () => {
 
     await expect(
       oidcIdentityProvider({ ...settings(), issuer: other.issuer }, 5),
-    ).rejects.toMatchObject({ cause: expect.any(Error) });
+    ).rejects.toMatchObject({ name: "TypeError", cause: expect.any(Error) });
   });
 
   test("does not wait for the issuer longer than its patience", async () => {
@@ -142,7 +142,7 @@ describe("OpenID Connect identity provider", () => {
         { ...settings(), issuer: `https://127.0.0.1:${port}` },
         1,
       ),
-    ).rejects.toThrow(ClientError);
+    ).rejects.toMatchObject({ code: "OAUTH_TIMEOUT" });
     expect(Date.now() - began).toBeLessThan(4000);
   });
 
@@ -165,7 +165,7 @@ describe("OpenID Connect identity provider", () => {
         { ...settings(), issuer: `http://127.0.0.1:${port}` },
         5,
       ),
-    ).rejects.toThrow(ClientError);
+    ).rejects.toMatchObject({ code: "OAUTH_HTTP_REQUEST_FORBIDDEN" });
     expect(asked).toBe(0);
   });
 });

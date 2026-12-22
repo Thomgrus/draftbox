@@ -95,6 +95,7 @@ export async function startProvider() {
       form = step.form;
       at = new URL(step.to, at).href;
     }
+    if (!at.startsWith(`${BACK}?`)) throw new Error(`sent back to ${at}`);
     return new URL(at).searchParams;
   }
 

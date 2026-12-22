@@ -50,7 +50,7 @@ export default {
       to: { path: "node_modules/(hono|zod)/" },
     },
     {
-      name: "only-the-oidc-adapter-imports-openid-client",
+      name: "only-the-oidc-adapter-imports-the-oidc-libraries",
       comment:
         "Only src/adapters/oidc may import openid-client or oauth4webapi. Fix the root cause: ask for what you need of the identity provider through the IdentityProvider port in src/application/ports and implement it in src/adapters/oidc.",
       severity: "error",
