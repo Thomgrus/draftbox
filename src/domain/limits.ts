@@ -20,4 +20,8 @@ export const LIMITS = {
   // much it is used, and sooner when it goes unused for the idle time.
   sessionAge: 7 * 24 * 60 * 60 * 1000,
   sessionIdleTime: 24 * 60 * 60 * 1000,
+  // In milliseconds. How long a browser has to send a content to its upload
+  // target: enough for a large file on a slow line, too little for a target
+  // found later to be of use.
+  uploadTime: 15 * 60 * 1000,
 } as const;

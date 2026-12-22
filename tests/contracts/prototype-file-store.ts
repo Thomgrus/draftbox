@@ -1,0 +1,169 @@
+import { createHash } from "node:crypto";
+import { describe, expect, test } from "vitest";
+import type {
+  PrototypeFileStore,
+  UploadTarget,
+} from "../../src/application/ports/driven.ts";
+import {
+  contentsOf,
+  parseManifest,
+  type VersionFile,
+} from "../../src/domain/version.ts";
+import { unwrap } from "../unwrap.ts";
+import { hero, pricing } from "./store.ts";
+
+// A file storage that holds nothing, and what a browser does with a target:
+// send it bytes. sent tells whether the storage took them.
+export type FileStorage = {
+  readonly files: PrototypeFileStore;
+  readonly send: (target: UploadTarget, bytes: Uint8Array) => Promise<boolean>;
+};
+
+function bytesOf(text: string): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(text);
+}
+
+// The content that these bytes are, or that a size says they are.
+export function contentOf(bytes: Uint8Array, size = bytes.length): VersionFile {
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  const manifest = parseManifest([{ path: "index.html", hash, size }]);
+  const [content] = contentsOf(unwrap(manifest));
+  if (content === undefined) throw new Error("no content");
+  return content;
+}
+
+async function textOf(stream: ReadableStream<Uint8Array>): Promise<string> {
+  return new Response(stream).text();
+}
+
+const PAGE = bytesOf("<h1>Hero</h1>");
+const STYLE = bytesOf("h1 { color: teal }");
+// As long as the page, to the byte.
+const OTHER = bytesOf("<h1>Zero</h1>");
+const page = contentOf(PAGE);
+const style = contentOf(STYLE);
+
+export function prototypeFileStoreContract(
+  open: () => Promise<FileStorage>,
+): void {
+  describe("PrototypeFileStore", () => {
+    test("misses every content while nothing was sent, in the order given", async () => {
+      const { files } = await open();
+
+      expect(await files.missing(hero.id, [style, page])).toEqual([
+        style,
+        page,
+      ]);
+      expect(await files.missing(hero.id, [])).toEqual([]);
+    });
+
+    test("holds a content once its bytes were sent to its target, and gives them back", async () => {
+      const { files, send } = await open();
+
+      const sent = await send(await files.uploadTarget(hero.id, page), PAGE);
+
+      expect(sent).toBe(true);
+      expect(await files.missing(hero.id, [style, page])).toEqual([style]);
+      expect(await textOf(await files.read(hero.id, page))).toBe(
+        "<h1>Hero</h1>",
+      );
+    });
+
+    test("tells about more contents than it asks storage about at once", async () => {
+      const { files, send } = await open();
+      const contents = Array.from({ length: 40 }, (_, index) =>
+        contentOf(bytesOf(`file ${index}`)),
+      );
+      const [first, last] = [contents[0], contents[39]];
+      if (first === undefined || last === undefined) throw new Error("none");
+      await send(await files.uploadTarget(hero.id, first), bytesOf("file 0"));
+      await send(await files.uploadTarget(hero.id, last), bytesOf("file 39"));
+
+      expect(await files.missing(hero.id, contents)).toEqual(
+        contents.slice(1, 39),
+      );
+    });
+
+    test("holds a content that takes no byte", async () => {
+      const { files, send } = await open();
+      const nothing = new Uint8Array();
+      const empty = contentOf(nothing);
+
+      const sent = await send(
+        await files.uploadTarget(hero.id, empty),
+        nothing,
+      );
+
+      expect(sent).toBe(true);
+      expect(await files.missing(hero.id, [empty])).toEqual([]);
+      expect(await textOf(await files.read(hero.id, empty))).toBe("");
+    });
+
+    test.each([
+      ["other bytes of the same size", OTHER],
+      ["its first bytes only", PAGE.subarray(0, 5)],
+      ["its bytes and more", bytesOf("<h1>Hero</h1>\n")],
+      ["no byte", new Uint8Array()],
+    ])("refuses %s at a content's target", async (_, bytes) => {
+      const { files, send } = await open();
+
+      const sent = await send(await files.uploadTarget(hero.id, page), bytes);
+
+      expect(sent).toBe(false);
+      expect(await files.missing(hero.id, [page])).toEqual([page]);
+    });
+
+    test("refuses bytes at the target of a content declared with another size", async () => {
+      const { files, send } = await open();
+      const longer = contentOf(PAGE, PAGE.length + 1);
+
+      const sent = await send(await files.uploadTarget(hero.id, longer), PAGE);
+
+      expect(sent).toBe(false);
+      expect(await files.missing(hero.id, [longer])).toEqual([longer]);
+    });
+
+    test("does not count a content as held under another size", async () => {
+      const { files, send } = await open();
+      await send(await files.uploadTarget(hero.id, page), PAGE);
+
+      const longer = contentOf(PAGE, PAGE.length + 1);
+
+      expect(await files.missing(hero.id, [longer, page])).toEqual([longer]);
+    });
+
+    test("refuses the bytes of a held content at its target under another size", async () => {
+      const { files, send } = await open();
+      await send(await files.uploadTarget(hero.id, page), PAGE);
+      const longer = contentOf(PAGE, PAGE.length + 1);
+
+      const sent = await send(await files.uploadTarget(hero.id, longer), PAGE);
+
+      expect(sent).toBe(false);
+      expect(await files.missing(hero.id, [longer])).toEqual([longer]);
+    });
+
+    test("does not count what another prototype holds", async () => {
+      const { files, send } = await open();
+      await send(await files.uploadTarget(pricing.id, page), PAGE);
+
+      expect(await files.missing(hero.id, [page])).toEqual([page]);
+      expect(await files.missing(pricing.id, [page])).toEqual([]);
+    });
+
+    test("takes the bytes of a content once: a second sending is refused and the content stays", async () => {
+      const { files, send } = await open();
+      const target = await files.uploadTarget(hero.id, page);
+      await send(target, PAGE);
+
+      const again = await send(target, PAGE);
+      const anew = await send(await files.uploadTarget(hero.id, page), PAGE);
+
+      expect(again).toBe(false);
+      expect(anew).toBe(false);
+      expect(await textOf(await files.read(hero.id, page))).toBe(
+        "<h1>Hero</h1>",
+      );
+    });
+  });
+}
