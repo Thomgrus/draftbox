@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { prototypeSite } from "../../../src/adapters/http/site.ts";
+import { systemClock } from "../../../src/adapters/system/clock.ts";
 import { servePrototypeFile } from "../../../src/application/serve-prototype-file.ts";
 import { foundSpaceAccess } from "../../../src/domain/access.ts";
-import { parseEmail } from "../../../src/domain/email.ts";
 import { parseManifest, versionAfter } from "../../../src/domain/version.ts";
 import { inMemoryStore } from "../../application/in-memory-store.ts";
 import { hero, landing, owner } from "../../contracts/store.ts";
+import { signIn } from "../../signed-in.ts";
 import { unwrap } from "../../unwrap.ts";
 
 const DOMAIN = "draftbox.example";
@@ -44,24 +45,19 @@ async function setup(overrides: Overrides = {}) {
     }),
   );
   const reported: unknown[] = [];
+  const session = signIn(store.sessions, systemClock);
   const site = prototypeSite({
     servePrototypeFile: servePrototypeFile(store),
-    // The session of these tests is a header that names who asks.
-    authenticate: async (request) => {
-      const parsed = parseEmail(request.headers.get("x-actor") ?? "");
-      return parsed.ok ? parsed.value : undefined;
-    },
+    resolveSession: session.resolveSession,
     domain: DOMAIN,
     report: (error) => reported.push(error),
     ...overrides,
   });
-  function get(url: string, options: Call = {}) {
+  async function get(url: string, options: Call = {}) {
     const { as = owner, method = "GET", headers = {} } = options;
+    const cookie = as === null ? {} : { cookie: await session.cookie(as) };
     return site(
-      new Request(url, {
-        method,
-        headers: { ...(as === null ? {} : { "x-actor": as }), ...headers },
-      }),
+      new Request(url, { method, headers: { ...cookie, ...headers } }),
     );
   }
   // Stands for the browser having sent the contents to storage. A test that
@@ -224,9 +220,11 @@ describe("a prototype's site", () => {
   test("refuses a method that does not read, without asking who sends it", async () => {
     let asked = 0;
     const { get } = await setup({
-      authenticate: async () => {
-        asked += 1;
-        return owner;
+      resolveSession: {
+        async execute() {
+          asked += 1;
+          return owner;
+        },
       },
     });
 

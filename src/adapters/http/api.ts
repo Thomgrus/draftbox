@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type {
+  CloseSession,
   CreatePrototype,
   CreateSpace,
   GrantAccess,
@@ -9,6 +10,7 @@ import type {
   ListSpacePrototypes,
   PrepareVersion,
   PublishVersion,
+  ResolveSession,
   RevokeAccess,
 } from "../../application/ports/driving.ts";
 import type { Upload } from "../../application/ports/upload.ts";
@@ -19,7 +21,11 @@ import { type Prototype, parsePrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import { parseSpaceSlug, type Space } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
-import type { Authenticate } from "./authenticate.ts";
+import {
+  NO_SESSION_COOKIE,
+  presentedToken,
+  signedIn,
+} from "./session-cookie.ts";
 
 type UseCases = {
   readonly createSpace: CreateSpace;
@@ -159,7 +165,8 @@ const VersionInput = z.object({
 // request whose Origin header is that origin.
 export function httpApi(
   deps: UseCases & {
-    readonly authenticate: Authenticate;
+    readonly resolveSession: ResolveSession;
+    readonly closeSession: CloseSession;
     readonly origin: string;
     // Told each error that a request ends on without an answer of its own.
     readonly report: (error: unknown) => void;
@@ -182,7 +189,29 @@ export function httpApi(
     ) {
       return problem(403, "cross-origin");
     }
-    const actor = await deps.authenticate(c.req.raw);
+    return next();
+  });
+
+  // Signing out does not require a session that still stands: a browser
+  // whose session is over is told to forget it all the same.
+  app.delete("/session", async (c) => {
+    const token = presentedToken(c.req.raw);
+    if (token !== undefined) await deps.closeSession.execute({ token });
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...HEADERS,
+        "set-cookie": NO_SESSION_COOKIE,
+        // What this host's pages kept in the browser is not for who uses it
+        // next. Not "cookies": that would reach every host of the domain
+        // this one is registered under.
+        "clear-site-data": '"cache", "storage"',
+      },
+    });
+  });
+
+  app.use(async (c, next) => {
+    const actor = await signedIn(c.req.raw, deps.resolveSession);
     if (actor === undefined) return problem(401, "unauthenticated");
     c.set("actor", actor);
     return next();
@@ -202,6 +231,8 @@ export function httpApi(
     const parsed = schema.safeParse(body);
     return parsed.success ? parsed.data : undefined;
   }
+
+  app.get("/session", (c) => answer(200, { email: c.var.actor }));
 
   app.post("/spaces", async (c) => {
     const body = await input(c.req, SpaceInput);
