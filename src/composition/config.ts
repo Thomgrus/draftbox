@@ -1,3 +1,8 @@
+import {
+  parseS3Settings,
+  type S3Settings,
+  type S3SettingsError,
+} from "../adapters/s3/settings.ts";
 import type { Brand } from "../domain/brand.ts";
 import { type Email, parseEmail } from "../domain/email.ts";
 import { PROTOTYPE_ID_LENGTH } from "../domain/prototype.ts";
@@ -22,6 +27,8 @@ export type Config = {
   readonly prototypesDomain: HostName;
   // Who may create spaces.
   readonly creators: ReadonlySet<Email>;
+  // Where the files of the prototypes are kept.
+  readonly storage: S3Settings;
 };
 
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -78,13 +85,19 @@ type ConfigError =
   | "invalid-prototypes-domain"
   | "overlapping-prototypes-domain"
   | "missing-creators"
-  | "invalid-creators";
+  | "invalid-creators"
+  | S3SettingsError;
 
 // DRAFTBOX_CREATORS lists e-mail addresses, separated by commas.
 export function parseConfig(env: {
   readonly DRAFTBOX_ORIGIN?: string | undefined;
   readonly DRAFTBOX_PROTOTYPES_DOMAIN?: string | undefined;
   readonly DRAFTBOX_CREATORS?: string | undefined;
+  readonly DRAFTBOX_STORAGE_ENDPOINT?: string | undefined;
+  readonly DRAFTBOX_STORAGE_REGION?: string | undefined;
+  readonly DRAFTBOX_STORAGE_BUCKET?: string | undefined;
+  readonly DRAFTBOX_STORAGE_ACCESS_KEY_ID?: string | undefined;
+  readonly DRAFTBOX_STORAGE_SECRET_ACCESS_KEY?: string | undefined;
 }): Result<Config, ConfigError> {
   const {
     DRAFTBOX_ORIGIN: origin,
@@ -105,8 +118,21 @@ export function parseConfig(env: {
   if (list === undefined) return { ok: false, error: "missing-creators" };
   const creators = parseCreators(list);
   if (creators === undefined) return { ok: false, error: "invalid-creators" };
+  const storage = parseS3Settings({
+    endpoint: env.DRAFTBOX_STORAGE_ENDPOINT,
+    region: env.DRAFTBOX_STORAGE_REGION,
+    bucket: env.DRAFTBOX_STORAGE_BUCKET,
+    accessKeyId: env.DRAFTBOX_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: env.DRAFTBOX_STORAGE_SECRET_ACCESS_KEY,
+  });
+  if (!storage.ok) return storage;
   return {
     ok: true,
-    value: { origin, prototypesDomain: domain, creators },
+    value: {
+      origin,
+      prototypesDomain: domain,
+      creators,
+      storage: storage.value,
+    },
   };
 }

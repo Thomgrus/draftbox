@@ -540,7 +540,18 @@ describe("versions", () => {
       status: 200,
       type: "application/json",
       cache: "no-store",
-      body: { missing: [content] },
+      body: {
+        missing: [
+          {
+            ...content,
+            upload: {
+              url: `memory:${prototypeId}/${page.hash}/${page.size}`,
+              method: "PUT",
+              headers: {},
+            },
+          },
+        ],
+      },
     });
     expect(early).toEqual(refusal(409, "files-missing"));
     expect(published).toEqual({

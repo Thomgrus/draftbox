@@ -11,6 +11,7 @@ import type {
   PublishVersion,
   RevokeAccess,
 } from "../../application/ports/driving.ts";
+import type { Upload } from "../../application/ports/upload.ts";
 import type { AccessTarget } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
@@ -126,6 +127,11 @@ function prototypeBody(prototype: Prototype) {
 
 function contentBody({ hash, size }: VersionFile) {
   return { hash, size };
+}
+
+function uploadBody({ content, target }: Upload) {
+  const { url, method, headers } = target;
+  return { ...contentBody(content), upload: { url, method, headers } };
 }
 
 function versionBody(version: PrototypeVersion) {
@@ -305,7 +311,9 @@ export function httpApi(
       files: body.files,
     });
     return prepared.ok
-      ? answer(200, { missing: prepared.value.map(contentBody) })
+      ? answer(200, {
+          missing: prepared.value.map(uploadBody),
+        })
       : failure(prepared.error);
   });
 

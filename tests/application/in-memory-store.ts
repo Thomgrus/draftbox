@@ -6,8 +6,8 @@ import type {
   SessionRepository,
   SpaceAccessRepository,
   SpaceRepository,
-  UploadTarget,
 } from "../../src/application/ports/driven.ts";
+import type { UploadTarget } from "../../src/application/ports/upload.ts";
 import {
   foundSpaceAccess,
   type Role,

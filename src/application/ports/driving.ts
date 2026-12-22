@@ -5,11 +5,8 @@ import type { Result } from "../../domain/result.ts";
 import type { Served } from "../../domain/serving.ts";
 import type { SessionToken } from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
-import type {
-  ManifestError,
-  PrototypeVersion,
-  VersionFile,
-} from "../../domain/version.ts";
+import type { ManifestError, PrototypeVersion } from "../../domain/version.ts";
+import type { Upload } from "./upload.ts";
 
 // too-many-spaces when the actor already owns as many spaces as one may.
 export interface CreateSpace {
@@ -80,13 +77,11 @@ export type VersionCommand = {
 };
 
 // Tells which contents of the version still have to be uploaded, each once,
-// in the order of the files. It stores nothing.
+// in the order of the files, and where to send each. It stores nothing.
 export interface PrepareVersion {
   execute(
     command: VersionCommand,
-  ): Promise<
-    Result<readonly VersionFile[], "prototype-not-found" | ManifestError>
-  >;
+  ): Promise<Result<readonly Upload[], "prototype-not-found" | ManifestError>>;
 }
 
 // Makes the files the prototype's new version, once every content is
