@@ -67,7 +67,7 @@ test("an owner publishes a prototype, shares it and replaces it; the guest alway
     app.serve.execute({ viewer, prototypeId: prototype.id, path });
   const publish = async (files: readonly (typeof page)[]) => {
     const command = { actor: owner, prototypeId: prototype.id, files };
-    for (const content of unwrap(await app.prepare.execute(command))) {
+    for (const { content } of unwrap(await app.prepare.execute(command))) {
       app.store.upload(prototype.id, content);
     }
     return unwrap(await app.publish.execute(command));
@@ -102,9 +102,9 @@ test("an owner publishes a prototype, shares it and replaces it; the guest alway
     prototypeId: prototype.id,
     files: [page, restyled],
   };
-  expect(await app.prepare.execute(secondCommand)).toEqual({
+  expect(await app.prepare.execute(secondCommand)).toMatchObject({
     ok: true,
-    value: [{ hash: restyled.hash, size: restyled.size }],
+    value: [{ content: { hash: restyled.hash, size: restyled.size } }],
   });
   expect((await publish([page, restyled])).number).toBe(2);
   expect(await open(client, "css/site.css")).toMatchObject(

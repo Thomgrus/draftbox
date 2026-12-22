@@ -6,7 +6,6 @@ import type {
   SessionRepository,
   SpaceAccessRepository,
   SpaceRepository,
-  UploadTarget,
 } from "../../src/application/ports/driven.ts";
 import {
   foundSpaceAccess,
@@ -17,6 +16,7 @@ import {
 import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
 import type { Session, SessionId } from "../../src/domain/session.ts";
 import type { Space, SpaceSlug } from "../../src/domain/space.ts";
+import type { UploadTarget } from "../../src/domain/upload.ts";
 import type { PrototypeVersion } from "../../src/domain/version.ts";
 
 type StoredContent = { readonly hash: string; readonly size: number };

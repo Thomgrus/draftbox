@@ -4,6 +4,7 @@ import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Session, SessionId, SessionToken } from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
+import type { UploadTarget } from "../../domain/upload.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 
 export interface SpaceRepository {
@@ -56,13 +57,6 @@ export interface PrototypeRepository {
   // In no particular order. Empty when no space has this slug.
   findBySpace(space: SpaceSlug): Promise<readonly Prototype[]>;
 }
-
-// Where a browser sends the bytes of one content, and with which headers.
-export type UploadTarget = {
-  readonly url: string;
-  readonly method: "PUT";
-  readonly headers: Readonly<Record<string, string>>;
-};
 
 export interface PrototypeFileStore {
   // Those of contents that the prototype does not hold, in the order given. A

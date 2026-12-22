@@ -1,8 +1,8 @@
+import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import { parseConfig } from "../../src/composition/config.ts";
 import { draftbox } from "../../src/composition/draftbox.ts";
 import { parseEmail } from "../../src/domain/email.ts";
-import { parsePrototypeId } from "../../src/domain/prototype.ts";
 import { inMemoryStore } from "../application/in-memory-store.ts";
 import { unwrap } from "../unwrap.ts";
 
@@ -11,7 +11,12 @@ const PROTOTYPES = "prototypes.example";
 const owner = "owner@example.com";
 const guest = "guest@example.com";
 const PAGE = "<h1>Hero</h1>";
-const page = { path: "index.html", hash: "a".repeat(64), size: PAGE.length };
+const BYTES = new TextEncoder().encode(PAGE);
+const page = {
+  path: "index.html",
+  hash: createHash("sha256").update(BYTES).digest("hex"),
+  size: BYTES.length,
+};
 
 async function json(response: Promise<Response>) {
   return JSON.parse(await (await response).text());
@@ -69,17 +74,10 @@ describe("draftbox", () => {
       }),
     );
     const versions = `${APP}/api/prototypes/${prototype.id}/versions`;
-    const prepared = await call(owner, "POST", `${versions}/prepare`, {
-      files: [page],
-    });
-    expect(JSON.parse(await prepared.text())).toEqual({
-      missing: [{ hash: page.hash, size: page.size }],
-    });
-    store.upload(
-      unwrap(parsePrototypeId(prototype.id)),
-      page,
-      new TextEncoder().encode(PAGE),
+    const prepared = await json(
+      call(owner, "POST", `${versions}/prepare`, { files: [page] }),
     );
+    const sent = await store.send(prepared.missing[0].upload, BYTES);
     const published = await call(owner, "POST", versions, { files: [page] });
     const site = `https://${prototype.id}.${PROTOTYPES}/`;
     const refused = await call(guest, "GET", site);
@@ -95,6 +93,10 @@ describe("draftbox", () => {
       `https://${prototype.id}.draftbox.example/`,
     );
 
+    expect(prepared.missing).toMatchObject([
+      { hash: page.hash, size: page.size },
+    ]);
+    expect(sent).toBe(true);
     expect(published.status).toBe(200);
     expect(refused.status).toBe(404);
     expect(shared.status).toBe(204);

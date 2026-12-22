@@ -10,7 +10,7 @@ import type { PrepareVersion } from "./ports/driving.ts";
 export function prepareVersion(deps: {
   readonly prototypes: Pick<PrototypeRepository, "findById">;
   readonly access: Pick<SpaceAccessRepository, "find">;
-  readonly files: Pick<PrototypeFileStore, "missing">;
+  readonly files: Pick<PrototypeFileStore, "missing" | "uploadTarget">;
 }): PrepareVersion {
   return {
     async execute(command) {
@@ -20,7 +20,13 @@ export function prepareVersion(deps: {
         command.prototypeId,
         contentsOf(manifest.value),
       );
-      return { ok: true, value: missing };
+      const uploads = await Promise.all(
+        missing.map(async (content) => ({
+          content,
+          target: await deps.files.uploadTarget(command.prototypeId, content),
+        })),
+      );
+      return { ok: true, value: uploads };
     },
   };
 }

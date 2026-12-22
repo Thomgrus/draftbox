@@ -12,7 +12,7 @@ import {
   StorageUnreachableError,
   s3FileStore,
 } from "../../../src/adapters/s3/file-store.ts";
-import type { UploadTarget } from "../../../src/application/ports/driven.ts";
+import type { UploadTarget } from "../../../src/domain/upload.ts";
 import {
   contentOf,
   prototypeFileStoreContract,

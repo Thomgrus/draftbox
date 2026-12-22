@@ -82,6 +82,19 @@ function content({ hash, size }: typeof page) {
   return { hash, size };
 }
 
+// What PrepareVersion says of a content the prototype does not hold. The
+// store of these tests makes a target out of what it is for.
+function toSend(file: typeof page, prototype = hero) {
+  return {
+    content: content(file),
+    target: {
+      url: `memory:${prototype.id}/${file.hash}/${file.size}`,
+      method: "PUT",
+      headers: {},
+    },
+  };
+}
+
 describe.each([
   ["PrepareVersion", "prepareAs"],
   ["PublishVersion", "publishAs"],
@@ -113,7 +126,7 @@ describe("PrepareVersion", () => {
 
     expect(await prepareAs(owner)).toEqual({
       ok: true,
-      value: [content(page), content(style)],
+      value: [toSend(page), toSend(style)],
     });
   });
 
@@ -123,7 +136,7 @@ describe("PrepareVersion", () => {
 
     expect(await prepareAs(owner)).toEqual({
       ok: true,
-      value: [content(style)],
+      value: [toSend(style)],
     });
   });
 
@@ -135,7 +148,7 @@ describe("PrepareVersion", () => {
       { ...page, path: "copy.html" },
     ]);
 
-    expect(result).toEqual({ ok: true, value: [content(page)] });
+    expect(result).toEqual({ ok: true, value: [toSend(page)] });
   });
 
   test("still asks for a content that only a prototype of another space holds", async () => {
@@ -144,7 +157,7 @@ describe("PrepareVersion", () => {
 
     expect(await prepareAs(owner)).toEqual({
       ok: true,
-      value: [content(page), content(style)],
+      value: [toSend(page), toSend(style)],
     });
   });
 
@@ -154,7 +167,7 @@ describe("PrepareVersion", () => {
 
     expect(await prepareAs(owner)).toEqual({
       ok: true,
-      value: [content(page)],
+      value: [toSend(page)],
     });
   });
 });

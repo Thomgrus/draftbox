@@ -305,7 +305,12 @@ export function httpApi(
       files: body.files,
     });
     return prepared.ok
-      ? answer(200, { missing: prepared.value.map(contentBody) })
+      ? answer(200, {
+          missing: prepared.value.map(({ content, target }) => ({
+            ...contentBody(content),
+            upload: target,
+          })),
+        })
       : failure(prepared.error);
   });
 
