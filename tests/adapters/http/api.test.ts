@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { httpApi } from "../../../src/adapters/http/api.ts";
+import { randomSessionTokens } from "../../../src/adapters/system/session-tokens.ts";
+import { closeSession } from "../../../src/application/close-session.ts";
 import { createPrototype } from "../../../src/application/create-prototype.ts";
 import { createSpace } from "../../../src/application/create-space.ts";
 import { grantAccess } from "../../../src/application/grant-access.ts";
@@ -8,10 +10,10 @@ import { listSpacePrototypes } from "../../../src/application/list-space-prototy
 import { prepareVersion } from "../../../src/application/prepare-version.ts";
 import { publishVersion } from "../../../src/application/publish-version.ts";
 import { revokeAccess } from "../../../src/application/revoke-access.ts";
-import { parseEmail } from "../../../src/domain/email.ts";
 import { parsePrototypeId } from "../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../src/domain/space.ts";
 import { inMemoryStore } from "../../application/in-memory-store.ts";
+import { signIn } from "../../signed-in.ts";
 import { unwrap } from "../../unwrap.ts";
 
 const ORIGIN = "https://draftbox.example";
@@ -24,7 +26,7 @@ const prototypeId = "proto1xxxxxx";
 const page = { path: "index.html", hash: "a".repeat(64), size: 120 };
 
 type Call = {
-  readonly as?: string;
+  readonly as?: string | null;
   readonly body?: unknown;
   readonly origin?: string | null;
 };
@@ -47,12 +49,10 @@ function setup(overrides: Overrides = {}) {
     },
   };
   const reported: unknown[] = [];
+  const session = signIn(store.sessions, clock);
   const api = httpApi({
-    // The session of these tests is a header that names who asks.
-    authenticate: async (request) => {
-      const parsed = parseEmail(request.headers.get("x-actor") ?? "");
-      return parsed.ok ? parsed.value : undefined;
-    },
+    resolveSession: session.resolveSession,
+    closeSession: closeSession({ ...store, tokens: randomSessionTokens }),
     origin: ORIGIN,
     report: (error) => reported.push(error),
     createSpace: createSpace({
@@ -76,7 +76,7 @@ function setup(overrides: Overrides = {}) {
       new Request(`${ORIGIN}${path}`, {
         method,
         headers: {
-          "x-actor": as,
+          ...(as === null ? {} : { cookie: await session.cookie(as) }),
           ...(origin === null ? {} : { origin }),
         },
         ...(body === undefined
@@ -99,7 +99,7 @@ function setup(overrides: Overrides = {}) {
       body: { label: "Hero v2" },
     });
   }
-  return { api, call, seeded, reported, upload: store.upload };
+  return { api, call, seeded, reported, session, upload: store.upload };
 }
 
 function refusal(status: number, code: string) {
@@ -111,11 +111,106 @@ function refusal(status: number, code: string) {
   };
 }
 
+describe("the session", () => {
+  const TOKEN = "A".repeat(43);
+
+  function setupSession() {
+    const { api, session } = setup();
+    const ask = (method: string, cookie?: string, origin = ORIGIN) =>
+      api(
+        new Request(`${ORIGIN}/api/session`, {
+          method,
+          headers: { origin, ...(cookie === undefined ? {} : { cookie }) },
+        }),
+      );
+    return { ask, session };
+  }
+
+  test("tells who is signed in", async () => {
+    const { call } = setup();
+
+    expect(await call("GET", "/api/session", { as: viewer })).toEqual({
+      status: 200,
+      type: "application/json",
+      cache: "no-store",
+      body: { email: viewer },
+    });
+  });
+
+  test("is found among other cookies, whatever the spaces around them", async () => {
+    const { ask, session } = setupSession();
+    const cookie = await session.cookie(owner);
+
+    const response = await ask("GET", `theme=dark;  ${cookie} ; other=1`);
+
+    expect(response.status).toBe(200);
+  });
+
+  test.each([
+    ["a cookie of another name", (c: string) => c.replace("__Host-", "")],
+    ["the name in small letters", (c: string) => c.replace("H", "h")],
+    ["a name that only ends alike", (c: string) => `x${c}`],
+    ["the token twice", (c: string) => `${c}; ${c}`],
+    ["another token first", (c: string) => `__Host-session=${TOKEN}; ${c}`],
+    ["another token after", (c: string) => `${c}; __Host-session=${TOKEN}`],
+    ["a token that is cut short", (c: string) => c.slice(0, -1)],
+    ["a token of no session", () => `__Host-session=${TOKEN}`],
+  ])("is not taken from %s", async (_, spoil) => {
+    const { ask, session } = setupSession();
+    const cookie = spoil(await session.cookie(owner));
+
+    const response = await ask("GET", cookie);
+
+    expect(response.status).toBe(401);
+  });
+
+  test("ends when signing out, and the browser is told to forget it", async () => {
+    const { ask, session } = setupSession();
+    const cookie = await session.cookie(owner);
+    const other = await session.cookie(owner);
+
+    const out = await ask("DELETE", cookie);
+
+    expect(out.status).toBe(204);
+    expect(out.headers.get("set-cookie")).toBe(
+      "__Host-session=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax",
+    );
+    expect(out.headers.get("clear-site-data")).toBe('"cache", "storage"');
+    expect(out.headers.get("cache-control")).toBe("no-store");
+    expect((await ask("GET", cookie)).status).toBe(401);
+    expect((await ask("GET", other)).status).toBe(200);
+  });
+
+  test.each([
+    ["no session", undefined],
+    ["a session that is unknown", `__Host-session=${TOKEN}`],
+    ["something that is no token", "__Host-session=x"],
+  ])("signs out a browser that shows %s", async (_, cookie) => {
+    const { ask } = setupSession();
+
+    const out = await ask("DELETE", cookie);
+
+    expect(out.status).toBe(204);
+    expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
+  });
+
+  test("is not ended by a page of another origin", async () => {
+    const { ask, session } = setupSession();
+    const cookie = await session.cookie(owner);
+
+    const out = await ask("DELETE", cookie, "https://evil.example");
+
+    expect(out.status).toBe(403);
+    expect(out.headers.get("set-cookie")).toBeNull();
+    expect((await ask("GET", cookie)).status).toBe(200);
+  });
+});
+
 describe("every route", () => {
   test("refuses a request with no session", async () => {
     const { call } = setup();
 
-    expect(await call("GET", "/api/spaces", { as: "" })).toEqual(
+    expect(await call("GET", "/api/spaces", { as: null })).toEqual(
       refusal(401, "unauthenticated"),
     );
   });
@@ -197,12 +292,13 @@ describe("every route", () => {
   });
 
   test("keeps a page of another origin from loading an answer", async () => {
-    const { api } = setup();
+    const { api, session } = setup();
+    const cookie = await session.cookie(owner);
     const ask = (method: string, path: string) =>
       api(
         new Request(`${ORIGIN}${path}`, {
           method,
-          headers: { "x-actor": owner, origin: ORIGIN },
+          headers: { cookie, origin: ORIGIN },
         }),
       );
     const viewers = `/api/spaces/${slug}/viewers/${encodeURIComponent(viewer)}`;

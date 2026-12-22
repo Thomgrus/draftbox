@@ -1,6 +1,9 @@
-import type { ServePrototypeFile } from "../../application/ports/driving.ts";
+import type {
+  ResolveSession,
+  ServePrototypeFile,
+} from "../../application/ports/driving.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
-import type { Authenticate } from "./authenticate.ts";
+import { signedIn } from "./session-cookie.ts";
 
 // A page of another origin can make the browser ask with the session: these
 // keep it from loading the answer. A browser may keep an answer, but asks
@@ -43,12 +46,12 @@ function hasAlready(request: Request, etag: string): boolean {
 // domain, to who may view it.
 export function prototypeSite(deps: {
   readonly servePrototypeFile: ServePrototypeFile;
-  readonly authenticate: Authenticate;
+  readonly resolveSession: ResolveSession;
   readonly domain: string;
   readonly report: (error: unknown) => void;
 }): (request: Request) => Promise<Response> {
   async function serve(request: Request, prototypeId: PrototypeId) {
-    const viewer = await deps.authenticate(request);
+    const viewer = await signedIn(request, deps.resolveSession);
     if (viewer === undefined) return refusal(401);
     const url = new URL(request.url);
     let path: string;

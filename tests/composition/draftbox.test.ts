@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
+import { systemClock } from "../../src/adapters/system/clock.ts";
 import { parseConfig } from "../../src/composition/config.ts";
 import { draftbox } from "../../src/composition/draftbox.ts";
-import { parseEmail } from "../../src/domain/email.ts";
 import { inMemoryStore } from "../application/in-memory-store.ts";
+import { signIn } from "../signed-in.ts";
 import { unwrap } from "../unwrap.ts";
 
 const APP = "https://draftbox.example";
@@ -40,20 +41,16 @@ function setup() {
     ),
     {
       ...store,
-      // The session of these tests is a header that names who asks.
-      authenticate: async (request) => {
-        const parsed = parseEmail(request.headers.get("x-actor") ?? "");
-        return parsed.ok ? parsed.value : undefined;
-      },
       report: (error) => reported.push(error),
     },
   );
+  const session = signIn(store.sessions, systemClock);
   async function call(as: string, method: string, url: string, body?: unknown) {
     const response = await app(
       new Request(url, {
         method,
         headers: {
-          "x-actor": as,
+          cookie: await session.cookie(as),
           origin: APP,
           "content-type": "application/json",
         },

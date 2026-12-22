@@ -1,7 +1,8 @@
 import { httpApp } from "../adapters/http/app.ts";
-import type { Authenticate } from "../adapters/http/authenticate.ts";
 import { systemClock } from "../adapters/system/clock.ts";
 import { randomIds } from "../adapters/system/random-ids.ts";
+import { randomSessionTokens } from "../adapters/system/session-tokens.ts";
+import { closeSession } from "../application/close-session.ts";
 import { createPrototype } from "../application/create-prototype.ts";
 import { createSpace } from "../application/create-space.ts";
 import { grantAccess } from "../application/grant-access.ts";
@@ -11,11 +12,13 @@ import type {
   PrototypeFileStore,
   PrototypeRepository,
   PrototypeVersionRepository,
+  SessionRepository,
   SpaceAccessRepository,
   SpaceRepository,
 } from "../application/ports/driven.ts";
 import { prepareVersion } from "../application/prepare-version.ts";
 import { publishVersion } from "../application/publish-version.ts";
+import { resolveSession } from "../application/resolve-session.ts";
 import { revokeAccess } from "../application/revoke-access.ts";
 import { servePrototypeFile } from "../application/serve-prototype-file.ts";
 import type { Email } from "../domain/email.ts";
@@ -30,20 +33,21 @@ export function draftbox(
     readonly prototypes: PrototypeRepository;
     readonly versions: PrototypeVersionRepository;
     readonly files: PrototypeFileStore;
-    readonly authenticate: Authenticate;
+    readonly sessions: SessionRepository;
     readonly report: (error: unknown) => void;
   },
 ): (request: Request) => Promise<Response> {
-  const { authenticate, report } = adapters;
   const deps = {
     ...adapters,
     clock: systemClock,
     ids: randomIds,
+    tokens: randomSessionTokens,
     creators: { includes: (email: Email) => config.creators.has(email) },
   };
   return httpApp({
-    authenticate,
-    report,
+    report: adapters.report,
+    resolveSession: resolveSession(deps),
+    closeSession: closeSession(deps),
     origin: config.origin,
     prototypesDomain: config.prototypesDomain,
     createSpace: createSpace(deps),
