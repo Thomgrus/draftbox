@@ -1,5 +1,6 @@
 import { AwsClient } from "aws4fetch";
 import type { PrototypeFileStore } from "../../application/ports/driven.ts";
+import { LIMITS } from "../../domain/limits.ts";
 import type { PrototypeId } from "../../domain/prototype.ts";
 import type { ContentHash, VersionFile } from "../../domain/version.ts";
 
@@ -19,10 +20,6 @@ export class StorageUnreachableError extends Error {
     super(undefined, { cause });
   }
 }
-
-// Long enough to send a large file on a slow line, short enough that a
-// target found later is of no use.
-const UPLOAD_SECONDS = 15 * 60;
 
 // How many contents the storage is asked about at once.
 const AT_ONCE = 16;
@@ -120,7 +117,11 @@ export function s3FileStore(config: {
     },
     async uploadTarget(prototypeId, content) {
       const address = addressOf(prototypeId, content);
-      address.searchParams.set("X-Amz-Expires", String(UPLOAD_SECONDS));
+      // The protocol counts in seconds.
+      address.searchParams.set(
+        "X-Amz-Expires",
+        String(LIMITS.uploadTime / 1000),
+      );
       // What the browser has to send. The storage checks the bytes against
       // the checksum, and keeps the type with the object: were it left to
       // the sender, the object would say what the sender likes about itself.
