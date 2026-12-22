@@ -243,7 +243,7 @@ describe("OpenID Connect identity provider", () => {
     const other = await startProvider();
     onTestFinished(() => other.stop());
     const provider = await oidcIdentityProvider(
-      { ...settings(), issuer: other.issuer },
+      settings({ issuer: other.issuer }),
       5,
       report,
     );

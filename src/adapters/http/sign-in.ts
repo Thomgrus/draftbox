@@ -16,7 +16,6 @@ import {
 const HEADERS = {
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",
-  "x-content-type-options": "nosniff",
 };
 
 // Where the identity provider sends the browser back, under the origin.
