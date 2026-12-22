@@ -74,7 +74,8 @@ export default async function setup(project: TestProject) {
     server.once("error", () => resolve());
   });
   const stop = async () => {
-    server.kill();
+    // Its data goes with it, so it has nothing to finish.
+    server.kill("SIGKILL");
     await exited;
     await rm(directory, { recursive: true, force: true });
   };

@@ -49,7 +49,8 @@ async function inBatches<T, A>(
 // upload declares, to refuse to write over an object when asked to, and to
 // refuse a header of its own that the signature does not cover. An object
 // put at such an address any other way is never held, and nothing replaces
-// it. patience is how long the storage has to answer, in milliseconds.
+// it. patience is how long the storage has to start its answer, in
+// milliseconds.
 export function s3FileStore(config: {
   readonly endpoint: string;
   readonly region: string;
@@ -66,30 +67,35 @@ export function s3FileStore(config: {
     service: "s3",
     retries: 0,
   });
-  const bucket = new URL(
-    `${config.bucket}/`,
-    config.endpoint.endsWith("/") ? config.endpoint : `${config.endpoint}/`,
-  );
-  const addressOf = (prototypeId: PrototypeId, content: VersionFile) =>
-    new URL(`${prototypeId}/${content.hash}`, bucket);
+  const endpoint = new URL(config.endpoint);
+  const directory = endpoint.pathname.replace(/\/$/, "");
+  // Set as a path, so that no name in it can lead to another host.
+  function addressOf(prototypeId: PrototypeId, content: VersionFile) {
+    const address = new URL(endpoint);
+    address.pathname = `${directory}/${config.bucket}/${prototypeId}/${content.hash}`;
+    return address;
+  }
 
   async function ask(
     address: URL,
     request: { method?: string; headers?: Record<string, string> } = {},
   ): Promise<Response> {
+    const signed = await client.sign(address, request);
+    const patience = new AbortController();
+    const timer = setTimeout(() => patience.abort(), config.patience);
     try {
-      return await client.fetch(address, {
-        ...request,
-        signal: AbortSignal.timeout(config.patience),
-      });
+      return await fetch(signed, { signal: patience.signal });
     } catch (cause) {
       throw new StorageUnreachableError(cause);
+    } finally {
+      // The answer has started: its body may take as long as it needs.
+      clearTimeout(timer);
     }
   }
 
-  // The storage keeps the connection until the answer is read to its end.
+  // Lets go of the connection without waiting for the rest of the answer.
   async function refused(response: Response): Promise<never> {
-    await response.arrayBuffer();
+    await response.body?.cancel();
     throw new StorageError(response.status);
   }
 
