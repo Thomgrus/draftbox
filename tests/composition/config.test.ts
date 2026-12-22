@@ -11,6 +11,11 @@ const env = {
   DRAFTBOX_ORIGIN: "https://draftbox.example",
   DRAFTBOX_PROTOTYPES_DOMAIN: "prototypes.example",
   DRAFTBOX_CREATORS: "owner@example.com, Second@Example.com",
+  DRAFTBOX_STORAGE_ENDPOINT: "https://s3.eu-west-3.amazonaws.com",
+  DRAFTBOX_STORAGE_REGION: "eu-west-3",
+  DRAFTBOX_STORAGE_BUCKET: "draftbox-files",
+  DRAFTBOX_STORAGE_ACCESS_KEY_ID: "key-id",
+  DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: "key-secret",
 };
 
 describe("parseConfig", () => {
@@ -21,6 +26,13 @@ describe("parseConfig", () => {
         origin: "https://draftbox.example",
         prototypesDomain: "prototypes.example",
         creators: new Set(["owner@example.com", "second@example.com"]),
+        storage: {
+          endpoint: "https://s3.eu-west-3.amazonaws.com",
+          region: "eu-west-3",
+          bucket: "draftbox-files",
+          accessKeyId: "key-id",
+          secretAccessKey: "key-secret",
+        },
       },
     });
   });
@@ -114,6 +126,77 @@ describe("parseConfig", () => {
   });
 
   test.each([
+    "https://storage.example/behind/a/path",
+    "https://storage.example:9000",
+    "http://localhost:7070",
+    "http://storage.localhost:7070",
+    "http://127.0.0.1:7070",
+  ])("takes %s as the storage endpoint", (endpoint) => {
+    expect(
+      parseConfig({ ...env, DRAFTBOX_STORAGE_ENDPOINT: endpoint }),
+    ).toMatchObject({ ok: true, value: { storage: { endpoint } } });
+  });
+
+  test.each([
+    ["no address", "storage.example"],
+    ["without encryption on another machine", "http://storage.example"],
+    ["a host that only ends like localhost", "http://storagelocalhost"],
+    ["a host that only starts like localhost", "http://localhost.example"],
+    ["a host that only looks like this machine", "http://127a0b0c1"],
+    ["of another scheme, even locally", "ftp://localhost"],
+    ["with a user", "https://user@storage.example"],
+    ["with a password", "https://:secret@storage.example"],
+    ["with a query", "https://storage.example?a=1"],
+    ["with a fragment", "https://storage.example#a"],
+  ])("refuses a storage endpoint that is %s", (_, endpoint) => {
+    expect(
+      parseConfig({ ...env, DRAFTBOX_STORAGE_ENDPOINT: endpoint }),
+    ).toEqual({ ok: false, error: "invalid-storage-endpoint" });
+  });
+
+  test.each(["abc", "a1.b-2", "a".repeat(63)])(
+    "takes %s as the storage bucket",
+    (bucket) => {
+      expect(
+        parseConfig({ ...env, DRAFTBOX_STORAGE_BUCKET: bucket }),
+      ).toMatchObject({ ok: true, value: { storage: { bucket } } });
+    },
+  );
+
+  test.each([
+    ["too short", "ab"],
+    ["too long", "a".repeat(64)],
+    ["spelled with capitals", "Draftbox"],
+    ["spelled with a slash", "draft/box"],
+    ["spelled with an underscore", "draft_box"],
+    ["starting with a hyphen", "-draftbox"],
+    ["ending with a dot", "draftbox."],
+    ["followed by a line", "draftbox\nfiles"],
+  ])("refuses a storage bucket that is %s", (_, bucket) => {
+    expect(parseConfig({ ...env, DRAFTBOX_STORAGE_BUCKET: bucket })).toEqual({
+      ok: false,
+      error: "invalid-storage-bucket",
+    });
+  });
+
+  test.each([
+    ["region", "DRAFTBOX_STORAGE_REGION", ""],
+    ["region", "DRAFTBOX_STORAGE_REGION", "EU"],
+    ["region", "DRAFTBOX_STORAGE_REGION", "eu west"],
+    ["region", "DRAFTBOX_STORAGE_REGION", "eu\nwest"],
+    ["access-key-id", "DRAFTBOX_STORAGE_ACCESS_KEY_ID", ""],
+    ["access-key-id", "DRAFTBOX_STORAGE_ACCESS_KEY_ID", "key id"],
+    ["access-key-id", "DRAFTBOX_STORAGE_ACCESS_KEY_ID", "key\n"],
+    ["secret-access-key", "DRAFTBOX_STORAGE_SECRET_ACCESS_KEY", ""],
+    ["secret-access-key", "DRAFTBOX_STORAGE_SECRET_ACCESS_KEY", " secret"],
+  ])("refuses a storage %s spelled %j", (name, variable, value) => {
+    expect(parseConfig({ ...env, [variable]: value })).toEqual({
+      ok: false,
+      error: `invalid-storage-${name}`,
+    });
+  });
+
+  test.each([
     ["an empty list", ""],
     ["an entry that is no address", "owner@example.com,nobody"],
     ["an empty entry", "owner@example.com,"],
@@ -131,6 +214,20 @@ describe("parseConfig", () => {
       { ...env, DRAFTBOX_PROTOTYPES_DOMAIN: undefined },
     ],
     ["missing-creators", { ...env, DRAFTBOX_CREATORS: undefined }],
+    [
+      "missing-storage-endpoint",
+      { ...env, DRAFTBOX_STORAGE_ENDPOINT: undefined },
+    ],
+    ["missing-storage-region", { ...env, DRAFTBOX_STORAGE_REGION: undefined }],
+    ["missing-storage-bucket", { ...env, DRAFTBOX_STORAGE_BUCKET: undefined }],
+    [
+      "missing-storage-access-key-id",
+      { ...env, DRAFTBOX_STORAGE_ACCESS_KEY_ID: undefined },
+    ],
+    [
+      "missing-storage-secret-access-key",
+      { ...env, DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: undefined },
+    ],
   ])("says %s of a variable that is not set", (error, partial) => {
     expect(parseConfig(partial)).toEqual({ ok: false, error });
   });

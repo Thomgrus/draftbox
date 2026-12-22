@@ -3,6 +3,7 @@ import type { PrototypeFileStore } from "../../application/ports/driven.ts";
 import { LIMITS } from "../../domain/limits.ts";
 import type { PrototypeId } from "../../domain/prototype.ts";
 import type { ContentHash, VersionFile } from "../../domain/version.ts";
+import type { S3Settings } from "./settings.ts";
 
 // The storage answered with a status this adapter has no use for.
 export class StorageError extends Error {
@@ -48,27 +49,23 @@ async function inBatches<T, A>(
 // put at such an address any other way is never held, and nothing replaces
 // it. patience is how long the storage has to start its answer, in
 // milliseconds.
-export function s3FileStore(config: {
-  readonly endpoint: string;
-  readonly region: string;
-  readonly bucket: string;
-  readonly accessKeyId: string;
-  readonly secretAccessKey: string;
-  readonly patience: number;
-}): PrototypeFileStore {
+export function s3FileStore(
+  settings: S3Settings,
+  patience: number,
+): PrototypeFileStore {
   // Only signs. Its own fetch asks a failing storage again, many times.
   const signer = new AwsClient({
-    accessKeyId: config.accessKeyId,
-    secretAccessKey: config.secretAccessKey,
-    region: config.region,
+    accessKeyId: settings.accessKeyId,
+    secretAccessKey: settings.secretAccessKey,
+    region: settings.region,
     service: "s3",
   });
-  const endpoint = new URL(config.endpoint);
+  const endpoint = new URL(settings.endpoint);
   const directory = endpoint.pathname.replace(/\/$/, "");
   // Set as a path, so that no name in it can lead to another host.
   function addressOf(prototypeId: PrototypeId, content: VersionFile) {
     const address = new URL(endpoint);
-    address.pathname = `${directory}/${config.bucket}/${prototypeId}/${content.hash}`;
+    address.pathname = `${directory}/${settings.bucket}/${prototypeId}/${content.hash}`;
     return address;
   }
 
@@ -77,10 +74,10 @@ export function s3FileStore(config: {
     request: { method?: string; headers?: Record<string, string> } = {},
   ): Promise<Response> {
     const signed = await signer.sign(address, request);
-    const patience = new AbortController();
-    const timer = setTimeout(() => patience.abort(), config.patience);
+    const waiting = new AbortController();
+    const timer = setTimeout(() => waiting.abort(), patience);
     try {
-      return await fetch(signed, { signal: patience.signal });
+      return await fetch(signed, { signal: waiting.signal });
     } catch (cause) {
       throw new StorageUnreachableError(cause);
     } finally {

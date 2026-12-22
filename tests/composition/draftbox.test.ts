@@ -31,6 +31,11 @@ function setup() {
         DRAFTBOX_ORIGIN: APP,
         DRAFTBOX_PROTOTYPES_DOMAIN: PROTOTYPES,
         DRAFTBOX_CREATORS: owner,
+        DRAFTBOX_STORAGE_ENDPOINT: "https://storage.example",
+        DRAFTBOX_STORAGE_REGION: "region",
+        DRAFTBOX_STORAGE_BUCKET: "bucket",
+        DRAFTBOX_STORAGE_ACCESS_KEY_ID: "key-id",
+        DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: "key-secret",
       }),
     ),
     {
