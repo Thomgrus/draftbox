@@ -1,3 +1,9 @@
+import { SIGN_IN_RETURN } from "../adapters/http/sign-in.ts";
+import {
+  type OidcSettings,
+  type OidcSettingsError,
+  parseOidcSettings,
+} from "../adapters/oidc/settings.ts";
 import {
   parseS3Settings,
   type S3Settings,
@@ -29,6 +35,8 @@ export type Config = {
   readonly creators: ReadonlySet<Email>;
   // Where the files of the prototypes are kept.
   readonly storage: S3Settings;
+  // Who vouches for the e-mail address of someone who signs in.
+  readonly identity: OidcSettings;
 };
 
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -86,7 +94,8 @@ type ConfigError =
   | "overlapping-prototypes-domain"
   | "missing-creators"
   | "invalid-creators"
-  | S3SettingsError;
+  | S3SettingsError
+  | OidcSettingsError;
 
 // DRAFTBOX_CREATORS lists e-mail addresses, separated by commas.
 export function parseConfig(env: {
@@ -98,6 +107,9 @@ export function parseConfig(env: {
   readonly DRAFTBOX_STORAGE_BUCKET?: string | undefined;
   readonly DRAFTBOX_STORAGE_ACCESS_KEY_ID?: string | undefined;
   readonly DRAFTBOX_STORAGE_SECRET_ACCESS_KEY?: string | undefined;
+  readonly DRAFTBOX_OIDC_ISSUER?: string | undefined;
+  readonly DRAFTBOX_OIDC_CLIENT_ID?: string | undefined;
+  readonly DRAFTBOX_OIDC_CLIENT_SECRET?: string | undefined;
 }): Result<Config, ConfigError> {
   const {
     DRAFTBOX_ORIGIN: origin,
@@ -126,6 +138,13 @@ export function parseConfig(env: {
     secretAccessKey: env.DRAFTBOX_STORAGE_SECRET_ACCESS_KEY,
   });
   if (!storage.ok) return storage;
+  const identity = parseOidcSettings({
+    issuer: env.DRAFTBOX_OIDC_ISSUER,
+    clientId: env.DRAFTBOX_OIDC_CLIENT_ID,
+    clientSecret: env.DRAFTBOX_OIDC_CLIENT_SECRET,
+    redirectUri: `${origin}${SIGN_IN_RETURN}`,
+  });
+  if (!identity.ok) return identity;
   return {
     ok: true,
     value: {
@@ -133,6 +152,7 @@ export function parseConfig(env: {
       prototypesDomain: domain,
       creators,
       storage: storage.value,
+      identity: identity.value,
     },
   };
 }

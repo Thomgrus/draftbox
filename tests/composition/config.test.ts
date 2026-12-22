@@ -16,6 +16,9 @@ const env = {
   DRAFTBOX_STORAGE_BUCKET: "draftbox-files",
   DRAFTBOX_STORAGE_ACCESS_KEY_ID: "key-id",
   DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: "key-secret",
+  DRAFTBOX_OIDC_ISSUER: "https://accounts.google.com",
+  DRAFTBOX_OIDC_CLIENT_ID: "client-id.apps.example",
+  DRAFTBOX_OIDC_CLIENT_SECRET: "client-secret",
 };
 
 describe("parseConfig", () => {
@@ -33,7 +36,62 @@ describe("parseConfig", () => {
           accessKeyId: "key-id",
           secretAccessKey: "key-secret",
         },
+        identity: {
+          issuer: "https://accounts.google.com",
+          clientId: "client-id.apps.example",
+          clientSecret: "client-secret",
+          redirectUri: "https://draftbox.example/sign-in/callback",
+        },
       },
+    });
+  });
+
+  test.each([
+    "https://accounts.google.com/",
+    "https://login.example/realms/main",
+    "https://login.example:8443/tenant/v2.0",
+  ])("takes %s as the issuer that vouches for who signs in", (issuer) => {
+    expect(parseConfig({ ...env, DRAFTBOX_OIDC_ISSUER: issuer })).toMatchObject(
+      {
+        ok: true,
+        value: { identity: { issuer } },
+      },
+    );
+  });
+
+  test.each([
+    ["issuer", "DRAFTBOX_OIDC_ISSUER", ""],
+    ["issuer", "DRAFTBOX_OIDC_ISSUER", "accounts.google.com"],
+    ["issuer", "DRAFTBOX_OIDC_ISSUER", "http://accounts.google.com"],
+    ["issuer", "DRAFTBOX_OIDC_ISSUER", "http://localhost:3000"],
+    ["issuer", "DRAFTBOX_OIDC_ISSUER", "https://login.example?tenant=a"],
+    ["issuer", "DRAFTBOX_OIDC_ISSUER", "https://login.example/#a"],
+    ["issuer", "DRAFTBOX_OIDC_ISSUER", "https://user@login.example"],
+    ["issuer", "DRAFTBOX_OIDC_ISSUER", "https://Login.example"],
+    ["issuer", "DRAFTBOX_OIDC_ISSUER", " https://login.example"],
+    ["client-id", "DRAFTBOX_OIDC_CLIENT_ID", ""],
+    ["client-id", "DRAFTBOX_OIDC_CLIENT_ID", "client id"],
+    ["client-id", "DRAFTBOX_OIDC_CLIENT_ID", "client-id\n"],
+    ["client-id", "DRAFTBOX_OIDC_CLIENT_ID", "\tclient-id"],
+    ["client-secret", "DRAFTBOX_OIDC_CLIENT_SECRET", ""],
+    ["client-secret", "DRAFTBOX_OIDC_CLIENT_SECRET", "client secret"],
+    ["client-secret", "DRAFTBOX_OIDC_CLIENT_SECRET", "secret\n"],
+    ["client-secret", "DRAFTBOX_OIDC_CLIENT_SECRET", "é-secret"],
+  ])("refuses as %s what %s holds in %j", (setting, variable, value) => {
+    expect(parseConfig({ ...env, [variable]: value })).toEqual({
+      ok: false,
+      error: `invalid-identity-${setting}`,
+    });
+  });
+
+  test.each([
+    ["issuer", "DRAFTBOX_OIDC_ISSUER"],
+    ["client-id", "DRAFTBOX_OIDC_CLIENT_ID"],
+    ["client-secret", "DRAFTBOX_OIDC_CLIENT_SECRET"],
+  ])("asks for the %s when %s is not set", (setting, variable) => {
+    expect(parseConfig({ ...env, [variable]: undefined })).toEqual({
+      ok: false,
+      error: `missing-identity-${setting}`,
     });
   });
 

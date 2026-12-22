@@ -1,34 +1,84 @@
 import { serialize } from "hono/utils/cookie";
 import type { ResolveSession } from "../../application/ports/driving.ts";
+import {
+  parseSignInTransaction,
+  type SignInTransaction,
+} from "../../application/ports/sign-in.ts";
 import type { Email } from "../../domain/email.ts";
+import { LIMITS } from "../../domain/limits.ts";
+import type { Result } from "../../domain/result.ts";
 import { parseSessionToken, type SessionToken } from "../../domain/session.ts";
 
-// A browser takes a cookie of this name only from the host itself, over an
-// encrypted connection: no other host, a prototype's for one, can plant it.
-const NAME = "__Host-session";
+// A browser takes a cookie of such a name only from the host itself, over
+// an encrypted connection: no other host, a prototype's for one, can plant
+// it.
+const SESSION = "__Host-session";
+const SIGN_IN = "__Host-sign-in";
 
-// Tells the browser to forget the session cookie.
-export const NO_SESSION_COOKIE = serialize(NAME, "", {
+// Kept from scripts, and sent when the browser is brought here from
+// elsewhere: the provider brings it back that way.
+const ATTRIBUTES = {
   path: "/",
   secure: true,
-  maxAge: 0,
-});
+  httpOnly: true,
+  sameSite: "Lax",
+} as const;
 
-// The token the request shows, or undefined when it shows none, several, or
-// something that is no token. A browser holds one cookie of this name at
-// most: several come from something else, which is not told which one
-// would have counted.
-export function presentedToken(request: Request): SessionToken | undefined {
+const FORGOTTEN = { path: "/", secure: true, maxAge: 0 } as const;
+
+// Tells the browser to forget the session cookie.
+export const NO_SESSION_COOKIE = serialize(SESSION, "", FORGOTTEN);
+
+// Tells the browser to forget the transaction of its sign-in.
+export const NO_SIGN_IN_COOKIE = serialize(SIGN_IN, "", FORGOTTEN);
+
+// Tells the browser to keep its session for as long as a session may last.
+export function sessionCookie(token: SessionToken): string {
+  return serialize(SESSION, token, {
+    ...ATTRIBUTES,
+    maxAge: LIMITS.sessionAge / 1000,
+  });
+}
+
+// Tells the browser to keep the transaction of a sign-in for as long as
+// someone may take to prove who they are.
+export function signInCookie(transaction: SignInTransaction): string {
+  return serialize(SIGN_IN, transaction, {
+    ...ATTRIBUTES,
+    maxAge: LIMITS.signInTime / 1000,
+  });
+}
+
+// What the cookie of this name that the request shows parses to, or
+// undefined when it shows none, several, or one that does not parse. A
+// browser holds one cookie of such a name at most: several come from
+// something else, which is not told which one would have counted.
+function shown<T>(
+  request: Request,
+  name: string,
+  parse: (input: string) => Result<T, string>,
+): T | undefined {
   const cookies = request.headers.get("cookie");
   if (cookies === null) return undefined;
-  const shown = cookies
+  const [only, ...others] = cookies
     .split(";")
     .map((pair) => pair.trim())
-    .filter((pair) => pair.startsWith(`${NAME}=`));
-  const [only, ...others] = shown;
+    .filter((pair) => pair.startsWith(`${name}=`));
   if (only === undefined || others.length > 0) return undefined;
-  const parsed = parseSessionToken(only.slice(NAME.length + 1));
+  const parsed = parse(only.slice(name.length + 1));
   return parsed.ok ? parsed.value : undefined;
+}
+
+// The session token the request shows, if it shows one.
+export function presentedToken(request: Request): SessionToken | undefined {
+  return shown(request, SESSION, parseSessionToken);
+}
+
+// The transaction of the sign-in the request shows, if it shows one.
+export function presentedSignIn(
+  request: Request,
+): SignInTransaction | undefined {
+  return shown(request, SIGN_IN, parseSignInTransaction);
 }
 
 // Who sends the request, or undefined when it carries no session that
