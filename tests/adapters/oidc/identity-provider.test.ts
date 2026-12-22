@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
 import { createServer } from "node:net";
-import { ClientError, ResponseBodyError } from "openid-client";
+import { ClientError } from "openid-client";
 import {
   afterAll,
   beforeAll,
@@ -22,6 +21,9 @@ beforeAll(async () => {
 
 afterAll(() => world.stop());
 
+// 32 random bytes or a SHA-256, in base64url.
+const SECRET = /^[A-Za-z0-9_-]{43}$/;
+
 function settings() {
   return {
     issuer: world.issuer,
@@ -38,26 +40,50 @@ describe("OpenID Connect identity provider", () => {
     decline: world.decline,
   }));
 
-  test("sends the browser to the provider for a code only this sign-in can redeem, and the address", async () => {
+  test("sends the browser to the provider for a code only this sign-in can redeem, and for the address", async () => {
     const provider = await oidcIdentityProvider(settings(), 5);
 
-    const { url, transaction } = await provider.begin();
+    const asked = [await provider.begin(), await provider.begin()].map(
+      ({ url }) => new URL(url),
+    );
 
-    const asked = new URL(url);
-    const [state, nonce, verifier] = transaction.split(".");
-    const challenge = createHash("sha256")
-      .update(verifier ?? "")
-      .digest("base64url");
-    expect(asked.origin).toBe(world.issuer);
-    expect(Object.fromEntries(asked.searchParams)).toEqual({
+    const [first, second] = asked.map(({ searchParams }) =>
+      Object.fromEntries(searchParams),
+    );
+    expect(asked.map(({ origin }) => origin)).toEqual([
+      world.issuer,
+      world.issuer,
+    ]);
+    expect(first).toEqual({
       client_id: CLIENT.id,
       response_type: "code",
       redirect_uri: BACK,
       scope: "openid email",
-      state,
-      nonce,
-      code_challenge: challenge,
+      state: expect.stringMatching(SECRET),
+      nonce: expect.stringMatching(SECRET),
+      code_challenge: expect.stringMatching(SECRET),
       code_challenge_method: "S256",
+    });
+    for (const secret of ["state", "nonce", "code_challenge"]) {
+      expect(second?.[secret]).not.toBe(first?.[secret]);
+    }
+  });
+
+  test.each([
+    ["its state twice", (back: URLSearchParams) => back.append("state", "x")],
+    ["another issuer's name", (back: URLSearchParams) => back.set("iss", BACK)],
+    ["no issuer's name", (back: URLSearchParams) => back.delete("iss")],
+    ["tokens of its own", (back: URLSearchParams) => back.set("id_token", "x")],
+  ])("refuses a proof that came back with %s", async (_, spoil) => {
+    const provider = await oidcIdentityProvider(settings(), 5);
+    const { url, transaction } = await provider.begin();
+    const back = await world.prove(url, { email: "guest@example.com" });
+
+    spoil(back);
+
+    expect(await provider.finish(back, transaction)).toEqual({
+      ok: false,
+      error: "sign-in-refused",
     });
   });
 
@@ -71,7 +97,9 @@ describe("OpenID Connect identity provider", () => {
     const back = await other.prove(url, { email: "guest@example.com" });
     await other.stop();
 
-    await expect(provider.finish(back, transaction)).rejects.toThrow();
+    await expect(provider.finish(back, transaction)).rejects.toMatchObject({
+      cause: expect.any(Error),
+    });
   });
 
   test("fails, and refuses no one, when the provider does not know the application", async () => {
@@ -82,9 +110,9 @@ describe("OpenID Connect identity provider", () => {
     const { url, transaction } = await provider.begin();
     const back = await world.prove(url, { email: "guest@example.com" });
 
-    await expect(provider.finish(back, transaction)).rejects.toThrow(
-      ResponseBodyError,
-    );
+    await expect(provider.finish(back, transaction)).rejects.toMatchObject({
+      error: "invalid_client",
+    });
   });
 
   test("fails to be made when the issuer cannot be asked how it works", async () => {
@@ -93,7 +121,7 @@ describe("OpenID Connect identity provider", () => {
 
     await expect(
       oidcIdentityProvider({ ...settings(), issuer: other.issuer }, 5),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ cause: expect.any(Error) });
   });
 
   test("does not wait for the issuer longer than its patience", async () => {

@@ -132,13 +132,13 @@ export interface SessionTokens {
 export interface IdentityProvider {
   // Each sign-in has a transaction of its own.
   begin(): Promise<SignInStart>;
-  // The e-mail address proven by the address a browser came back to, for
-  // the transaction that browser kept. sign-in-refused when that address
-  // belongs to another transaction, was already used, tells that the person
-  // declined, or proves no e-mail address that the provider has verified.
-  // Rejects when the provider cannot be asked.
+  // The e-mail address proven by what a browser came back with, the query
+  // of the address the provider sent it to, for the transaction that browser
+  // kept. sign-in-refused when the two do not go together, when the proof
+  // was already used or tells of no success, or when it proves no e-mail
+  // address that the provider has verified.
   finish(
-    returnedTo: string,
+    returned: URLSearchParams,
     transaction: SignInTransaction,
   ): Promise<Result<Email, "sign-in-refused">>;
 }

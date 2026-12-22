@@ -199,6 +199,9 @@ importers:
       hono:
         specifier: 5.0.3
         version: 5.0.3
+      oauth4webapi:
+        specifier: 3.8.9
+        version: 3.8.9
       openid-client:
         specifier: 6.9.1
         version: 6.9.1

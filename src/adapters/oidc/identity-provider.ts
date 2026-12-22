@@ -1,3 +1,4 @@
+import { validateAuthResponse } from "oauth4webapi";
 import * as oidc from "openid-client";
 import type { IdentityProvider } from "../../application/ports/driven.ts";
 import { parseSignInTransaction } from "../../application/ports/sign-in.ts";
@@ -12,14 +13,12 @@ function isTransaction(parts: string[]): parts is [string, string, string] {
   return parts.length === 3;
 }
 
-// What the provider answers to a browser's doing: someone declined, or the
-// code brought back is not one the provider will take, used already or
-// begun by another browser. Anything else is the provider or the
-// configuration failing.
+// The provider refuses the code: it was used already, or was not given for
+// this sign-in. A provider told a wrong address to come back to answers the
+// same.
 function isRefusal(error: unknown): boolean {
   return (
-    error instanceof oidc.AuthorizationResponseError ||
-    (error instanceof oidc.ResponseBodyError && error.error === "invalid_grant")
+    error instanceof oidc.ResponseBodyError && error.error === "invalid_grant"
   );
 }
 
@@ -32,9 +31,8 @@ export type OidcSettings = {
 };
 
 // Signs in with any OpenID Connect provider, by the authorization code flow.
-// Asks the issuer how it works once, here, and waits for each of its answers
-// for patience seconds at most. Speaks to the provider over encrypted
-// connections only.
+// Asks the issuer how it works once, here, over an encrypted connection,
+// and fails when it has no answer within patience seconds.
 export async function oidcIdentityProvider(
   settings: OidcSettings,
   patience: number,
@@ -46,6 +44,7 @@ export async function oidcIdentityProvider(
     undefined,
     { timeout: patience },
   );
+  const client = { client_id: settings.clientId };
   return {
     async begin() {
       const state = oidc.randomState();
@@ -64,17 +63,23 @@ export async function oidcIdentityProvider(
       );
       return { url: url.href, transaction };
     },
-    async finish(returnedTo, transaction) {
+    async finish(returned, transaction) {
       const parts = transaction.split(".");
       if (!isTransaction(parts)) return REFUSED;
       const [state, nonce, verifier] = parts;
-      const returned = new URL(returnedTo);
-      // The library checks this too, but tells it apart from a provider
-      // that answers wrongly by its message alone.
-      if (returned.searchParams.get("state") !== state) return REFUSED;
+      const back = new URL(settings.redirectUri);
+      back.search = returned.toString();
+      // Reading what came back asks the provider nothing: whatever is wrong
+      // with it is the browser's doing, the person declining included.
+      if (!returned.has("code")) return REFUSED;
+      try {
+        validateAuthResponse(config.serverMetadata(), client, back, state);
+      } catch {
+        return REFUSED;
+      }
       let tokens: Awaited<ReturnType<typeof oidc.authorizationCodeGrant>>;
       try {
-        tokens = await oidc.authorizationCodeGrant(config, returned, {
+        tokens = await oidc.authorizationCodeGrant(config, back, {
           expectedState: state,
           expectedNonce: nonce,
           pkceCodeVerifier: verifier,
@@ -86,9 +91,8 @@ export async function oidcIdentityProvider(
       const { email: address, email_verified: verified } = {
         ...tokens.claims(),
       };
-      // A provider vouches only for an address it has verified. Some say
-      // verified of an address checked once, long ago, that they do not
-      // host: whoever held it then still signs in with it.
+      // The provider's word that the address is verified is all there is:
+      // a provider that says so lightly lets the wrong person in.
       if (verified !== true || typeof address !== "string") return REFUSED;
       const email = parseEmail(address);
       return email.ok ? email : REFUSED;

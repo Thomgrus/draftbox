@@ -10,19 +10,24 @@ export const BACK = "https://draftbox.example/sign-in/callback";
 
 type Account = { readonly email?: string; readonly verified?: boolean };
 
+let trusted: Promise<{ key: string; cert: string }> | undefined;
+
 // A certificate for this machine that this process, and no other, trusts.
-const certificate = generate([{ name: "commonName", value: "127.0.0.1" }], {
-  keySize: 2048,
-  extensions: [
-    { name: "subjectAltName", altNames: [{ type: 7, ip: "127.0.0.1" }] },
-  ],
-}).then((made) => {
-  tls.setDefaultCACertificates([
-    ...tls.getCACertificates("default"),
-    made.cert,
-  ]);
-  return { key: made.private, cert: made.cert };
-});
+function certificate() {
+  trusted ??= generate([{ name: "commonName", value: "127.0.0.1" }], {
+    keySize: 2048,
+    extensions: [
+      { name: "subjectAltName", altNames: [{ type: 7, ip: "127.0.0.1" }] },
+    ],
+  }).then((made) => {
+    tls.setDefaultCACertificates([
+      ...tls.getCACertificates("default"),
+      made.cert,
+    ]);
+    return { key: made.private, cert: made.cert };
+  });
+  return trusted;
+}
 
 // An OpenID Connect provider on this machine, with the browser's side of
 // it: who signs in is whoever the test says.
@@ -55,21 +60,23 @@ export async function startProvider() {
       };
     },
   });
-  const server = createServer(await certificate, provider.callback());
+  const server = createServer(await certificate(), provider.callback());
   await new Promise<void>((resolve) => {
     server.listen(port, "127.0.0.1", resolve);
   });
 
   // Walks the provider's pages as a browser would, from url until it is
-  // sent back to the application. Answers each page with fill.
+  // sent back to the application, and gives what it comes back with.
+  // Answers each page with fill.
   async function walk(
     url: string,
     fill: (page: string) => { to: string; form?: Record<string, string> },
-  ): Promise<string> {
+  ): Promise<URLSearchParams> {
     const cookies = new Map<string, string>();
     let at = url;
     let form: Record<string, string> | undefined;
-    while (at.startsWith(issuer)) {
+    for (let steps = 0; at.startsWith(issuer); steps += 1) {
+      if (steps === 12) throw new Error(`still at the provider: ${at}`);
       const response = await fetch(at, {
         method: form === undefined ? "GET" : "POST",
         redirect: "manual",
@@ -79,23 +86,24 @@ export async function startProvider() {
         ...(form === undefined ? {} : { body: new URLSearchParams(form) }),
       });
       for (const cookie of response.headers.getSetCookie()) {
-        const [name = "", value = ""] = cookie
-          .split(";", 1)
-          .join("")
-          .split("=");
-        cookies.set(name, value);
+        const pair = cookie.split(";", 1).join("");
+        const cut = pair.indexOf("=");
+        cookies.set(pair.slice(0, cut), pair.slice(cut + 1));
       }
       const next = response.headers.get("location");
       const step = next === null ? fill(await response.text()) : { to: next };
       form = step.form;
       at = new URL(step.to, at).href;
     }
-    return at;
+    return new URL(at).searchParams;
   }
 
-  const actionOf = (page: string) => / action="([^"]+)"/.exec(page)?.[1] ?? "";
-  const promptOf = (page: string) =>
-    /name="prompt" value="([^"]+)"/.exec(page)?.[1] ?? "";
+  // What pattern captures in a page of the provider.
+  function found(page: string, pattern: RegExp): string {
+    const [, captured] = pattern.exec(page) ?? [];
+    if (captured === undefined) throw new Error(`no ${pattern} in ${page}`);
+    return captured;
+  }
 
   return {
     issuer,
@@ -103,13 +111,17 @@ export async function startProvider() {
       const id = randomUUID();
       accounts.set(id, { verified: true, ...as });
       return walk(url, (page) => ({
-        to: actionOf(page),
-        form: { prompt: promptOf(page), login: id, password: "any" },
+        to: found(page, / action="([^"]+)"/),
+        form: {
+          prompt: found(page, /name="prompt" value="([^"]+)"/),
+          login: id,
+          password: "any",
+        },
       }));
     },
     decline(url: string) {
       return walk(url, (page) => ({
-        to: /href="([^"]+\/abort)"/.exec(page)?.[1] ?? "",
+        to: found(page, /href="([^"]+\/abort)"/),
       }));
     },
     stop: () =>

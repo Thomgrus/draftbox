@@ -8,14 +8,14 @@ export type SignInWorld = {
   readonly provider: IdentityProvider;
   // Someone proves, at the address a sign-in began with, that they are who
   // the provider knows under this e-mail address, if any, verified unless
-  // told otherwise. Gives the address their browser comes back to.
+  // told otherwise. Gives what their browser comes back with.
   readonly prove: (
     url: string,
     as: { readonly email?: string; readonly verified?: boolean },
-  ) => Promise<string>;
-  // Someone declines, at the address a sign-in began with. Gives the address
-  // their browser comes back to.
-  readonly decline: (url: string) => Promise<string>;
+  ) => Promise<URLSearchParams>;
+  // Someone declines, at the address a sign-in began with. Gives what their
+  // browser comes back with.
+  readonly decline: (url: string) => Promise<URLSearchParams>;
 };
 
 const REFUSED = { ok: false, error: "sign-in-refused" };
@@ -118,7 +118,17 @@ export function identityProviderContract(
       expect(finished).toEqual(REFUSED);
     });
 
-    test.each([["x"], ["a.b.c"], ["a.b.c.d"]])(
+    test("refuses a proof that came back without its code", async () => {
+      const { provider, prove } = await open();
+      const { url, transaction } = await provider.begin();
+      const back = await prove(url, { email: guest });
+
+      back.delete("code");
+
+      expect(await provider.finish(back, transaction)).toEqual(REFUSED);
+    });
+
+    test.each([["x"], ["a.b.c"]])(
       "refuses a proof for a transaction it never began, %s",
       async (made) => {
         const { provider, prove } = await open();

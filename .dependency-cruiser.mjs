@@ -52,10 +52,10 @@ export default {
     {
       name: "only-the-oidc-adapter-imports-openid-client",
       comment:
-        "Only src/adapters/oidc may import openid-client. Fix the root cause: ask for what you need of the identity provider through the IdentityProvider port in src/application/ports and implement it in src/adapters/oidc.",
+        "Only src/adapters/oidc may import openid-client or oauth4webapi. Fix the root cause: ask for what you need of the identity provider through the IdentityProvider port in src/application/ports and implement it in src/adapters/oidc.",
       severity: "error",
       from: { pathNot: "^src/adapters/oidc/" },
-      to: { path: "node_modules/openid-client/" },
+      to: { path: "node_modules/(openid-client|oauth4webapi)/" },
     },
     {
       name: "no-import-cycles",
