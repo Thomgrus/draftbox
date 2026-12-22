@@ -21,27 +21,30 @@ function nonceOf(verifier: string): string {
   return digest(`nonce ${verifier}`);
 }
 
+// Someone declined, or the provider refuses the code: used already, or not
+// given for this verifier.
+function isRefusal(error: unknown): boolean {
+  return (
+    error instanceof oidc.AuthorizationResponseError ||
+    (error instanceof oidc.ResponseBodyError && error.error === "invalid_grant")
+  );
+}
+
 // What came back, or what the provider then answered, does not prove this
-// sign-in: someone declined, the provider refuses the code, or it vouches
-// for something else than was asked. A browser causes each of these by
-// altering what it keeps, where it is sent or what it brings back. A
-// provider that cannot be asked, or that does not know the application, is
-// a failure instead.
-const REFUSALS: ReadonlySet<unknown> = new Set([
-  "invalid_grant",
-  "invalid_request",
-]);
-const MISMATCHES: ReadonlySet<unknown> = new Set([
+// sign-in. A browser causes each of these by altering what it keeps, where
+// it is sent or what it brings back, and so does a provider that answers
+// wrongly: the library tells the two apart by its messages alone.
+const DOUBTS: ReadonlySet<string | undefined> = new Set([
   "OAUTH_INVALID_RESPONSE",
   "OAUTH_JWT_CLAIM_COMPARISON_FAILED",
   "OAUTH_UNSUPPORTED_OPERATION",
 ]);
 
-function isRefusal(error: unknown): boolean {
+function isDoubt(error: unknown): boolean {
   return (
-    error instanceof oidc.AuthorizationResponseError ||
-    (error instanceof oidc.ResponseBodyError && REFUSALS.has(error.error)) ||
-    (error instanceof oidc.ClientError && MISMATCHES.has(error.code))
+    (error instanceof oidc.ResponseBodyError &&
+      error.error === "invalid_request") ||
+    (error instanceof oidc.ClientError && DOUBTS.has(error.code))
   );
 }
 
@@ -54,11 +57,15 @@ export type OidcSettings = {
 };
 
 // Signs in with any OpenID Connect provider, by the authorization code flow.
+// Refuses a sign-in that the provider's answer does not prove, and tells
+// report why whenever the provider may be the one at fault. Fails when the
+// provider cannot be asked or does not know the application.
 // Asks the issuer how it works once, here, over an encrypted connection,
 // and fails when it has no answer within patience seconds.
 export async function oidcIdentityProvider(
   settings: OidcSettings,
   patience: number,
+  report: (error: unknown) => void,
 ): Promise<IdentityProvider> {
   const config = await oidc.discovery(
     new URL(settings.issuer),
@@ -95,7 +102,9 @@ export async function oidcIdentityProvider(
         });
       } catch (error) {
         if (isRefusal(error)) return REFUSED;
-        throw error;
+        if (!isDoubt(error)) throw error;
+        report(error);
+        return REFUSED;
       }
       const { email: address, email_verified: verified } = {
         ...tokens.claims(),
