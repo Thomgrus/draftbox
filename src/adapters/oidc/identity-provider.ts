@@ -8,13 +8,21 @@ import { drawn } from "../system/drawn.ts";
 
 const REFUSED = { ok: false, error: "sign-in-refused" } as const;
 
-// A transaction is the nonce and the PKCE verifier of one sign-in, with a
-// dot between them. The state is a digest of it: a transaction that was
-// altered no longer goes with what the provider gave the browser to bring
-// back, so what is cut out of it below needs no check of its own. A browser
-// that forges the two alike only fails its own sign-in, as an error.
-function stateOf(transaction: string): string {
-  return createHash("sha256").update(transaction).digest("base64url");
+// A transaction is the PKCE verifier of one sign-in, 32 random bytes in
+// base64url. The state and the nonce are digests of it: all that a browser
+// can alter is the verifier, and the provider takes no code with another.
+const VERIFIER_LENGTH = 43;
+
+function digest(text: string): string {
+  return createHash("sha256").update(text).digest("base64url");
+}
+
+function stateOf(verifier: string): string {
+  return digest(`state ${verifier}`);
+}
+
+function nonceOf(verifier: string): string {
+  return digest(`nonce ${verifier}`);
 }
 
 // The provider refuses the code: it was used already, or was not given for
@@ -51,26 +59,25 @@ export async function oidcIdentityProvider(
   const client = { client_id: settings.clientId };
   return {
     async begin() {
-      const nonce = oidc.randomNonce();
       const verifier = oidc.randomPKCECodeVerifier();
-      const transaction = drawn(
-        parseSignInTransaction([nonce, verifier].join(".")),
-      );
       const url = oidc.buildAuthorizationUrl(config, {
         redirect_uri: settings.redirectUri,
         scope: "openid email",
-        state: stateOf(transaction),
-        nonce,
+        state: stateOf(verifier),
+        nonce: nonceOf(verifier),
         code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
         code_challenge_method: "S256",
       });
-      return { url: url.href, transaction };
+      return {
+        url: url.href,
+        transaction: drawn(parseSignInTransaction(verifier)),
+      };
     },
-    async finish(returned, transaction) {
-      const dot = transaction.indexOf(".");
-      const nonce = transaction.slice(0, dot);
-      const verifier = transaction.slice(dot + 1);
-      const state = stateOf(transaction);
+    async finish(returned, verifier) {
+      // The provider answers a verifier of another length as it answers a
+      // request that is wrong, which is not for a browser to cause.
+      if (verifier.length !== VERIFIER_LENGTH) return REFUSED;
+      const state = stateOf(verifier);
       const back = new URL(settings.redirectUri);
       back.search = returned.toString();
       // Reading what came back asks the provider nothing: whatever is wrong
@@ -86,7 +93,7 @@ export async function oidcIdentityProvider(
       try {
         tokens = await oidc.authorizationCodeGrant(config, back, {
           expectedState: state,
-          expectedNonce: nonce,
+          expectedNonce: nonceOf(verifier),
           pkceCodeVerifier: verifier,
         });
       } catch (error) {

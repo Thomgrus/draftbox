@@ -92,20 +92,27 @@ describe("OpenID Connect identity provider", () => {
     });
   });
 
-  test("fails the sign-in of a browser that forged its transaction and its state alike", async () => {
-    const provider = await oidcIdentityProvider(settings(), 5);
-    const { url, transaction } = await provider.begin();
-    const back = await world.prove(url, { email: "guest@example.com" });
-    const forged = `forged${transaction}`;
+  test.each([
+    ["of the right length", "A".repeat(43)],
+    ["too short for the provider", "A".repeat(42)],
+    ["too long for the provider", "A".repeat(129)],
+  ])(
+    "refuses a browser that forged a transaction %s, and its state alike",
+    async (_, forged) => {
+      const provider = await oidcIdentityProvider(settings(), 5);
+      const { url } = await provider.begin();
+      const back = await world.prove(url, { email: "guest@example.com" });
 
-    back.set("state", createHash("sha256").update(forged).digest("base64url"));
+      back.set(
+        "state",
+        createHash("sha256").update(`state ${forged}`).digest("base64url"),
+      );
 
-    await expect(
-      provider.finish(back, unwrap(parseSignInTransaction(forged))),
-    ).rejects.toMatchObject({
-      cause: { code: "OAUTH_JWT_CLAIM_COMPARISON_FAILED" },
-    });
-  });
+      expect(
+        await provider.finish(back, unwrap(parseSignInTransaction(forged))),
+      ).toEqual({ ok: false, error: "sign-in-refused" });
+    },
+  );
 
   test("fails, and refuses no one, when the provider cannot be asked", async () => {
     const other = await startProvider();
