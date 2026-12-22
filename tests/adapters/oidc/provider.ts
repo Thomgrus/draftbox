@@ -60,6 +60,14 @@ export async function startProvider() {
       };
     },
   });
+  let broken = false;
+  provider.use(async (context, next) => {
+    if (broken && context.path === "/token") {
+      context.status = 500;
+      return;
+    }
+    await next();
+  });
   const server = createServer(await certificate(), provider.callback());
   await new Promise<void>((resolve) => {
     server.listen(port, "127.0.0.1", resolve);
@@ -124,6 +132,10 @@ export async function startProvider() {
       return walk(url, (page) => ({
         to: found(page, /href="([^"]+\/abort)"/),
       }));
+    },
+    // From now on, the provider fails to redeem any code.
+    breakDown() {
+      broken = true;
     },
     stop: () =>
       new Promise<void>((resolve) => {

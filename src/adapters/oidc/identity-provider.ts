@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { validateAuthResponse } from "oauth4webapi";
 import * as oidc from "openid-client";
 import type { IdentityProvider } from "../../application/ports/driven.ts";
 import { parseSignInTransaction } from "../../application/ports/sign-in.ts";
@@ -8,11 +7,8 @@ import { drawn } from "../system/drawn.ts";
 
 const REFUSED = { ok: false, error: "sign-in-refused" } as const;
 
-// A transaction is the PKCE verifier of one sign-in, 32 random bytes in
-// base64url. The state and the nonce are digests of it: all that a browser
-// can alter is the verifier, and the provider takes no code with another.
-const VERIFIER_LENGTH = 43;
-
+// A transaction is the PKCE verifier of one sign-in. The state and the
+// nonce are digests of it, so a browser has one thing to keep.
 function digest(text: string): string {
   return createHash("sha256").update(text).digest("base64url");
 }
@@ -25,12 +21,27 @@ function nonceOf(verifier: string): string {
   return digest(`nonce ${verifier}`);
 }
 
-// The provider refuses the code: it was used already, or was not given for
-// this sign-in. A provider told a wrong address to come back to answers the
-// same.
+// What came back, or what the provider then answered, does not prove this
+// sign-in: someone declined, the provider refuses the code, or it vouches
+// for something else than was asked. A browser causes each of these by
+// altering what it keeps, where it is sent or what it brings back. A
+// provider that cannot be asked, or that does not know the application, is
+// a failure instead.
+const REFUSALS: ReadonlySet<unknown> = new Set([
+  "invalid_grant",
+  "invalid_request",
+]);
+const MISMATCHES: ReadonlySet<unknown> = new Set([
+  "OAUTH_INVALID_RESPONSE",
+  "OAUTH_JWT_CLAIM_COMPARISON_FAILED",
+  "OAUTH_UNSUPPORTED_OPERATION",
+]);
+
 function isRefusal(error: unknown): boolean {
   return (
-    error instanceof oidc.ResponseBodyError && error.error === "invalid_grant"
+    error instanceof oidc.AuthorizationResponseError ||
+    (error instanceof oidc.ResponseBodyError && REFUSALS.has(error.error)) ||
+    (error instanceof oidc.ClientError && MISMATCHES.has(error.code))
   );
 }
 
@@ -56,7 +67,6 @@ export async function oidcIdentityProvider(
     undefined,
     { timeout: patience },
   );
-  const client = { client_id: settings.clientId };
   return {
     async begin() {
       const verifier = oidc.randomPKCECodeVerifier();
@@ -74,25 +84,12 @@ export async function oidcIdentityProvider(
       };
     },
     async finish(returned, verifier) {
-      // The provider answers a verifier of another length as it answers a
-      // request that is wrong, which is not for a browser to cause.
-      if (verifier.length !== VERIFIER_LENGTH) return REFUSED;
-      const state = stateOf(verifier);
       const back = new URL(settings.redirectUri);
       back.search = returned.toString();
-      // Reading what came back asks the provider nothing: whatever is wrong
-      // with it is the browser's doing, the person declining included.
-      const [code, ...others] = returned.getAll("code");
-      if (!code || others.length > 0) return REFUSED;
-      try {
-        validateAuthResponse(config.serverMetadata(), client, back, state);
-      } catch {
-        return REFUSED;
-      }
       let tokens: Awaited<ReturnType<typeof oidc.authorizationCodeGrant>>;
       try {
         tokens = await oidc.authorizationCodeGrant(config, back, {
-          expectedState: state,
+          expectedState: stateOf(verifier),
           expectedNonce: nonceOf(verifier),
           pkceCodeVerifier: verifier,
         });

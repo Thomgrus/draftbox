@@ -94,6 +94,7 @@ describe("OpenID Connect identity provider", () => {
 
   test.each([
     ["of the right length", "A".repeat(43)],
+    ["of the right length, with dots", `.${"A".repeat(41)}.`],
     ["too short for the provider", "A".repeat(42)],
     ["too long for the provider", "A".repeat(129)],
   ])(
@@ -114,6 +115,43 @@ describe("OpenID Connect identity provider", () => {
     },
   );
 
+  test.each([
+    ["another nonce", (to: URLSearchParams) => to.set("nonce", "other")],
+    ["no nonce", (to: URLSearchParams) => to.delete("nonce")],
+    [
+      "no asking who signs in",
+      (to: URLSearchParams) => to.set("scope", "email"),
+    ],
+    [
+      "another challenge",
+      (to: URLSearchParams) => to.set("code_challenge", "A".repeat(43)),
+    ],
+    [
+      "no challenge",
+      (to: URLSearchParams) => {
+        to.delete("code_challenge");
+        to.delete("code_challenge_method");
+      },
+    ],
+  ])(
+    "refuses a browser that went to the provider with %s",
+    async (_, alter) => {
+      const provider = await oidcIdentityProvider(settings(), 5);
+      const { url, transaction } = await provider.begin();
+      const altered = new URL(url);
+      alter(altered.searchParams);
+
+      const back = await world.prove(altered.href, {
+        email: "guest@example.com",
+      });
+
+      expect(await provider.finish(back, transaction)).toEqual({
+        ok: false,
+        error: "sign-in-refused",
+      });
+    },
+  );
+
   test("fails, and refuses no one, when the provider cannot be asked", async () => {
     const other = await startProvider();
     const provider = await oidcIdentityProvider(
@@ -127,6 +165,23 @@ describe("OpenID Connect identity provider", () => {
     await expect(provider.finish(back, transaction)).rejects.toMatchObject({
       name: "TypeError",
       cause: { code: expect.stringMatching(NO_ANSWER) },
+    });
+  });
+
+  test("fails, and refuses no one, when the provider breaks down", async () => {
+    const other = await startProvider();
+    onTestFinished(() => other.stop());
+    const provider = await oidcIdentityProvider(
+      { ...settings(), issuer: other.issuer },
+      5,
+    );
+    const { url, transaction } = await provider.begin();
+    const back = await other.prove(url, { email: "guest@example.com" });
+    other.breakDown();
+
+    await expect(provider.finish(back, transaction)).rejects.toMatchObject({
+      name: "ClientError",
+      code: "OAUTH_RESPONSE_IS_NOT_CONFORM",
     });
   });
 
