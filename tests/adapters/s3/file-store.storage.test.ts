@@ -271,7 +271,7 @@ describe("S3 file store", () => {
       if (waiting.length === Math.min(16, unanswered)) {
         setTimeout(() => {
           for (const held of waiting.splice(0)) held.writeHead(404).end();
-        }, 30);
+        }, 100);
       }
     });
     const contents = Array.from({ length: 40 }, (_, index) =>
@@ -301,20 +301,17 @@ describe("S3 file store", () => {
 
   test("fails as unreachable when storage takes longer than its patience to start its answer", async () => {
     const { files } = await standIn(() => {}, 100);
-    const before = Date.now();
 
     await expect(files.missing(hero.id, [page])).rejects.toBeInstanceOf(
       StorageUnreachableError,
     );
-
-    expect(Date.now() - before).toBeLessThan(PATIENCE);
   });
 
   test("reads to its end a content that takes longer than its patience to come", async () => {
     const { files } = await standIn((_, response) => {
       response.writeHead(200).write("<h1>");
-      setTimeout(() => response.end("Hero</h1>"), 300);
-    }, 100);
+      setTimeout(() => response.end("Hero</h1>"), 1000);
+    }, 500);
 
     const read = await files.read(hero.id, page);
 

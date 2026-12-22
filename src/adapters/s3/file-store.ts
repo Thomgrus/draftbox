@@ -59,13 +59,12 @@ export function s3FileStore(config: {
   readonly secretAccessKey: string;
   readonly patience: number;
 }): PrototypeFileStore {
-  // The signer would otherwise ask again, many times, a storage that fails.
-  const client = new AwsClient({
+  // Only signs. Its own fetch asks a failing storage again, many times.
+  const signer = new AwsClient({
     accessKeyId: config.accessKeyId,
     secretAccessKey: config.secretAccessKey,
     region: config.region,
     service: "s3",
-    retries: 0,
   });
   const endpoint = new URL(config.endpoint);
   const directory = endpoint.pathname.replace(/\/$/, "");
@@ -80,7 +79,7 @@ export function s3FileStore(config: {
     address: URL,
     request: { method?: string; headers?: Record<string, string> } = {},
   ): Promise<Response> {
-    const signed = await client.sign(address, request);
+    const signed = await signer.sign(address, request);
     const patience = new AbortController();
     const timer = setTimeout(() => patience.abort(), config.patience);
     try {
@@ -130,7 +129,7 @@ export function s3FileStore(config: {
         "content-type": "application/octet-stream",
         "if-none-match": "*",
       };
-      const signed = await client.sign(address, {
+      const signed = await signer.sign(address, {
         method: "PUT",
         headers: { ...headers, "content-length": String(content.size) },
         aws: { signQuery: true, allHeaders: true },
