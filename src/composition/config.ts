@@ -1,9 +1,10 @@
 import type { Brand } from "../domain/brand.ts";
 import { type Email, parseEmail } from "../domain/email.ts";
+import { PROTOTYPE_ID_LENGTH } from "../domain/prototype.ts";
 import type { Result } from "../domain/result.ts";
 
 // Where the application answers, as a URL spells an origin: a scheme, a host
-// and, unless it is the scheme's own, a port.
+// name and, unless it is the scheme's own, a port.
 type Origin = Brand<string, "Origin">;
 
 // A name that the domain name system can hold, in lower case and without the
@@ -25,12 +26,20 @@ export type Config = {
 
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const LAST_LABEL = /(^|\.)[a-z][^.]*$/;
+const NAME_LENGTH = 253;
 
 function isHostName(input: string): input is HostName {
   return (
+    input.length <= NAME_LENGTH &&
     input.split(".").every((label) => LABEL.test(label)) &&
     LAST_LABEL.test(input)
   );
+}
+
+// Whether the name leaves room for a prototype's id and a dot in front of
+// it.
+function hasRoomForPrototypes(domain: HostName): boolean {
+  return domain.length <= NAME_LENGTH - PROTOTYPE_ID_LENGTH - 1;
 }
 
 // A session travels with every request, so only a machine that talks to
@@ -87,7 +96,7 @@ export function parseConfig(env: {
   if (domain === undefined) {
     return { ok: false, error: "missing-prototypes-domain" };
   }
-  if (!isHostName(domain)) {
+  if (!isHostName(domain) || !hasRoomForPrototypes(domain)) {
     return { ok: false, error: "invalid-prototypes-domain" };
   }
   if (overlaps(origin, domain)) {

@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { parseConfig } from "../../src/composition/config.ts";
 
+// A host name of that many characters, in labels of the greatest length.
+function nameOf(length: number): string {
+  const name = `${"a".repeat(63)}.`.repeat(3);
+  return `${name}${"a".repeat(length - name.length)}`;
+}
+
 const env = {
   DRAFTBOX_ORIGIN: "https://draftbox.example",
   DRAFTBOX_PROTOTYPES_DOMAIN: "prototypes.example",
@@ -23,6 +29,7 @@ describe("parseConfig", () => {
     "https://draftbox.example:8443",
     "http://draftbox.localhost:3000",
     "http://draftbox.localhost",
+    `https://${nameOf(253)}`,
   ])("takes %s as an origin", (origin) => {
     expect(parseConfig({ ...env, DRAFTBOX_ORIGIN: origin })).toMatchObject({
       ok: true,
@@ -42,6 +49,8 @@ describe("parseConfig", () => {
     ["of another scheme, even locally", "ftp://draftbox.localhost"],
     ["at a host spelled with its final dot", "https://draftbox.example."],
     ["at an IP address", "https://127.0.0.1"],
+    ["at an IP address of version 6", "https://[::1]"],
+    ["at a host name that is too long", `https://${nameOf(254)}`],
   ])("refuses an origin that is %s", (_, origin) => {
     expect(parseConfig({ ...env, DRAFTBOX_ORIGIN: origin })).toEqual({
       ok: false,
@@ -55,6 +64,8 @@ describe("parseConfig", () => {
     "box.example",
     "other",
     "a.b",
+    "prototypes.fr",
+    nameOf(240),
     "1a-b.example",
     "xn--caf-dma.example",
     `${"a".repeat(63)}.example`,
@@ -80,6 +91,7 @@ describe("parseConfig", () => {
     ["with a label that ends with a hyphen", "prototypes-.example"],
     ["with a label that is too long", `${"a".repeat(64)}.example`],
     ["an IP address", "127.0.0.1"],
+    ["too long to leave room for a prototype's id", nameOf(241)],
     ["a name whose last label starts with a digit", "prototypes.1x"],
     ["a name whose last label only holds a letter", "prototypes.1x.2a"],
   ])("refuses a prototypes domain that is %s", (_, domain) => {

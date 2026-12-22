@@ -22,7 +22,8 @@ export type Prototype = {
 // A prototype is served from a subdomain named after its id, so that the
 // root-relative links of its pages resolve inside it. The id therefore has to
 // be a valid DNS label.
-const PROTOTYPE_ID_FORMAT = /^[a-z0-9]{12}$/;
+export const PROTOTYPE_ID_LENGTH = 12;
+const PROTOTYPE_ID_FORMAT = new RegExp(`^[a-z0-9]{${PROTOTYPE_ID_LENGTH}}$`);
 
 function isPrototypeId(input: string): input is PrototypeId {
   return PROTOTYPE_ID_FORMAT.test(input);
