@@ -27,7 +27,6 @@ export default defineConfig({
       },
       {
         test: {
-          // Tests that need the file storage started by globalSetup.
           name: "storage",
           include: [STORAGE_TESTS],
           globalSetup: ["tests/adapters/s3/storage.ts"],

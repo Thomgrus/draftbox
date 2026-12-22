@@ -69,6 +69,21 @@ export function prototypeFileStoreContract(
       );
     });
 
+    test("tells about more contents than it asks storage about at once", async () => {
+      const { files, send } = await open();
+      const contents = Array.from({ length: 40 }, (_, index) =>
+        contentOf(bytesOf(`file ${index}`)),
+      );
+      const [first, last] = [contents[0], contents[39]];
+      if (first === undefined || last === undefined) throw new Error("none");
+      await send(await files.uploadTarget(hero.id, first), bytesOf("file 0"));
+      await send(await files.uploadTarget(hero.id, last), bytesOf("file 39"));
+
+      expect(await files.missing(hero.id, contents)).toEqual(
+        contents.slice(1, 39),
+      );
+    });
+
     test("holds a content that takes no byte", async () => {
       const { files, send } = await open();
       const nothing = new Uint8Array();
@@ -115,6 +130,17 @@ export function prototypeFileStoreContract(
       const longer = contentOf(PAGE, PAGE.length + 1);
 
       expect(await files.missing(hero.id, [longer, page])).toEqual([longer]);
+    });
+
+    test("refuses the bytes of a held content at its target under another size", async () => {
+      const { files, send } = await open();
+      await send(await files.uploadTarget(hero.id, page), PAGE);
+      const longer = contentOf(PAGE, PAGE.length + 1);
+
+      const sent = await send(await files.uploadTarget(hero.id, longer), PAGE);
+
+      expect(sent).toBe(false);
+      expect(await files.missing(hero.id, [longer])).toEqual([longer]);
     });
 
     test("does not count what another prototype holds", async () => {

@@ -63,16 +63,27 @@ export default async function setup(project: TestProject) {
       "posix",
       buckets,
     ],
-    { stdio: "ignore" },
+    { stdio: ["ignore", "ignore", "pipe"] },
   );
+  let complaints = "";
+  server.stderr.on("data", (chunk) => {
+    complaints += chunk;
+  });
+  const exited = new Promise<void>((resolve) => {
+    server.once("exit", () => resolve());
+    server.once("error", () => resolve());
+  });
   const stop = async () => {
     server.kill();
+    await exited;
     await rm(directory, { recursive: true, force: true });
   };
   try {
     await Promise.race([
       answers(storage.endpoint),
-      new Promise((_, reject) => server.once("error", reject)),
+      exited.then(() => {
+        throw new Error(`versitygw stopped before it answered: ${complaints}`);
+      }),
     ]);
   } catch (error) {
     await stop();

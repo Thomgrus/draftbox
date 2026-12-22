@@ -77,7 +77,8 @@ export interface PrototypeFileStore {
   ): Promise<readonly VersionFile[]>;
   // Where to send a content so that the prototype holds it. The store takes
   // there only bytes of exactly this size and hash, and never replaces a
-  // content the prototype holds. The target stops working after a while.
+  // content the prototype holds. The target is for use at once: it may stop
+  // working later.
   uploadTarget(
     prototypeId: PrototypeId,
     content: VersionFile,

@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createServer, type RequestListener } from "node:http";
 import { AwsClient } from "aws4fetch";
 import { describe, expect, inject, test } from "vitest";
 import {
   StorageError,
+  StorageUnreachableError,
   s3FileStore,
 } from "../../../src/adapters/s3/file-store.ts";
 import type { UploadTarget } from "../../../src/application/ports/driven.ts";
@@ -14,6 +16,7 @@ import {
 import { hero } from "../../contracts/store.ts";
 
 const storage = inject("storage");
+const PATIENCE = 5000;
 const root = new AwsClient({ ...storage, service: "s3" });
 
 async function send(
@@ -38,9 +41,38 @@ async function open() {
   if (!made.ok) throw new Error(`bucket not made: ${made.status}`);
   return {
     bucket,
-    files: s3FileStore({ ...storage, bucket }),
+    files: s3FileStore({ ...storage, bucket, patience: PATIENCE }),
     send,
   };
+}
+
+// Something that answers requests as answer says, in place of the storage,
+// and the file store that asks it.
+async function standIn(answer: RequestListener, patience = PATIENCE) {
+  const server = createServer(answer);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("no port");
+  }
+  const endpoint = `http://127.0.0.1:${address.port}`;
+  return {
+    files: s3FileStore({ ...storage, endpoint, bucket: "bucket", patience }),
+    // Tells where it answers, and stops answering unless asked to go on.
+    async close(stop = true) {
+      if (stop) {
+        server.closeAllConnections();
+        await new Promise((resolve) => server.close(resolve));
+      }
+      return endpoint;
+    },
+  };
+}
+
+function without(headers: Readonly<Record<string, string>>, name: string) {
+  return Object.fromEntries(
+    Object.entries(headers).filter(([header]) => header !== name),
+  );
 }
 
 // What the storage was asked to do on a bucket, in order.
@@ -87,33 +119,171 @@ describe("S3 file store", () => {
     const { url, method, headers } = await files.uploadTarget(hero.id, page);
 
     const sent = await send(
-      {
-        url,
-        method,
-        headers: {
-          "x-amz-checksum-sha256": headers["x-amz-checksum-sha256"] ?? "",
-        },
-      },
+      { url, method, headers: without(headers, "if-none-match") },
       PAGE,
     );
 
     expect(sent).toBe(false);
   });
 
-  test("gives a target that works for a quarter of an hour", async () => {
+  test.each([
+    ["with a type of the sender's choice", { "content-type": "text/html" }],
+    ["with no type", { "content-type": "" }],
+    ["made public by the sender", { "x-amz-acl": "public-read" }],
+  ])("refuses bytes sent %s", async (_, changed) => {
     const { files } = await open();
 
-    const { url } = await files.uploadTarget(hero.id, page);
+    const sent = await send(
+      await files.uploadTarget(hero.id, page),
+      PAGE,
+      changed,
+    );
 
-    expect(new URL(url).searchParams.get("X-Amz-Expires")).toBe("900");
+    expect(sent).toBe(false);
+    expect(await files.missing(hero.id, [page])).toEqual([page]);
   });
 
-  test("does not count as held an object that storage did not check", async () => {
+  test("signs a target for a quarter of an hour, with the size and what the browser has to send", async () => {
+    const { files } = await open();
+
+    const { url, headers } = await files.uploadTarget(hero.id, page);
+
+    const signed = new URL(url).searchParams;
+    expect(signed.get("X-Amz-Expires")).toBe("900");
+    expect(signed.get("X-Amz-SignedHeaders")).toBe(
+      "content-length;content-type;host;if-none-match;x-amz-checksum-sha256",
+    );
+    expect(Object.keys(headers).sort()).toEqual([
+      "content-type",
+      "if-none-match",
+      "x-amz-checksum-sha256",
+    ]);
+  });
+
+  test("neither holds nor replaces an object that storage did not check", async () => {
     const { bucket, files } = await open();
     const address = `${storage.endpoint}/${bucket}/${hero.id}/${page.hash}`;
     await root.fetch(address, { method: "PUT", body: PAGE });
 
+    const sent = await send(await files.uploadTarget(hero.id, page), PAGE);
+
+    expect(sent).toBe(false);
     expect(await files.missing(hero.id, [page])).toEqual([page]);
+  });
+
+  test("works with an endpoint spelled with a final slash", async () => {
+    const { bucket } = await open();
+    const files = s3FileStore({
+      ...storage,
+      endpoint: `${storage.endpoint}/`,
+      bucket,
+      patience: PATIENCE,
+    });
+
+    const sent = await send(await files.uploadTarget(hero.id, page), PAGE);
+
+    expect(sent).toBe(true);
+    expect(await files.missing(hero.id, [page])).toEqual([]);
+  });
+
+  test.each([
+    ["without", "/behind"],
+    ["with", "/behind/"],
+  ])(
+    "asks under the path of an endpoint spelled %s a final slash",
+    async (_, path) => {
+      const asked: (string | undefined)[] = [];
+      const { close } = await standIn((request, response) => {
+        asked.push(request.url);
+        response.writeHead(404).end();
+      });
+      const endpoint = await close(false);
+      const files = s3FileStore({
+        ...storage,
+        endpoint: `${endpoint}${path}`,
+        bucket: "bucket",
+        patience: PATIENCE,
+      });
+
+      await files.missing(hero.id, [page]);
+
+      await close();
+      expect(asked).toEqual([`/behind/bucket/${hero.id}/${page.hash}`]);
+    },
+  );
+
+  test("asks a failing storage once, and fails with what it answered", async () => {
+    let asked = 0;
+    const { files, close } = await standIn((_, response) => {
+      asked++;
+      response.writeHead(503).end();
+    });
+
+    await expect(files.missing(hero.id, [page])).rejects.toEqual(
+      new StorageError(503),
+    );
+    await expect(files.read(hero.id, page)).rejects.toEqual(
+      new StorageError(503),
+    );
+    await close();
+    expect(asked).toBe(2);
+  });
+
+  test("asks storage about sixteen contents at once, and no more", async () => {
+    let asking = 0;
+    let most = 0;
+    let asked = 0;
+    const { files, close } = await standIn((_, response) => {
+      asked++;
+      asking++;
+      most = Math.max(most, asking);
+      setTimeout(() => {
+        asking--;
+        response.writeHead(404).end();
+      }, 20);
+    });
+    const contents = Array.from({ length: 40 }, (_, index) =>
+      contentOf(new TextEncoder().encode(`file ${index}`)),
+    );
+
+    const missing = await files.missing(hero.id, contents);
+
+    await close();
+    expect(missing).toEqual(contents);
+    expect(asked).toBe(40);
+    expect(most).toBe(16);
+  });
+
+  test("fails as unreachable when nothing answers at the endpoint", async () => {
+    const { close } = await standIn(() => {});
+    const endpoint = await close();
+    const files = s3FileStore({
+      ...storage,
+      endpoint,
+      bucket: "bucket",
+      patience: PATIENCE,
+    });
+
+    const missing = files.missing(hero.id, [page]);
+    await expect(missing).rejects.toBeInstanceOf(StorageUnreachableError);
+    await expect(missing).rejects.toMatchObject({
+      cause: expect.any(TypeError),
+    });
+    await expect(files.read(hero.id, page)).rejects.toBeInstanceOf(
+      StorageUnreachableError,
+    );
+  });
+
+  test("fails as unreachable when storage takes longer than its patience", async () => {
+    const { files, close } = await standIn(() => {}, 100);
+    const before = Date.now();
+
+    await expect(files.missing(hero.id, [page])).rejects.toBeInstanceOf(
+      StorageUnreachableError,
+    );
+
+    expect(Date.now() - before).toBeLessThan(PATIENCE);
+    await close();
   });
 
   test("learns whether a content is held without fetching its bytes", async () => {
@@ -123,7 +293,7 @@ describe("S3 file store", () => {
     await files.missing(hero.id, [page]);
 
     await expect
-      .poll(() => operationsOn(bucket))
+      .poll(() => operationsOn(bucket), { timeout: PATIENCE })
       .toEqual(["s3_CreateBucket", "s3_PutObject", "s3_HeadObject"]);
   });
 
@@ -133,6 +303,7 @@ describe("S3 file store", () => {
       ...storage,
       bucket,
       secretAccessKey: "another-secret",
+      patience: PATIENCE,
     });
 
     await expect(files.missing(hero.id, [page])).rejects.toEqual(
