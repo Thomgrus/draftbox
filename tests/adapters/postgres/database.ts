@@ -1,7 +1,6 @@
 import { rm } from "node:fs/promises";
-import EmbeddedPostgres from "embedded-postgres";
 import type { TestProject } from "vitest/node";
-import { migrate } from "../../../db/migrate.ts";
+import { startPostgres } from "../../../dev/services/postgres.ts";
 import { freePort, temporaryDirectory } from "../../run-resources.ts";
 
 declare module "vitest" {
@@ -14,31 +13,16 @@ declare module "vitest" {
 // and tells the tests where it is.
 export default async function setup(project: TestProject) {
   const directory = await temporaryDirectory("draftbox-postgres-");
-  const port = await freePort();
-  const postgres = new EmbeddedPostgres({
-    databaseDir: directory,
-    port,
-    user: "postgres",
-    password: "postgres",
-    persistent: false,
-    // The data is thrown away after the run, so nothing waits for the disk.
-    initdbFlags: ["--no-sync"],
-    postgresFlags: ["-c", "fsync=off"],
-    onLog() {},
-  });
-  const url = `postgres://postgres:postgres@localhost:${port}/postgres`;
-  const stop = async () => {
-    await postgres.stop();
-    await rm(directory, { recursive: true, force: true });
-  };
+  const discard = () => rm(directory, { recursive: true, force: true });
   try {
-    await postgres.initialise();
-    await postgres.start();
-    await migrate(url);
+    const postgres = await startPostgres({ directory, port: await freePort() });
+    project.provide("databaseUrl", postgres.url);
+    return async () => {
+      await postgres.stop();
+      await discard();
+    };
   } catch (error) {
-    await stop();
+    await discard();
     throw error;
   }
-  project.provide("databaseUrl", url);
-  return stop;
 }

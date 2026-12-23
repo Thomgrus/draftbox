@@ -58,6 +58,22 @@ export default {
       to: { path: "node_modules/openid-client/" },
     },
     {
+      name: "src-imports-neither-dev-nor-tests",
+      comment:
+        "src may import neither dev nor tests: what runs in production is made of src alone. Fix the root cause: move what both need into src and let dev or tests import it from there.",
+      severity: "error",
+      from: { path: "^src/" },
+      to: { path: "^(dev|tests)/" },
+    },
+    {
+      name: "src-imports-no-development-package",
+      comment:
+        "src may import no package listed under devDependencies: production installs none of them. Fix the root cause: list the package under dependencies if production really needs it, or move the code that needs it into dev or tests.",
+      severity: "error",
+      from: { path: "^src/" },
+      to: { dependencyTypes: ["npm-dev"] },
+    },
+    {
       name: "no-import-cycles",
       comment:
         "Modules import each other in a cycle; type-only imports count. Fix the root cause: extract the code both sides need into a module that both import, or invert one dependency so it points toward the more stable module.",

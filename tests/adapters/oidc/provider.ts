@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:https";
 import tls from "node:tls";
-import Provider from "oidc-provider";
 import { generate } from "selfsigned";
+import {
+  type Account,
+  startProvider as start,
+} from "../../../dev/services/provider.ts";
 import { freePort } from "../../run-resources.ts";
 
 export const CLIENT = { id: "draftbox", secret: "draftbox-secret" };
 export const BACK = "https://draftbox.example/sign-in/callback";
-
-type Account = { readonly email?: string; readonly verified?: boolean };
 
 let trusted: Promise<{ key: string; cert: string }> | undefined;
 
@@ -32,44 +32,20 @@ function certificate() {
 // An OpenID Connect provider on this machine, with the browser's side of
 // it: who signs in is whoever the test says.
 export async function startProvider() {
-  const port = await freePort();
-  const issuer = `https://127.0.0.1:${port}`;
   const accounts = new Map<string, Account>();
-  const provider = new Provider(issuer, {
-    clients: [
-      {
-        client_id: CLIENT.id,
-        client_secret: CLIENT.secret,
-        redirect_uris: [BACK],
-        grant_types: ["authorization_code"],
-        response_types: ["code"],
-      },
-    ],
-    claims: { openid: ["sub"], email: ["email", "email_verified"] },
-    // Like Google, tells the address in the ID token itself.
-    conformIdTokenClaims: false,
-    async findAccount(_context, id) {
-      const account = accounts.get(id);
-      return {
-        accountId: id,
-        claims: async () => ({
-          sub: id,
-          email: account?.email,
-          email_verified: account?.verified,
-        }),
-      };
-    },
-  });
   // What the provider answers in place of redeeming a code, if anything.
   let instead: { status: number; body?: unknown } | undefined;
-  provider.use(async (context, next) => {
-    if (instead === undefined || context.path !== "/token") return next();
-    context.status = instead.status;
-    context.body = instead.body;
-  });
-  const server = createServer(await certificate(), provider.callback());
-  await new Promise<void>((resolve) => {
-    server.listen(port, "127.0.0.1", resolve);
+  const { issuer, stop } = await start({
+    port: await freePort(),
+    tls: await certificate(),
+    client: CLIENT,
+    redirectUri: BACK,
+    account: (id) => accounts.get(id),
+    async first(context, next) {
+      if (instead === undefined || context.path !== "/token") return next();
+      context.status = instead.status;
+      context.body = instead.body;
+    },
   });
 
   // Walks the provider's pages as a browser would, from url until it is
@@ -144,10 +120,6 @@ export async function startProvider() {
         body: { access_token: "any", token_type: "Bearer" },
       };
     },
-    stop: () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections();
-        server.close(() => resolve());
-      }),
+    stop,
   };
 }

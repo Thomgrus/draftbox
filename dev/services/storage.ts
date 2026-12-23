@@ -1,0 +1,82 @@
+import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+
+const ATTEMPTS = 100;
+const PAUSE = 50;
+
+// Resolves once something answers at the address, whatever it answers.
+async function answers(address: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await fetch(address);
+      return;
+    } catch (error) {
+      if (attempt === ATTEMPTS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, PAUSE));
+    }
+  }
+}
+
+// Starts a storage that speaks the S3 protocol on this machine and keeps
+// its buckets in directory. mise puts versitygw on the path.
+export async function startStorage(at: {
+  readonly directory: string;
+  readonly port: number;
+  readonly region: string;
+  readonly accessKeyId: string;
+  readonly secretAccessKey: string;
+}): Promise<{
+  readonly endpoint: string;
+  // The file where the storage writes down each request it gets.
+  readonly log: string;
+  readonly stop: () => Promise<void>;
+}> {
+  const endpoint = `http://127.0.0.1:${at.port}`;
+  const log = join(at.directory, "access.log");
+  const buckets = join(at.directory, "buckets");
+  await mkdir(buckets);
+  const server = spawn(
+    "versitygw",
+    [
+      "--port",
+      `127.0.0.1:${at.port}`,
+      "--access",
+      at.accessKeyId,
+      "--secret",
+      at.secretAccessKey,
+      "--region",
+      at.region,
+      "--access-log",
+      log,
+      "posix",
+      buckets,
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
+  let complaints = "";
+  server.stderr.on("data", (chunk) => {
+    complaints += chunk;
+  });
+  const exited = new Promise<void>((resolve) => {
+    server.once("exit", () => resolve());
+    server.once("error", () => resolve());
+  });
+  const stop = async () => {
+    // What it was asked to store is stored: it has nothing to finish.
+    server.kill("SIGKILL");
+    await exited;
+  };
+  try {
+    await Promise.race([
+      answers(endpoint),
+      exited.then(() => {
+        throw new Error(`versitygw stopped before it answered: ${complaints}`);
+      }),
+    ]);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return { endpoint, log, stop };
+}
