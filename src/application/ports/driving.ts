@@ -2,7 +2,7 @@ import type { AccessTarget } from "../../domain/access.ts";
 import type { Email } from "../../domain/email.ts";
 import type {
   PassChallenge,
-  PassCode,
+  PassTicket,
   PassVerifier,
 } from "../../domain/pass.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
@@ -212,7 +212,7 @@ export interface BeginPass {
   };
 }
 
-// The code of a new pass for whoever a token stands for, or undefined when
+// The ticket of a new pass for whoever a token stands for, or undefined when
 // its session is over. Whether they may view the prototype, and whether
 // there is such a prototype, changes nothing: the application's answer
 // tells neither.
@@ -221,21 +221,21 @@ export interface IssuePass {
     readonly token: SessionToken;
     readonly prototypeId: PrototypeId;
     readonly challenge: PassChallenge;
-  }): Promise<PassCode | undefined>;
+  }): Promise<PassTicket | undefined>;
 }
 
 // Trades a pass for the token of a prototype session, at the address of a
 // prototype. left tells what the browser kept when it left with a
 // challenge, its verifier for one, and is handed back with the token. A
-// code opens nothing twice, whatever came of its first use. pass-refused
-// when no pass has the code, when the pass is for another prototype, when
+// ticket opens nothing twice, whatever came of its first use. pass-refused
+// when no pass has the ticket, when the pass is for another prototype, when
 // the browser kept nothing for its challenge or another verifier, when it
 // was issued too long ago, or when its session is over. prototype-not-found
 // when whoever holds that session may not view the prototype, or when there
 // is no such prototype.
 export interface RedeemPass {
   execute<Left extends { readonly verifier: PassVerifier }>(command: {
-    readonly code: PassCode;
+    readonly ticket: PassTicket;
     readonly prototypeId: PrototypeId;
     readonly left: (challenge: PassChallenge) => Left | undefined;
   }): Promise<

@@ -3,8 +3,8 @@ import {
   expiredSince,
   isFresh,
   parsePassChallenge,
-  parsePassCode,
   parsePassId,
+  parsePassTicket,
   parsePassVerifier,
 } from "../../src/domain/pass.ts";
 import { parsePrototypeId } from "../../src/domain/prototype.ts";
@@ -13,7 +13,7 @@ import { unwrap } from "../unwrap.ts";
 
 describe.each([
   ["parsePassVerifier", parsePassVerifier, "invalid-pass-verifier"],
-  ["parsePassCode", parsePassCode, "invalid-pass-code"],
+  ["parsePassTicket", parsePassTicket, "invalid-pass-ticket"],
 ])("%s", (_, parse, error) => {
   test("takes 43 characters of base64url", () => {
     const secret = `${"aZ09_-".repeat(7)}x`;

@@ -1,11 +1,14 @@
 import { describe, expect, test } from "vitest";
 import {
-  randomPassCodes,
+  randomPassTickets,
   randomPassVerifiers,
   randomPrototypeSessionTokens,
   randomSessionTokens,
 } from "../../../src/adapters/system/session-tokens.ts";
-import { parsePassCode, parsePassVerifier } from "../../../src/domain/pass.ts";
+import {
+  parsePassTicket,
+  parsePassVerifier,
+} from "../../../src/domain/pass.ts";
 import { parseSessionToken } from "../../../src/domain/session.ts";
 import { unwrap } from "../../unwrap.ts";
 
@@ -37,7 +40,7 @@ const DIGEST =
 
 describe.each([
   ["prototype session tokens", randomPrototypeSessionTokens.draw],
-  ["pass codes", randomPassCodes.draw],
+  ["pass tickets", randomPassTickets.draw],
   ["pass verifiers", randomPassVerifiers.draw],
 ])("random %s", (_, draw) => {
   test("are all different, and 32 bytes each", () => {
@@ -49,10 +52,10 @@ describe.each([
 });
 
 describe("random passes", () => {
-  test("knows a pass by the SHA-256 of its code", () => {
-    const code = unwrap(parsePassCode("a".repeat(43)));
+  test("knows a pass by the SHA-256 of its ticket", () => {
+    const ticket = unwrap(parsePassTicket("a".repeat(43)));
 
-    expect(randomPassCodes.idOf(code)).toBe(DIGEST);
+    expect(randomPassTickets.idOf(ticket)).toBe(DIGEST);
   });
 
   test("challenges with the SHA-256 of a verifier", () => {

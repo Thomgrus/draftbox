@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { prototypeSite } from "../../../src/adapters/http/site.ts";
 import { systemClock } from "../../../src/adapters/system/clock.ts";
 import {
-  randomPassCodes,
+  randomPassTickets,
   randomPassVerifiers,
   randomPrototypeSessionTokens,
   randomSessionTokens,
@@ -70,7 +70,7 @@ async function setup(overrides: Overrides = {}) {
     clock: systemClock,
     tokens: randomSessionTokens,
     prototypeTokens: randomPrototypeSessionTokens,
-    codes: randomPassCodes,
+    tickets: randomPassTickets,
     verifiers: randomPassVerifiers,
   };
   const issue = issuePass(passes);
@@ -99,17 +99,17 @@ async function setup(overrides: Overrides = {}) {
     store.upload(hero.id, home, encoder.encode(HOME));
     store.upload(hero.id, style, encoder.encode(STYLE));
   }
-  // Stands for the application: signs someone in and gives the code of
+  // Stands for the application: signs someone in and gives the ticket of
   // the pass that the address a browser was sent to asks for.
   async function passFor(email: string, location: string) {
     const asked = new URL(location).searchParams;
     const cookie = await session.cookie(email);
-    const code = await issue.execute({
+    const ticket = await issue.execute({
       token: unwrap(parseSessionToken(cookie.split("=")[1] ?? "")),
       prototypeId: hero.id,
       challenge: unwrap(parsePassChallenge(asked.get("challenge") ?? "")),
     });
-    return code ?? "";
+    return ticket ?? "";
   }
   // Goes to an address as someone who holds no session there, and gives
   // what the browser is told.
@@ -118,7 +118,7 @@ async function setup(overrides: Overrides = {}) {
       await get(url, { as: null, headers: { ...VISIT, ...headers } }),
     );
   }
-  // Brings back what a browser kept and the code it was given.
+  // Brings back what a browser kept and the ticket it was given.
   async function back(cookie: string | undefined, query: string) {
     const headers = { ...RETURN, ...(cookie === undefined ? {} : { cookie }) };
     return told(
@@ -607,9 +607,9 @@ describe("coming to a prototype without a session", () => {
     const { get, upload, visit, back, passFor } = await setup();
     upload();
     const sent = await visit(`${SITE}/index.html?a=1.2`);
-    const code = await passFor(owner, sent.location ?? "");
+    const ticket = await passFor(owner, sent.location ?? "");
 
-    const returned = await back(sent.left(), `?code=${code}`);
+    const returned = await back(sent.left(), `?ticket=${ticket}`);
     const served = await get(`${SITE}/index.html?a=1.2`, {
       as: null,
       headers: { cookie: returned.kept("__Host-prototype-session=") ?? "" },
@@ -644,11 +644,11 @@ describe("coming to a prototype without a session", () => {
 
     const firstBack = await back(
       both,
-      `?code=${await passFor(owner, first.location ?? "")}`,
+      `?ticket=${await passFor(owner, first.location ?? "")}`,
     );
     const secondBack = await back(
       both,
-      `?code=${await passFor(owner, second.location ?? "")}`,
+      `?ticket=${await passFor(owner, second.location ?? "")}`,
     );
 
     expect(firstBack.location).toBe(`${BACK}/index.html`);
@@ -660,29 +660,40 @@ describe("coming to a prototype without a session", () => {
   test("takes a pass once", async () => {
     const { visit, back, passFor } = await setup();
     const sent = await visit(`${SITE}/`);
-    const code = await passFor(owner, sent.location ?? "");
-    await back(sent.left(), `?code=${code}`);
+    const ticket = await passFor(owner, sent.location ?? "");
+    await back(sent.left(), `?ticket=${ticket}`);
 
-    const again = await back(sent.left(), `?code=${code}`);
+    const again = await back(sent.left(), `?ticket=${ticket}`);
 
     expect(again.status).toBe(400);
   });
 
-  test.each<[string, (code: string) => string, boolean]>([
-    ["no code", () => "", true],
-    ["a code that is none", () => "?code=x", true],
-    ["a code that no pass has", () => `?code=${"a".repeat(43)}`, true],
-    ["its code twice", (code) => `?code=${code}&code=${code}`, true],
-    ["its code after an empty one", (code) => `?code=&code=${code}`, true],
-    ["nothing kept from the visit", (code) => `?code=${code}`, false],
+  test.each<[string, (ticket: string) => string, boolean]>([
+    ["no ticket", () => "", true],
+    ["a ticket that is none", () => "?ticket=x", true],
+    ["a ticket that no pass has", () => `?ticket=${"a".repeat(43)}`, true],
+    [
+      "its ticket twice",
+      (ticket) => `?ticket=${ticket}&ticket=${ticket}`,
+      true,
+    ],
+    [
+      "its ticket after an empty one",
+      (ticket) => `?ticket=&ticket=${ticket}`,
+      true,
+    ],
+    ["nothing kept from the visit", (ticket) => `?ticket=${ticket}`, false],
   ])(
     "refuses who comes back with %s, and sends them nowhere",
     async (_, query, keeps) => {
       const { visit, back, passFor } = await setup();
       const sent = await visit(`${SITE}/`);
-      const code = await passFor(owner, sent.location ?? "");
+      const ticket = await passFor(owner, sent.location ?? "");
 
-      const refused = await back(keeps ? sent.left() : undefined, query(code));
+      const refused = await back(
+        keeps ? sent.left() : undefined,
+        query(ticket),
+      );
 
       expect(refused).toMatchObject({
         status: 400,
@@ -697,10 +708,10 @@ describe("coming to a prototype without a session", () => {
   test("takes no pass that was brought back once without what the browser kept", async () => {
     const { visit, back, passFor } = await setup();
     const sent = await visit(`${SITE}/`);
-    const code = await passFor(owner, sent.location ?? "");
-    await back(undefined, `?code=${code}`);
+    const ticket = await passFor(owner, sent.location ?? "");
+    await back(undefined, `?ticket=${ticket}`);
 
-    const again = await back(sent.left(), `?code=${code}`);
+    const again = await back(sent.left(), `?ticket=${ticket}`);
 
     expect(again.status).toBe(400);
   });
@@ -709,9 +720,9 @@ describe("coming to a prototype without a session", () => {
     const { visit, back, passFor } = await setup();
     const sent = await visit(`${SITE}/`);
     const other = await visit(`${SITE}/`);
-    const code = await passFor(owner, sent.location ?? "");
+    const ticket = await passFor(owner, sent.location ?? "");
 
-    const refused = await back(other.left(), `?code=${code}`);
+    const refused = await back(other.left(), `?ticket=${ticket}`);
 
     expect(refused).toMatchObject({ status: 400, cookies: [] });
   });
@@ -720,11 +731,11 @@ describe("coming to a prototype without a session", () => {
     const { visit, back, passFor } = await setup();
     const sent = await visit(`${SITE}/`);
     const other = await visit(`${SITE}/`);
-    const code = await passFor(owner, sent.location ?? "");
+    const ticket = await passFor(owner, sent.location ?? "");
     const [name] = sent.left().split("=");
     const [, value] = other.left().split("=");
 
-    const refused = await back(`${name}=${value}`, `?code=${code}`);
+    const refused = await back(`${name}=${value}`, `?ticket=${ticket}`);
 
     expect(refused.status).toBe(400);
   });
@@ -732,9 +743,9 @@ describe("coming to a prototype without a session", () => {
   test("answers not found to who may not view the prototype", async () => {
     const { visit, back, passFor } = await setup();
     const sent = await visit(`${SITE}/`);
-    const code = await passFor(stranger, sent.location ?? "");
+    const ticket = await passFor(stranger, sent.location ?? "");
 
-    const refused = await back(sent.left(), `?code=${code}`);
+    const refused = await back(sent.left(), `?ticket=${ticket}`);
 
     expect(refused).toMatchObject({
       status: 404,
@@ -753,10 +764,10 @@ describe("coming to a prototype without a session", () => {
   ])("refuses who comes back having kept %s", async (_, wanted) => {
     const { visit, back, passFor } = await setup();
     const sent = await visit(`${SITE}/`);
-    const code = await passFor(owner, sent.location ?? "");
+    const ticket = await passFor(owner, sent.location ?? "");
     const [verifier = ""] = sent.left().split("=")[1]?.split(".") ?? [];
 
-    const refused = await back(leaving(verifier, wanted), `?code=${code}`);
+    const refused = await back(leaving(verifier, wanted), `?ticket=${ticket}`);
 
     expect(refused.status).toBe(400);
   });
@@ -768,9 +779,9 @@ describe("coming to a prototype without a session", () => {
   ])("refuses who comes back having kept %s", async (_, spoil) => {
     const { visit, back, passFor } = await setup();
     const sent = await visit(`${SITE}/`);
-    const code = await passFor(owner, sent.location ?? "");
+    const ticket = await passFor(owner, sent.location ?? "");
 
-    const refused = await back(spoil(sent.left()), `?code=${code}`);
+    const refused = await back(spoil(sent.left()), `?ticket=${ticket}`);
 
     expect(refused.status).toBe(400);
   });
@@ -778,12 +789,12 @@ describe("coming to a prototype without a session", () => {
   test("stays at the prototype's address, whatever address the browser kept", async () => {
     const { visit, back, passFor } = await setup();
     const sent = await visit(`${SITE}/`);
-    const code = await passFor(owner, sent.location ?? "");
+    const ticket = await passFor(owner, sent.location ?? "");
     const [verifier = ""] = sent.left().split("=")[1]?.split(".") ?? [];
 
     const returned = await back(
       leaving(verifier, "//evil.example/"),
-      `?code=${code}`,
+      `?ticket=${ticket}`,
     );
 
     expect(returned.location).toBe(`${BACK}//evil.example/`);
@@ -793,14 +804,14 @@ describe("coming to a prototype without a session", () => {
   test("takes no pass from a request that only asks for the headers", async () => {
     const { get, visit, back, passFor } = await setup();
     const sent = await visit(`${SITE}/`);
-    const code = await passFor(owner, sent.location ?? "");
+    const ticket = await passFor(owner, sent.location ?? "");
 
-    const head = await get(`${SITE}${PASS_RETURN}?code=${code}`, {
+    const head = await get(`${SITE}${PASS_RETURN}?ticket=${ticket}`, {
       as: null,
       method: "HEAD",
       headers: { ...RETURN, cookie: sent.left() },
     });
-    const returned = await back(sent.left(), `?code=${code}`);
+    const returned = await back(sent.left(), `?ticket=${ticket}`);
 
     expect(head.status).toBe(401);
     expect(returned.status).toBe(303);

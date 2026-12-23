@@ -42,21 +42,21 @@ export function parsePassChallenge(
 
 // What a browser brings back from the application to the address of a
 // prototype, and can be used once: 32 random bytes, in base64url.
-export type PassCode = Brand<string, "PassCode">;
+export type PassTicket = Brand<string, "PassTicket">;
 
-function isPassCode(input: string): input is PassCode {
+function isPassTicket(input: string): input is PassTicket {
   return SECRET_FORMAT.test(input);
 }
 
-export function parsePassCode(
+export function parsePassTicket(
   input: string,
-): Result<PassCode, "invalid-pass-code"> {
-  return isPassCode(input)
+): Result<PassTicket, "invalid-pass-ticket"> {
+  return isPassTicket(input)
     ? { ok: true, value: input }
-    : { ok: false, error: "invalid-pass-code" };
+    : { ok: false, error: "invalid-pass-ticket" };
 }
 
-// What storage knows a pass by: the SHA-256 of its code.
+// What storage knows a pass by: the SHA-256 of its ticket.
 export type PassId = Brand<string, "PassId">;
 
 function isPassId(input: string): input is PassId {
