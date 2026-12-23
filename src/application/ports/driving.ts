@@ -3,7 +3,10 @@ import type { Email } from "../../domain/email.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Served } from "../../domain/serving.ts";
-import type { SessionToken } from "../../domain/session.ts";
+import type {
+  PrototypeSessionToken,
+  SessionToken,
+} from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 import type { ManifestError, PrototypeVersion } from "../../domain/version.ts";
 import type { SignInStart, SignInTransaction } from "./sign-in.ts";
@@ -178,7 +181,18 @@ export interface ResolveSession {
   execute(query: { readonly token: SessionToken }): Promise<Email | undefined>;
 }
 
-// Ends the session of a token, which then stands for no one.
+// Who a token stands for at the address of a prototype, or undefined when
+// no prototype session has it, when its prototype session is for another
+// prototype, or when the session that one depends on is over.
+export interface ResolvePrototypeSession {
+  execute(query: {
+    readonly token: PrototypeSessionToken;
+    readonly prototypeId: PrototypeId;
+  }): Promise<Email | undefined>;
+}
+
+// Ends the session of a token, which then stands for no one, and the
+// prototype sessions that depend on it.
 export interface CloseSession {
   execute(command: { readonly token: SessionToken }): Promise<void>;
 }

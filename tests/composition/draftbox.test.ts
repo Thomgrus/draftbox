@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { systemClock } from "../../src/adapters/system/clock.ts";
 import { parseConfig } from "../../src/composition/config.ts";
 import { draftbox } from "../../src/composition/draftbox.ts";
+import { parsePrototypeId } from "../../src/domain/prototype.ts";
 import { inMemoryIdentityProvider } from "../application/in-memory-identity-provider.ts";
 import { inMemoryStore } from "../application/in-memory-store.ts";
 import { signIn } from "../signed-in.ts";
@@ -50,7 +51,7 @@ function setup() {
       report: (error) => reported.push(error),
     },
   );
-  const session = signIn(store.sessions, systemClock);
+  const session = signIn(store, systemClock);
   async function call(as: string, method: string, url: string, body?: unknown) {
     const response = await app(
       new Request(url, {
@@ -65,12 +66,21 @@ function setup() {
     );
     return response;
   }
-  return { store, call, reported, app, identity };
+  // Asks as someone who came to the address of a prototype signed in.
+  async function view(as: string, prototypeId: string, url: string) {
+    const id = unwrap(parsePrototypeId(prototypeId));
+    return app(
+      new Request(url, {
+        headers: { cookie: await session.cookieAt(id, as) },
+      }),
+    );
+  }
+  return { store, call, view, reported, app, identity };
 }
 
 describe("draftbox", () => {
   test("an owner creates a space and a prototype, publishes it and shares it; the guest opens it at the prototype's address", async () => {
-    const { store, call, reported } = setup();
+    const { store, call, view, reported } = setup();
     const before = Date.now();
 
     const space = await json(
@@ -88,16 +98,16 @@ describe("draftbox", () => {
     const sent = await store.send(prepared.missing[0].upload, BYTES);
     const published = await call(owner, "POST", versions, { files: [page] });
     const site = `https://${prototype.id}.${PROTOTYPES}/`;
-    const refused = await call(guest, "GET", site);
+    const refused = await view(guest, prototype.id, site);
     const shared = await call(
       owner,
       "PUT",
       `${APP}/api/spaces/${space.slug}/viewers/${guest}`,
     );
-    const opened = await call(guest, "GET", site);
-    const elsewhere = await call(
+    const opened = await view(guest, prototype.id, site);
+    const elsewhere = await view(
       guest,
-      "GET",
+      prototype.id,
       `https://${prototype.id}.draftbox.example/`,
     );
 

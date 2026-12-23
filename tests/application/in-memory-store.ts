@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type {
   PrototypeFileStore,
   PrototypeRepository,
+  PrototypeSessionRepository,
   PrototypeVersionRepository,
   SessionRepository,
   SpaceAccessRepository,
@@ -15,7 +16,12 @@ import {
   type SpaceAccess,
 } from "../../src/domain/access.ts";
 import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
-import type { Session, SessionId } from "../../src/domain/session.ts";
+import type {
+  PrototypeSession,
+  PrototypeSessionId,
+  Session,
+  SessionId,
+} from "../../src/domain/session.ts";
 import type { Space, SpaceSlug } from "../../src/domain/space.ts";
 import type { PrototypeVersion } from "../../src/domain/version.ts";
 
@@ -36,6 +42,7 @@ export function inMemoryStore(
   readonly files: PrototypeFileStore;
   readonly versions: PrototypeVersionRepository;
   readonly sessions: SessionRepository;
+  readonly prototypeSessions: PrototypeSessionRepository;
   // Stands for the browser sending one content to storage, which works out
   // the hash and the size itself.
   readonly upload: (
@@ -56,6 +63,14 @@ export function inMemoryStore(
     `${prototypeId}/${hash}/${size}`;
   const latestVersions = new Map<PrototypeId, PrototypeVersion>();
   const sessions = new Map<SessionId, Session>();
+  const prototypeSessions = new Map<PrototypeSessionId, PrototypeSession>();
+  // What storage does of itself when a session goes.
+  function end(sessionId: SessionId) {
+    sessions.delete(sessionId);
+    for (const [id, session] of prototypeSessions) {
+      if (session.sessionId === sessionId) prototypeSessions.delete(id);
+    }
+  }
   return {
     spaces: {
       async insert(space, owner, mayFound) {
@@ -148,7 +163,7 @@ export function inMemoryStore(
         }
       },
       async delete(id) {
-        sessions.delete(id);
+        end(id);
       },
       async deleteDead(since) {
         for (const [id, session] of sessions) {
@@ -156,10 +171,24 @@ export function inMemoryStore(
             session.openedAt <= since.openedAt ||
             session.lastSeenAt <= since.lastSeenAt
           ) {
-            sessions.delete(id);
+            end(id);
           }
         }
       },
+    },
+    prototypeSessions: {
+      async insert(id, session) {
+        if (!sessions.has(session.sessionId)) {
+          return { ok: false, error: "session-not-found" };
+        }
+        if (prototypeSessions.has(id)) throw new Error("session id taken");
+        if (!prototypes.some((p) => p.id === session.prototypeId)) {
+          throw new Error("prototype not stored");
+        }
+        prototypeSessions.set(id, session);
+        return { ok: true, value: undefined };
+      },
+      find: async (id) => prototypeSessions.get(id),
     },
     upload(prototypeId, content, bytes = new Uint8Array(content.size)) {
       uploaded.set(keyOf(prototypeId, content), bytes);

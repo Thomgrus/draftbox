@@ -138,3 +138,22 @@ export const sessions = pgTable(
     check("sessions_email_present", sql`${table.email} <> ''`),
   ],
 );
+
+// What a browser shows at the address of one prototype. It ends with the
+// session it depends on.
+export const prototypeSessions = pgTable(
+  "prototype_sessions",
+  {
+    id: text().primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    prototypeId: text("prototype_id")
+      .notNull()
+      .references(() => prototypes.id),
+  },
+  (table) => [
+    check("prototype_sessions_id_format", sql`${table.id} ~ '^[0-9a-f]{64}$'`),
+    index("prototype_sessions_session_id").on(table.sessionId),
+  ],
+);

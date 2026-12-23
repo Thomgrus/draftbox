@@ -7,13 +7,19 @@ import {
 import type { Email } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
 import type { Result } from "../../domain/result.ts";
-import { parseSessionToken, type SessionToken } from "../../domain/session.ts";
+import {
+  type PrototypeSessionToken,
+  parsePrototypeSessionToken,
+  parseSessionToken,
+  type SessionToken,
+} from "../../domain/session.ts";
 
 // A browser takes a cookie of such a name only from the host itself, over
 // an encrypted connection: no other host, a prototype's for one, can plant
 // it.
 const SESSION = "__Host-session";
 const SIGN_IN = "__Host-sign-in";
+const PROTOTYPE_SESSION = "__Host-prototype-session";
 
 // Kept from scripts. Sent when a link followed elsewhere brings the browser
 // here, as the identity provider does and as a link to the application
@@ -74,6 +80,13 @@ function shown<T>(
 // The session token the request shows, if it shows one.
 export function presentedToken(request: Request): SessionToken | undefined {
   return shown(request, SESSION, parseSessionToken);
+}
+
+// The prototype session token the request shows, if it shows one.
+export function presentedPrototypeToken(
+  request: Request,
+): PrototypeSessionToken | undefined {
+  return shown(request, PROTOTYPE_SESSION, parsePrototypeSessionToken);
 }
 
 // The transaction of the sign-in the request shows, if it shows one.

@@ -2,7 +2,14 @@ import type { Role, SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
-import type { Session, SessionId, SessionToken } from "../../domain/session.ts";
+import type {
+  PrototypeSession,
+  PrototypeSessionId,
+  PrototypeSessionToken,
+  Session,
+  SessionId,
+  SessionToken,
+} from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 import type { SignInStart, SignInTransaction } from "./sign-in.ts";
@@ -121,10 +128,28 @@ export interface SessionRepository {
   }): Promise<void>;
 }
 
+export interface PrototypeSessionRepository {
+  // session-not-found, and nothing stored, when the session it depends on
+  // is not stored. Rejects when a prototype session already has this id,
+  // and keeps that one. Rejects when its prototype is not stored.
+  insert(
+    id: PrototypeSessionId,
+    session: PrototypeSession,
+  ): Promise<Result<void, "session-not-found">>;
+  // None once the session it depended on is deleted.
+  find(id: PrototypeSessionId): Promise<PrototypeSession | undefined>;
+}
+
 export interface SessionTokens {
   // A token that nobody can guess.
   draw(): SessionToken;
   idOf(token: SessionToken): SessionId;
+}
+
+export interface PrototypeSessionTokens {
+  // A token that nobody can guess.
+  draw(): PrototypeSessionToken;
+  idOf(token: PrototypeSessionToken): PrototypeSessionId;
 }
 
 // Who vouches for an e-mail address: someone proves who they are there, and
