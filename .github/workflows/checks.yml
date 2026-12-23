@@ -26,12 +26,12 @@ jobs:
       - run: gitleaks git --redact --no-banner
       - run: mise run check
 
-  changes:
+  mutate:
+    # A pull request merges only when it is up to date with main, so a push
+    # to main carries a tree that its pull request already mutated.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      prose-only: ${{ steps.files.outputs.prose-only }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,33 +39,22 @@ jobs:
           # changes is the difference between the two.
           fetch-depth: 2
           persist-credentials: false
-      # Without renames, a file that moves is listed under both of its names.
+      # Prose changes the fate of no mutant. Only a list where every file is
+      # prose skips them: a list that cannot be read fails the job. Without
+      # renames, a file that moves is listed under both of its names.
       - id: files
+        shell: bash
         run: |
-          if git diff --no-renames --name-only HEAD^1 HEAD \
-            | grep --quiet --invert-match --extended-regexp '\.md$|^LICENSE$'
-          then echo "prose-only=false" >> "$GITHUB_OUTPUT"
-          else echo "prose-only=true" >> "$GITHUB_OUTPUT"
+          files=$(git diff --no-renames --name-only HEAD^1 HEAD)
+          if [ -n "$files" ] && ! grep --quiet --invert-match \
+            --extended-regexp '\.md$|^LICENSE$' <<< "$files"
+          then echo "prose-only=true" >> "$GITHUB_OUTPUT"
+          else echo "prose-only=false" >> "$GITHUB_OUTPUT"
           fi
-
-  mutate:
-    needs: changes
-    # A pull request merges only when it is up to date with main, so a push
-    # to main carries a tree that its pull request already mutated. Prose
-    # changes the fate of no mutant. Anything but a clear "prose only" runs
-    # the mutants, a failure to tell included: branch protection takes a
-    # skipped job for a success.
-    if: >-
-      !cancelled() && github.event_name == 'pull_request' &&
-      needs.changes.outputs.prose-only != 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-      - run: mise run mutate
+      - if: steps.files.outputs.prose-only != 'true'
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - if: steps.files.outputs.prose-only != 'true'
+        run: mise run mutate
 
   dependencies:
     # Fails when a pull request brings in a package with a known
