@@ -8,6 +8,7 @@ import { inMemoryStore } from "../../application/in-memory-store.ts";
 import { hero, landing, owner } from "../../contracts/store.ts";
 import { signIn } from "../../signed-in.ts";
 import { unwrap } from "../../unwrap.ts";
+import { PROTOTYPE_HEADERS } from "./expected-headers.ts";
 
 const DOMAIN = "draftbox.example";
 const SITE = `https://${hero.id}.${DOMAIN}`;
@@ -83,10 +84,7 @@ describe("a prototype's site", () => {
       "content-type": "text/html; charset=utf-8",
       "content-length": String(HOME.length),
       etag: ETAG,
-      "cache-control": "private, no-cache",
-      "x-content-type-options": "nosniff",
-      "cross-origin-resource-policy": "same-origin",
-      "referrer-policy": "same-origin",
+      ...PROTOTYPE_HEADERS,
     });
   });
 
@@ -235,6 +233,87 @@ describe("a prototype's site", () => {
     expect(asked).toBe(0);
   });
 
+  test.each([
+    ["no session", { as: null }, 401],
+    ["a method that does not read", { method: "POST" }, 405],
+    ["a file that is not there", {}, 404],
+    ["a worker to install", { headers: { "service-worker": "script" } }, 403],
+  ])(
+    "tells a browser all it tells with a file when it refuses %s",
+    async (_, call, status) => {
+      const { get } = await setup();
+
+      const response = await get(`${SITE}/nothing.html`, call);
+
+      expect(response.status).toBe(status);
+      expect(Object.fromEntries(response.headers)).toMatchObject(
+        PROTOTYPE_HEADERS,
+      );
+    },
+  );
+
+  test("installs no worker, and still serves the same file as a script", async () => {
+    const { get, upload } = await setup();
+    upload();
+    const url = `${SITE}/styles/caf%C3%A9.css`;
+
+    const worker = await get(url, { headers: { "service-worker": "script" } });
+    const script = await get(url);
+
+    expect(worker.status).toBe(403);
+    expect(await worker.text()).toBe("");
+    expect(script.status).toBe(200);
+  });
+
+  test.each([
+    ["its own pages", { "sec-fetch-site": "same-origin" }],
+    ["someone who typed the address", { "sec-fetch-site": "none" }],
+    [
+      "a link on another site",
+      { "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" },
+    ],
+    [
+      "a link on another prototype",
+      { "sec-fetch-site": "same-site", "sec-fetch-dest": "document" },
+    ],
+  ])("serves a file asked for by %s", async (_, headers) => {
+    const { get, upload } = await setup();
+    upload();
+
+    const response = await get(`${SITE}/`, { headers });
+
+    expect(response.status).toBe(200);
+  });
+
+  test.each([
+    ["an image", "cross-site", { "sec-fetch-dest": "image" }],
+    ["a script", "same-site", { "sec-fetch-dest": "script" }],
+    ["a frame", "cross-site", { "sec-fetch-dest": "iframe" }],
+    ["nothing it names", "cross-site", {}],
+  ])(
+    "refuses a page elsewhere that loads a file as %s, without asking who views",
+    async (_, from, dest) => {
+      let asked = 0;
+      const { get, upload } = await setup({
+        resolveSession: {
+          async execute() {
+            asked += 1;
+            return owner;
+          },
+        },
+      });
+      upload();
+
+      const response = await get(`${SITE}/`, {
+        headers: { "sec-fetch-site": from, ...dest },
+      });
+
+      expect(response.status).toBe(403);
+      expect(await response.text()).toBe("");
+      expect(asked).toBe(0);
+    },
+  );
+
   test("reports a file whose bytes storage does not have and answers with an error", async () => {
     const { get, reported } = await setup();
 
@@ -243,5 +322,8 @@ describe("a prototype's site", () => {
     expect(response.status).toBe(500);
     expect(await response.text()).toBe("");
     expect(reported).toEqual([new Error("content not held")]);
+    expect(Object.fromEntries(response.headers)).toMatchObject(
+      PROTOTYPE_HEADERS,
+    );
   });
 });

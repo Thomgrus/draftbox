@@ -13,6 +13,7 @@ import { parseSpaceSlug } from "../../../src/domain/space.ts";
 import { inMemoryStore } from "../../application/in-memory-store.ts";
 import { signIn } from "../../signed-in.ts";
 import { unwrap } from "../../unwrap.ts";
+import { APPLICATION_HEADERS } from "./expected-headers.ts";
 
 const ORIGIN = "https://draftbox.example";
 const owner = "owner@example.com";
@@ -274,6 +275,59 @@ describe("every route", () => {
     },
   );
 
+  test.each([
+    ["another site", "cross-site"],
+    ["another prototype", "same-site"],
+    ["no page", "none"],
+  ])(
+    "refuses a change that the browser says comes from %s, whatever origin it names",
+    async (_, from) => {
+      const { api, session } = setup();
+
+      const response = await api(
+        new Request(`${ORIGIN}/api/spaces`, {
+          method: "POST",
+          headers: {
+            cookie: await session.cookie(owner),
+            origin: ORIGIN,
+            "sec-fetch-site": from,
+          },
+          body: JSON.stringify({ name: "Landing pages" }),
+        }),
+      );
+
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        status: 403,
+        code: "cross-origin",
+      });
+    },
+  );
+
+  test.each([
+    ["names no origin", {}, 403],
+    ["names the origin", { origin: ORIGIN }, 201],
+  ])(
+    "holds a change that the browser says comes from the application to the origin it names, when it %s",
+    async (_, origin, status) => {
+      const { api, session } = setup();
+
+      const response = await api(
+        new Request(`${ORIGIN}/api/spaces`, {
+          method: "POST",
+          headers: {
+            cookie: await session.cookie(owner),
+            "sec-fetch-site": "same-origin",
+            ...origin,
+          },
+          body: JSON.stringify({ name: "Landing pages" }),
+        }),
+      );
+
+      expect(response.status).toBe(status);
+    },
+  );
+
   test.each([["GET"], ["HEAD"]])(
     "answers a %s that names no origin",
     async (method) => {
@@ -341,9 +395,8 @@ describe("every route", () => {
       await ask("DELETE", viewers),
       await ask("GET", "/api/nothing"),
     ]) {
-      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-      expect(response.headers.get("cross-origin-resource-policy")).toBe(
-        "same-origin",
+      expect(Object.fromEntries(response.headers)).toMatchObject(
+        APPLICATION_HEADERS,
       );
     }
   });

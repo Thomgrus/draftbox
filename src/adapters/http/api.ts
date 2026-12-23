@@ -21,6 +21,7 @@ import { type Prototype, parsePrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import { parseSpaceSlug, type Space } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
+import { applicationHeaders } from "./secure-headers.ts";
 import {
   NO_SESSION_COOKIE,
   presentedToken,
@@ -86,13 +87,7 @@ const MAX_BODY_SIZE =
 
 const SAFE_METHODS = new Set(["GET", "HEAD"]);
 
-// A page of another origin can make the browser ask with the session. These
-// keep it from loading the answer, as a script or otherwise.
-const HEADERS = {
-  "cache-control": "no-store",
-  "x-content-type-options": "nosniff",
-  "cross-origin-resource-policy": "same-origin",
-};
+const HEADERS = { "cache-control": "no-store" };
 
 function answer(status: number, body: unknown, type = "application/json") {
   return new Response(JSON.stringify(body), {
@@ -162,7 +157,8 @@ const VersionInput = z.object({
 
 // The JSON API of the application, as a function from a request to its
 // response. It is meant to be the only thing on its origin: it trusts a
-// request whose Origin header is that origin.
+// request that names that origin, unless the browser says it comes from
+// elsewhere.
 export function httpApi(
   deps: UseCases & {
     readonly resolveSession: ResolveSession;
@@ -180,13 +176,20 @@ export function httpApi(
   });
   app.notFound(() => problem(404, "not-found"));
 
+  // A page of another origin can make the browser ask with the session.
+  // These keep it from loading the answer, as a script or otherwise.
+  app.use(applicationHeaders());
   app.use(async (c, next) => {
     // A page of another origin, a prototype for one, can make the browser
-    // send a request along with the session. It cannot choose this header.
-    if (
-      !SAFE_METHODS.has(c.req.method) &&
-      c.req.header("origin") !== deps.origin
-    ) {
+    // send a request along with the session. It cannot choose these headers:
+    // the origin a request names, and where a browser says it comes from.
+    // Hono's own check is not used: it lets a JSON body through and is
+    // content with either header.
+    const from = c.req.header("sec-fetch-site");
+    const same =
+      c.req.header("origin") === deps.origin &&
+      (from === undefined || from === "same-origin");
+    if (!SAFE_METHODS.has(c.req.method) && !same) {
       return problem(403, "cross-origin");
     }
     return next();
