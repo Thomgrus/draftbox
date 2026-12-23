@@ -9,6 +9,7 @@ import { grantAccess } from "../application/grant-access.ts";
 import { listMySpaces } from "../application/list-my-spaces.ts";
 import { listSpacePrototypes } from "../application/list-space-prototypes.ts";
 import type {
+  IdentityProvider,
   PrototypeFileStore,
   PrototypeRepository,
   PrototypeVersionRepository,
@@ -21,6 +22,7 @@ import { publishVersion } from "../application/publish-version.ts";
 import { resolveSession } from "../application/resolve-session.ts";
 import { revokeAccess } from "../application/revoke-access.ts";
 import { servePrototypeFile } from "../application/serve-prototype-file.ts";
+import { beginSignIn, completeSignIn } from "../application/sign-in.ts";
 import type { Email } from "../domain/email.ts";
 import type { Config } from "./config.ts";
 
@@ -34,6 +36,7 @@ export function draftbox(
     readonly versions: PrototypeVersionRepository;
     readonly files: PrototypeFileStore;
     readonly sessions: SessionRepository;
+    readonly identity: IdentityProvider;
     readonly report: (error: unknown) => void;
   },
 ): (request: Request) => Promise<Response> {
@@ -48,6 +51,8 @@ export function draftbox(
     report: adapters.report,
     resolveSession: resolveSession(deps),
     closeSession: closeSession(deps),
+    beginSignIn: beginSignIn(deps),
+    completeSignIn: completeSignIn(deps),
     origin: config.origin,
     prototypesDomain: config.prototypesDomain,
     createSpace: createSpace(deps),

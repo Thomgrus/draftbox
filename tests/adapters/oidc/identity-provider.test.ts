@@ -9,6 +9,7 @@ import {
   test,
 } from "vitest";
 import { oidcIdentityProvider } from "../../../src/adapters/oidc/identity-provider.ts";
+import { parseOidcSettings } from "../../../src/adapters/oidc/settings.ts";
 import { parseSignInTransaction } from "../../../src/application/ports/sign-in.ts";
 import { identityProviderContract } from "../../contracts/identity-provider.ts";
 import { freePort } from "../../run-resources.ts";
@@ -41,13 +42,18 @@ beforeEach(() => {
 const told = () =>
   reported.map((error) => (error instanceof Error ? error.name : error));
 
-function settings() {
-  return {
-    issuer: world.issuer,
-    clientId: CLIENT.id,
-    clientSecret: CLIENT.secret,
-    redirectUri: BACK,
-  };
+function settings(
+  other: { readonly issuer?: string; readonly clientSecret?: string } = {},
+) {
+  return unwrap(
+    parseOidcSettings({
+      issuer: world.issuer,
+      clientId: CLIENT.id,
+      clientSecret: CLIENT.secret,
+      redirectUri: BACK,
+      ...other,
+    }),
+  );
 }
 
 describe("OpenID Connect identity provider", () => {
@@ -205,7 +211,7 @@ describe("OpenID Connect identity provider", () => {
   test("fails, and refuses no one, when the provider cannot be asked", async () => {
     const other = await startProvider();
     const provider = await oidcIdentityProvider(
-      { ...settings(), issuer: other.issuer },
+      settings({ issuer: other.issuer }),
       5,
       report,
     );
@@ -237,7 +243,7 @@ describe("OpenID Connect identity provider", () => {
     const other = await startProvider();
     onTestFinished(() => other.stop());
     const provider = await oidcIdentityProvider(
-      { ...settings(), issuer: other.issuer },
+      settings({ issuer: other.issuer }),
       5,
       report,
     );
@@ -256,7 +262,7 @@ describe("OpenID Connect identity provider", () => {
     const other = await startProvider();
     onTestFinished(() => other.stop());
     const provider = await oidcIdentityProvider(
-      { ...settings(), issuer: other.issuer },
+      settings({ issuer: other.issuer }),
       5,
       report,
     );
@@ -273,7 +279,7 @@ describe("OpenID Connect identity provider", () => {
 
   test("fails, and refuses no one, when the provider does not know the application", async () => {
     const provider = await oidcIdentityProvider(
-      { ...settings(), clientSecret: "another-secret" },
+      settings({ clientSecret: "another-secret" }),
       5,
       report,
     );
@@ -291,7 +297,7 @@ describe("OpenID Connect identity provider", () => {
     await other.stop();
 
     await expect(
-      oidcIdentityProvider({ ...settings(), issuer: other.issuer }, 5, report),
+      oidcIdentityProvider(settings({ issuer: other.issuer }), 5, report),
     ).rejects.toMatchObject({
       name: "TypeError",
       cause: { code: expect.stringMatching(NO_ANSWER) },
@@ -313,35 +319,11 @@ describe("OpenID Connect identity provider", () => {
 
     await expect(
       oidcIdentityProvider(
-        { ...settings(), issuer: `https://127.0.0.1:${port}` },
+        settings({ issuer: `https://127.0.0.1:${port}` }),
         1,
         report,
       ),
     ).rejects.toMatchObject({ code: "OAUTH_TIMEOUT" });
     expect(Date.now() - began).toBeLessThan(4000);
-  });
-
-  test("does not ask an issuer over a connection that is not encrypted", async () => {
-    let asked = 0;
-    const plain = createServer((socket) => {
-      asked += 1;
-      socket.destroy();
-    });
-    const port = await freePort();
-    await new Promise<void>((resolve) => {
-      plain.listen(port, "127.0.0.1", resolve);
-    });
-    onTestFinished(() => {
-      plain.close();
-    });
-
-    await expect(
-      oidcIdentityProvider(
-        { ...settings(), issuer: `http://127.0.0.1:${port}` },
-        5,
-        report,
-      ),
-    ).rejects.toMatchObject({ code: "OAUTH_HTTP_REQUEST_FORBIDDEN" });
-    expect(asked).toBe(0);
   });
 });

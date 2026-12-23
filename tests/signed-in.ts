@@ -13,12 +13,11 @@ import { unwrap } from "./unwrap.ts";
 // the Cookie header of a browser that holds it.
 export function signIn(sessions: SessionRepository, clock: Clock) {
   const deps = { sessions, clock, tokens: randomSessionTokens };
-  const open = openSession(deps);
   return {
     resolveSession: resolveSession(deps),
     closeSession: closeSession(deps),
     async cookie(email: string) {
-      const token = await open.execute({ email: unwrap(parseEmail(email)) });
+      const token = await openSession(deps, unwrap(parseEmail(email)));
       return `__Host-session=${token}`;
     },
   };

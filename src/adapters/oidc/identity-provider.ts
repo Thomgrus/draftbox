@@ -3,6 +3,7 @@ import type { IdentityProvider } from "../../application/ports/driven.ts";
 import { parseSignInTransaction } from "../../application/ports/sign-in.ts";
 import { parseEmail } from "../../domain/email.ts";
 import { drawn } from "../system/drawn.ts";
+import type { OidcSettings } from "./settings.ts";
 
 const REFUSED = { ok: false, error: "sign-in-refused" } as const;
 
@@ -42,14 +43,6 @@ function isDoubt(error: unknown): boolean {
     (error instanceof oidc.ClientError && DOUBTS.has(error.code))
   );
 }
-
-export type OidcSettings = {
-  readonly issuer: string;
-  readonly clientId: string;
-  readonly clientSecret: string;
-  // Where the provider sends the browser back.
-  readonly redirectUri: string;
-};
 
 // Signs in with any OpenID Connect provider, by the authorization code flow.
 // Refuses a sign-in that the provider's answer does not prove, and tells

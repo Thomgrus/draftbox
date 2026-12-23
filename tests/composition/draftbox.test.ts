@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { systemClock } from "../../src/adapters/system/clock.ts";
 import { parseConfig } from "../../src/composition/config.ts";
 import { draftbox } from "../../src/composition/draftbox.ts";
+import { inMemoryIdentityProvider } from "../application/in-memory-identity-provider.ts";
 import { inMemoryStore } from "../application/in-memory-store.ts";
 import { signIn } from "../signed-in.ts";
 import { unwrap } from "../unwrap.ts";
@@ -25,6 +26,7 @@ async function json(response: Promise<Response>) {
 
 function setup() {
   const store = inMemoryStore();
+  const identity = inMemoryIdentityProvider();
   const reported: unknown[] = [];
   const app = draftbox(
     unwrap(
@@ -37,10 +39,14 @@ function setup() {
         DRAFTBOX_STORAGE_BUCKET: "bucket",
         DRAFTBOX_STORAGE_ACCESS_KEY_ID: "key-id",
         DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: "key-secret",
+        DRAFTBOX_OIDC_ISSUER: "https://accounts.example",
+        DRAFTBOX_OIDC_CLIENT_ID: "client-id",
+        DRAFTBOX_OIDC_CLIENT_SECRET: "client-secret",
       }),
     ),
     {
       ...store,
+      identity: identity.provider,
       report: (error) => reported.push(error),
     },
   );
@@ -59,7 +65,7 @@ function setup() {
     );
     return response;
   }
-  return { store, call, reported };
+  return { store, call, reported, app, identity };
 }
 
 describe("draftbox", () => {
@@ -109,6 +115,42 @@ describe("draftbox", () => {
     expect(Date.parse(space.createdAt)).toBeGreaterThanOrEqual(before);
     expect(Date.parse(space.createdAt)).toBeLessThanOrEqual(Date.now());
     expect(reported).toEqual([]);
+  });
+
+  test("signs someone in through the identity provider, and out", async () => {
+    const { app, identity } = setup();
+    const kept = (response: Response, name: string) =>
+      response.headers
+        .getSetCookie()
+        .map((cookie) => cookie.split(";", 1).join(""))
+        .find((pair) => pair.startsWith(`${name}=`)) ?? "";
+    const ask = (method: string, url: string, cookie: string) =>
+      app(new Request(url, { method, headers: { cookie, origin: APP } }));
+
+    const sent = await ask("GET", `${APP}/sign-in`, "");
+    const back = await identity.prove(sent.headers.get("location") ?? "", {
+      email: guest,
+    });
+    const returned = await ask(
+      "GET",
+      `${APP}/sign-in/callback?${back}`,
+      kept(sent, "__Host-sign-in"),
+    );
+    const cookie = kept(returned, "__Host-session");
+    const signedIn = await ask("GET", `${APP}/api/session`, cookie);
+    const out = await ask("DELETE", `${APP}/api/session`, cookie);
+    const after = await ask("GET", `${APP}/api/session`, cookie);
+    const elsewhere = await ask(
+      "GET",
+      `https://p1aaaaaaaaaa.${PROTOTYPES}/sign-in`,
+      "",
+    );
+
+    expect(returned.status).toBe(303);
+    expect(JSON.parse(await signedIn.text())).toEqual({ email: guest });
+    expect(out.status).toBe(204);
+    expect(after.status).toBe(401);
+    expect(elsewhere.status).toBe(401);
   });
 
   test("lets only who the configuration names create a space", async () => {

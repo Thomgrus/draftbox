@@ -6,6 +6,7 @@ import type { Served } from "../../domain/serving.ts";
 import type { SessionToken } from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 import type { ManifestError, PrototypeVersion } from "../../domain/version.ts";
+import type { SignInStart, SignInTransaction } from "./sign-in.ts";
 import type { Upload } from "./upload.ts";
 
 // too-many-spaces when the actor already owns as many spaces as one may.
@@ -151,10 +152,24 @@ export interface RevokeAccess {
   execute(command: AccessCommand): Promise<Result<void, "space-not-found">>;
 }
 
-// Opens a session for someone whose e-mail address was just proven, and
-// hands over the token their browser will show from now on.
-export interface OpenSession {
-  execute(command: { readonly email: Email }): Promise<SessionToken>;
+// Begins a sign-in: where the browser goes for someone to prove who they
+// are, and the transaction it keeps until it comes back.
+export interface BeginSignIn {
+  execute(): Promise<SignInStart>;
+}
+
+// Finishes a sign-in with what the browser came back with and the
+// transaction it kept, and hands over the token of a new session for the
+// e-mail address proven. The session the browser presented until then, if
+// any, is closed first: none outlives the sign-in that follows it, even
+// when the new session then fails to open. A sign-in that is refused opens
+// nothing and closes nothing.
+export interface CompleteSignIn {
+  execute(command: {
+    readonly returned: URLSearchParams;
+    readonly transaction: SignInTransaction;
+    readonly presented: SessionToken | undefined;
+  }): Promise<Result<SessionToken, "sign-in-refused">>;
 }
 
 // Who a token stands for, or undefined when no session has it, or when its

@@ -31,15 +31,14 @@ function setup() {
     tokens: randomSessionTokens,
     clock: { now: () => new Date(start + elapsed) },
   };
-  const open = openSession(deps);
   const resolve = resolveSession(deps);
   const close = closeSession(deps);
   return {
     store,
-    open: (email: typeof owner) => open.execute({ email }),
-    resolve: (token: Awaited<ReturnType<typeof open.execute>>) =>
+    open: (email: typeof owner) => openSession(deps, email),
+    resolve: (token: Awaited<ReturnType<typeof openSession>>) =>
       resolve.execute({ token }),
-    close: (token: Awaited<ReturnType<typeof open.execute>>) =>
+    close: (token: Awaited<ReturnType<typeof openSession>>) =>
       close.execute({ token }),
     // How many times storage was asked to write down a sighting.
     notings: () => notings,
