@@ -40,17 +40,23 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       # Prose changes the fate of no mutant. Only a list where every file is
-      # prose skips them: a list that cannot be read fails the job. Without
-      # renames, a file that moves is listed under both of its names.
+      # prose skips the mutants: a list that cannot be read, or that grep
+      # cannot search, fails the job. Without renames, a file that moves is
+      # listed under both of its names.
       - id: files
+        name: List what the pull request changes
         shell: bash
         run: |
           files=$(git diff --no-renames --name-only HEAD^1 HEAD)
-          if [ -n "$files" ] && ! grep --quiet --invert-match \
-            --extended-regexp '\.md$|^LICENSE$' <<< "$files"
-          then echo "prose-only=true" >> "$GITHUB_OUTPUT"
-          else echo "prose-only=false" >> "$GITHUB_OUTPUT"
-          fi
+          other=0
+          grep --quiet --invert-match --extended-regexp '\.md$|^LICENSE$' \
+            <<< "$files" || other=$?
+          # 0: a file that is not prose, or no file. 1: prose only.
+          case "$other" in
+            0) echo "prose-only=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "prose-only=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$other" ;;
+          esac
       - if: steps.files.outputs.prose-only != 'true'
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - if: steps.files.outputs.prose-only != 'true'
