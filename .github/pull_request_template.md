@@ -10,6 +10,6 @@
 ## Ready checklist
 - [ ] Behavior tested, not implementation
 - [ ] No secrets, real emails, client names or client prototypes in the diff
-- [ ] No untracked TODO
+- [ ] No TODO without an issue
 - [ ] Docs/config updated if setup changed
 - [ ] Independent review read the last commit
