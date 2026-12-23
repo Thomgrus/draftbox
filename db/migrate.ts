@@ -1,5 +1,5 @@
-// Applies the migrations of db/drizzle that a database has not seen yet, for
-// the tests. Elsewhere, mise run migrate does it.
+// Applies the migrations of db/drizzle that a database has not seen yet, to
+// a Postgres started on this machine. Elsewhere, mise run migrate does it.
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate as applyMigrations } from "drizzle-orm/node-postgres/migrator";
 
