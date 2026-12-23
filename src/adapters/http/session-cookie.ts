@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { serialize } from "hono/utils/cookie";
 import type { ResolveSession } from "../../application/ports/driving.ts";
 import {
@@ -6,6 +7,13 @@ import {
 } from "../../application/ports/sign-in.ts";
 import type { Email } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
+import {
+  type PassChallenge,
+  type PassVerifier,
+  parsePassChallenge,
+  parsePassVerifier,
+} from "../../domain/pass.ts";
+import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import {
   type PrototypeSessionToken,
@@ -20,6 +28,8 @@ import {
 const SESSION = "__Host-session";
 const SIGN_IN = "__Host-sign-in";
 const PROTOTYPE_SESSION = "__Host-prototype-session";
+const PASS_LEAVE = "__Host-pass";
+const PASS_WANTED = "__Host-pass-wanted";
 
 // Kept from scripts. Sent when a link followed elsewhere brings the browser
 // here, as the identity provider does and as a link to the application
@@ -39,6 +49,9 @@ export const NO_SESSION_COOKIE = serialize(SESSION, "", FORGOTTEN);
 // Tells the browser to forget the transaction of its sign-in.
 export const NO_SIGN_IN_COOKIE = serialize(SIGN_IN, "", FORGOTTEN);
 
+// Tells the browser to forget the pass it wanted before it signed in.
+export const NO_PASS_WANTED_COOKIE = serialize(PASS_WANTED, "", FORGOTTEN);
+
 // Tells the browser to keep its session for as long as a session may last.
 export function sessionCookie(token: SessionToken): string {
   return serialize(SESSION, token, {
@@ -56,15 +69,79 @@ export function signInCookie(transaction: SignInTransaction): string {
   });
 }
 
-// What the cookie of this name that the request shows parses to, or
-// undefined when it shows none, several, or one that does not parse. A
-// browser holds one cookie of such a name at most: several come from
-// something else, which is not told which one would have counted. Hono's
-// own reading keeps the first of several without telling.
+// Tells the browser to keep its prototype session for as long as the
+// session it depends on may last.
+export function prototypeSessionCookie(token: PrototypeSessionToken): string {
+  return serialize(PROTOTYPE_SESSION, token, {
+    ...ATTRIBUTES,
+    maxAge: LIMITS.sessionAge / 1000,
+  });
+}
+
+// What comes before the first dot of a cookie that holds two things, and
+// what comes after it. Neither of the first things has a dot in it. With no
+// dot, the first is empty.
+function halves(input: string): [string, string] {
+  const dot = input.indexOf(".");
+  return [input.slice(0, Math.max(dot, 0)), input.slice(dot + 1)];
+}
+
+// What a browser keeps at the address of a prototype while it is away for
+// a pass: the challenge it left with, what proves it is the one that left,
+// and the address it asked for, a path and a query.
+export type PassLeave = {
+  readonly challenge: PassChallenge;
+  readonly verifier: PassVerifier;
+  readonly wanted: string;
+};
+
+// Each leave has a cookie of its own, so that two pages opened at once
+// each come back to their own address.
+const leaveOf = (challenge: PassChallenge) => `${PASS_LEAVE}-${challenge}`;
+
+// A path and a query as a URL spells them: nothing that would end a header
+// or start another.
+const WANTED_FORMAT = /^\/[\x21-\x7e]*$/;
+
+// Tells the browser to keep what it leaves with for as long as it may be
+// away: the time to sign in, then the time to bring the pass back.
+export function passLeaveCookie(leave: PassLeave): string {
+  const wanted = Buffer.from(leave.wanted).toString("base64url");
+  return serialize(leaveOf(leave.challenge), `${leave.verifier}.${wanted}`, {
+    ...ATTRIBUTES,
+    maxAge: (LIMITS.signInTime + LIMITS.passTime) / 1000,
+  });
+}
+
+// Tells the browser to forget what it kept when it left with a challenge.
+export function noPassLeaveCookie(challenge: PassChallenge): string {
+  return serialize(leaveOf(challenge), "", FORGOTTEN);
+}
+
+// The pass someone asked the application for before they had signed in.
+export type PassWanted = {
+  readonly prototypeId: PrototypeId;
+  readonly challenge: PassChallenge;
+};
+
+// Tells the browser to keep the pass it wanted for as long as someone may
+// take to prove who they are.
+export function passWantedCookie(wanted: PassWanted): string {
+  return serialize(PASS_WANTED, `${wanted.prototypeId}.${wanted.challenge}`, {
+    ...ATTRIBUTES,
+    maxAge: LIMITS.signInTime / 1000,
+  });
+}
+
+// What the value of the cookie of this name that the request shows reads
+// as, or undefined when it shows none or several. A browser holds one
+// cookie of such a name at most: several come from something else, which
+// is not told which one would have counted. Hono's own reading keeps the
+// first of several without telling.
 function shown<T>(
   request: Request,
   name: string,
-  parse: (input: string) => Result<T, string>,
+  read: (value: string) => T | undefined,
 ): T | undefined {
   const cookies = request.headers.get("cookie");
   if (cookies === null) return undefined;
@@ -73,27 +150,63 @@ function shown<T>(
     .map((pair) => pair.trim())
     .filter((pair) => pair.startsWith(`${name}=`));
   if (only === undefined || others.length > 0) return undefined;
-  const parsed = parse(only.slice(name.length + 1));
-  return parsed.ok ? parsed.value : undefined;
+  return read(only.slice(name.length + 1));
+}
+
+// Reads a value as what it parses to, or as nothing when it does not
+// parse.
+function valid<T>(parse: (input: string) => Result<T, string>) {
+  return (value: string) => {
+    const parsed = parse(value);
+    return parsed.ok ? parsed.value : undefined;
+  };
 }
 
 // The session token the request shows, if it shows one.
 export function presentedToken(request: Request): SessionToken | undefined {
-  return shown(request, SESSION, parseSessionToken);
+  return shown(request, SESSION, valid(parseSessionToken));
 }
 
 // The prototype session token the request shows, if it shows one.
 export function presentedPrototypeToken(
   request: Request,
 ): PrototypeSessionToken | undefined {
-  return shown(request, PROTOTYPE_SESSION, parsePrototypeSessionToken);
+  return shown(request, PROTOTYPE_SESSION, valid(parsePrototypeSessionToken));
+}
+
+// What the request shows it kept when it left with a challenge, if it
+// shows it.
+export function presentedPassLeave(
+  request: Request,
+  challenge: PassChallenge,
+): PassLeave | undefined {
+  return shown(request, leaveOf(challenge), (value) => {
+    const [first, second] = halves(value);
+    const verifier = parsePassVerifier(first);
+    const wanted = Buffer.from(second, "base64url").toString();
+    return verifier.ok && WANTED_FORMAT.test(wanted)
+      ? { challenge, verifier: verifier.value, wanted }
+      : undefined;
+  });
+}
+
+// The pass the request shows was wanted, if it shows one.
+export function presentedPassWanted(request: Request): PassWanted | undefined {
+  return shown(request, PASS_WANTED, (value) => {
+    const [first, second] = halves(value);
+    const prototypeId = parsePrototypeId(first);
+    const challenge = parsePassChallenge(second);
+    return prototypeId.ok && challenge.ok
+      ? { prototypeId: prototypeId.value, challenge: challenge.value }
+      : undefined;
+  });
 }
 
 // The transaction of the sign-in the request shows, if it shows one.
 export function presentedSignIn(
   request: Request,
 ): SignInTransaction | undefined {
-  return shown(request, SIGN_IN, parseSignInTransaction);
+  return shown(request, SIGN_IN, valid(parseSignInTransaction));
 }
 
 // Who sends the request, or undefined when it carries no session that

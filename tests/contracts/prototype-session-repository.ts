@@ -80,6 +80,35 @@ export function prototypeSessionRepositoryContract(open: OpenStore): void {
       expect(await store.prototypeSessions.find(first)).toEqual(atHero);
     });
 
+    test("replaces the prototype session a session had for the same prototype, and no other", async () => {
+      const store = await seeded(open);
+      const third = unwrap(parsePrototypeSessionId("e".repeat(64)));
+      const fourth = unwrap(parsePrototypeSessionId("f".repeat(64)));
+      const atPricing = { sessionId: parent, prototypeId: pricing.id };
+      const ofOther = { sessionId: otherParent, prototypeId: hero.id };
+      await store.prototypeSessions.insert(first, atHero);
+      await store.prototypeSessions.insert(second, atPricing);
+      await store.prototypeSessions.insert(third, ofOther);
+
+      const replaced = await store.prototypeSessions.insert(fourth, atHero);
+
+      expect(replaced).toEqual(STORED);
+      expect(await store.prototypeSessions.find(first)).toBeUndefined();
+      expect(await store.prototypeSessions.find(fourth)).toEqual(atHero);
+      expect(await store.prototypeSessions.find(second)).toEqual(atPricing);
+      expect(await store.prototypeSessions.find(third)).toEqual(ofOther);
+    });
+
+    test("takes again a prototype session under the id it has", async () => {
+      const store = await seeded(open);
+      await store.prototypeSessions.insert(first, atHero);
+
+      const again = await store.prototypeSessions.insert(first, atHero);
+
+      expect(again).toEqual(STORED);
+      expect(await store.prototypeSessions.find(first)).toEqual(atHero);
+    });
+
     test("stores no prototype session that depends on a session not stored", async () => {
       const store = await seeded(open);
 

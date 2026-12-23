@@ -1,4 +1,6 @@
 import type {
+  BeginPass,
+  RedeemPass,
   ResolvePrototypeSession,
   ServePrototypeFile,
 } from "../../application/ports/driving.ts";
@@ -15,6 +17,8 @@ export function httpApp(
     Parameters<typeof signInPages>[0] & {
       readonly servePrototypeFile: ServePrototypeFile;
       readonly resolvePrototypeSession: ResolvePrototypeSession;
+      readonly beginPass: BeginPass;
+      readonly redeemPass: RedeemPass;
       readonly prototypesDomain: string;
     },
 ): (request: Request) => Promise<Response> {

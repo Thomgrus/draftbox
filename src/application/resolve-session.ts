@@ -12,14 +12,17 @@ import type {
   ResolveSession,
 } from "./ports/driving.ts";
 
-type Deps = {
+export type SessionDeps = {
   readonly sessions: Pick<SessionRepository, "find" | "noteSeen" | "delete">;
   readonly clock: Clock;
 };
 
 // Who holds the session, seen now, or undefined when there is none or when
 // it is over.
-async function seen(deps: Deps, id: SessionId): Promise<Email | undefined> {
+export async function seen(
+  deps: SessionDeps,
+  id: SessionId,
+): Promise<Email | undefined> {
   const session = await deps.sessions.find(id);
   if (session === undefined) return undefined;
   const now = deps.clock.now();
@@ -37,7 +40,7 @@ async function seen(deps: Deps, id: SessionId): Promise<Email | undefined> {
 }
 
 export function resolveSession(
-  deps: Deps & { readonly tokens: Pick<SessionTokens, "idOf"> },
+  deps: SessionDeps & { readonly tokens: Pick<SessionTokens, "idOf"> },
 ): ResolveSession {
   return {
     execute: ({ token }) => seen(deps, deps.tokens.idOf(token)),
@@ -45,7 +48,7 @@ export function resolveSession(
 }
 
 export function resolvePrototypeSession(
-  deps: Deps & {
+  deps: SessionDeps & {
     readonly prototypeSessions: Pick<PrototypeSessionRepository, "find">;
     readonly prototypeTokens: Pick<PrototypeSessionTokens, "idOf">;
   },

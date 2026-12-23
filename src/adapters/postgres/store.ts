@@ -1,4 +1,5 @@
 import type { Database } from "./database.ts";
+import { postgresPassRepository } from "./pass-repository.ts";
 import { postgresPrototypeRepository } from "./prototype-repository.ts";
 import { postgresPrototypeSessionRepository } from "./prototype-session-repository.ts";
 import { postgresPrototypeVersionRepository } from "./prototype-version-repository.ts";
@@ -15,5 +16,6 @@ export function postgresStore(database: Database) {
     versions: postgresPrototypeVersionRepository(database),
     sessions: postgresSessionRepository(database),
     prototypeSessions: postgresPrototypeSessionRepository(database),
+    passes: postgresPassRepository(database),
   };
 }

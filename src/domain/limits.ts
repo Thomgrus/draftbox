@@ -27,4 +27,8 @@ export const LIMITS = {
   // In milliseconds. How long someone has to prove who they are once a
   // sign-in has begun.
   signInTime: 10 * 60 * 1000,
+  // In milliseconds. How long a browser has to bring a pass from the
+  // application to the address of a prototype: two redirections, which no
+  // one waits on.
+  passTime: 60 * 1000,
 } as const;

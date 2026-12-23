@@ -1,11 +1,21 @@
 import { Hono } from "hono";
 import type {
+  BeginPass,
+  RedeemPass,
   ResolvePrototypeSession,
   ServePrototypeFile,
 } from "../../application/ports/driving.ts";
+import { parsePassCode } from "../../domain/pass.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
+import { only, PASS_RETURN, passRequest } from "./pass-addresses.ts";
 import { prototypeHeaders } from "./secure-headers.ts";
-import { presentedPrototypeToken } from "./session-cookie.ts";
+import {
+  noPassLeaveCookie,
+  passLeaveCookie,
+  presentedPassLeave,
+  presentedPrototypeToken,
+  prototypeSessionCookie,
+} from "./session-cookie.ts";
 
 const METHODS = ["GET", "HEAD"];
 
@@ -24,6 +34,30 @@ function isAskedFromElsewhere(request: Request): boolean {
     from !== "none" &&
     request.headers.get("sec-fetch-dest") !== "document"
   );
+}
+
+// Whether someone is going to the address: following a link or typing it,
+// not a page loading a part of itself or a script asking. Only a browser
+// that says so is believed.
+function isVisit(request: Request): boolean {
+  return (
+    request.method === "GET" &&
+    request.headers.get("sec-fetch-mode") === "navigate" &&
+    request.headers.get("sec-fetch-dest") === "document"
+  );
+}
+
+// The longest address a browser is brought back to after its pass. It
+// keeps one for each page it opened meanwhile, and shows them all at once.
+const WANTED_LENGTH = 512;
+
+// An answer on the way to a pass or back, which nothing keeps: each holds
+// what works once.
+function passing(status: number, headers: [string, string][]) {
+  return new Response(null, {
+    status,
+    headers: [["cache-control", "no-store"], ...headers],
+  });
 }
 
 // The prototype whose site lives at hostname, the subdomain of domain named
@@ -50,18 +84,64 @@ function hasAlready(request: Request, etag: string): boolean {
 export function prototypeSite(deps: {
   readonly servePrototypeFile: ServePrototypeFile;
   readonly resolvePrototypeSession: ResolvePrototypeSession;
+  readonly beginPass: BeginPass;
+  readonly redeemPass: RedeemPass;
+  // Where the application answers, which hands out the passes.
+  readonly origin: string;
   readonly domain: string;
   readonly report: (error: unknown) => void;
 }): (request: Request) => Promise<Response> {
-  async function serve(request: Request, prototypeId: PrototypeId) {
-    const token = presentedPrototypeToken(request);
-    if (token === undefined) return refusal(401);
-    const viewer = await deps.resolvePrototypeSession.execute({
-      token,
+  // Sends a browser to the application for a pass. It keeps what proves it
+  // left, and the address to come back to.
+  function leave(url: URL, prototypeId: PrototypeId) {
+    const { verifier, challenge } = deps.beginPass.execute();
+    const asked = `${url.pathname}${url.search}`;
+    const wanted = asked.length > WANTED_LENGTH ? "/" : asked;
+    return passing(303, [
+      ["location", passRequest(deps.origin, prototypeId, challenge)],
+      ["set-cookie", passLeaveCookie({ challenge, verifier, wanted })],
+    ]);
+  }
+
+  // Takes the pass a browser brings back. No refusal sends it away again:
+  // nothing goes round.
+  async function comeBack(
+    request: Request,
+    url: URL,
+    prototypeId: PrototypeId,
+  ) {
+    const code = parsePassCode(only(url.searchParams, "code"));
+    if (!code.ok) return passing(400, []);
+    const redeemed = await deps.redeemPass.execute({
+      code: code.value,
       prototypeId,
+      left: (challenge) => presentedPassLeave(request, challenge),
     });
-    if (viewer === undefined) return refusal(401);
-    const url = new URL(request.url);
+    if (!redeemed.ok) {
+      return passing(redeemed.error === "pass-refused" ? 400 : 404, []);
+    }
+    const { token, left } = redeemed.value;
+    return passing(303, [
+      // Under this very address, whatever the browser kept: what follows
+      // the origin only spells a path.
+      ["location", `${url.origin}${left.wanted}`],
+      ["set-cookie", noPassLeaveCookie(left.challenge)],
+      ["set-cookie", prototypeSessionCookie(token)],
+    ]);
+  }
+
+  async function viewerOf(request: Request, prototypeId: PrototypeId) {
+    const token = presentedPrototypeToken(request);
+    return token === undefined
+      ? undefined
+      : deps.resolvePrototypeSession.execute({ token, prototypeId });
+  }
+
+  async function serve(request: Request, url: URL, prototypeId: PrototypeId) {
+    const viewer = await viewerOf(request, prototypeId);
+    if (viewer === undefined) {
+      return isVisit(request) ? leave(url, prototypeId) : refusal(401);
+    }
     let path: string;
     try {
       path = decodeURIComponent(url.pathname.slice(1));
@@ -97,7 +177,9 @@ export function prototypeSite(deps: {
   // viewer's access and the latest version both change.
   app.use(async (c, next) => {
     await next();
-    c.header("cache-control", "private, no-cache");
+    if (!c.res.headers.has("cache-control")) {
+      c.header("cache-control", "private, no-cache");
+    }
   });
   app.onError((error) => {
     deps.report(error);
@@ -109,8 +191,8 @@ export function prototypeSite(deps: {
     if (!METHODS.includes(request.method)) {
       return refusal(405, { allow: METHODS.join(", ") });
     }
-    const hostname = new URL(request.url).hostname;
-    const prototypeId = prototypeAt(hostname, deps.domain);
+    const url = new URL(request.url);
+    const prototypeId = prototypeAt(url.hostname, deps.domain);
     if (prototypeId === undefined) return refusal(404);
     // A worker would stand between the browser and every later answer, and
     // go on serving a viewer whose access is over.
@@ -118,7 +200,10 @@ export function prototypeSite(deps: {
       return refusal(403);
     }
     if (isAskedFromElsewhere(request)) return refusal(403);
-    return serve(request, prototypeId);
+    if (request.method === "GET" && url.pathname === PASS_RETURN) {
+      return comeBack(request, url, prototypeId);
+    }
+    return serve(request, url, prototypeId);
   });
 
   return async (request) => app.fetch(request);

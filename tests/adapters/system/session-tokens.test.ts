@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { randomSessionTokens } from "../../../src/adapters/system/session-tokens.ts";
+import {
+  randomPassCodes,
+  randomPassVerifiers,
+  randomPrototypeSessionTokens,
+  randomSessionTokens,
+} from "../../../src/adapters/system/session-tokens.ts";
+import { parsePassCode, parsePassVerifier } from "../../../src/domain/pass.ts";
 import { parseSessionToken } from "../../../src/domain/session.ts";
 import { unwrap } from "../../unwrap.ts";
 
@@ -22,5 +28,36 @@ describe("random session tokens", () => {
     expect(randomSessionTokens.idOf(token)).toBe(
       "66d34fba71f8f450f7e45598853e53bfc23bbd129027cbb131a2f4ffd7878cd0",
     );
+  });
+});
+
+// SHA-256 of 43 times the letter a.
+const DIGEST =
+  "66d34fba71f8f450f7e45598853e53bfc23bbd129027cbb131a2f4ffd7878cd0";
+
+describe.each([
+  ["prototype session tokens", randomPrototypeSessionTokens.draw],
+  ["pass codes", randomPassCodes.draw],
+  ["pass verifiers", randomPassVerifiers.draw],
+])("random %s", (_, draw) => {
+  test("are all different, and 32 bytes each", () => {
+    const drawn = Array.from({ length: 1000 }, () => draw());
+
+    expect(new Set(drawn).size).toBe(1000);
+    expect(Buffer.from(drawn[0] ?? "", "base64url")).toHaveLength(32);
+  });
+});
+
+describe("random passes", () => {
+  test("knows a pass by the SHA-256 of its code", () => {
+    const code = unwrap(parsePassCode("a".repeat(43)));
+
+    expect(randomPassCodes.idOf(code)).toBe(DIGEST);
+  });
+
+  test("challenges with the SHA-256 of a verifier", () => {
+    const verifier = unwrap(parsePassVerifier("a".repeat(43)));
+
+    expect(randomPassVerifiers.challengeOf(verifier)).toBe(DIGEST);
   });
 });

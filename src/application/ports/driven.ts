@@ -1,5 +1,12 @@
 import type { Role, SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import type { Email } from "../../domain/email.ts";
+import type {
+  Pass,
+  PassChallenge,
+  PassCode,
+  PassId,
+  PassVerifier,
+} from "../../domain/pass.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import type {
@@ -129,15 +136,31 @@ export interface SessionRepository {
 }
 
 export interface PrototypeSessionRepository {
-  // session-not-found, and nothing stored, when the session it depends on
-  // is not stored. Rejects when a prototype session already has this id,
-  // and keeps that one. Rejects when its prototype is not stored.
+  // Takes the place of the prototype session that the same session already
+  // had for the same prototype, so that neither holds more than one of the
+  // other. session-not-found, and nothing stored, when the session it
+  // depends on is not stored. Rejects when a prototype session of another
+  // session or prototype already has this id, and keeps that one. Rejects
+  // when its prototype is not stored.
   insert(
     id: PrototypeSessionId,
     session: PrototypeSession,
   ): Promise<Result<void, "session-not-found">>;
   // None once the session it depended on is deleted.
   find(id: PrototypeSessionId): Promise<PrototypeSession | undefined>;
+}
+
+export interface PassRepository {
+  // session-not-found, and nothing stored, when the session it depends on
+  // is not stored. Rejects when a pass already has this id, and keeps that
+  // one. Its prototype need not be stored.
+  insert(id: PassId, pass: Pass): Promise<Result<void, "session-not-found">>;
+  // Hands a pass over and deletes it, as one step: of several that take a
+  // pass at once, one gets it. None once the session it depended on is
+  // deleted.
+  take(id: PassId): Promise<Pass | undefined>;
+  // Deletes each pass issued at or before an instant.
+  deleteIssuedBy(at: Date): Promise<void>;
 }
 
 export interface SessionTokens {
@@ -150,6 +173,19 @@ export interface PrototypeSessionTokens {
   // A token that nobody can guess.
   draw(): PrototypeSessionToken;
   idOf(token: PrototypeSessionToken): PrototypeSessionId;
+}
+
+export interface PassCodes {
+  // A code that nobody can guess.
+  draw(): PassCode;
+  idOf(code: PassCode): PassId;
+}
+
+export interface PassVerifiers {
+  // A verifier that nobody can guess.
+  draw(): PassVerifier;
+  // What tells a verifier from any other and gives none away.
+  challengeOf(verifier: PassVerifier): PassChallenge;
 }
 
 // Who vouches for an e-mail address: someone proves who they are there, and

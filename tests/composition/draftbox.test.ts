@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import { systemClock } from "../../src/adapters/system/clock.ts";
 import { parseConfig } from "../../src/composition/config.ts";
 import { draftbox } from "../../src/composition/draftbox.ts";
-import { parsePrototypeId } from "../../src/domain/prototype.ts";
 import { inMemoryIdentityProvider } from "../application/in-memory-identity-provider.ts";
 import { inMemoryStore } from "../application/in-memory-store.ts";
 import { signIn } from "../signed-in.ts";
@@ -20,6 +19,19 @@ const page = {
   hash: createHash("sha256").update(BYTES).digest("hex"),
   size: BYTES.length,
 };
+
+// What a browser says when someone goes to an address.
+const VISIT = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+
+// The name and value of the cookie an answer sets whose name starts so.
+function kept(response: Response, name: string) {
+  return (
+    response.headers
+      .getSetCookie()
+      .map((cookie) => cookie.split(";", 1).join(""))
+      .find((pair) => pair.startsWith(name)) ?? ""
+  );
+}
 
 async function json(response: Promise<Response>) {
   return JSON.parse(await (await response).text());
@@ -66,16 +78,34 @@ function setup() {
     );
     return response;
   }
-  // Asks as someone who came to the address of a prototype signed in.
-  async function view(as: string, prototypeId: string, url: string) {
-    const id = unwrap(parsePrototypeId(prototypeId));
+  // Goes to an address as someone signed in at the application, the way a
+  // browser does: to the application for a pass, and back with it.
+  async function view(as: string, url: string) {
+    const visit = await app(new Request(url, { headers: VISIT }));
+    if (visit.status !== 303) return visit;
+    const pass = await app(
+      new Request(visit.headers.get("location") ?? "", {
+        headers: { cookie: await session.cookie(as) },
+      }),
+    );
+    return arrive(visit, pass);
+  }
+  // Brings back the pass an answer of the application carries, to where a
+  // visit left from, and follows to where the visit was going.
+  async function arrive(visit: Response, pass: Response) {
+    const back = await app(
+      new Request(pass.headers.get("location") ?? "", {
+        headers: { ...VISIT, cookie: kept(visit, "__Host-pass-") },
+      }),
+    );
+    if (back.status !== 303) return back;
     return app(
-      new Request(url, {
-        headers: { cookie: await session.cookieAt(id, as) },
+      new Request(back.headers.get("location") ?? "", {
+        headers: { cookie: kept(back, "__Host-prototype-session=") },
       }),
     );
   }
-  return { store, call, view, reported, app, identity };
+  return { store, call, view, arrive, reported, app, identity };
 }
 
 describe("draftbox", () => {
@@ -98,16 +128,15 @@ describe("draftbox", () => {
     const sent = await store.send(prepared.missing[0].upload, BYTES);
     const published = await call(owner, "POST", versions, { files: [page] });
     const site = `https://${prototype.id}.${PROTOTYPES}/`;
-    const refused = await view(guest, prototype.id, site);
+    const refused = await view(guest, site);
     const shared = await call(
       owner,
       "PUT",
       `${APP}/api/spaces/${space.slug}/viewers/${guest}`,
     );
-    const opened = await view(guest, prototype.id, site);
+    const opened = await view(guest, site);
     const elsewhere = await view(
       guest,
-      prototype.id,
       `https://${prototype.id}.draftbox.example/`,
     );
 
@@ -129,11 +158,6 @@ describe("draftbox", () => {
 
   test("signs someone in through the identity provider, and out", async () => {
     const { app, identity } = setup();
-    const kept = (response: Response, name: string) =>
-      response.headers
-        .getSetCookie()
-        .map((cookie) => cookie.split(";", 1).join(""))
-        .find((pair) => pair.startsWith(`${name}=`)) ?? "";
     const ask = (method: string, url: string, cookie: string) =>
       app(new Request(url, { method, headers: { cookie, origin: APP } }));
 
@@ -144,9 +168,9 @@ describe("draftbox", () => {
     const returned = await ask(
       "GET",
       `${APP}/sign-in/callback?${back}`,
-      kept(sent, "__Host-sign-in"),
+      kept(sent, "__Host-sign-in="),
     );
-    const cookie = kept(returned, "__Host-session");
+    const cookie = kept(returned, "__Host-session=");
     const signedIn = await ask("GET", `${APP}/api/session`, cookie);
     const out = await ask("DELETE", `${APP}/api/session`, cookie);
     const after = await ask("GET", `${APP}/api/session`, cookie);
@@ -161,6 +185,61 @@ describe("draftbox", () => {
     expect(out.status).toBe(204);
     expect(after.status).toBe(401);
     expect(elsewhere.status).toBe(401);
+  });
+
+  test("someone who visits a prototype signs in on the way and arrives at the page they asked for", async () => {
+    const { store, call, arrive, app, identity, reported } = setup();
+    const space = await json(
+      call(owner, "POST", `${APP}/api/spaces`, { name: "Landing" }),
+    );
+    const prototype = await json(
+      call(owner, "POST", `${APP}/api/spaces/${space.slug}/prototypes`, {
+        label: "Hero",
+      }),
+    );
+    const versions = `${APP}/api/prototypes/${prototype.id}/versions`;
+    const prepared = await json(
+      call(owner, "POST", `${versions}/prepare`, { files: [page] }),
+    );
+    await store.send(prepared.missing[0].upload, BYTES);
+    await call(owner, "POST", versions, { files: [page] });
+    await call(
+      owner,
+      "PUT",
+      `${APP}/api/spaces/${space.slug}/viewers/${guest}`,
+    );
+    const follow = (from: Response, cookie: string) =>
+      app(
+        new Request(new URL(from.headers.get("location") ?? "", APP), {
+          headers: { cookie },
+        }),
+      );
+
+    const visit = await app(
+      new Request(`https://${prototype.id}.${PROTOTYPES}/index.html?a=1`, {
+        headers: VISIT,
+      }),
+    );
+    const asked = await follow(visit, "");
+    const sent = await follow(asked, "");
+    const back = await identity.prove(sent.headers.get("location") ?? "", {
+      email: guest,
+    });
+    const returned = await app(
+      new Request(`${APP}/sign-in/callback?${back}`, {
+        headers: {
+          cookie: [
+            kept(sent, "__Host-sign-in="),
+            kept(asked, "__Host-pass-wanted="),
+          ].join("; "),
+        },
+      }),
+    );
+    const arrived = await arrive(visit, returned);
+
+    expect(arrived.status).toBe(200);
+    expect(await arrived.text()).toBe(PAGE);
+    expect(reported).toEqual([]);
   });
 
   test("lets only who the configuration names create a space", async () => {

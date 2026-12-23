@@ -1,8 +1,22 @@
+import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import { prototypeSite } from "../../../src/adapters/http/site.ts";
 import { systemClock } from "../../../src/adapters/system/clock.ts";
+import {
+  randomPassCodes,
+  randomPassVerifiers,
+  randomPrototypeSessionTokens,
+  randomSessionTokens,
+} from "../../../src/adapters/system/session-tokens.ts";
+import {
+  beginPass,
+  issuePass,
+  redeemPass,
+} from "../../../src/application/pass.ts";
 import { servePrototypeFile } from "../../../src/application/serve-prototype-file.ts";
 import { foundSpaceAccess } from "../../../src/domain/access.ts";
+import { parsePassChallenge } from "../../../src/domain/pass.ts";
+import { parseSessionToken } from "../../../src/domain/session.ts";
 import { parseManifest, versionAfter } from "../../../src/domain/version.ts";
 import { inMemoryStore } from "../../application/in-memory-store.ts";
 import { hero, landing, owner, pricing } from "../../contracts/store.ts";
@@ -11,6 +25,7 @@ import { unwrap } from "../../unwrap.ts";
 import { PROTOTYPE_HEADERS } from "./expected-headers.ts";
 
 const DOMAIN = "draftbox.example";
+const APP = "https://app.example:8443";
 const SITE = `https://${hero.id}.${DOMAIN}`;
 const stranger = "stranger@example.com";
 
@@ -47,9 +62,21 @@ async function setup(overrides: Overrides = {}) {
   );
   const reported: unknown[] = [];
   const session = signIn(store, systemClock);
+  const passes = {
+    ...store,
+    clock: systemClock,
+    tokens: randomSessionTokens,
+    prototypeTokens: randomPrototypeSessionTokens,
+    codes: randomPassCodes,
+    verifiers: randomPassVerifiers,
+  };
+  const issue = issuePass(passes);
   const site = prototypeSite({
     servePrototypeFile: servePrototypeFile(store),
     resolvePrototypeSession: session.resolvePrototypeSession,
+    beginPass: beginPass(passes),
+    redeemPass: redeemPass(passes),
+    origin: APP,
     domain: DOMAIN,
     report: (error) => reported.push(error),
     ...overrides,
@@ -69,7 +96,83 @@ async function setup(overrides: Overrides = {}) {
     store.upload(hero.id, home, encoder.encode(HOME));
     store.upload(hero.id, style, encoder.encode(STYLE));
   }
-  return { get, upload, reported, session };
+  // Stands for the application: signs someone in and gives the code of
+  // the pass that the address a browser was sent to asks for.
+  async function passFor(email: string, location: string) {
+    const asked = new URL(location).searchParams;
+    const cookie = await session.cookie(email);
+    const code = await issue.execute({
+      token: unwrap(parseSessionToken(cookie.split("=")[1] ?? "")),
+      prototypeId: hero.id,
+      challenge: unwrap(parsePassChallenge(asked.get("challenge") ?? "")),
+    });
+    return code ?? "";
+  }
+  // Goes to an address as someone who holds no session there, and gives
+  // what the browser is told.
+  async function visit(url: string, headers: Record<string, string> = {}) {
+    return told(
+      await get(url, { as: null, headers: { ...VISIT, ...headers } }),
+    );
+  }
+  // Brings back what a browser kept and the code it was given.
+  async function back(cookie: string | undefined, query: string) {
+    const headers = { ...RETURN, ...(cookie === undefined ? {} : { cookie }) };
+    return told(
+      await get(`${SITE}${PASS_RETURN}${query}`, { as: null, headers }),
+    );
+  }
+  return { get, upload, reported, session, passFor, visit, back };
+}
+
+// What a browser says when someone goes to an address.
+const VISIT = {
+  "sec-fetch-mode": "navigate",
+  "sec-fetch-dest": "document",
+  "sec-fetch-site": "none",
+};
+
+// What a browser says when the application sends it back.
+const RETURN = { ...VISIT, "sec-fetch-site": "cross-site" };
+
+const PASS_RETURN = "/.draftbox/pass";
+
+// What every cookie that is kept carries, in any order.
+const KEPT = ["HttpOnly", "Path=/", "SameSite=Lax", "Secure"];
+
+// What tells a browser to forget what it left with for the challenge an
+// address carries, in any order.
+function forget(location: string | null) {
+  const challenge = new URL(location ?? "").searchParams.get("challenge");
+  return ["Max-Age=0", "Path=/", "Secure", `__Host-pass-${challenge}=`];
+}
+
+// What a browser keeps when it leaves with a verifier for an address.
+function leaving(verifier: string, wanted: string) {
+  const challenge = createHash("sha256").update(verifier).digest("hex");
+  const address = Buffer.from(wanted).toString("base64url");
+  return `__Host-pass-${challenge}=${verifier}.${address}`;
+}
+
+const { "cache-control": _, ...PASSING_HEADERS } = PROTOTYPE_HEADERS;
+
+function told(response: Response) {
+  const cookies = response.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split("; ").sort());
+  // The name and value of the cookie of a name that the answer sets.
+  const kept = (name: string) =>
+    cookies.flat().find((part) => part.startsWith(name));
+  return {
+    status: response.status,
+    location: response.headers.get("location"),
+    cache: response.headers.get("cache-control"),
+    headers: Object.fromEntries(response.headers),
+    cookies,
+    kept,
+    // The name and value of what the browser keeps when it leaves.
+    left: () => kept("__Host-pass-") ?? "",
+  };
 }
 
 describe("a prototype's site", () => {
@@ -369,5 +472,284 @@ describe("a prototype's site", () => {
     expect(Object.fromEntries(response.headers)).toMatchObject(
       PROTOTYPE_HEADERS,
     );
+  });
+});
+
+describe("coming to a prototype without a session", () => {
+  test("sends who visits to the application for a pass, with a verifier and the address to keep for eleven minutes", async () => {
+    const { visit } = await setup();
+
+    const sent = await visit(`${SITE}/styles/caf%C3%A9.css?v=1.2&a=b`);
+
+    const [name = "", value = ""] = sent.left().split("=");
+    const [verifier = "", address = ""] = value.split(".");
+    const challenge = createHash("sha256").update(verifier).digest("hex");
+    expect(sent).toMatchObject({
+      status: 303,
+      location: `${APP}/pass?prototype=${hero.id}&challenge=${challenge}`,
+      cache: "no-store",
+    });
+    expect(sent.headers).toMatchObject(PASSING_HEADERS);
+    expect(name).toBe(`__Host-pass-${challenge}`);
+    expect(Buffer.from(verifier, "base64url")).toHaveLength(32);
+    expect(Buffer.from(address, "base64url").toString()).toBe(
+      "/styles/caf%C3%A9.css?v=1.2&a=b",
+    );
+    expect(sent.cookies).toHaveLength(1);
+    expect(sent.cookies[0]).toHaveLength(KEPT.length + 2);
+    expect(sent.cookies[0]).toEqual(
+      expect.arrayContaining([...KEPT, "Max-Age=660"]),
+    );
+  });
+
+  test("sends who visits with a session that does not stand", async () => {
+    const { visit, session } = await setup();
+
+    const sent = await visit(`${SITE}/`, {
+      cookie: await session.cookieAt(pricing.id, owner),
+    });
+
+    expect(sent.status).toBe(303);
+  });
+
+  test.each([
+    ["a page that loads a part of itself", { "sec-fetch-dest": "image" }],
+    ["a frame", { "sec-fetch-dest": "iframe" }],
+    ["a script that asks", { "sec-fetch-mode": "cors" }],
+  ])("refuses %s, and sends it nowhere", async (_, headers) => {
+    const { visit } = await setup();
+
+    const refused = await visit(`${SITE}/`, headers);
+
+    expect(refused).toMatchObject({ status: 401, location: null, cookies: [] });
+    expect(refused.headers).toMatchObject(PROTOTYPE_HEADERS);
+  });
+
+  test("refuses a visit that only asks for the headers", async () => {
+    const { get } = await setup();
+
+    const refused = await get(`${SITE}/`, {
+      as: null,
+      method: "HEAD",
+      headers: VISIT,
+    });
+
+    expect(refused.status).toBe(401);
+  });
+
+  test("brings back to an address of 512 characters, and to the entry page from a longer one", async () => {
+    const { visit } = await setup();
+    const longest = `/${"a".repeat(507)}?b=c`;
+    const address = (wanted: string) =>
+      Buffer.from(wanted).toString("base64url");
+
+    const kept = await visit(`${SITE}${longest}`);
+    const dropped = await visit(`${SITE}${longest}d`);
+
+    expect(kept.left().split(".")[1]).toBe(address(longest));
+    expect(dropped.left().split(".")[1]).toBe(address("/"));
+  });
+
+  test("gives who brings the pass back a session for a week, sends them where they were going and serves them", async () => {
+    const { get, upload, visit, back, passFor } = await setup();
+    upload();
+    const sent = await visit(`${SITE}/index.html?a=1.2`);
+    const code = await passFor(owner, sent.location ?? "");
+
+    const returned = await back(sent.left(), `?code=${code}`);
+    const served = await get(returned.location ?? "", {
+      as: null,
+      headers: { cookie: returned.kept("__Host-prototype-session=") ?? "" },
+    });
+
+    expect(returned).toMatchObject({
+      status: 303,
+      location: `${SITE}/index.html?a=1.2`,
+      cache: "no-store",
+    });
+    expect(returned.headers).toMatchObject(PASSING_HEADERS);
+    const [forgotten, session] = returned.cookies;
+    expect(returned.cookies).toHaveLength(2);
+    expect(forgotten).toEqual(forget(sent.location));
+    expect(session).toHaveLength(KEPT.length + 2);
+    expect(session).toEqual(
+      expect.arrayContaining([
+        ...KEPT,
+        "Max-Age=604800",
+        expect.stringMatching(/^__Host-prototype-session=.+$/),
+      ]),
+    );
+    expect(served.status).toBe(200);
+    expect(await served.text()).toBe(HOME);
+  });
+
+  test("brings each of two pages opened at once back to its own address", async () => {
+    const { visit, back, passFor } = await setup();
+    const first = await visit(`${SITE}/index.html`);
+    const second = await visit(`${SITE}/styles/`);
+    const both = `${first.left()}; ${second.left()}`;
+
+    const firstBack = await back(
+      both,
+      `?code=${await passFor(owner, first.location ?? "")}`,
+    );
+    const secondBack = await back(
+      both,
+      `?code=${await passFor(owner, second.location ?? "")}`,
+    );
+
+    expect(firstBack.location).toBe(`${SITE}/index.html`);
+    expect(firstBack.cookies[0]).toEqual(forget(first.location));
+    expect(secondBack.location).toBe(`${SITE}/styles/`);
+    expect(secondBack.cookies[0]).toEqual(forget(second.location));
+  });
+
+  test("takes a pass once", async () => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const code = await passFor(owner, sent.location ?? "");
+    await back(sent.left(), `?code=${code}`);
+
+    const again = await back(sent.left(), `?code=${code}`);
+
+    expect(again.status).toBe(400);
+  });
+
+  test.each<[string, (code: string) => string, boolean]>([
+    ["no code", () => "", true],
+    ["a code that is none", () => "?code=x", true],
+    ["a code that no pass has", () => `?code=${"a".repeat(43)}`, true],
+    ["its code twice", (code) => `?code=${code}&code=${code}`, true],
+    ["its code after an empty one", (code) => `?code=&code=${code}`, true],
+    ["nothing kept from the visit", (code) => `?code=${code}`, false],
+  ])(
+    "refuses who comes back with %s, and sends them nowhere",
+    async (_, query, keeps) => {
+      const { visit, back, passFor } = await setup();
+      const sent = await visit(`${SITE}/`);
+      const code = await passFor(owner, sent.location ?? "");
+
+      const refused = await back(keeps ? sent.left() : undefined, query(code));
+
+      expect(refused).toMatchObject({
+        status: 400,
+        location: null,
+        cache: "no-store",
+        cookies: [],
+      });
+      expect(refused.headers).toMatchObject(PASSING_HEADERS);
+    },
+  );
+
+  test("takes no pass that was brought back once without what the browser kept", async () => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const code = await passFor(owner, sent.location ?? "");
+    await back(undefined, `?code=${code}`);
+
+    const again = await back(sent.left(), `?code=${code}`);
+
+    expect(again.status).toBe(400);
+  });
+
+  test("refuses the pass of a visit to the browser of another", async () => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const other = await visit(`${SITE}/`);
+    const code = await passFor(owner, sent.location ?? "");
+
+    const refused = await back(other.left(), `?code=${code}`);
+
+    expect(refused).toMatchObject({ status: 400, cookies: [] });
+  });
+
+  test("refuses a browser that kept another verifier under the name of the visit", async () => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const other = await visit(`${SITE}/`);
+    const code = await passFor(owner, sent.location ?? "");
+    const [name] = sent.left().split("=");
+    const [, value] = other.left().split("=");
+
+    const refused = await back(`${name}=${value}`, `?code=${code}`);
+
+    expect(refused.status).toBe(400);
+  });
+
+  test("answers not found to who may not view the prototype", async () => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const code = await passFor(stranger, sent.location ?? "");
+
+    const refused = await back(sent.left(), `?code=${code}`);
+
+    expect(refused).toMatchObject({
+      status: 404,
+      location: null,
+      cache: "no-store",
+      cookies: [],
+    });
+  });
+
+  test.each([
+    ["an address that is no path", "evil.example"],
+    ["an address that only holds a path", "evil.example/"],
+    ["an address with a line break", "/a\r\nb"],
+    ["an address with a space", "/a b"],
+    ["no address", ""],
+  ])("refuses who comes back having kept %s", async (_, wanted) => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const code = await passFor(owner, sent.location ?? "");
+    const [verifier = ""] = sent.left().split("=")[1]?.split(".") ?? [];
+
+    const refused = await back(leaving(verifier, wanted), `?code=${code}`);
+
+    expect(refused.status).toBe(400);
+  });
+
+  test.each([
+    ["no dot", (kept: string) => kept.replace(".", "")],
+    ["a verifier that is none", (kept: string) => kept.replace("=", "=x")],
+    ["what it kept twice", (kept: string) => `${kept}; ${kept}`],
+  ])("refuses who comes back having kept %s", async (_, spoil) => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const code = await passFor(owner, sent.location ?? "");
+
+    const refused = await back(spoil(sent.left()), `?code=${code}`);
+
+    expect(refused.status).toBe(400);
+  });
+
+  test("stays at the prototype's address, whatever address the browser kept", async () => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const code = await passFor(owner, sent.location ?? "");
+    const [verifier = ""] = sent.left().split("=")[1]?.split(".") ?? [];
+
+    const returned = await back(
+      leaving(verifier, "//evil.example/"),
+      `?code=${code}`,
+    );
+
+    expect(returned.location).toBe(`${SITE}//evil.example/`);
+    expect(new URL(returned.location ?? "").origin).toBe(SITE);
+  });
+
+  test("takes no pass from a request that only asks for the headers", async () => {
+    const { get, visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const code = await passFor(owner, sent.location ?? "");
+
+    const head = await get(`${SITE}${PASS_RETURN}?code=${code}`, {
+      as: null,
+      method: "HEAD",
+      headers: { ...RETURN, cookie: sent.left() },
+    });
+    const returned = await back(sent.left(), `?code=${code}`);
+
+    expect(head.status).toBe(401);
+    expect(returned.status).toBe(303);
   });
 });

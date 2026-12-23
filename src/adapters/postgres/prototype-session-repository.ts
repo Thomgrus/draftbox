@@ -20,7 +20,16 @@ export function postgresPrototypeSessionRepository(
           .for("key share");
         if (held === undefined)
           return { ok: false, error: "session-not-found" };
-        await transaction.insert(prototypeSessions).values({ id, ...session });
+        await transaction
+          .insert(prototypeSessions)
+          .values({ id, ...session })
+          .onConflictDoUpdate({
+            target: [
+              prototypeSessions.sessionId,
+              prototypeSessions.prototypeId,
+            ],
+            set: { id },
+          });
         return { ok: true, value: undefined };
       }, LOCK_THEN_READ);
     },

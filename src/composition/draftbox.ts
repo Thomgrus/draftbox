@@ -2,6 +2,8 @@ import { httpApp } from "../adapters/http/app.ts";
 import { systemClock } from "../adapters/system/clock.ts";
 import { randomIds } from "../adapters/system/random-ids.ts";
 import {
+  randomPassCodes,
+  randomPassVerifiers,
   randomPrototypeSessionTokens,
   randomSessionTokens,
 } from "../adapters/system/session-tokens.ts";
@@ -11,8 +13,10 @@ import { createSpace } from "../application/create-space.ts";
 import { grantAccess } from "../application/grant-access.ts";
 import { listMySpaces } from "../application/list-my-spaces.ts";
 import { listSpacePrototypes } from "../application/list-space-prototypes.ts";
+import { beginPass, issuePass, redeemPass } from "../application/pass.ts";
 import type {
   IdentityProvider,
+  PassRepository,
   PrototypeFileStore,
   PrototypeRepository,
   PrototypeSessionRepository,
@@ -44,6 +48,7 @@ export function draftbox(
     readonly files: PrototypeFileStore;
     readonly sessions: SessionRepository;
     readonly prototypeSessions: PrototypeSessionRepository;
+    readonly passes: PassRepository;
     readonly identity: IdentityProvider;
     readonly report: (error: unknown) => void;
   },
@@ -54,6 +59,8 @@ export function draftbox(
     ids: randomIds,
     tokens: randomSessionTokens,
     prototypeTokens: randomPrototypeSessionTokens,
+    codes: randomPassCodes,
+    verifiers: randomPassVerifiers,
     creators: { includes: (email: Email) => config.creators.has(email) },
   };
   return httpApp({
@@ -63,6 +70,9 @@ export function draftbox(
     closeSession: closeSession(deps),
     beginSignIn: beginSignIn(deps),
     completeSignIn: completeSignIn(deps),
+    beginPass: beginPass(deps),
+    issuePass: issuePass(deps),
+    redeemPass: redeemPass(deps),
     origin: config.origin,
     prototypesDomain: config.prototypesDomain,
     createSpace: createSpace(deps),

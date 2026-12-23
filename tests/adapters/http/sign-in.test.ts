@@ -1,15 +1,21 @@
 import { describe, expect, test } from "vitest";
 import { signInPages } from "../../../src/adapters/http/sign-in.ts";
-import { randomSessionTokens } from "../../../src/adapters/system/session-tokens.ts";
+import {
+  randomPassCodes,
+  randomSessionTokens,
+} from "../../../src/adapters/system/session-tokens.ts";
+import { issuePass } from "../../../src/application/pass.ts";
 import { resolveSession } from "../../../src/application/resolve-session.ts";
 import {
   beginSignIn,
   completeSignIn,
 } from "../../../src/application/sign-in.ts";
+import { parsePassCode } from "../../../src/domain/pass.ts";
 import { parseSessionToken } from "../../../src/domain/session.ts";
 import { inMemoryIdentityProvider } from "../../application/in-memory-identity-provider.ts";
 import { inMemoryStore } from "../../application/in-memory-store.ts";
 import { signIn } from "../../signed-in.ts";
+import { present, unwrap } from "../../unwrap.ts";
 import { APPLICATION_HEADERS } from "./expected-headers.ts";
 
 const ORIGIN = "https://draftbox.example";
@@ -20,6 +26,18 @@ const owner = "owner@example.com";
 // order: the cookie emptied and already expired, with the path and the
 // encryption its name demands.
 const FORGET = ["Max-Age=0", "Path=/", "Secure", "__Host-sign-in="];
+
+// The same for the pass that was wanted before the sign-in.
+const FORGET_WANTED = ["Max-Age=0", "Path=/", "Secure", "__Host-pass-wanted="];
+
+// What every return from the identity provider has the browser forget.
+const FORGOTTEN = [FORGET, FORGET_WANTED];
+
+const PROTOTYPES = "prototypes.example";
+const HERO = "p1aaaaaaaaaa";
+const CHALLENGE = "c".repeat(64);
+const ASKED = `/pass?prototype=${HERO}&challenge=${CHALLENGE}`;
+const WANTED = `__Host-pass-wanted=${HERO}.${CHALLENGE}`;
 
 // What every cookie that is kept carries, in any order: out of the reach of
 // scripts, over encryption only, for the whole host, and sent along when
@@ -36,12 +54,16 @@ function setup(overrides: Overrides = {}) {
     ...store,
     identity: identity.provider,
     tokens: randomSessionTokens,
+    codes: randomPassCodes,
     clock,
   };
   const reported: unknown[] = [];
   const pages = signInPages({
     beginSignIn: beginSignIn(deps),
     completeSignIn: completeSignIn(deps),
+    issuePass: issuePass(deps),
+    origin: ORIGIN,
+    prototypesDomain: PROTOTYPES,
     report: (error) => reported.push(error),
     ...overrides,
   });
@@ -79,10 +101,17 @@ function setup(overrides: Overrides = {}) {
     const token = tokenOf(pair);
     return token === undefined ? undefined : resolve.execute({ token });
   }
+  // The pass whose code the address a browser was sent to carries, taken
+  // from storage.
+  async function passAt(location: string | null) {
+    const code = new URL(location ?? "").searchParams.get("code") ?? "";
+    return store.passes.take(randomPassCodes.idOf(unwrap(parsePassCode(code))));
+  }
   return {
     get,
     begun,
     who,
+    passAt,
     reported,
     prove: identity.prove,
     decline: identity.decline,
@@ -134,8 +163,7 @@ describe("signing in", () => {
       headers: expect.objectContaining(APPLICATION_HEADERS),
       body: "",
     });
-    const [session, forgotten] = returned.cookies;
-    expect(returned.cookies).toHaveLength(2);
+    const [session, ...forgotten] = returned.cookies;
     expect(session).toHaveLength(KEPT.length + 2);
     expect(session).toEqual(
       expect.arrayContaining([
@@ -144,7 +172,7 @@ describe("signing in", () => {
         expect.stringMatching(/^__Host-session=.+$/),
       ]),
     );
-    expect(forgotten).toEqual(FORGET);
+    expect(forgotten).toEqual(FORGOTTEN);
     expect(await who(session)).toBe(guest);
   });
 
@@ -177,7 +205,7 @@ describe("signing in", () => {
       headers: expect.objectContaining(APPLICATION_HEADERS),
       body: "",
     });
-    expect(returned.cookies).toEqual([FORGET]);
+    expect(returned.cookies).toEqual(FORGOTTEN);
   });
 
   test.each([
@@ -193,7 +221,7 @@ describe("signing in", () => {
     const returned = await get(`/sign-in/callback?${back}`, spoil(cookie));
 
     expect(returned).toMatchObject({ status: 400, location: null });
-    expect(returned.cookies).toEqual([FORGET]);
+    expect(returned.cookies).toEqual(FORGOTTEN);
   });
 
   test("reports a sign-in that fails, answers with an error and has the browser forget the transaction", async () => {
@@ -214,7 +242,7 @@ describe("signing in", () => {
       body: "",
       cache: "no-store",
     });
-    expect(returned.cookies).toEqual([FORGET]);
+    expect(returned.cookies).toEqual(FORGOTTEN);
     expect(reported).toEqual([failure]);
   });
 
@@ -250,5 +278,136 @@ describe("signing in", () => {
       body: "",
       cache: "no-store",
     });
+  });
+});
+
+describe("asking for a pass", () => {
+  test("sends who is signed in back to the prototype's address with the code of a pass for their session", async () => {
+    const { get, passAt, session } = setup({
+      origin: "https://draftbox.example:8443",
+    });
+    const cookie = await session.cookie(guest);
+
+    const sent = await get(ASKED, cookie);
+
+    expect(sent).toMatchObject({
+      status: 303,
+      location: expect.stringMatching(
+        new RegExp(
+          `^https://${HERO}\\.prototypes\\.example:8443/\\.draftbox/pass\\?code=[\\w-]{43}$`,
+        ),
+      ),
+      cache: "no-store",
+      cookies: [],
+      body: "",
+    });
+    expect(sent.headers).toMatchObject(APPLICATION_HEADERS);
+    expect(await passAt(sent.location)).toMatchObject({
+      sessionId: randomSessionTokens.idOf(present(tokenOf(cookie))),
+      prototypeId: HERO,
+      challenge: CHALLENGE,
+    });
+  });
+
+  test.each([
+    ["no session", () => undefined],
+    ["a session that is over", () => `__Host-session=${"a".repeat(43)}`],
+  ])(
+    "sends who has %s to sign in, with the pass they want to keep for ten minutes",
+    async (_, cookie) => {
+      const { get } = setup();
+
+      const sent = await get(ASKED, cookie());
+
+      expect(sent).toMatchObject({
+        status: 303,
+        location: "/sign-in",
+        cache: "no-store",
+      });
+      expect(sent.cookies).toHaveLength(1);
+      expect(sent.cookies[0]).toHaveLength(KEPT.length + 2);
+      expect(sent.cookies[0]).toEqual(
+        expect.arrayContaining([...KEPT, "Max-Age=600", WANTED]),
+      );
+    },
+  );
+
+  test.each([
+    ["no prototype", `/pass?challenge=${CHALLENGE}`],
+    ["a prototype that is none", `/pass?prototype=x&challenge=${CHALLENGE}`],
+    ["no challenge", `/pass?prototype=${HERO}`],
+    ["a challenge that is none", `/pass?prototype=${HERO}&challenge=x`],
+    ["its prototype twice", `${ASKED}&prototype=${HERO}`],
+    ["its challenge twice", `${ASKED}&challenge=${CHALLENGE}`],
+  ])("refuses who asks with %s", async (_, asked) => {
+    const { get, session } = setup();
+
+    const refused = await get(asked, await session.cookie(guest));
+
+    expect(refused).toMatchObject({ status: 400, location: null, cookies: [] });
+  });
+
+  test("gives who has just signed in the pass they wanted, and has the browser forget it", async () => {
+    const { get, begun, prove, who, passAt } = setup();
+    const { url, cookie } = await begun();
+    const back = await prove(url, { email: guest });
+
+    const returned = await get(
+      `/sign-in/callback?${back}`,
+      `${cookie}; ${WANTED}`,
+    );
+
+    const [session, ...forgotten] = returned.cookies;
+    const token = tokenOf(
+      session?.find((part) => part.startsWith("__Host-session=")),
+    );
+    expect(returned.status).toBe(303);
+    expect(returned.location).toMatch(
+      new RegExp(`^https://${HERO}\\.prototypes\\.example/\\.draftbox/pass\\?`),
+    );
+    expect(forgotten).toEqual(FORGOTTEN);
+    expect(await who(session)).toBe(guest);
+    expect(await passAt(returned.location)).toMatchObject({
+      sessionId: randomSessionTokens.idOf(present(token)),
+      prototypeId: HERO,
+      challenge: CHALLENGE,
+    });
+  });
+
+  test.each([
+    ["a prototype that is none", `x.${CHALLENGE}`],
+    ["a challenge that is none", `${HERO}.x`],
+    ["a challenge and more", `${HERO}.${CHALLENGE}.x`],
+    ["no dot", `${HERO}${CHALLENGE}`],
+    ["a dot first", `.${HERO}.${CHALLENGE}`],
+  ])(
+    "sends who has just signed in to the application when they kept %s",
+    async (_, wanted) => {
+      const { get, begun, prove } = setup();
+      const { url, cookie } = await begun();
+      const back = await prove(url, { email: guest });
+
+      const returned = await get(
+        `/sign-in/callback?${back}`,
+        `${cookie}; __Host-pass-wanted=${wanted}`,
+      );
+
+      expect(returned).toMatchObject({ status: 303, location: "/" });
+    },
+  );
+
+  test("sends who has just signed in to the application when no pass is issued", async () => {
+    const { get, begun, prove } = setup({
+      issuePass: { execute: async () => undefined },
+    });
+    const { url, cookie } = await begun();
+    const back = await prove(url, { email: guest });
+
+    const returned = await get(
+      `/sign-in/callback?${back}`,
+      `${cookie}; ${WANTED}`,
+    );
+
+    expect(returned).toMatchObject({ status: 303, location: "/" });
   });
 });
