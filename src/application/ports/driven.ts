@@ -2,7 +2,12 @@ import type { Role, SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import type { Email } from "../../domain/email.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
-import type { Session, SessionId, SessionToken } from "../../domain/session.ts";
+import type {
+  PrototypeSession,
+  Session,
+  SessionId,
+  SessionToken,
+} from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 import type { SignInStart, SignInTransaction } from "./sign-in.ts";
@@ -119,6 +124,15 @@ export interface SessionRepository {
     readonly openedAt: Date;
     readonly lastSeenAt: Date;
   }): Promise<void>;
+}
+
+export interface PrototypeSessionRepository {
+  // Rejects when a prototype session already has this id, and keeps that
+  // one. Rejects when the session it depends on or its prototype is not
+  // stored.
+  insert(id: SessionId, session: PrototypeSession): Promise<void>;
+  // None once the session it depended on is deleted.
+  find(id: SessionId): Promise<PrototypeSession | undefined>;
 }
 
 export interface SessionTokens {

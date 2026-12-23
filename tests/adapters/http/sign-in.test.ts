@@ -86,7 +86,7 @@ function setup(overrides: Overrides = {}) {
     reported,
     prove: identity.prove,
     decline: identity.decline,
-    session: signIn(store.sessions, clock),
+    session: signIn(store, clock),
   };
 }
 

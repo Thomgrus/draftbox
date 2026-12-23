@@ -12,6 +12,7 @@ import type {
   IdentityProvider,
   PrototypeFileStore,
   PrototypeRepository,
+  PrototypeSessionRepository,
   PrototypeVersionRepository,
   SessionRepository,
   SpaceAccessRepository,
@@ -19,7 +20,10 @@ import type {
 } from "../application/ports/driven.ts";
 import { prepareVersion } from "../application/prepare-version.ts";
 import { publishVersion } from "../application/publish-version.ts";
-import { resolveSession } from "../application/resolve-session.ts";
+import {
+  resolvePrototypeSession,
+  resolveSession,
+} from "../application/resolve-session.ts";
 import { revokeAccess } from "../application/revoke-access.ts";
 import { servePrototypeFile } from "../application/serve-prototype-file.ts";
 import { beginSignIn, completeSignIn } from "../application/sign-in.ts";
@@ -36,6 +40,7 @@ export function draftbox(
     readonly versions: PrototypeVersionRepository;
     readonly files: PrototypeFileStore;
     readonly sessions: SessionRepository;
+    readonly prototypeSessions: PrototypeSessionRepository;
     readonly identity: IdentityProvider;
     readonly report: (error: unknown) => void;
   },
@@ -50,6 +55,7 @@ export function draftbox(
   return httpApp({
     report: adapters.report,
     resolveSession: resolveSession(deps),
+    resolvePrototypeSession: resolvePrototypeSession(deps),
     closeSession: closeSession(deps),
     beginSignIn: beginSignIn(deps),
     completeSignIn: completeSignIn(deps),

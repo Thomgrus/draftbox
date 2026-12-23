@@ -1,4 +1,7 @@
-import type { ServePrototypeFile } from "../../application/ports/driving.ts";
+import type {
+  ResolvePrototypeSession,
+  ServePrototypeFile,
+} from "../../application/ports/driving.ts";
 import { httpApi } from "./api.ts";
 import { signInPages } from "./sign-in.ts";
 import { prototypeSite } from "./site.ts";
@@ -11,6 +14,7 @@ export function httpApp(
   deps: Parameters<typeof httpApi>[0] &
     Parameters<typeof signInPages>[0] & {
       readonly servePrototypeFile: ServePrototypeFile;
+      readonly resolvePrototypeSession: ResolvePrototypeSession;
       readonly prototypesDomain: string;
     },
 ): (request: Request) => Promise<Response> {

@@ -1,5 +1,6 @@
 import type {
   PrototypeRepository,
+  PrototypeSessionRepository,
   PrototypeVersionRepository,
   SessionRepository,
   SpaceAccessRepository,
@@ -25,6 +26,7 @@ export type Store = {
   readonly prototypes: PrototypeRepository;
   readonly versions: PrototypeVersionRepository;
   readonly sessions: SessionRepository;
+  readonly prototypeSessions: PrototypeSessionRepository;
 };
 
 // Hands over a storage that holds nothing.

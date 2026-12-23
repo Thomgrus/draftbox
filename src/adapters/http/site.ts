@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import type {
-  ResolveSession,
+  ResolvePrototypeSession,
   ServePrototypeFile,
 } from "../../application/ports/driving.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import { prototypeHeaders } from "./secure-headers.ts";
-import { signedIn } from "./session-cookie.ts";
+import { presentedPrototypeToken } from "./session-cookie.ts";
 
 const METHODS = ["GET", "HEAD"];
 
@@ -49,12 +49,17 @@ function hasAlready(request: Request, etag: string): boolean {
 // domain, to who may view it.
 export function prototypeSite(deps: {
   readonly servePrototypeFile: ServePrototypeFile;
-  readonly resolveSession: ResolveSession;
+  readonly resolvePrototypeSession: ResolvePrototypeSession;
   readonly domain: string;
   readonly report: (error: unknown) => void;
 }): (request: Request) => Promise<Response> {
   async function serve(request: Request, prototypeId: PrototypeId) {
-    const viewer = await signedIn(request, deps.resolveSession);
+    const token = presentedPrototypeToken(request);
+    if (token === undefined) return refusal(401);
+    const viewer = await deps.resolvePrototypeSession.execute({
+      token,
+      prototypeId,
+    });
     if (viewer === undefined) return refusal(401);
     const url = new URL(request.url);
     let path: string;

@@ -178,7 +178,18 @@ export interface ResolveSession {
   execute(query: { readonly token: SessionToken }): Promise<Email | undefined>;
 }
 
-// Ends the session of a token, which then stands for no one.
+// Who a token stands for at the address of a prototype, or undefined when
+// no prototype session has it, when its prototype session is for another
+// prototype, or when the session that one depends on is over.
+export interface ResolvePrototypeSession {
+  execute(query: {
+    readonly token: SessionToken;
+    readonly prototypeId: PrototypeId;
+  }): Promise<Email | undefined>;
+}
+
+// Ends the session of a token, which then stands for no one, and the
+// prototype sessions that depend on it.
 export interface CloseSession {
   execute(command: { readonly token: SessionToken }): Promise<void>;
 }

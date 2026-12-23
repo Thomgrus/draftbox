@@ -1,6 +1,7 @@
 import type { Brand } from "./brand.ts";
 import type { Email } from "./email.ts";
 import { LIMITS } from "./limits.ts";
+import type { PrototypeId } from "./prototype.ts";
 import type { Result } from "./result.ts";
 
 // What a browser holds to prove a session: 32 random bytes, in base64url.
@@ -43,6 +44,15 @@ export type Session = {
   readonly email: Email;
   readonly openedAt: Date;
   readonly lastSeenAt: Date;
+};
+
+// A session at the address of one prototype, where a browser does not show
+// what it holds for the application. It stands for who holds the session
+// it depends on, for as long as that one lasts and for that prototype
+// alone.
+export type PrototypeSession = {
+  readonly sessionId: SessionId;
+  readonly prototypeId: PrototypeId;
 };
 
 export function openSession(email: Email, now: Date): Session {

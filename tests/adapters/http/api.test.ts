@@ -48,7 +48,7 @@ function setup(overrides: Overrides = {}) {
     },
   };
   const reported: unknown[] = [];
-  const session = signIn(store.sessions, clock);
+  const session = signIn(store, clock);
   const api = httpApi({
     resolveSession: session.resolveSession,
     closeSession: session.closeSession,

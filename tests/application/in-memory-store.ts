@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type {
   PrototypeFileStore,
   PrototypeRepository,
+  PrototypeSessionRepository,
   PrototypeVersionRepository,
   SessionRepository,
   SpaceAccessRepository,
@@ -15,7 +16,11 @@ import {
   type SpaceAccess,
 } from "../../src/domain/access.ts";
 import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
-import type { Session, SessionId } from "../../src/domain/session.ts";
+import type {
+  PrototypeSession,
+  Session,
+  SessionId,
+} from "../../src/domain/session.ts";
 import type { Space, SpaceSlug } from "../../src/domain/space.ts";
 import type { PrototypeVersion } from "../../src/domain/version.ts";
 
@@ -36,6 +41,7 @@ export function inMemoryStore(
   readonly files: PrototypeFileStore;
   readonly versions: PrototypeVersionRepository;
   readonly sessions: SessionRepository;
+  readonly prototypeSessions: PrototypeSessionRepository;
   // Stands for the browser sending one content to storage, which works out
   // the hash and the size itself.
   readonly upload: (
@@ -56,6 +62,7 @@ export function inMemoryStore(
     `${prototypeId}/${hash}/${size}`;
   const latestVersions = new Map<PrototypeId, PrototypeVersion>();
   const sessions = new Map<SessionId, Session>();
+  const prototypeSessions = new Map<SessionId, PrototypeSession>();
   return {
     spaces: {
       async insert(space, owner, mayFound) {
@@ -159,6 +166,24 @@ export function inMemoryStore(
             sessions.delete(id);
           }
         }
+      },
+    },
+    prototypeSessions: {
+      async insert(id, session) {
+        if (prototypeSessions.has(id)) throw new Error("session id taken");
+        if (!sessions.has(session.sessionId)) {
+          throw new Error("session not stored");
+        }
+        if (!prototypes.some((p) => p.id === session.prototypeId)) {
+          throw new Error("prototype not stored");
+        }
+        prototypeSessions.set(id, session);
+      },
+      async find(id) {
+        const session = prototypeSessions.get(id);
+        return session !== undefined && sessions.has(session.sessionId)
+          ? session
+          : undefined;
       },
     },
     upload(prototypeId, content, bytes = new Uint8Array(content.size)) {

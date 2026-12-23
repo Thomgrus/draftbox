@@ -14,6 +14,7 @@ import { parseSessionToken, type SessionToken } from "../../domain/session.ts";
 // it.
 const SESSION = "__Host-session";
 const SIGN_IN = "__Host-sign-in";
+const PROTOTYPE_SESSION = "__Host-prototype-session";
 
 // Kept from scripts. Sent when a link followed elsewhere brings the browser
 // here, as the identity provider does and as a link to the application
@@ -74,6 +75,13 @@ function shown<T>(
 // The session token the request shows, if it shows one.
 export function presentedToken(request: Request): SessionToken | undefined {
   return shown(request, SESSION, parseSessionToken);
+}
+
+// The prototype session token the request shows, if it shows one.
+export function presentedPrototypeToken(
+  request: Request,
+): SessionToken | undefined {
+  return shown(request, PROTOTYPE_SESSION, parseSessionToken);
 }
 
 // The transaction of the sign-in the request shows, if it shows one.

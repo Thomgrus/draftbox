@@ -5,7 +5,7 @@ import { servePrototypeFile } from "../../../src/application/serve-prototype-fil
 import { foundSpaceAccess } from "../../../src/domain/access.ts";
 import { parseManifest, versionAfter } from "../../../src/domain/version.ts";
 import { inMemoryStore } from "../../application/in-memory-store.ts";
-import { hero, landing, owner } from "../../contracts/store.ts";
+import { hero, landing, owner, pricing } from "../../contracts/store.ts";
 import { signIn } from "../../signed-in.ts";
 import { unwrap } from "../../unwrap.ts";
 import { PROTOTYPE_HEADERS } from "./expected-headers.ts";
@@ -36,7 +36,7 @@ type Overrides = Partial<Parameters<typeof prototypeSite>[0]>;
 async function setup(overrides: Overrides = {}) {
   const store = inMemoryStore({
     spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
-    prototypes: [hero],
+    prototypes: [hero, pricing],
   });
   await store.versions.publish(hero.id, (latest) =>
     versionAfter(latest, {
@@ -46,17 +46,18 @@ async function setup(overrides: Overrides = {}) {
     }),
   );
   const reported: unknown[] = [];
-  const session = signIn(store.sessions, systemClock);
+  const session = signIn(store, systemClock);
   const site = prototypeSite({
     servePrototypeFile: servePrototypeFile(store),
-    resolveSession: session.resolveSession,
+    resolvePrototypeSession: session.resolvePrototypeSession,
     domain: DOMAIN,
     report: (error) => reported.push(error),
     ...overrides,
   });
   async function get(url: string, options: Call = {}) {
     const { as = owner, method = "GET", headers = {} } = options;
-    const cookie = as === null ? {} : { cookie: await session.cookie(as) };
+    const cookie =
+      as === null ? {} : { cookie: await session.cookieAt(hero.id, as) };
     return site(
       new Request(url, { method, headers: { ...cookie, ...headers } }),
     );
@@ -68,7 +69,7 @@ async function setup(overrides: Overrides = {}) {
     store.upload(hero.id, home, encoder.encode(HOME));
     store.upload(hero.id, style, encoder.encode(STYLE));
   }
-  return { get, upload, reported };
+  return { get, upload, reported, session };
 }
 
 describe("a prototype's site", () => {
@@ -173,7 +174,6 @@ describe("a prototype's site", () => {
       `https://${hero.id}.draftbox.invalid/`,
     ],
     ["a domain that only ends like ours", `https://${hero.id}.x${DOMAIN}/`],
-    ["a prototype that does not exist", `https://p9aaaaaaaaaa.${DOMAIN}/`],
   ])("answers %s with not found", async (_, url) => {
     const { get, upload } = await setup();
     upload();
@@ -183,6 +183,15 @@ describe("a prototype's site", () => {
     expect(response.status).toBe(404);
     expect(await response.text()).toBe("");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  test("does not tell a prototype that does not exist from one never come to signed in", async () => {
+    const { get } = await setup();
+
+    const response = await get(`https://p9aaaaaaaaaa.${DOMAIN}/`);
+
+    expect(response.status).toBe(401);
+    expect(await response.text()).toBe("");
   });
 
   test("answers not found to someone who may not view the prototype, even with the tag of the file", async () => {
@@ -215,10 +224,33 @@ describe("a prototype's site", () => {
     expect(await response.text()).toBe("");
   });
 
+  test.each<[string, (session: ReturnType<typeof signIn>) => Promise<string>]>([
+    ["the application", (session) => session.cookie(owner)],
+    ["another prototype", (session) => session.cookieAt(pricing.id, owner)],
+    [
+      "the application, under the name of this one",
+      async (session) =>
+        (await session.cookie(owner)).replace(
+          "__Host-session=",
+          "__Host-prototype-session=",
+        ),
+    ],
+  ])("refuses a request that carries the session of %s", async (_, held) => {
+    const { get, upload, session } = await setup();
+    upload();
+
+    const response = await get(`${SITE}/`, {
+      as: null,
+      headers: { cookie: await held(session) },
+    });
+
+    expect(response.status).toBe(401);
+  });
+
   test("refuses a method that does not read, without asking who sends it", async () => {
     let asked = 0;
     const { get } = await setup({
-      resolveSession: {
+      resolvePrototypeSession: {
         async execute() {
           asked += 1;
           return owner;
@@ -295,7 +327,7 @@ describe("a prototype's site", () => {
     async (_, from, dest) => {
       let asked = 0;
       const { get, upload } = await setup({
-        resolveSession: {
+        resolvePrototypeSession: {
           async execute() {
             asked += 1;
             return owner;
