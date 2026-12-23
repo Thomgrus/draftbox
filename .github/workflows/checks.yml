@@ -27,7 +27,8 @@ jobs:
       - run: mise run check
 
   mutate:
-    # A push to main carries a tree that its pull request already mutated.
+    # A pull request merges only when it is up to date with main, so a push
+    # to main carries a tree that its pull request already mutated.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 45

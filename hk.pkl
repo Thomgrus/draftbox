@@ -15,8 +15,9 @@ hooks {
   }
   ["pre-push"] {
     steps {
-      // Every mutant runs on GitHub for each pull request. Here, only
-      // those that a change since the last push can have touched.
+      // A quick warning: only the mutants whose source or tests changed
+      // since the last incremental run in this clone. The proof is the
+      // run of every mutant on GitHub.
       ["mutate"] {
         check = "mise run mutate:incremental"
       }
