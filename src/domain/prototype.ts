@@ -57,10 +57,15 @@ export function parsePrototypeLabel(
 // What a URL path cannot carry as it is, a backslash, and control characters.
 const UNSERVABLE_CHARACTER = /[?#%\\\p{Cc}]/u;
 
+// The folder at the root of a prototype's address where draftbox itself
+// answers. No file of a prototype lives there.
+export const RESERVED_FOLDER = ".draftbox";
+
 // A path is stored for as long as its version and becomes part of a URL, so
 // it has one spelling only: well-formed, composed (NFC) Unicode.
 function isPrototypeFilePath(input: string): input is PrototypeFilePath {
   return (
+    input.split("/", 1)[0] !== RESERVED_FOLDER &&
     input.length <= LIMITS.prototypeFilePathLength &&
     input.isWellFormed() &&
     input === input.normalize("NFC") &&

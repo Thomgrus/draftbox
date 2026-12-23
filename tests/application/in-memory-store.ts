@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type {
+  PassRepository,
   PrototypeFileStore,
   PrototypeRepository,
   PrototypeSessionRepository,
@@ -15,6 +16,7 @@ import {
   roleOf,
   type SpaceAccess,
 } from "../../src/domain/access.ts";
+import type { Pass, PassId } from "../../src/domain/pass.ts";
 import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
 import type {
   PrototypeSession,
@@ -43,6 +45,7 @@ export function inMemoryStore(
   readonly versions: PrototypeVersionRepository;
   readonly sessions: SessionRepository;
   readonly prototypeSessions: PrototypeSessionRepository;
+  readonly passes: PassRepository;
   // Stands for the browser sending one content to storage, which works out
   // the hash and the size itself.
   readonly upload: (
@@ -64,9 +67,13 @@ export function inMemoryStore(
   const latestVersions = new Map<PrototypeId, PrototypeVersion>();
   const sessions = new Map<SessionId, Session>();
   const prototypeSessions = new Map<PrototypeSessionId, PrototypeSession>();
+  const passes = new Map<PassId, Pass>();
   // What storage does of itself when a session goes.
   function end(sessionId: SessionId) {
     sessions.delete(sessionId);
+    for (const [id, pass] of passes) {
+      if (pass.sessionId === sessionId) passes.delete(id);
+    }
     for (const [id, session] of prototypeSessions) {
       if (session.sessionId === sessionId) prototypeSessions.delete(id);
     }
@@ -181,14 +188,42 @@ export function inMemoryStore(
         if (!sessions.has(session.sessionId)) {
           return { ok: false, error: "session-not-found" };
         }
-        if (prototypeSessions.has(id)) throw new Error("session id taken");
         if (!prototypes.some((p) => p.id === session.prototypeId)) {
           throw new Error("prototype not stored");
+        }
+        const same = (held: PrototypeSession | undefined) =>
+          held?.sessionId === session.sessionId &&
+          held.prototypeId === session.prototypeId;
+        if (prototypeSessions.has(id) && !same(prototypeSessions.get(id))) {
+          throw new Error("session id taken");
+        }
+        for (const [other, held] of prototypeSessions) {
+          if (same(held)) prototypeSessions.delete(other);
         }
         prototypeSessions.set(id, session);
         return { ok: true, value: undefined };
       },
       find: async (id) => prototypeSessions.get(id),
+    },
+    passes: {
+      async insert(id, pass) {
+        if (!sessions.has(pass.sessionId)) {
+          return { ok: false, error: "session-not-found" };
+        }
+        if (passes.has(id)) throw new Error("pass id taken");
+        passes.set(id, pass);
+        return { ok: true, value: undefined };
+      },
+      async take(id) {
+        const pass = passes.get(id);
+        passes.delete(id);
+        return pass;
+      },
+      async deleteIssuedBy(at) {
+        for (const [id, pass] of passes) {
+          if (pass.issuedAt <= at) passes.delete(id);
+        }
+      },
     },
     upload(prototypeId, content, bytes = new Uint8Array(content.size)) {
       uploaded.set(keyOf(prototypeId, content), bytes);

@@ -61,6 +61,8 @@ describe("parsePrototypeFilePath", () => {
     ["accented letters in composed form", "pages/pr\u00e9sentation.html"],
     ["spaces and brackets", "blog/[slug] (draft).html"],
     ["512 characters", `${"a".repeat(507)}.html`],
+    ["the reserved folder's name further down", "pages/.draftbox/a.html"],
+    ["a name that starts like the reserved folder's", ".draftbox.html"],
   ])("accepts %s", (_, input) => {
     expect(parsePrototypeFilePath(input)).toEqual({ ok: true, value: input });
   });
@@ -68,6 +70,8 @@ describe("parsePrototypeFilePath", () => {
   test.each([
     ["an absolute path", "/index.html"],
     ["a current-directory segment", "./index.html"],
+    ["a file in the reserved folder", ".draftbox/pass"],
+    ["the reserved folder's name alone", ".draftbox"],
     ["a parent-directory segment", "../index.html"],
     ["a backslash", "assets\\site.css"],
     ["more than 512 characters", `${"a".repeat(508)}.html`],

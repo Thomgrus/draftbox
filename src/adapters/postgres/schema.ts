@@ -154,6 +154,35 @@ export const prototypeSessions = pgTable(
   },
   (table) => [
     check("prototype_sessions_id_format", sql`${table.id} ~ '^[0-9a-f]{64}$'`),
-    index("prototype_sessions_session_id").on(table.sessionId),
+    // One for each prototype a session came to. It also finds those of a
+    // session that ends.
+    unique("prototype_sessions_session_prototype").on(
+      table.sessionId,
+      table.prototypeId,
+    ),
+  ],
+);
+
+// What a browser brings from the application to the address of a prototype.
+// It ends with the session it depends on. Its prototype is whatever the
+// browser named: the application tells no one whether there is one.
+export const passes = pgTable(
+  "passes",
+  {
+    id: text().primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    prototypeId: text("prototype_id").notNull(),
+    challenge: text().notNull(),
+    issuedAt: timestamp("issued_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check("passes_id_format", sql`${table.id} ~ '^[0-9a-f]{64}$'`),
+    check(
+      "passes_challenge_format",
+      sql`${table.challenge} ~ '^[0-9a-f]{64}$'`,
+    ),
+    index("passes_session_id").on(table.sessionId),
   ],
 );

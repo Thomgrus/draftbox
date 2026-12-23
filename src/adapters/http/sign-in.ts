@@ -2,10 +2,19 @@ import { Hono } from "hono";
 import type {
   BeginSignIn,
   CompleteSignIn,
+  IssuePass,
 } from "../../application/ports/driving.ts";
+import { parsePassChallenge } from "../../domain/pass.ts";
+import { parsePrototypeId } from "../../domain/prototype.ts";
+import type { SessionToken } from "../../domain/session.ts";
+import { only, PASS, passReturn } from "./pass-addresses.ts";
 import { applicationHeaders } from "./secure-headers.ts";
 import {
+  NO_PASS_WANTED_COOKIE,
   NO_SIGN_IN_COOKIE,
+  type PassWanted,
+  passWantedCookie,
+  presentedPassWanted,
   presentedSignIn,
   presentedToken,
   sessionCookie,
@@ -17,10 +26,17 @@ export const SIGN_IN_RETURN = "/sign-in/callback";
 
 // Signing in, as a function from a request to its response: /sign-in sends
 // the browser to the identity provider, which sends it back to the return
-// address, where it gets its session.
+// address, where it gets its session. /pass hands a browser that came from
+// the address of a prototype the pass to bring back there, once it has
+// signed in.
 export function signInPages(deps: {
   readonly beginSignIn: BeginSignIn;
   readonly completeSignIn: CompleteSignIn;
+  readonly issuePass: IssuePass;
+  readonly origin: string;
+  // Each prototype answers at the subdomain of this domain named after its
+  // id.
+  readonly prototypesDomain: string;
   // Told each error that a request ends on without an answer of its own.
   readonly report: (error: unknown) => void;
 }): (request: Request) => Promise<Response> {
@@ -39,6 +55,41 @@ export function signInPages(deps: {
   });
   app.notFound((c) => c.body(null, 404));
 
+  // Where a pass for the session of a token is brought, or undefined when
+  // that session is over.
+  async function passFor(token: SessionToken, wanted: PassWanted) {
+    const code = await deps.issuePass.execute({ token, ...wanted });
+    return code === undefined
+      ? undefined
+      : passReturn(
+          deps.origin,
+          deps.prototypesDomain,
+          wanted.prototypeId,
+          code,
+        );
+  }
+
+  // The answer is the same whether or not the prototype is there and
+  // whoever asks may view it: that is told at the prototype's address, to
+  // who brings the pass.
+  app.get(PASS, async (c) => {
+    const query = new URL(c.req.url).searchParams;
+    const prototypeId = parsePrototypeId(only(query, "prototype"));
+    const challenge = parsePassChallenge(only(query, "challenge"));
+    if (!prototypeId.ok || !challenge.ok) return c.body(null, 400);
+    const wanted = {
+      prototypeId: prototypeId.value,
+      challenge: challenge.value,
+    };
+    const token = presentedToken(c.req.raw);
+    const to = token === undefined ? undefined : await passFor(token, wanted);
+    if (to === undefined) {
+      c.header("set-cookie", passWantedCookie(wanted));
+      return c.redirect("/sign-in", 303);
+    }
+    return c.redirect(to, 303);
+  });
+
   app.get("/sign-in", async (c) => {
     const { url, transaction } = await deps.beginSignIn.execute();
     c.header("set-cookie", signInCookie(transaction));
@@ -47,10 +98,12 @@ export function signInPages(deps: {
 
   app.get(
     SIGN_IN_RETURN,
-    // Whatever comes of it, a transaction is for one return.
+    // Whatever comes of it, a transaction is for one return, and so is
+    // the pass that was wanted before it.
     async (c, next) => {
       await next();
       c.header("set-cookie", NO_SIGN_IN_COOKIE, { append: true });
+      c.header("set-cookie", NO_PASS_WANTED_COOKIE, { append: true });
     },
     async (c) => {
       const transaction = presentedSignIn(c.req.raw);
@@ -62,7 +115,14 @@ export function signInPages(deps: {
       });
       if (!signedIn.ok) return c.body(null, 403);
       c.header("set-cookie", sessionCookie(signedIn.value));
-      return c.redirect("/", 303);
+      // The pass is issued here, not by sending the browser to ask again:
+      // a browser that keeps no session would go round for ever.
+      const wanted = presentedPassWanted(c.req.raw);
+      const to =
+        wanted === undefined
+          ? undefined
+          : await passFor(signedIn.value, wanted);
+      return c.redirect(to ?? "/", 303);
     },
   );
 
