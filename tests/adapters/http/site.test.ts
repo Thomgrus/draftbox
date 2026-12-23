@@ -26,6 +26,9 @@ import { PROTOTYPE_HEADERS } from "./expected-headers.ts";
 
 const DOMAIN = "draftbox.example";
 const APP = "https://app.example:8443";
+// A prototype is reached the way the application is, whatever the request
+// tells of its own scheme and port.
+const BACK = `https://${hero.id}.${DOMAIN}:8443`;
 const SITE = `https://${hero.id}.${DOMAIN}`;
 const stranger = "stranger@example.com";
 
@@ -537,9 +540,9 @@ describe("coming to a prototype without a session", () => {
     expect(refused.status).toBe(401);
   });
 
-  test("brings back to an address of 512 characters, and to the entry page from a longer one", async () => {
+  test("brings back to an address of 256 characters, and to the entry page from a longer one", async () => {
     const { visit } = await setup();
-    const longest = `/${"a".repeat(507)}?b=c`;
+    const longest = `/${"a".repeat(251)}?b=c`;
     const address = (wanted: string) =>
       Buffer.from(wanted).toString("base64url");
 
@@ -550,6 +553,36 @@ describe("coming to a prototype without a session", () => {
     expect(dropped.left().split(".")[1]).toBe(address("/"));
   });
 
+  test("has a browser that keeps eight leaves give them up, and one that keeps seven keep them", async () => {
+    const { visit } = await setup();
+    const leaves = Array.from({ length: 8 }, (_, index) =>
+      leaving(`${index}`.repeat(43), "/"),
+    );
+    const names = leaves.map((leave) => leave.split("=", 1).join(""));
+    // What a prototype's own script may have planted is left alone.
+    const others = [
+      "__Host-pass-x=1",
+      `xxxxxxxxxxxx${"0".repeat(64)}=1`,
+      "__Host-prototype-session=x",
+    ].join("; ");
+
+    const seven = await visit(`${SITE}/`, {
+      cookie: `${others}; ${leaves.slice(1).join("; ")}`,
+    });
+    const eight = await visit(`${SITE}/`, {
+      cookie: `${others}; ${leaves.join("; ")}`,
+    });
+
+    expect(seven.cookies).toHaveLength(1);
+    expect(eight.cookies.slice(0, 8)).toEqual(
+      names.map((name) => ["Max-Age=0", "Path=/", "Secure", `${name}=`]),
+    );
+    expect(eight.cookies).toHaveLength(9);
+    expect(eight.cookies[8]).toEqual(
+      expect.arrayContaining([...KEPT, "Max-Age=660"]),
+    );
+  });
+
   test("gives who brings the pass back a session for a week, sends them where they were going and serves them", async () => {
     const { get, upload, visit, back, passFor } = await setup();
     upload();
@@ -557,14 +590,14 @@ describe("coming to a prototype without a session", () => {
     const code = await passFor(owner, sent.location ?? "");
 
     const returned = await back(sent.left(), `?code=${code}`);
-    const served = await get(returned.location ?? "", {
+    const served = await get(`${SITE}/index.html?a=1.2`, {
       as: null,
       headers: { cookie: returned.kept("__Host-prototype-session=") ?? "" },
     });
 
     expect(returned).toMatchObject({
       status: 303,
-      location: `${SITE}/index.html?a=1.2`,
+      location: `${BACK}/index.html?a=1.2`,
       cache: "no-store",
     });
     expect(returned.headers).toMatchObject(PASSING_HEADERS);
@@ -598,9 +631,9 @@ describe("coming to a prototype without a session", () => {
       `?code=${await passFor(owner, second.location ?? "")}`,
     );
 
-    expect(firstBack.location).toBe(`${SITE}/index.html`);
+    expect(firstBack.location).toBe(`${BACK}/index.html`);
     expect(firstBack.cookies[0]).toEqual(forget(first.location));
-    expect(secondBack.location).toBe(`${SITE}/styles/`);
+    expect(secondBack.location).toBe(`${BACK}/styles/`);
     expect(secondBack.cookies[0]).toEqual(forget(second.location));
   });
 
@@ -733,8 +766,8 @@ describe("coming to a prototype without a session", () => {
       `?code=${code}`,
     );
 
-    expect(returned.location).toBe(`${SITE}//evil.example/`);
-    expect(new URL(returned.location ?? "").origin).toBe(SITE);
+    expect(returned.location).toBe(`${BACK}//evil.example/`);
+    expect(new URL(returned.location ?? "").origin).toBe(BACK);
   });
 
   test("takes no pass from a request that only asks for the headers", async () => {

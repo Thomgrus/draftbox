@@ -190,6 +190,16 @@ export function presentedPassLeave(
   });
 }
 
+// The challenges of the leaves kept under some of these cookie names.
+export function passLeavesAmong(names: readonly string[]): PassChallenge[] {
+  return names.flatMap((name) => {
+    const challenge = parsePassChallenge(name.slice(PASS_LEAVE.length + 1));
+    return challenge.ok && name === leaveOf(challenge.value)
+      ? [challenge.value]
+      : [];
+  });
+}
+
 // The pass the request shows was wanted, if it shows one.
 export function presentedPassWanted(request: Request): PassWanted | undefined {
   return shown(request, PASS_WANTED, (value) => {

@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { getCookie } from "hono/cookie";
 import type {
   BeginPass,
   RedeemPass,
@@ -7,11 +8,12 @@ import type {
 } from "../../application/ports/driving.ts";
 import { parsePassCode } from "../../domain/pass.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
-import { only, PASS_RETURN, passRequest } from "./pass-addresses.ts";
+import { only, originAt, PASS_RETURN, passRequest } from "./pass-addresses.ts";
 import { prototypeHeaders } from "./secure-headers.ts";
 import {
   noPassLeaveCookie,
   passLeaveCookie,
+  passLeavesAmong,
   presentedPassLeave,
   presentedPrototypeToken,
   prototypeSessionCookie,
@@ -49,7 +51,12 @@ function isVisit(request: Request): boolean {
 
 // The longest address a browser is brought back to after its pass. It
 // keeps one for each page it opened meanwhile, and shows them all at once.
-const WANTED_LENGTH = 512;
+const WANTED_LENGTH = 256;
+
+// How many leaves a browser may keep at once. One that never comes back
+// stays for minutes, and anyone can make a browser leave: without a bound,
+// what it shows would outgrow what a server reads, and lock it out.
+const LEAVES = 8;
 
 // An answer on the way to a pass or back, which nothing keeps: each holds
 // what works once.
@@ -93,12 +100,19 @@ export function prototypeSite(deps: {
 }): (request: Request) => Promise<Response> {
   // Sends a browser to the application for a pass. It keeps what proves it
   // left, and the address to come back to.
-  function leave(url: URL, prototypeId: PrototypeId) {
+  function leave(context: Context, url: URL, prototypeId: PrototypeId) {
     const { verifier, challenge } = deps.beginPass.execute();
     const asked = `${url.pathname}${url.search}`;
     const wanted = asked.length > WANTED_LENGTH ? "/" : asked;
+    const kept = passLeavesAmong(Object.keys(getCookie(context)));
+    // Those given up come back to a refusal, and may visit again.
+    const givenUp = kept.length < LEAVES ? [] : kept;
     return passing(303, [
       ["location", passRequest(deps.origin, prototypeId, challenge)],
+      ...givenUp.map((old): [string, string] => [
+        "set-cookie",
+        noPassLeaveCookie(old),
+      ]),
       ["set-cookie", passLeaveCookie({ challenge, verifier, wanted })],
     ]);
   }
@@ -122,9 +136,9 @@ export function prototypeSite(deps: {
     }
     const { token, left } = redeemed.value;
     return passing(303, [
-      // Under this very address, whatever the browser kept: what follows
+      // Under this very host, whatever the browser kept: what follows
       // the origin only spells a path.
-      ["location", `${url.origin}${left.wanted}`],
+      ["location", `${originAt(deps.origin, url.hostname)}${left.wanted}`],
       ["set-cookie", noPassLeaveCookie(left.challenge)],
       ["set-cookie", prototypeSessionCookie(token)],
     ]);
@@ -137,10 +151,11 @@ export function prototypeSite(deps: {
       : deps.resolvePrototypeSession.execute({ token, prototypeId });
   }
 
-  async function serve(request: Request, url: URL, prototypeId: PrototypeId) {
+  async function serve(context: Context, url: URL, prototypeId: PrototypeId) {
+    const request = context.req.raw;
     const viewer = await viewerOf(request, prototypeId);
     if (viewer === undefined) {
-      return isVisit(request) ? leave(url, prototypeId) : refusal(401);
+      return isVisit(request) ? leave(context, url, prototypeId) : refusal(401);
     }
     let path: string;
     try {
@@ -203,7 +218,7 @@ export function prototypeSite(deps: {
     if (request.method === "GET" && url.pathname === PASS_RETURN) {
       return comeBack(request, url, prototypeId);
     }
-    return serve(request, url, prototypeId);
+    return serve(c, url, prototypeId);
   });
 
   return async (request) => app.fetch(request);

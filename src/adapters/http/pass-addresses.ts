@@ -26,16 +26,27 @@ export function passRequest(
   return url.href;
 }
 
-// Where a browser brings a pass back: the prototype's subdomain of domain,
-// reached the way the application is at origin, scheme and port.
+// The origin of a host that is reached the way the application is at
+// origin, scheme and port. What a request tells of these depends on what
+// stands in front of the application.
+export function originAt(origin: string, hostname: string): string {
+  const url = new URL(origin);
+  url.hostname = hostname;
+  return url.origin;
+}
+
+// Where a browser brings a pass back, at the prototype's subdomain of
+// domain.
 export function passReturn(
   origin: string,
   domain: string,
   prototypeId: PrototypeId,
   code: PassCode,
 ): string {
-  const url = new URL(PASS_RETURN, origin);
-  url.hostname = `${prototypeId}.${domain}`;
+  const url = new URL(
+    PASS_RETURN,
+    originAt(origin, `${prototypeId}.${domain}`),
+  );
   url.searchParams.set("code", code);
   return url.href;
 }
