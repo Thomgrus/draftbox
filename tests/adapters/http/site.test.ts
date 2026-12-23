@@ -583,6 +583,26 @@ describe("coming to a prototype without a session", () => {
     );
   });
 
+  test("has a browser that keeps more than eight leaves give them all up", async () => {
+    const { visit } = await setup();
+    const leaves = Array.from({ length: 9 }, (_, index) =>
+      leaving(`${index}`.repeat(43), "/"),
+    );
+
+    const sent = await visit(`${SITE}/`, { cookie: leaves.join("; ") });
+
+    const forgotten = sent.cookies.filter((cookie) =>
+      cookie.includes("Max-Age=0"),
+    );
+    expect(sent.cookies).toHaveLength(10);
+    expect(forgotten.map((cookie) => cookie[3])).toEqual(
+      expect.arrayContaining(
+        leaves.map((leave) => `${leave.split("=", 1).join("")}=`),
+      ),
+    );
+    expect(forgotten).toHaveLength(9);
+  });
+
   test("gives who brings the pass back a session for a week, sends them where they were going and serves them", async () => {
     const { get, upload, visit, back, passFor } = await setup();
     upload();
