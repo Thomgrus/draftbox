@@ -3,6 +3,7 @@ import { isLive, type SessionId, staleSince } from "../domain/session.ts";
 import type {
   Clock,
   PrototypeSessionRepository,
+  PrototypeSessionTokens,
   SessionRepository,
   SessionTokens,
 } from "./ports/driven.ts";
@@ -13,7 +14,6 @@ import type {
 
 type Deps = {
   readonly sessions: Pick<SessionRepository, "find" | "noteSeen" | "delete">;
-  readonly tokens: Pick<SessionTokens, "idOf">;
   readonly clock: Clock;
 };
 
@@ -36,7 +36,9 @@ async function seen(deps: Deps, id: SessionId): Promise<Email | undefined> {
   return session.email;
 }
 
-export function resolveSession(deps: Deps): ResolveSession {
+export function resolveSession(
+  deps: Deps & { readonly tokens: Pick<SessionTokens, "idOf"> },
+): ResolveSession {
   return {
     execute: ({ token }) => seen(deps, deps.tokens.idOf(token)),
   };
@@ -45,12 +47,16 @@ export function resolveSession(deps: Deps): ResolveSession {
 export function resolvePrototypeSession(
   deps: Deps & {
     readonly prototypeSessions: Pick<PrototypeSessionRepository, "find">;
+    readonly prototypeTokens: Pick<PrototypeSessionTokens, "idOf">;
   },
 ): ResolvePrototypeSession {
   return {
     async execute({ token, prototypeId }) {
-      const held = await deps.prototypeSessions.find(deps.tokens.idOf(token));
+      const id = deps.prototypeTokens.idOf(token);
+      const held = await deps.prototypeSessions.find(id);
       if (held?.prototypeId !== prototypeId) return undefined;
+      // Viewing a prototype is using the session: someone who views one
+      // all day is not signed out of the application meanwhile.
       return seen(deps, held.sessionId);
     },
   };

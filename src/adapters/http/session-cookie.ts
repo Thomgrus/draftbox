@@ -7,7 +7,12 @@ import {
 import type { Email } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
 import type { Result } from "../../domain/result.ts";
-import { parseSessionToken, type SessionToken } from "../../domain/session.ts";
+import {
+  type PrototypeSessionToken,
+  parsePrototypeSessionToken,
+  parseSessionToken,
+  type SessionToken,
+} from "../../domain/session.ts";
 
 // A browser takes a cookie of such a name only from the host itself, over
 // an encrypted connection: no other host, a prototype's for one, can plant
@@ -80,8 +85,8 @@ export function presentedToken(request: Request): SessionToken | undefined {
 // The prototype session token the request shows, if it shows one.
 export function presentedPrototypeToken(
   request: Request,
-): SessionToken | undefined {
-  return shown(request, PROTOTYPE_SESSION, parseSessionToken);
+): PrototypeSessionToken | undefined {
+  return shown(request, PROTOTYPE_SESSION, parsePrototypeSessionToken);
 }
 
 // The transaction of the sign-in the request shows, if it shows one.

@@ -1,4 +1,7 @@
-import { randomSessionTokens } from "../src/adapters/system/session-tokens.ts";
+import {
+  randomPrototypeSessionTokens,
+  randomSessionTokens,
+} from "../src/adapters/system/session-tokens.ts";
 import { closeSession } from "../src/application/close-session.ts";
 import { openSession } from "../src/application/open-session.ts";
 import type {
@@ -24,7 +27,8 @@ export function signIn(
   clock: Clock,
 ) {
   const tokens = randomSessionTokens;
-  const deps = { ...store, clock, tokens };
+  const prototypeTokens = randomPrototypeSessionTokens;
+  const deps = { ...store, clock, tokens, prototypeTokens };
   const open = (email: string) => openSession(deps, unwrap(parseEmail(email)));
   return {
     resolveSession: resolveSession(deps),
@@ -36,8 +40,8 @@ export function signIn(
     // Stands for having come to the address of a prototype signed in: the
     // Cookie header of a browser that holds a prototype session there.
     async cookieAt(prototypeId: PrototypeId, email: string) {
-      const token = tokens.draw();
-      await store.prototypeSessions.insert(tokens.idOf(token), {
+      const token = prototypeTokens.draw();
+      await store.prototypeSessions.insert(prototypeTokens.idOf(token), {
         sessionId: tokens.idOf(await open(email)),
         prototypeId,
       });

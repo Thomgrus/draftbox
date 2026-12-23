@@ -1,11 +1,23 @@
 import { describe, expect, test } from "vitest";
-import { parseSessionId, parseSessionToken } from "../../src/domain/session.ts";
+import {
+  parsePrototypeSessionId,
+  parsePrototypeSessionToken,
+  parseSessionId,
+  parseSessionToken,
+} from "../../src/domain/session.ts";
 
-describe("parseSessionToken", () => {
+describe.each([
+  ["parseSessionToken", parseSessionToken, "invalid-session-token"],
+  [
+    "parsePrototypeSessionToken",
+    parsePrototypeSessionToken,
+    "invalid-prototype-session-token",
+  ],
+])("%s", (_, parse, error) => {
   test("takes 43 characters of base64url", () => {
     const token = `${"aZ09_-".repeat(7)}x`;
 
-    expect(parseSessionToken(token)).toEqual({ ok: true, value: token });
+    expect(parse(token)).toEqual({ ok: true, value: token });
   });
 
   test.each([
@@ -14,18 +26,22 @@ describe("parseSessionToken", () => {
     ["a character of plain base64", `${"a".repeat(42)}+`],
     ["a line after the token", `${"a".repeat(43)}\n`],
   ])("refuses %s", (_, input) => {
-    expect(parseSessionToken(input)).toEqual({
-      ok: false,
-      error: "invalid-session-token",
-    });
+    expect(parse(input)).toEqual({ ok: false, error });
   });
 });
 
-describe("parseSessionId", () => {
+describe.each([
+  ["parseSessionId", parseSessionId, "invalid-session-id"],
+  [
+    "parsePrototypeSessionId",
+    parsePrototypeSessionId,
+    "invalid-prototype-session-id",
+  ],
+])("%s", (_, parse, error) => {
   test("takes 64 characters of lowercase hexadecimal", () => {
     const id = "0123456789abcdef".repeat(4);
 
-    expect(parseSessionId(id)).toEqual({ ok: true, value: id });
+    expect(parse(id)).toEqual({ ok: true, value: id });
   });
 
   test.each([
@@ -34,9 +50,6 @@ describe("parseSessionId", () => {
     ["a capital", `${"a".repeat(63)}A`],
     ["a letter past f", `${"a".repeat(63)}g`],
   ])("refuses %s", (_, input) => {
-    expect(parseSessionId(input)).toEqual({
-      ok: false,
-      error: "invalid-session-id",
-    });
+    expect(parse(input)).toEqual({ ok: false, error });
   });
 });

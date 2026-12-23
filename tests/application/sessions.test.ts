@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { randomSessionTokens } from "../../src/adapters/system/session-tokens.ts";
+import {
+  randomPrototypeSessionTokens,
+  randomSessionTokens,
+} from "../../src/adapters/system/session-tokens.ts";
 import { closeSession } from "../../src/application/close-session.ts";
 import { openSession } from "../../src/application/open-session.ts";
 import {
@@ -21,6 +24,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 type Token = Awaited<ReturnType<typeof openSession>>;
+type PrototypeToken = ReturnType<typeof randomPrototypeSessionTokens.draw>;
 
 function setup() {
   const store = inMemoryStore({
@@ -40,6 +44,7 @@ function setup() {
     },
     prototypeSessions: store.prototypeSessions,
     tokens: randomSessionTokens,
+    prototypeTokens: randomPrototypeSessionTokens,
     clock: { now: () => new Date(start + elapsed) },
   };
   const resolve = resolveSession(deps);
@@ -53,14 +58,14 @@ function setup() {
     // Stands for a browser coming to the address of a prototype with a
     // session: gives the token it then shows there.
     async openAt(prototypeId: typeof hero.id, token: Token) {
-      const shown = randomSessionTokens.draw();
-      await store.prototypeSessions.insert(randomSessionTokens.idOf(shown), {
-        sessionId: randomSessionTokens.idOf(token),
-        prototypeId,
-      });
+      const shown = randomPrototypeSessionTokens.draw();
+      await store.prototypeSessions.insert(
+        randomPrototypeSessionTokens.idOf(shown),
+        { sessionId: randomSessionTokens.idOf(token), prototypeId },
+      );
       return shown;
     },
-    resolveAt: (prototypeId: typeof hero.id, token: Token) =>
+    resolveAt: (prototypeId: typeof hero.id, token: PrototypeToken) =>
       resolveAt.execute({ token, prototypeId }),
     // How many times storage was asked to write down a sighting.
     notings: () => notings,
@@ -199,15 +204,6 @@ describe("prototype sessions", () => {
     expect(await resolveAt(hero.id, ofOwner)).toBe(owner);
     expect(await resolveAt(pricing.id, ofGuest)).toBe(guest);
     expect(await resolveAt(pricing.id, ofOwner)).toBeUndefined();
-  });
-
-  test("the token of a session stands for no one at a prototype, and that of a prototype session for no one at the application", async () => {
-    const { open, openAt, resolve, resolveAt } = setup();
-    const session = await open(owner);
-    const atHero = await openAt(hero.id, session);
-
-    expect(await resolveAt(hero.id, session)).toBeUndefined();
-    expect(await resolve(atHero)).toBeUndefined();
   });
 
   test("closing the session ends the prototype sessions that depend on it, and not the others", async () => {

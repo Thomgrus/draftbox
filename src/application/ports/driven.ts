@@ -4,6 +4,8 @@ import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import type {
   PrototypeSession,
+  PrototypeSessionId,
+  PrototypeSessionToken,
   Session,
   SessionId,
   SessionToken,
@@ -127,18 +129,27 @@ export interface SessionRepository {
 }
 
 export interface PrototypeSessionRepository {
-  // Rejects when a prototype session already has this id, and keeps that
-  // one. Rejects when the session it depends on or its prototype is not
-  // stored.
-  insert(id: SessionId, session: PrototypeSession): Promise<void>;
+  // session-not-found, and nothing stored, when the session it depends on
+  // is not stored. Rejects when a prototype session already has this id,
+  // and keeps that one. Rejects when its prototype is not stored.
+  insert(
+    id: PrototypeSessionId,
+    session: PrototypeSession,
+  ): Promise<Result<void, "session-not-found">>;
   // None once the session it depended on is deleted.
-  find(id: SessionId): Promise<PrototypeSession | undefined>;
+  find(id: PrototypeSessionId): Promise<PrototypeSession | undefined>;
 }
 
 export interface SessionTokens {
   // A token that nobody can guess.
   draw(): SessionToken;
   idOf(token: SessionToken): SessionId;
+}
+
+export interface PrototypeSessionTokens {
+  // A token that nobody can guess.
+  draw(): PrototypeSessionToken;
+  idOf(token: PrototypeSessionToken): PrototypeSessionId;
 }
 
 // Who vouches for an e-mail address: someone proves who they are there, and

@@ -18,6 +18,7 @@ import {
 import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
 import type {
   PrototypeSession,
+  PrototypeSessionId,
   Session,
   SessionId,
 } from "../../src/domain/session.ts";
@@ -62,7 +63,14 @@ export function inMemoryStore(
     `${prototypeId}/${hash}/${size}`;
   const latestVersions = new Map<PrototypeId, PrototypeVersion>();
   const sessions = new Map<SessionId, Session>();
-  const prototypeSessions = new Map<SessionId, PrototypeSession>();
+  const prototypeSessions = new Map<PrototypeSessionId, PrototypeSession>();
+  // What storage does of itself when a session goes.
+  function end(sessionId: SessionId) {
+    sessions.delete(sessionId);
+    for (const [id, session] of prototypeSessions) {
+      if (session.sessionId === sessionId) prototypeSessions.delete(id);
+    }
+  }
   return {
     spaces: {
       async insert(space, owner, mayFound) {
@@ -155,7 +163,7 @@ export function inMemoryStore(
         }
       },
       async delete(id) {
-        sessions.delete(id);
+        end(id);
       },
       async deleteDead(since) {
         for (const [id, session] of sessions) {
@@ -163,28 +171,24 @@ export function inMemoryStore(
             session.openedAt <= since.openedAt ||
             session.lastSeenAt <= since.lastSeenAt
           ) {
-            sessions.delete(id);
+            end(id);
           }
         }
       },
     },
     prototypeSessions: {
       async insert(id, session) {
-        if (prototypeSessions.has(id)) throw new Error("session id taken");
         if (!sessions.has(session.sessionId)) {
-          throw new Error("session not stored");
+          return { ok: false, error: "session-not-found" };
         }
+        if (prototypeSessions.has(id)) throw new Error("session id taken");
         if (!prototypes.some((p) => p.id === session.prototypeId)) {
           throw new Error("prototype not stored");
         }
         prototypeSessions.set(id, session);
+        return { ok: true, value: undefined };
       },
-      async find(id) {
-        const session = prototypeSessions.get(id);
-        return session !== undefined && sessions.has(session.sessionId)
-          ? session
-          : undefined;
-      },
+      find: async (id) => prototypeSessions.get(id),
     },
     upload(prototypeId, content, bytes = new Uint8Array(content.size)) {
       uploaded.set(keyOf(prototypeId, content), bytes);

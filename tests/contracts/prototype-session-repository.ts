@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { parseSessionId, type Session } from "../../src/domain/session.ts";
+import {
+  parsePrototypeSessionId,
+  parseSessionId,
+  type Session,
+} from "../../src/domain/session.ts";
 import { unwrap } from "../unwrap.ts";
 import {
   always,
@@ -12,8 +16,11 @@ import {
 
 const parent = unwrap(parseSessionId("a".repeat(64)));
 const otherParent = unwrap(parseSessionId("b".repeat(64)));
-const first = unwrap(parseSessionId("c".repeat(64)));
-const second = unwrap(parseSessionId("d".repeat(64)));
+const missing = unwrap(parseSessionId("c".repeat(64)));
+// The first has the id of a session: the two are stored apart.
+const first = unwrap(parsePrototypeSessionId("a".repeat(64)));
+const second = unwrap(parsePrototypeSessionId("d".repeat(64)));
+const STORED = { ok: true, value: undefined };
 
 const at = (time: string) => new Date(`2026-03-01T${time}Z`);
 
@@ -45,12 +52,19 @@ export function prototypeSessionRepositoryContract(open: OpenStore): void {
       const store = await seeded(open);
       const atPricing = { sessionId: otherParent, prototypeId: pricing.id };
 
-      await store.prototypeSessions.insert(first, atHero);
-      await store.prototypeSessions.insert(second, atPricing);
+      const stored = [
+        await store.prototypeSessions.insert(first, atHero),
+        await store.prototypeSessions.insert(second, atPricing),
+      ];
 
+      expect(stored).toEqual([STORED, STORED]);
       expect(await store.prototypeSessions.find(first)).toEqual(atHero);
       expect(await store.prototypeSessions.find(second)).toEqual(atPricing);
-      expect(await store.prototypeSessions.find(parent)).toBeUndefined();
+      expect(
+        await store.prototypeSessions.find(
+          unwrap(parsePrototypeSessionId("b".repeat(64))),
+        ),
+      ).toBeUndefined();
     });
 
     test("refuses a second prototype session under an id, and keeps the first", async () => {
@@ -66,15 +80,15 @@ export function prototypeSessionRepositoryContract(open: OpenStore): void {
       expect(await store.prototypeSessions.find(first)).toEqual(atHero);
     });
 
-    test("refuses a prototype session that depends on a session not stored", async () => {
+    test("stores no prototype session that depends on a session not stored", async () => {
       const store = await seeded(open);
 
-      const inserted = store.prototypeSessions.insert(first, {
+      const inserted = await store.prototypeSessions.insert(first, {
         ...atHero,
-        sessionId: second,
+        sessionId: missing,
       });
 
-      await expect(inserted).rejects.toThrow();
+      expect(inserted).toEqual({ ok: false, error: "session-not-found" });
       expect(await store.prototypeSessions.find(first)).toBeUndefined();
     });
 
@@ -113,6 +127,16 @@ export function prototypeSessionRepositoryContract(open: OpenStore): void {
 
       expect(await store.prototypeSessions.find(first)).toBeUndefined();
       expect(await store.prototypeSessions.find(second)).toEqual(ofOther);
+    });
+
+    test("does not come back when a session is stored again under the id of the one it depended on", async () => {
+      const store = await seeded(open);
+      await store.prototypeSessions.insert(first, atHero);
+      await store.sessions.delete(parent);
+
+      await store.sessions.insert(parent, session);
+
+      expect(await store.prototypeSessions.find(first)).toBeUndefined();
     });
   });
 }

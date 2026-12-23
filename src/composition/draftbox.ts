@@ -1,7 +1,10 @@
 import { httpApp } from "../adapters/http/app.ts";
 import { systemClock } from "../adapters/system/clock.ts";
 import { randomIds } from "../adapters/system/random-ids.ts";
-import { randomSessionTokens } from "../adapters/system/session-tokens.ts";
+import {
+  randomPrototypeSessionTokens,
+  randomSessionTokens,
+} from "../adapters/system/session-tokens.ts";
 import { closeSession } from "../application/close-session.ts";
 import { createPrototype } from "../application/create-prototype.ts";
 import { createSpace } from "../application/create-space.ts";
@@ -50,6 +53,7 @@ export function draftbox(
     clock: systemClock,
     ids: randomIds,
     tokens: randomSessionTokens,
+    prototypeTokens: randomPrototypeSessionTokens,
     creators: { includes: (email: Email) => config.creators.has(email) },
   };
   return httpApp({

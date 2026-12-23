@@ -185,14 +185,26 @@ describe("a prototype's site", () => {
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
-  test("does not tell a prototype that does not exist from one never come to signed in", async () => {
-    const { get } = await setup();
+  test.each([
+    ["no session", null],
+    ["the session of another prototype", owner],
+  ])(
+    "does not tell a prototype that does not exist from one that does, to a request that carries %s",
+    async (_, as) => {
+      const { get } = await setup();
+      const told = async (response: Response) => ({
+        status: response.status,
+        headers: Object.fromEntries(response.headers),
+        body: await response.text(),
+      });
 
-    const response = await get(`https://p9aaaaaaaaaa.${DOMAIN}/`);
+      const missing = await get(`https://p9aaaaaaaaaa.${DOMAIN}/`, { as });
+      const there = await get(`https://${pricing.id}.${DOMAIN}/`, { as });
 
-    expect(response.status).toBe(401);
-    expect(await response.text()).toBe("");
-  });
+      expect(await told(missing)).toEqual(await told(there));
+      expect(missing.status).toBe(401);
+    },
+  );
 
   test("answers not found to someone who may not view the prototype, even with the tag of the file", async () => {
     const { get, upload } = await setup();

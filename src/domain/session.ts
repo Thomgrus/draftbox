@@ -46,6 +46,39 @@ export type Session = {
   readonly lastSeenAt: Date;
 };
 
+// What a browser holds to prove a prototype session. Drawn like a session
+// token, and a type of its own so that neither is taken for the other.
+export type PrototypeSessionToken = Brand<string, "PrototypeSessionToken">;
+
+function isPrototypeSessionToken(
+  input: string,
+): input is PrototypeSessionToken {
+  return SESSION_TOKEN_FORMAT.test(input);
+}
+
+export function parsePrototypeSessionToken(
+  input: string,
+): Result<PrototypeSessionToken, "invalid-prototype-session-token"> {
+  return isPrototypeSessionToken(input)
+    ? { ok: true, value: input }
+    : { ok: false, error: "invalid-prototype-session-token" };
+}
+
+// What storage knows a prototype session by: the SHA-256 of its token.
+export type PrototypeSessionId = Brand<string, "PrototypeSessionId">;
+
+function isPrototypeSessionId(input: string): input is PrototypeSessionId {
+  return SESSION_ID_FORMAT.test(input);
+}
+
+export function parsePrototypeSessionId(
+  input: string,
+): Result<PrototypeSessionId, "invalid-prototype-session-id"> {
+  return isPrototypeSessionId(input)
+    ? { ok: true, value: input }
+    : { ok: false, error: "invalid-prototype-session-id" };
+}
+
 // A session at the address of one prototype, where a browser does not show
 // what it holds for the application. It stands for who holds the session
 // it depends on, for as long as that one lasts and for that prototype

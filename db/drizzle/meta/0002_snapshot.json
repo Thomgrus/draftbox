@@ -1,5 +1,5 @@
 {
-  "id": "b7a2ee1c-9076-45d2-aec3-9b8efd22d384",
+  "id": "d3a4b34a-ef8c-4853-8067-4dc7d4a7cb80",
   "prevId": "b7e1acc3-47cc-4721-ab9a-a59b8386cddb",
   "version": "7",
   "dialect": "postgresql",
@@ -42,21 +42,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "prototype_sessions_prototype_id": {
-          "name": "prototype_sessions_prototype_id",
-          "columns": [
-            {
-              "expression": "prototype_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -83,7 +68,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },

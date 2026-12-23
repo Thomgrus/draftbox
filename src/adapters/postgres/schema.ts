@@ -150,11 +150,10 @@ export const prototypeSessions = pgTable(
       .references(() => sessions.id, { onDelete: "cascade" }),
     prototypeId: text("prototype_id")
       .notNull()
-      .references(() => prototypes.id, { onDelete: "cascade" }),
+      .references(() => prototypes.id),
   },
   (table) => [
     check("prototype_sessions_id_format", sql`${table.id} ~ '^[0-9a-f]{64}$'`),
     index("prototype_sessions_session_id").on(table.sessionId),
-    index("prototype_sessions_prototype_id").on(table.prototypeId),
   ],
 );

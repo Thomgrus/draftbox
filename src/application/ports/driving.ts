@@ -3,7 +3,10 @@ import type { Email } from "../../domain/email.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Served } from "../../domain/serving.ts";
-import type { SessionToken } from "../../domain/session.ts";
+import type {
+  PrototypeSessionToken,
+  SessionToken,
+} from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 import type { ManifestError, PrototypeVersion } from "../../domain/version.ts";
 import type { SignInStart, SignInTransaction } from "./sign-in.ts";
@@ -183,7 +186,7 @@ export interface ResolveSession {
 // prototype, or when the session that one depends on is over.
 export interface ResolvePrototypeSession {
   execute(query: {
-    readonly token: SessionToken;
+    readonly token: PrototypeSessionToken;
     readonly prototypeId: PrototypeId;
   }): Promise<Email | undefined>;
 }
