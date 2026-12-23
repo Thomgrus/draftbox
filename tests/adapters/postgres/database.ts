@@ -14,15 +14,16 @@ declare module "vitest" {
 export default async function setup(project: TestProject) {
   const directory = await temporaryDirectory("draftbox-postgres-");
   const discard = () => rm(directory, { recursive: true, force: true });
-  try {
-    const postgres = await startPostgres({ directory, port: await freePort() });
-    project.provide("databaseUrl", postgres.url);
-    return async () => {
-      await postgres.stop();
-      await discard();
-    };
-  } catch (error) {
+  const postgres = await startPostgres({
+    directory,
+    port: await freePort(),
+  }).catch(async (error: unknown) => {
     await discard();
     throw error;
-  }
+  });
+  project.provide("databaseUrl", postgres.url);
+  return async () => {
+    await postgres.stop();
+    await discard();
+  };
 }

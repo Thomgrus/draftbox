@@ -32,7 +32,7 @@ run = [
 ]
 
 [tasks.typecheck]
-description = "Typecheck the sources and tests with tsc."
+description = "Typecheck the sources, the tests and the development tooling with tsc."
 depends = ["install"]
 run = "pnpm exec tsc"
 

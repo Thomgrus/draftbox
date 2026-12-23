@@ -27,20 +27,18 @@ const ACCESS = {
 export default async function setup(project: TestProject) {
   const directory = await temporaryDirectory("draftbox-storage-");
   const discard = () => rm(directory, { recursive: true, force: true });
-  try {
-    const storage = await startStorage({
-      directory,
-      port: await freePort(),
-      ...ACCESS,
-    });
-    project.provide("storage", { endpoint: storage.endpoint, ...ACCESS });
-    project.provide("storageLog", storage.log);
-    return async () => {
-      await storage.stop();
-      await discard();
-    };
-  } catch (error) {
+  const storage = await startStorage({
+    directory,
+    port: await freePort(),
+    ...ACCESS,
+  }).catch(async (error: unknown) => {
     await discard();
     throw error;
-  }
+  });
+  project.provide("storage", { endpoint: storage.endpoint, ...ACCESS });
+  project.provide("storageLog", storage.log);
+  return async () => {
+    await storage.stop();
+    await discard();
+  };
 }

@@ -2,8 +2,9 @@ import EmbeddedPostgres from "embedded-postgres";
 import { migrate } from "../../db/migrate.ts";
 
 // Starts a Postgres on this machine, with the migrations applied, that
-// keeps its data in directory. Nothing waits for the disk: the data is not
-// meant to outlive a crash.
+// keeps its data in directory for as long as it runs: stopping it removes
+// the directory. Nothing waits for the disk, since no data is meant to
+// last.
 export async function startPostgres(at: {
   readonly directory: string;
   readonly port: number;

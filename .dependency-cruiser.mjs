@@ -58,12 +58,12 @@ export default {
       to: { path: "node_modules/openid-client/" },
     },
     {
-      name: "src-imports-neither-dev-nor-tests",
+      name: "src-imports-nothing-else-of-the-repository",
       comment:
-        "src may import neither dev nor tests: what runs in production is made of src alone. Fix the root cause: move what both need into src and let dev or tests import it from there.",
+        "src may import no file of the repository outside src, such as dev, tests, db or lint: what runs in production is made of src alone. Fix the root cause: move what both need into src and let the other side import it from there.",
       severity: "error",
       from: { path: "^src/" },
-      to: { path: "^(dev|tests)/" },
+      to: { dependencyTypes: ["local"], pathNot: "^src/" },
     },
     {
       name: "src-imports-no-development-package",
