@@ -155,20 +155,17 @@ export function identityProviderContract(
       expect(await provider.finish(back, transaction)).toEqual(REFUSED);
     });
 
-    test.each([["x"], ["a.b"]])(
-      "refuses a proof for a transaction it never began, %s",
-      async (made) => {
-        const { provider, prove } = await open();
-        const { url } = await provider.begin();
-        const back = await prove(url, { email: guest });
+    test("refuses a proof for a transaction it never began", async () => {
+      const { provider, prove } = await open();
+      const { url } = await provider.begin();
+      const back = await prove(url, { email: guest });
 
-        const finished = await provider.finish(
-          back,
-          unwrap(parseSignInTransaction(made)),
-        );
+      const finished = await provider.finish(
+        back,
+        unwrap(parseSignInTransaction("x")),
+      );
 
-        expect(finished).toEqual(REFUSED);
-      },
-    );
+      expect(finished).toEqual(REFUSED);
+    });
   });
 }

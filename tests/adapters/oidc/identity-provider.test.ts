@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import {
   afterAll,
@@ -24,7 +23,7 @@ beforeAll(async () => {
 
 afterAll(() => world.stop());
 
-// 32 random bytes or a SHA-256, in base64url.
+// 32 random bytes, or the SHA-256 of a verifier, in base64url.
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 
 // A connection the provider refuses, or one it had kept open and closed.
@@ -106,22 +105,34 @@ describe("OpenID Connect identity provider", () => {
     expect(told()).toEqual(["ClientError"]);
   });
 
-  test.each([
-    ["of the right length", "A".repeat(43), []],
-    ["of the right length, with dots", `.${"A".repeat(41)}.`, []],
-    ["too short for the provider", "A".repeat(42), ["ResponseBodyError"]],
-    ["too long for the provider", "A".repeat(129), ["ResponseBodyError"]],
+  test.each<[string, (...parts: string[]) => string, string[]]>([
+    ["another verifier", (_, s, n) => `${"A".repeat(43)}.${s}.${n}`, []],
+    [
+      "a verifier too short for the provider",
+      (_, s, n) => `${"A".repeat(42)}.${s}.${n}`,
+      ["ResponseBodyError"],
+    ],
+    [
+      "a verifier too long for the provider",
+      (_, s, n) => `${"A".repeat(129)}.${s}.${n}`,
+      ["ResponseBodyError"],
+    ],
+    ["another state", (v, _, n) => `${v}.other.${n}`, ["ClientError"]],
+    ["another nonce", (v, s) => `${v}.${s}.other`, ["ClientError"]],
+    ["no verifier", (_, s, n) => `.${s}.${n}`, []],
+    ["no state", (v, _, n) => `${v}..${n}`, []],
+    ["no nonce", (v, s) => `${v}.${s}.`, []],
+    ["one part", (v) => `${v}`, []],
+    ["two parts", (v, s) => `${v}.${s}`, []],
+    ["a part before", (v, s, n) => `more.${v}.${s}.${n}`, []],
   ])(
-    "refuses a browser that forged a transaction %s, and its state alike",
-    async (_, forged, doubts) => {
+    "refuses a browser that forged a transaction with %s",
+    async (_, forge, doubts) => {
       const provider = await oidcIdentityProvider(settings(), 5, report);
-      const { url } = await provider.begin();
+      const { url, transaction } = await provider.begin();
       const back = await world.prove(url, { email: "guest@example.com" });
 
-      back.set(
-        "state",
-        createHash("sha256").update(`state ${forged}`).digest("base64url"),
-      );
+      const forged = forge(...transaction.split("."));
 
       expect(
         await provider.finish(back, unwrap(parseSignInTransaction(forged))),
