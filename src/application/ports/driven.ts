@@ -3,8 +3,8 @@ import type { Email } from "../../domain/email.ts";
 import type {
   Pass,
   PassChallenge,
-  PassCode,
   PassId,
+  PassTicket,
   PassVerifier,
 } from "../../domain/pass.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
@@ -175,10 +175,10 @@ export interface PrototypeSessionTokens {
   idOf(token: PrototypeSessionToken): PrototypeSessionId;
 }
 
-export interface PassCodes {
-  // A code that nobody can guess.
-  draw(): PassCode;
-  idOf(code: PassCode): PassId;
+export interface PassTickets {
+  // A ticket that nobody can guess.
+  draw(): PassTicket;
+  idOf(ticket: PassTicket): PassId;
 }
 
 export interface PassVerifiers {

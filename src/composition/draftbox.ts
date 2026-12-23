@@ -2,7 +2,7 @@ import { httpApp } from "../adapters/http/app.ts";
 import { systemClock } from "../adapters/system/clock.ts";
 import { randomIds } from "../adapters/system/random-ids.ts";
 import {
-  randomPassCodes,
+  randomPassTickets,
   randomPassVerifiers,
   randomPrototypeSessionTokens,
   randomSessionTokens,
@@ -59,7 +59,7 @@ export function draftbox(
     ids: randomIds,
     tokens: randomSessionTokens,
     prototypeTokens: randomPrototypeSessionTokens,
-    codes: randomPassCodes,
+    tickets: randomPassTickets,
     verifiers: randomPassVerifiers,
     creators: { includes: (email: Email) => config.creators.has(email) },
   };

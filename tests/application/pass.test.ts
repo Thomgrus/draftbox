@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  randomPassCodes,
+  randomPassTickets,
   randomPassVerifiers,
   randomPrototypeSessionTokens,
   randomSessionTokens,
@@ -51,7 +51,7 @@ function setup(overrides: Partial<Store> = {}) {
     ...store,
     tokens: randomSessionTokens,
     prototypeTokens: randomPrototypeSessionTokens,
-    codes: randomPassCodes,
+    tickets: randomPassTickets,
     verifiers: randomPassVerifiers,
     clock: { now: () => new Date(start + elapsed) },
   };
@@ -74,13 +74,13 @@ function setup(overrides: Partial<Store> = {}) {
     close: (token: Awaited<ReturnType<typeof open>>) =>
       close.execute({ token }),
     // A browser of someone signed in that left the address of a prototype
-    // and holds the code of its pass.
+    // and holds the ticket of its pass.
     async left(email: typeof owner, prototypeId = hero.id) {
       const token = await open(email);
       const { verifier, challenge } = begin.execute();
-      const code = await issue.execute({ token, prototypeId, challenge });
-      if (code === undefined) throw new Error("no pass was issued");
-      return { token, verifier, code, prototypeId };
+      const ticket = await issue.execute({ token, prototypeId, challenge });
+      if (ticket === undefined) throw new Error("no pass was issued");
+      return { token, verifier, ticket, prototypeId };
     },
     // Who a redeemed pass lets view a prototype.
     async viewerAt(
@@ -110,16 +110,16 @@ describe("a pass", () => {
     expect(second.verifier).not.toBe(first.verifier);
   });
 
-  test("is stored under the hash of its code, for the session that asked", async () => {
+  test("is stored under the hash of its ticket, for the session that asked", async () => {
     const { store, start, open, begin, issue, at } = setup();
     const token = await open(owner);
     const { challenge } = begin();
     at(5 * SECOND);
 
-    const code = await issue({ token, prototypeId: hero.id, challenge });
+    const ticket = await issue({ token, prototypeId: hero.id, challenge });
 
     expect(
-      await store.passes.take(randomPassCodes.idOf(present(code))),
+      await store.passes.take(randomPassTickets.idOf(present(ticket))),
     ).toEqual({
       sessionId: randomSessionTokens.idOf(token),
       prototypeId: hero.id,
@@ -150,13 +150,13 @@ describe("a pass", () => {
   test("is not issued to a token that no session has", async () => {
     const { begin, issue } = setup();
 
-    const code = await issue({
+    const ticket = await issue({
       token: randomSessionTokens.draw(),
       prototypeId: hero.id,
       challenge: begin().challenge,
     });
 
-    expect(code).toBeUndefined();
+    expect(ticket).toBeUndefined();
   });
 
   test("is not issued to a session that is over", async () => {
@@ -164,13 +164,13 @@ describe("a pass", () => {
     const token = await open(owner);
     at(DAY);
 
-    const code = await issue({
+    const ticket = await issue({
       token,
       prototypeId: hero.id,
       challenge: begin().challenge,
     });
 
-    expect(code).toBeUndefined();
+    expect(ticket).toBeUndefined();
   });
 
   test("is not issued when its session ends meanwhile", async () => {
@@ -180,13 +180,13 @@ describe("a pass", () => {
       passes: { ...real.passes, insert: async () => NO_SESSION },
     });
 
-    const code = await issue({
+    const ticket = await issue({
       token: await open(owner),
       prototypeId: hero.id,
       challenge: begin().challenge,
     });
 
-    expect(code).toBeUndefined();
+    expect(ticket).toBeUndefined();
   });
 
   test("is deleted when another is issued a minute later or more, and not before", async () => {
@@ -197,8 +197,12 @@ describe("a pass", () => {
     at(MINUTE);
     await left(owner);
 
-    const ofFirst = await store.passes.take(randomPassCodes.idOf(first.code));
-    const ofSecond = await store.passes.take(randomPassCodes.idOf(second.code));
+    const ofFirst = await store.passes.take(
+      randomPassTickets.idOf(first.ticket),
+    );
+    const ofSecond = await store.passes.take(
+      randomPassTickets.idOf(second.ticket),
+    );
 
     expect(ofFirst).toBeUndefined();
     expect(ofSecond).toBeDefined();
@@ -217,14 +221,14 @@ describe("a pass", () => {
   test("asks what the browser kept for its challenge, and hands it back", async () => {
     const { open, begin, issue, redeemAs } = setup();
     const { verifier, challenge } = begin();
-    const code = await issue({
+    const ticket = await issue({
       token: await open(owner),
       prototypeId: hero.id,
       challenge,
     });
 
     const redeemed = await redeemAs({
-      code: present(code),
+      ticket: present(ticket),
       prototypeId: hero.id,
       left: (asked) => ({ verifier, asked }),
     });
@@ -258,11 +262,14 @@ describe("a pass", () => {
     expect(await redeem(browser)).toEqual(REFUSED);
   });
 
-  test("is refused under a code that no pass has", async () => {
+  test("is refused under a ticket that no pass has", async () => {
     const { left, redeem } = setup();
     const browser = await left(owner);
 
-    const redeemed = await redeem({ ...browser, code: randomPassCodes.draw() });
+    const redeemed = await redeem({
+      ...browser,
+      ticket: randomPassTickets.draw(),
+    });
 
     expect(redeemed).toEqual(REFUSED);
   });
@@ -317,11 +324,11 @@ describe("a pass", () => {
       await issue({ token, prototypeId: hero.id, challenge });
     }
     at(7 * DAY - 1);
-    const code = await issue({ token, prototypeId: hero.id, challenge });
+    const ticket = await issue({ token, prototypeId: hero.id, challenge });
     at(7 * DAY);
 
     const redeemed = await redeem({
-      code: present(code),
+      ticket: present(ticket),
       verifier,
       prototypeId: hero.id,
     });

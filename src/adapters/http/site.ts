@@ -6,7 +6,7 @@ import type {
   ResolvePrototypeSession,
   ServePrototypeFile,
 } from "../../application/ports/driving.ts";
-import { parsePassCode } from "../../domain/pass.ts";
+import { parsePassTicket } from "../../domain/pass.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import { only, originAt, PASS_RETURN, passRequest } from "./pass-addresses.ts";
 import { prototypeHeaders } from "./secure-headers.ts";
@@ -124,10 +124,10 @@ export function prototypeSite(deps: {
     url: URL,
     prototypeId: PrototypeId,
   ) {
-    const code = parsePassCode(only(url.searchParams, "code"));
-    if (!code.ok) return passing(400, []);
+    const ticket = parsePassTicket(only(url.searchParams, "ticket"));
+    if (!ticket.ok) return passing(400, []);
     const redeemed = await deps.redeemPass.execute({
-      code: code.value,
+      ticket: ticket.value,
       prototypeId,
       left: (challenge) => presentedPassLeave(request, challenge),
     });

@@ -1,8 +1,8 @@
 import { expiredSince, isFresh } from "../domain/pass.ts";
 import { canViewPrototype } from "./can-view-prototype.ts";
 import type {
-  PassCodes,
   PassRepository,
+  PassTickets,
   PassVerifiers,
   PrototypeRepository,
   PrototypeSessionRepository,
@@ -28,7 +28,7 @@ export function issuePass(
   deps: SessionDeps & {
     readonly tokens: Pick<SessionTokens, "idOf">;
     readonly passes: Pick<PassRepository, "insert" | "deleteIssuedBy">;
-    readonly codes: PassCodes;
+    readonly tickets: PassTickets;
   },
 ): IssuePass {
   return {
@@ -38,14 +38,14 @@ export function issuePass(
       const now = deps.clock.now();
       // A pass that is never brought back is only found out here.
       await deps.passes.deleteIssuedBy(expiredSince(now));
-      const code = deps.codes.draw();
-      const issued = await deps.passes.insert(deps.codes.idOf(code), {
+      const ticket = deps.tickets.draw();
+      const issued = await deps.passes.insert(deps.tickets.idOf(ticket), {
         sessionId,
         prototypeId,
         challenge,
         issuedAt: now,
       });
-      return issued.ok ? code : undefined;
+      return issued.ok ? ticket : undefined;
     },
   };
 }
@@ -55,7 +55,7 @@ const REFUSED = { ok: false, error: "pass-refused" } as const;
 export function redeemPass(
   deps: SessionDeps & {
     readonly passes: Pick<PassRepository, "take">;
-    readonly codes: Pick<PassCodes, "idOf">;
+    readonly tickets: Pick<PassTickets, "idOf">;
     readonly verifiers: Pick<PassVerifiers, "challengeOf">;
     readonly prototypes: Pick<PrototypeRepository, "findById">;
     readonly access: Pick<SpaceAccessRepository, "find">;
@@ -65,8 +65,8 @@ export function redeemPass(
 ): RedeemPass {
   const mayView = canViewPrototype(deps);
   return {
-    async execute({ code, prototypeId, left }) {
-      const pass = await deps.passes.take(deps.codes.idOf(code));
+    async execute({ ticket, prototypeId, left }) {
+      const pass = await deps.passes.take(deps.tickets.idOf(ticket));
       if (
         pass === undefined ||
         pass.prototypeId !== prototypeId ||

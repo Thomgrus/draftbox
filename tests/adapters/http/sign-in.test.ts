@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { signInPages } from "../../../src/adapters/http/sign-in.ts";
 import {
-  randomPassCodes,
+  randomPassTickets,
   randomSessionTokens,
 } from "../../../src/adapters/system/session-tokens.ts";
 import { issuePass } from "../../../src/application/pass.ts";
@@ -10,7 +10,7 @@ import {
   beginSignIn,
   completeSignIn,
 } from "../../../src/application/sign-in.ts";
-import { parsePassCode } from "../../../src/domain/pass.ts";
+import { parsePassTicket } from "../../../src/domain/pass.ts";
 import { parseSessionToken } from "../../../src/domain/session.ts";
 import { inMemoryIdentityProvider } from "../../application/in-memory-identity-provider.ts";
 import { inMemoryStore } from "../../application/in-memory-store.ts";
@@ -54,7 +54,7 @@ function setup(overrides: Overrides = {}) {
     ...store,
     identity: identity.provider,
     tokens: randomSessionTokens,
-    codes: randomPassCodes,
+    tickets: randomPassTickets,
     clock,
   };
   const reported: unknown[] = [];
@@ -101,11 +101,13 @@ function setup(overrides: Overrides = {}) {
     const token = tokenOf(pair);
     return token === undefined ? undefined : resolve.execute({ token });
   }
-  // The pass whose code the address a browser was sent to carries, taken
+  // The pass whose ticket the address a browser was sent to carries, taken
   // from storage.
   async function passAt(location: string | null) {
-    const code = new URL(location ?? "").searchParams.get("code") ?? "";
-    return store.passes.take(randomPassCodes.idOf(unwrap(parsePassCode(code))));
+    const ticket = new URL(location ?? "").searchParams.get("ticket") ?? "";
+    return store.passes.take(
+      randomPassTickets.idOf(unwrap(parsePassTicket(ticket))),
+    );
   }
   return {
     get,
@@ -282,7 +284,7 @@ describe("signing in", () => {
 });
 
 describe("asking for a pass", () => {
-  test("sends who is signed in back to the prototype's address with the code of a pass for their session", async () => {
+  test("sends who is signed in back to the prototype's address with the ticket of a pass for their session", async () => {
     const { get, passAt, session } = setup({
       origin: "https://draftbox.example:8443",
     });
@@ -294,7 +296,7 @@ describe("asking for a pass", () => {
       status: 303,
       location: expect.stringMatching(
         new RegExp(
-          `^https://${HERO}\\.prototypes\\.example:8443/\\.draftbox/pass\\?code=[\\w-]{43}$`,
+          `^https://${HERO}\\.prototypes\\.example:8443/\\.draftbox/pass\\?ticket=[\\w-]{43}$`,
         ),
       ),
       cache: "no-store",

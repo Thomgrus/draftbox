@@ -1,4 +1,4 @@
-import type { PassChallenge, PassCode } from "../../domain/pass.ts";
+import type { PassChallenge, PassTicket } from "../../domain/pass.ts";
 import { type PrototypeId, RESERVED_FOLDER } from "../../domain/prototype.ts";
 
 // Where the application is asked for a pass, under its origin.
@@ -41,12 +41,12 @@ export function passReturn(
   origin: string,
   domain: string,
   prototypeId: PrototypeId,
-  code: PassCode,
+  ticket: PassTicket,
 ): string {
   const url = new URL(
     PASS_RETURN,
     originAt(origin, `${prototypeId}.${domain}`),
   );
-  url.searchParams.set("code", code);
+  url.searchParams.set("ticket", ticket);
   return url.href;
 }

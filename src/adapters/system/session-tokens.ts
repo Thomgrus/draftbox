@@ -1,14 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import type {
-  PassCodes,
+  PassTickets,
   PassVerifiers,
   PrototypeSessionTokens,
   SessionTokens,
 } from "../../application/ports/driven.ts";
 import {
   parsePassChallenge,
-  parsePassCode,
   parsePassId,
+  parsePassTicket,
   parsePassVerifier,
 } from "../../domain/pass.ts";
 import type { Result } from "../../domain/result.ts";
@@ -44,7 +44,10 @@ export const randomPrototypeSessionTokens: PrototypeSessionTokens = random(
   parsePrototypeSessionId,
 );
 
-export const randomPassCodes: PassCodes = random(parsePassCode, parsePassId);
+export const randomPassTickets: PassTickets = random(
+  parsePassTicket,
+  parsePassId,
+);
 
 const verifiers = random(parsePassVerifier, parsePassChallenge);
 

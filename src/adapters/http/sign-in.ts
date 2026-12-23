@@ -58,14 +58,14 @@ export function signInPages(deps: {
   // Where a pass for the session of a token is brought, or undefined when
   // that session is over.
   async function passFor(token: SessionToken, wanted: PassWanted) {
-    const code = await deps.issuePass.execute({ token, ...wanted });
-    return code === undefined
+    const ticket = await deps.issuePass.execute({ token, ...wanted });
+    return ticket === undefined
       ? undefined
       : passReturn(
           deps.origin,
           deps.prototypesDomain,
           wanted.prototypeId,
-          code,
+          ticket,
         );
   }
 
