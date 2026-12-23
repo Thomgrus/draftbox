@@ -54,3 +54,8 @@ depends = ["lint", "typecheck", "test"]
 description = "Run mutation testing with Stryker on the domain, application and adapter layers."
 depends = ["install"]
 run = "pnpm exec stryker run"
+
+[tasks."mutate:incremental"]
+description = "Run mutation testing with Stryker on what changed since the last incremental run of this clone, and keep the results for the next."
+depends = ["install"]
+run = "pnpm exec stryker run --incremental"

@@ -15,8 +15,10 @@ hooks {
   }
   ["pre-push"] {
     steps {
+      // Every mutant runs on GitHub for each pull request. Here, only
+      // those that a change since the last push can have touched.
       ["mutate"] {
-        check = "mise run mutate"
+        check = "mise run mutate:incremental"
       }
     }
   }
