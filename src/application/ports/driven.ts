@@ -5,6 +5,7 @@ import type { Result } from "../../domain/result.ts";
 import type { Session, SessionId, SessionToken } from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
+import type { SignInStart, SignInTransaction } from "./sign-in.ts";
 import type { UploadTarget } from "./upload.ts";
 
 export interface SpaceRepository {
@@ -124,6 +125,22 @@ export interface SessionTokens {
   // A token that nobody can guess.
   draw(): SessionToken;
   idOf(token: SessionToken): SessionId;
+}
+
+// Who vouches for an e-mail address: someone proves who they are there, and
+// their browser comes back with the proof.
+export interface IdentityProvider {
+  // Each sign-in has a transaction of its own.
+  begin(): Promise<SignInStart>;
+  // The e-mail address proven by what a browser came back with, the query
+  // of the address the provider sent it to, for the transaction that browser
+  // kept. sign-in-refused when the two do not go together, when the proof
+  // was already used or tells of no success, or when it proves no e-mail
+  // address that the provider has verified.
+  finish(
+    returned: URLSearchParams,
+    transaction: SignInTransaction,
+  ): Promise<Result<Email, "sign-in-refused">>;
 }
 
 export interface Clock {
