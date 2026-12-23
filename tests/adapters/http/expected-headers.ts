@@ -1,8 +1,8 @@
 // What every answer says to a browser besides its content, whatever the
-// answer: reach this host encrypted for two years, guess no content type,
+// answer: reach this host encrypted only, for two years, guess no content type,
 // let no other origin load the answer or keep a hold on its window.
 const ALWAYS = {
-  "strict-transport-security": "max-age=63072000; includeSubDomains",
+  "strict-transport-security": "max-age=63072000",
   "x-content-type-options": "nosniff",
   "cross-origin-resource-policy": "same-origin",
   "cross-origin-opener-policy": "same-origin",
@@ -23,23 +23,37 @@ export const APPLICATION_HEADERS = {
 };
 
 const DENIED = [
+  "accelerometer",
+  "all-screens-capture",
   "bluetooth",
   "camera",
+  "captured-surface-control",
+  "clipboard-read",
+  "digital-credentials-get",
+  "direct-sockets",
   "display-capture",
   "geolocation",
+  "gyroscope",
   "hid",
   "identity-credentials-get",
+  "idle-detection",
+  "local-fonts",
+  "magnetometer",
   "microphone",
   "midi",
   "otp-credentials",
   "payment",
   "publickey-credentials-get",
   "serial",
+  "smart-card",
+  "storage-access",
   "usb",
+  "window-management",
+  "xr-spatial-tracking",
 ];
 
 // A prototype sits in its own frames only, tells its own pages alone where
-// a link was followed from, and asks its viewer for nothing of theirs.
+// a link was followed from, and is denied each of the features above.
 export const PROTOTYPE_HEADERS = {
   ...ALWAYS,
   "content-security-policy": "frame-ancestors 'self'",

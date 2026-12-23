@@ -157,7 +157,8 @@ const VersionInput = z.object({
 
 // The JSON API of the application, as a function from a request to its
 // response. It is meant to be the only thing on its origin: it trusts a
-// request whose Origin header is that origin.
+// request that names that origin, unless the browser says it comes from
+// elsewhere.
 export function httpApi(
   deps: UseCases & {
     readonly resolveSession: ResolveSession;
@@ -181,13 +182,13 @@ export function httpApi(
   app.use(async (c, next) => {
     // A page of another origin, a prototype for one, can make the browser
     // send a request along with the session. It cannot choose these headers:
-    // a browser says where a request comes from, and an older one names the
-    // origin.
+    // the origin a request names, and where a browser says it comes from.
+    // Hono's own check is not used: it lets a JSON body through and is
+    // content with either header.
     const from = c.req.header("sec-fetch-site");
     const same =
-      from === undefined
-        ? c.req.header("origin") === deps.origin
-        : from === "same-origin";
+      c.req.header("origin") === deps.origin &&
+      (from === undefined || from === "same-origin");
     if (!SAFE_METHODS.has(c.req.method) && !same) {
       return problem(403, "cross-origin");
     }

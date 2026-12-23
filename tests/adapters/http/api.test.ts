@@ -304,22 +304,29 @@ describe("every route", () => {
     },
   );
 
-  test("makes a change that the browser says comes from the application, with no origin named", async () => {
-    const { api, session } = setup();
+  test.each([
+    ["names no origin", {}, 403],
+    ["names the origin", { origin: ORIGIN }, 201],
+  ])(
+    "holds a change that the browser says comes from the application to the origin it names, when it %s",
+    async (_, origin, status) => {
+      const { api, session } = setup();
 
-    const response = await api(
-      new Request(`${ORIGIN}/api/spaces`, {
-        method: "POST",
-        headers: {
-          cookie: await session.cookie(owner),
-          "sec-fetch-site": "same-origin",
-        },
-        body: JSON.stringify({ name: "Landing pages" }),
-      }),
-    );
+      const response = await api(
+        new Request(`${ORIGIN}/api/spaces`, {
+          method: "POST",
+          headers: {
+            cookie: await session.cookie(owner),
+            "sec-fetch-site": "same-origin",
+            ...origin,
+          },
+          body: JSON.stringify({ name: "Landing pages" }),
+        }),
+      );
 
-    expect(response.status).toBe(201);
-  });
+      expect(response.status).toBe(status);
+    },
+  );
 
   test.each([["GET"], ["HEAD"]])(
     "answers a %s that names no origin",

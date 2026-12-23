@@ -258,7 +258,7 @@ describe("a prototype's site", () => {
     const url = `${SITE}/styles/caf%C3%A9.css`;
 
     const worker = await get(url, { headers: { "service-worker": "script" } });
-    const script = await get(url, { headers: { "service-worker": "other" } });
+    const script = await get(url);
 
     expect(worker.status).toBe(403);
     expect(await worker.text()).toBe("");
