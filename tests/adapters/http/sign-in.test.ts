@@ -10,6 +10,7 @@ import { parseSessionToken } from "../../../src/domain/session.ts";
 import { inMemoryIdentityProvider } from "../../application/in-memory-identity-provider.ts";
 import { inMemoryStore } from "../../application/in-memory-store.ts";
 import { signIn } from "../../signed-in.ts";
+import { APPLICATION_HEADERS } from "./expected-headers.ts";
 
 const ORIGIN = "https://draftbox.example";
 const guest = "guest@example.com";
@@ -60,7 +61,7 @@ function setup(overrides: Overrides = {}) {
         .getSetCookie()
         .map((cookie) => cookie.split("; ").sort()),
       cache: response.headers.get("cache-control"),
-      referrer: response.headers.get("referrer-policy"),
+      headers: Object.fromEntries(response.headers),
       body: await response.text(),
     };
   }
@@ -107,7 +108,7 @@ describe("signing in", () => {
       cache: "no-store",
       body: "",
     });
-    expect(sent.referrer).toBe("no-referrer");
+    expect(sent.headers).toMatchObject(APPLICATION_HEADERS);
     expect(sent.cookies).toHaveLength(1);
     expect(sent.cookies[0]).toHaveLength(KEPT.length + 2);
     expect(sent.cookies[0]).toEqual(
@@ -130,7 +131,7 @@ describe("signing in", () => {
       status: 303,
       location: "/",
       cache: "no-store",
-      referrer: "no-referrer",
+      headers: expect.objectContaining(APPLICATION_HEADERS),
       body: "",
     });
     const [session, forgotten] = returned.cookies;
@@ -173,7 +174,7 @@ describe("signing in", () => {
       status: 403,
       location: null,
       cache: "no-store",
-      referrer: "no-referrer",
+      headers: expect.objectContaining(APPLICATION_HEADERS),
       body: "",
     });
     expect(returned.cookies).toEqual([FORGET]);

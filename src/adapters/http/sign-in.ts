@@ -3,6 +3,7 @@ import type {
   BeginSignIn,
   CompleteSignIn,
 } from "../../application/ports/driving.ts";
+import { applicationHeaders } from "./secure-headers.ts";
 import {
   NO_SIGN_IN_COOKIE,
   presentedSignIn,
@@ -26,11 +27,11 @@ export function signInPages(deps: {
   const app = new Hono();
 
   // The address the browser comes back to holds the proof of who signs in:
-  // no answer is kept, and a link followed from one does not tell it.
+  // a link followed from an answer does not tell it, and no answer is kept.
+  app.use(applicationHeaders());
   app.use(async (c, next) => {
     await next();
     c.header("cache-control", "no-store");
-    c.header("referrer-policy", "no-referrer");
   });
   app.onError((error, c) => {
     deps.report(error);

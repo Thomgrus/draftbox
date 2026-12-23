@@ -1,26 +1,29 @@
+import { Hono } from "hono";
 import type {
   ResolveSession,
   ServePrototypeFile,
 } from "../../application/ports/driving.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
+import { prototypeHeaders } from "./secure-headers.ts";
 import { signedIn } from "./session-cookie.ts";
-
-// A page of another origin can make the browser ask with the session: these
-// keep it from loading the answer. A browser may keep an answer, but asks
-// again before each use, since the viewer's access and the latest version
-// both change. A link that leaves the prototype does not tell where it was
-// followed from.
-const HEADERS = {
-  "cache-control": "private, no-cache",
-  "x-content-type-options": "nosniff",
-  "cross-origin-resource-policy": "same-origin",
-  "referrer-policy": "same-origin",
-};
 
 const METHODS = ["GET", "HEAD"];
 
 function refusal(status: number, headers: Record<string, string> = {}) {
-  return new Response(null, { status, headers: { ...HEADERS, ...headers } });
+  return new Response(null, { status, headers });
+}
+
+// Whether a page of another origin, a prototype for one, makes the browser
+// ask, other than by sending someone to the address. A browser that does
+// not tell is let through: one that does cannot be made to hide it.
+function isAskedFromElsewhere(request: Request): boolean {
+  const from = request.headers.get("sec-fetch-site");
+  return (
+    from !== null &&
+    from !== "same-origin" &&
+    from !== "none" &&
+    request.headers.get("sec-fetch-dest") !== "document"
+  );
 }
 
 // The prototype whose site lives at hostname, the subdomain of domain named
@@ -75,7 +78,6 @@ export function prototypeSite(deps: {
     if (hasAlready(request, etag)) return refusal(304, { etag });
     return new Response(request.method === "HEAD" ? null : await content(), {
       headers: {
-        ...HEADERS,
         "content-type": contentType,
         "content-length": String(file.size),
         etag,
@@ -83,18 +85,36 @@ export function prototypeSite(deps: {
     });
   }
 
-  return async (request) => {
+  const app = new Hono();
+
+  app.use(prototypeHeaders());
+  // A browser may keep an answer, but asks again before each use, since the
+  // viewer's access and the latest version both change.
+  app.use(async (c, next) => {
+    await next();
+    c.header("cache-control", "private, no-cache");
+  });
+  app.onError((error) => {
+    deps.report(error);
+    return refusal(500);
+  });
+
+  app.all("*", async (c) => {
+    const request = c.req.raw;
     if (!METHODS.includes(request.method)) {
       return refusal(405, { allow: METHODS.join(", ") });
     }
     const hostname = new URL(request.url).hostname;
     const prototypeId = prototypeAt(hostname, deps.domain);
     if (prototypeId === undefined) return refusal(404);
-    try {
-      return await serve(request, prototypeId);
-    } catch (error) {
-      deps.report(error);
-      return refusal(500);
+    // A worker would stand between the browser and every later answer, and
+    // go on serving a viewer whose access is over.
+    if (request.headers.get("service-worker") === "script") {
+      return refusal(403);
     }
-  };
+    if (isAskedFromElsewhere(request)) return refusal(403);
+    return serve(request, prototypeId);
+  });
+
+  return async (request) => app.fetch(request);
 }
