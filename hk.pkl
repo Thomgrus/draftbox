@@ -15,8 +15,11 @@ hooks {
   }
   ["pre-push"] {
     steps {
+      // A quick warning: only the mutants whose source or tests changed
+      // since the last incremental run in this clone. The proof is the
+      // run of every mutant on GitHub.
       ["mutate"] {
-        check = "mise run mutate"
+        check = "mise run mutate:incremental"
       }
     }
   }

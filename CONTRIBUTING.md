@@ -20,7 +20,7 @@ Keep a test only if it passes both checks:
 
 Derive expected values from the requirement, never from the code under test. Pair every "this never happens" with a case where it does.
 
-Run `mise run mutate` to break the behavior automatically: a surviving mutant is a change no test catches. It is slow, so `mise run check` leaves it out and the pre-push hook runs it instead.
+Run `mise run mutate` to break the behavior automatically: a surviving mutant is a change no test catches. Every pull request has to pass it on GitHub.
 
 ## Comments
 
