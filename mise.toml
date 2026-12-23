@@ -56,6 +56,6 @@ depends = ["install"]
 run = "pnpm exec stryker run"
 
 [tasks."mutate:incremental"]
-description = "Run mutation testing with Stryker on what changed since the last incremental run of this clone, and keep the results for the next. A change to a helper that tests share reruns no mutant: the run of every mutant on GitHub is the proof."
+description = "Run mutation testing with Stryker on what changed since the last incremental run of this clone, and keep the results for the next, in a file that every worktree of the clone shares. A mutant is run again only when its own lines or the tests that killed it changed, not when another file, a helper that tests share or a dependency did: the run of every mutant on GitHub is the proof."
 depends = ["install"]
-run = "pnpm exec stryker run --incremental"
+run = 'pnpm exec stryker run --incremental --incrementalFile "$(git rev-parse --path-format=absolute --git-common-dir)/stryker/incremental.json"'
