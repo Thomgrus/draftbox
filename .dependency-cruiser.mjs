@@ -50,6 +50,14 @@ export default {
       to: { path: "node_modules/(hono|zod)/" },
     },
     {
+      name: "only-the-node-adapter-imports-the-node-server",
+      comment:
+        "Only src/adapters/node may import @hono/node-server. Fix the root cause: the application is a function from a request to its response, and src/adapters/node is where that function meets a socket.",
+      severity: "error",
+      from: { pathNot: "^src/adapters/node/" },
+      to: { path: "node_modules/@hono/node-server/" },
+    },
+    {
       name: "only-the-oidc-adapter-imports-openid-client",
       comment:
         "Only src/adapters/oidc may import openid-client. Fix the root cause: ask for what you need of the identity provider through the IdentityProvider port in src/application/ports and implement it in src/adapters/oidc.",
