@@ -5,6 +5,7 @@
   "packageManager": "pnpm@12.29.0",
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
     "@stryker-mutator/core": "10.2.0",
     "@stryker-mutator/vitest-runner": "10.2.0",
     "@swc/core": "1.16.32",

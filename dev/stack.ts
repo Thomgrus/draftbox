@@ -12,10 +12,23 @@ import { startPostgres } from "./services/postgres.ts";
 import { startProvider } from "./services/provider.ts";
 import { startStorage } from "./services/storage.ts";
 
-// Whole paths: the storage reads them from a directory of its own.
-const { PATH } = process.env;
-const DATA = resolve(".dev");
-const PORTS = { app: 8443, provider: 8444, storage: 8445, postgres: 8446 };
+// Where it keeps what it stores, and the first of the four ports in a row
+// that it listens on. The tests in a browser run it elsewhere, so that
+// they and a mise run dev leave each other alone.
+const {
+  PATH,
+  DRAFTBOX_DEV_DATA = ".dev",
+  DRAFTBOX_DEV_PORT = "8443",
+} = process.env;
+// A whole path: the storage reads it from a directory of its own.
+const DATA = resolve(DRAFTBOX_DEV_DATA);
+const FIRST = Number(DRAFTBOX_DEV_PORT);
+const PORTS = {
+  app: FIRST,
+  provider: FIRST + 1,
+  storage: FIRST + 2,
+  postgres: FIRST + 3,
+};
 const ORIGIN = `https://draftbox.localhost:${PORTS.app}`;
 const PROTOTYPES = "prototypes.localhost";
 // Nothing but this machine reaches the storage and the provider, so what

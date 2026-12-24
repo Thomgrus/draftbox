@@ -22,6 +22,10 @@ next-env.d.ts
 .stryker-tmp/
 reports/
 
+# What a run of the tests in a browser leaves.
+test-results/
+playwright-report/
+
 # What mise run dev keeps between runs.
 .dev/
 
