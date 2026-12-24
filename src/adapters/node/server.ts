@@ -21,9 +21,10 @@ export async function listen(
     readonly report: (error: unknown) => void;
   },
 ): Promise<{ readonly stop: () => Promise<void> }> {
+  // The library makes Request and Response its own for the whole process.
+  // The requests it hands over are of that making: a router that builds a
+  // request from the one it got, as its middlewares do, fails without it.
   const respond = getRequestListener(answer, {
-    // Request and Response stay what they are for the rest of the process.
-    overrideGlobalObjects: false,
     errorHandler(error) {
       // A request that the library cannot read is the client's doing.
       if (error instanceof RequestError) {

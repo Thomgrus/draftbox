@@ -22,5 +22,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "tests", "dev", "lint", "db", "drizzle.config.ts"]
+  "include": ["src", "tests", "dev", "lint", "db", "drizzle.config.ts", "e2e", "playwright.config.ts"]
 }
