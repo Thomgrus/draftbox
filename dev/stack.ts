@@ -6,6 +6,7 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, readFile } from "node:fs/promises";
+import { Socket } from "node:net";
 import { join, resolve } from "node:path";
 import tls from "node:tls";
 import { AwsClient } from "aws4fetch";
@@ -67,7 +68,8 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
 }
 for (const event of ["exit", "beforeExit"]) process.removeAllListeners(event);
 // Listened to without being a reason to go on once everything stopped.
-process.stdin.resume().unref();
+process.stdin.resume();
+if (process.stdin instanceof Socket) process.stdin.unref();
 process.stdin.once("end", stop);
 
 class ToldToStop extends Error {}

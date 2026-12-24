@@ -294,7 +294,7 @@ describe("the server", () => {
     expect((await ask(port)).status).toBe(203);
   });
 
-  test("gives a request that another can be built from, even one that tells no length", async () => {
+  test("gives a request that another can be built from, as a router does", async () => {
     const { port, reported } = await serving(
       async (request) => new Response(new Request(request).url),
     );

@@ -12,6 +12,7 @@
 // this process stops the same way when what started it is gone.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { Socket } from "node:net";
 
 const stack = spawn(process.execPath, ["dev/stack.ts"], {
   stdio: ["pipe", "inherit", "inherit"],
@@ -47,7 +48,8 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
 }
 if (process.argv.includes("--until-stdin-ends")) {
   // Listened to without being a reason to go on once the stack is gone.
-  process.stdin.resume().unref();
+  process.stdin.resume();
+  if (process.stdin instanceof Socket) process.stdin.unref();
   process.stdin.once("end", tell);
 }
 

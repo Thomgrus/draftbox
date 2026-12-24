@@ -193,9 +193,10 @@ test("someone the space is not shared with finds nothing at the address of the p
   await expect(page.locator("h1")).toHaveText("Hero");
 
   const visit = await visitor(browser, `${site}/`, "stranger@example.com");
+  const first = visit.statuses.at(-1);
   const again = await visit.page.goto(`${site}/`);
 
-  expect(visit.statuses.at(-1)).toBe(404);
+  expect(first).toBe(404);
   expect(again?.status()).toBe(404);
 });
 
@@ -213,8 +214,10 @@ test("what opens one prototype to a guest opens no other, even one shared with t
   await expect(visit.page.locator("h1")).toHaveText("Hero");
   // Not a visit: a page of the first prototype asking for the second.
   const asked = await visit.page.request.get(`${second.site}/`);
+  const same = await visit.page.request.get(`${first.site}/`);
 
   expect(asked.status()).toBe(401);
+  expect(same.status()).toBe(200);
 });
 
 test("a guest the owner takes access back from finds nothing when they reload", async ({

@@ -248,6 +248,34 @@ describe("run", () => {
     expect(reported).toEqual([]);
   });
 
+  test("answers a request that has no body and tells no length", async () => {
+    const signIn = await installation();
+    const owner = await signIn.signedIn(OWNER);
+    await signIn.close();
+    const { port, reported, start } = await listening();
+    const { stop } = await start();
+    onTestFinished(stop);
+    const socket = connect(port, "127.0.0.1");
+    onTestFinished(() => void socket.destroy());
+    const answer = answerOn(socket);
+
+    socket.write(
+      [
+        "DELETE /api/spaces/k3x9q2m7a1b4/viewers/guest@example.com HTTP/1.1",
+        `Host: ${new URL(APP).host}`,
+        `Origin: ${APP}`,
+        `Cookie: ${owner}`,
+        "Connection: close",
+        "",
+        "",
+      ].join("\r\n"),
+    );
+
+    // The space does not exist: what matters is that the request is read.
+    expect((await answer).split("\r\n", 1)).toEqual(["HTTP/1.1 404 Not Found"]);
+    expect(reported).toEqual([]);
+  });
+
   test("stops once, however many times it is told to", async () => {
     const { port, start } = await listening();
     const { stop } = await start();
