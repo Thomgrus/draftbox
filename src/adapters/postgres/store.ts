@@ -1,9 +1,11 @@
-import type { Database } from "./database.ts";
+import { Pool } from "pg";
+import { type Database, postgresDatabase } from "./database.ts";
 import { postgresPassRepository } from "./pass-repository.ts";
 import { postgresPrototypeRepository } from "./prototype-repository.ts";
 import { postgresPrototypeSessionRepository } from "./prototype-session-repository.ts";
 import { postgresPrototypeVersionRepository } from "./prototype-version-repository.ts";
 import { postgresSessionRepository } from "./session-repository.ts";
+import type { DatabaseUrl } from "./settings.ts";
 import { postgresSpaceAccessRepository } from "./space-access-repository.ts";
 import { postgresSpaceRepository } from "./space-repository.ts";
 
@@ -17,5 +19,25 @@ export function postgresStore(database: Database) {
     sessions: postgresSessionRepository(database),
     prototypeSessions: postgresPrototypeSessionRepository(database),
     passes: postgresPassRepository(database),
+  };
+}
+
+// The repositories of the database at an address, which connects when it
+// is first asked. Tells report of a connection that breaks while it waits
+// to be used: left untold, that would stop the whole process.
+export function openPostgres(
+  url: DatabaseUrl,
+  report: (error: unknown) => void,
+) {
+  const pool = new Pool({ connectionString: url });
+  pool.on("error", report);
+  return {
+    store: postgresStore(postgresDatabase(pool)),
+    // Fails when the database does not take a connection.
+    async ask(): Promise<void> {
+      const connection = await pool.connect();
+      connection.release();
+    },
+    close: () => pool.end(),
   };
 }

@@ -4,6 +4,7 @@ import { defineConfig } from "vitest/config";
 // copies of the tests, in .stryker-tmp/.
 const DATABASE_TESTS = "tests/**/*.database.test.ts";
 const STORAGE_TESTS = "tests/**/*.storage.test.ts";
+const INSTALLATION_TESTS = "tests/**/*.installation.test.ts";
 
 export default defineConfig({
   test: {
@@ -12,7 +13,7 @@ export default defineConfig({
         test: {
           name: "memory",
           include: ["tests/**/*.test.ts"],
-          exclude: [DATABASE_TESTS, STORAGE_TESTS],
+          exclude: [DATABASE_TESTS, STORAGE_TESTS, INSTALLATION_TESTS],
         },
       },
       {
@@ -30,6 +31,19 @@ export default defineConfig({
           name: "storage",
           include: [STORAGE_TESTS],
           globalSetup: ["tests/adapters/s3/storage.ts"],
+        },
+      },
+      {
+        test: {
+          // Tests of the application on a database and a storage of its
+          // own, as an installation runs it.
+          name: "installation",
+          include: [INSTALLATION_TESTS],
+          globalSetup: [
+            "tests/adapters/postgres/database.ts",
+            "tests/adapters/s3/storage.ts",
+          ],
+          fileParallelism: false,
         },
       },
     ],
