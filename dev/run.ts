@@ -4,7 +4,6 @@
 // stores is kept in .dev between runs.
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import tls from "node:tls";
@@ -28,34 +27,35 @@ const STORAGE = {
 const BUCKET = "draftbox";
 const CLIENT = { id: "draftbox", secret: "draftbox-secret" };
 
-// mise puts mkcert on the path.
+// The Postgres that is started here comes with handlers of its own, which
+// end this process as soon as it is told to stop. What stops is decided
+// below: the application first, then what it runs on.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.removeAllListeners(signal);
+}
+
+// mise puts mkcert on the path. Fails with what mkcert said.
 function mkcert(...told: string[]): string {
-  return execFileSync("mkcert", told, {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  }).trim();
+  return execFileSync("mkcert", told, { encoding: "utf8", stdio: "pipe" });
 }
 
 // A certificate for every name the application and its services answer
-// at, signed by the authority that mkcert keeps on this machine and has
-// this machine and its browsers trust. mkcert says what it does, and asks
-// for the rights it needs, the first time.
+// at, made anew from the authority that mkcert keeps on this machine, so
+// that it is never one of an authority that is gone.
 async function certificate() {
-  execFileSync("mkcert", ["-install"], { stdio: "inherit" });
   const cert = join(DATA, "cert.pem");
   const key = join(DATA, "key.pem");
-  if (!existsSync(cert)) {
-    mkcert(
-      "-cert-file",
-      cert,
-      "-key-file",
-      key,
-      "draftbox.localhost",
-      `*.${PROTOTYPES}`,
-      "127.0.0.1",
-    );
-  }
-  return { cert, key, authority: join(mkcert("-CAROOT"), "rootCA.pem") };
+  mkcert(
+    "-cert-file",
+    cert,
+    "-key-file",
+    key,
+    "draftbox.localhost",
+    `*.${PROTOTYPES}`,
+    "127.0.0.1",
+  );
+  const authority = join(mkcert("-CAROOT").trim(), "rootCA.pem");
+  return { cert, key, authority };
 }
 
 await mkdir(DATA, { recursive: true });
@@ -128,12 +128,12 @@ try {
       DRAFTBOX_TLS_KEY: files.key,
     },
     stdio: "inherit",
-    // A terminal that interrupts this process does not also interrupt the
-    // application: it is told once, below.
-    detached: true,
   });
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.once(signal, () => application.kill(signal));
+  // A terminal that interrupts this process interrupts the application
+  // too, and the same signal twice would end it at once: what is passed
+  // on is always the other signal that stops it, which it takes once.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    process.on(signal, () => application.kill("SIGTERM"));
   }
   const [code] = await once(application, "exit");
   process.exitCode = code === 0 ? 0 : 1;

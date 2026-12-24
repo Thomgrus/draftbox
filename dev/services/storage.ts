@@ -69,9 +69,13 @@ export async function startStorage(at: {
     server.once("exit", () => resolve());
     server.once("error", () => resolve());
   });
+  // What it was asked to store is stored: it has nothing to finish.
+  const kill = () => void server.kill("SIGKILL");
+  // A process that ends without stopping it does not leave it behind.
+  process.once("exit", kill);
   const stop = async () => {
-    // What it was asked to store is stored: it has nothing to finish.
-    server.kill("SIGKILL");
+    process.off("exit", kill);
+    kill();
     await exited;
   };
   try {
