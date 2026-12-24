@@ -304,11 +304,11 @@ describe("the preferences", () => {
 
   test.each([
     "https://elsewhere.example/",
-    "//elsewhere.example/",
-    "\\\\elsewhere.example/",
-    "https://draftbox.example.elsewhere.example/",
-    "http://[",
-  ])("come back home when told to go to %s", async (target) => {
+    "@elsewhere.example/",
+    ".elsewhere.example/",
+    ":1/",
+    ":not-a-port/",
+  ])("come back home when told to go to %o", async (target) => {
     const { ask } = setup();
 
     const chosen = await ask("/preferences", {
@@ -318,6 +318,25 @@ describe("the preferences", () => {
 
     expect(chosen.status).toBe(303);
     expect(chosen.headers).toMatchObject({ location: "/" });
+  });
+
+  test.each([
+    "//elsewhere.example/",
+    "/\\elsewhere.example/",
+    "//nowhere?of=mine",
+  ])("come back to %s as to a path of the application", async (target) => {
+    const { ask } = setup();
+
+    const chosen = await ask("/preferences", {
+      method: "POST",
+      form: { theme: "dark", return: target },
+    });
+
+    expect(chosen.status).toBe(303);
+    expect(new URL(`${ORIGIN}${target}`).origin).toBe(ORIGIN);
+    expect(chosen.headers).toMatchObject({
+      location: new URL(`${ORIGIN}${target}`).href,
+    });
   });
 
   test.each([
@@ -491,6 +510,23 @@ describe("the files of the pages", () => {
     expect(changed).not.toBe(one);
     expect(renamed).not.toBe(one);
     expect(new Set([one, changed, renamed]).size).toBe(3);
+  });
+
+  test("do not share an address with files cut elsewhere between name and bytes", async () => {
+    const encode = (text: string) => new TextEncoder().encode(text);
+    const one = await versionOf(
+      setup({ assets: new Map([["a.css", encode("sb.css")]]) }).ask,
+    );
+    const other = await versionOf(
+      setup({
+        assets: new Map([
+          ["a.css", encode("")],
+          ["a.csssb.css", encode("")],
+        ]),
+      }).ask,
+    );
+
+    expect(other).not.toBe(one);
   });
 
   test("are refused from the start when one is of no known kind", () => {

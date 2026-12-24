@@ -45,6 +45,7 @@ depends = ["install"]
 # builds finds it missing for an instant, not half written for seconds.
 run = '''
 next="$(mktemp -d dist.XXXXXX)"
+trap 'rm -rf "$next"' EXIT
 pnpm exec tsc --project tsconfig.build.json --outDir "$next"
 cp -R src/adapters/http/ui/assets "$next/adapters/http/ui/assets"
 rm -rf dist

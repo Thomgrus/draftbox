@@ -5,11 +5,12 @@ import { pathToFileURL } from "node:url";
 import { expect, onTestFinished, test } from "vitest";
 import { readAssets } from "../../../src/adapters/node/assets.ts";
 
-test("reads the files of a directory, each under its name", async () => {
+test("reads the files of a directory, each under its name, but for those a system hides", async () => {
   const directory = await mkdtemp(join(tmpdir(), "assets-"));
   onTestFinished(() => rm(directory, { recursive: true }));
   await writeFile(join(directory, "styles.css"), "body {}");
   await writeFile(join(directory, "icon.svg"), "<svg/>");
+  await writeFile(join(directory, ".DS_Store"), "left by a system");
 
   const assets = await readAssets(pathToFileURL(`${directory}/`));
 

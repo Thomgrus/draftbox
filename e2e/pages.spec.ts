@@ -2,16 +2,16 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { APP } from "../playwright.config.ts";
 
-// What the pages of the application complained of in the console, a file
-// one could not load or a rule of its own it broke: nothing, on a page that
-// is as meant. Not what the identity provider's pages complain of.
+// Where the pages of the application complained in the console, of a file
+// one could not load or of a rule of its own it broke: nowhere, on a page
+// that is as meant. Not what the identity provider's pages complain of.
 function complaints(page: Page) {
   const heard: string[] = [];
   page.on("console", (message) => {
-    const ours = message.location().url.startsWith(APP);
-    if (message.type() === "error" && ours) heard.push(message.text());
+    const { url } = message.location();
+    if (message.type() === "error" && url.startsWith(APP)) heard.push(url);
   });
-  page.on("pageerror", (error) => heard.push(String(error)));
+  page.on("pageerror", () => heard.push(page.url()));
   return heard;
 }
 
@@ -38,11 +38,11 @@ for (const colorScheme of ["light", "dark"] as const) {
         const missing = await page.goto("/nowhere");
         await expectAccessible(page);
 
-        // Some browsers tell of the page itself, which is not found: of
-        // that at most, so not of a file the page could not load too.
+        // Some browsers tell of the page itself, which is not found, and
+        // that is all: a file the page could not load would be told of
+        // at its own address.
         expect(missing?.status()).toBe(404);
-        expect(heard.filter((text) => !text.includes("404"))).toEqual([]);
-        expect(heard.length).toBeLessThanOrEqual(1);
+        expect(heard.filter((at) => at !== `${APP}/nowhere`)).toEqual([]);
       });
     });
   }

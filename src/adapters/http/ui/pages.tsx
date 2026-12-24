@@ -61,7 +61,11 @@ function versionOf(assets: Assets): string {
   const sorted = [...assets].toSorted(([one], [other]) =>
     one.localeCompare(other),
   );
-  for (const [name, bytes] of sorted) hash.update(name).update(bytes);
+  for (const [name, bytes] of sorted) {
+    // With its length, so that where a name ends and its bytes start is
+    // part of what is told apart.
+    hash.update(JSON.stringify([name, bytes.length])).update(bytes);
+  }
   return hash.digest("hex").slice(0, 16);
 }
 
@@ -178,9 +182,10 @@ export function pages(deps: {
     for (const cookie of kept) {
       c.header("set-cookie", cookie, { append: true });
     }
-    // Back to a page of this host, whatever the form says: an address that
-    // leads elsewhere is not followed.
-    const back = URL.parse(input.data.return, deps.origin);
+    // Back to a page of this host, whatever the form says: what it names
+    // is read as a path here, and an address that still leads elsewhere is
+    // not followed.
+    const back = URL.parse(`${deps.origin}${input.data.return}`);
     return c.redirect(back?.origin === deps.origin ? back.href : HOME, 303);
   });
 
