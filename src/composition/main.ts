@@ -26,9 +26,10 @@ const application = await run(config.value, settings.value, {
   grace: GRACE,
   report,
 }).catch(refuse);
-console.log(`draftbox answers at ${config.value.origin}`);
-
-// Told to stop more than once, it stops once.
+// Before it says that it answers: a signal that comes first would end the
+// process at once. So does the same signal sent again, for a stop that
+// takes too long.
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, application.stop);
+  process.once(signal, application.stop);
 }
+console.log(`draftbox answers at ${config.value.origin}`);

@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
+import { connect } from "node:net";
 import { join } from "node:path";
 import {
   afterAll,
@@ -98,16 +99,34 @@ describe("main", () => {
     expect(said).toEqual({ out: `draftbox answers at ${APP}\n`, error: "" });
   });
 
-  test("stops once when it is told to stop more than once", async () => {
+  test("stops once when two signals tell it to stop", async () => {
     const { child, said, ended, answers } = await run({});
 
     await answers();
     child.kill("SIGTERM");
     child.kill("SIGINT");
-    child.kill("SIGTERM");
 
     expect(await ended).toEqual({ code: 0, signal: null });
     expect(said.error).toBe("");
+  });
+
+  test("ends at once when the signal that stops it comes again", async () => {
+    const { child, port, ended, answers } = await run({});
+    await answers();
+    // A request that stays under way, which a stop waits for.
+    const socket = connect(Number(port), "127.0.0.1");
+    onTestFinished(() => void socket.destroy());
+    socket.write("GET /api/session HTTP/1.1\r\n");
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 300));
+    await pause();
+
+    child.kill("SIGTERM");
+    await pause();
+    const waiting = child.exitCode === null && child.signalCode === null;
+    child.kill("SIGTERM");
+
+    expect(waiting).toBe(true);
+    expect(await ended).toEqual({ code: null, signal: "SIGTERM" });
   });
 
   test.each([

@@ -66,7 +66,9 @@ export async function run(
   const application = await assemble(config, options.report);
   const server = await listen(application.answer, settings, options).catch(
     async (error: unknown) => {
-      await application.close();
+      // What stopped it from listening is what fails, whatever closing
+      // does.
+      await application.close().catch(() => {});
       throw error;
     },
   );
