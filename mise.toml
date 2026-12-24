@@ -61,8 +61,13 @@ run = ["mkcert -install", "node dev/run.ts"]
 description = "Forget what mise run dev stored, and its certificate."
 run = "rm -rf .dev"
 
+[tasks."e2e:system"]
+description = "Install the system libraries that Chromium, Firefox and WebKit need, with the rights of an administrator. Once per machine."
+depends = ["install"]
+run = "pnpm exec playwright install-deps chromium firefox webkit"
+
 [tasks."e2e:browsers"]
-description = "Download the Chromium, Firefox and WebKit that the tests in a browser drive. They need system libraries that this does not install: pnpm exec playwright install-deps does, with the rights of an administrator."
+description = "Download the Chromium, Firefox and WebKit that the tests in a browser drive. They need the system libraries of mise run e2e:system."
 depends = ["install"]
 run = "pnpm exec playwright install chromium firefox webkit"
 

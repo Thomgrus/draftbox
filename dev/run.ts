@@ -15,6 +15,8 @@ import { once } from "node:events";
 import { Socket } from "node:net";
 
 const stack = spawn(process.execPath, ["dev/stack.ts"], {
+  // Its input is the pipe that closes with this process; what it says
+  // and what it complains of go where those of this process go.
   stdio: ["pipe", "inherit", "inherit"],
   detached: true,
 });
