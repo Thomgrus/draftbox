@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import type { Result } from "../../domain/result.ts";
 
 // Where the server listens, and what it shows of itself when it speaks
@@ -19,7 +20,7 @@ const PORT = /^[1-9][0-9]{0,4}$/;
 const HIGHEST_PORT = 65535;
 
 type ListenSettingsError =
-  "missing-port" | "invalid-port" | "incomplete-tls-settings";
+  "invalid-host" | "missing-port" | "invalid-port" | "incomplete-tls-settings";
 
 // DRAFTBOX_TLS_CERT and DRAFTBOX_TLS_KEY name files, and go together.
 export function parseListenSettings(env: {
@@ -30,6 +31,9 @@ export function parseListenSettings(env: {
 }): Result<ListenSettings, ListenSettingsError> {
   const { HOST: host = LOOPBACK, PORT: port } = env;
   const { DRAFTBOX_TLS_CERT: cert, DRAFTBOX_TLS_KEY: key } = env;
+  // An address and no name: an empty one would mean every address of this
+  // machine.
+  if (isIP(host) === 0) return { ok: false, error: "invalid-host" };
   if (port === undefined) return { ok: false, error: "missing-port" };
   if (!PORT.test(port) || Number(port) > HIGHEST_PORT) {
     return { ok: false, error: "invalid-port" };

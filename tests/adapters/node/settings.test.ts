@@ -16,6 +16,23 @@ describe("where the server listens", () => {
     });
   });
 
+  test("is an address of the other kind", () => {
+    expect(parseListenSettings({ HOST: "::1", PORT: "8443" })).toEqual({
+      ok: true,
+      value: { host: "::1", port: 8443 },
+    });
+  });
+
+  test.each([
+    ["empty", ""],
+    ["a name", "localhost"],
+  ])("is refused with a host that is %s", (_, host) => {
+    expect(parseListenSettings({ HOST: host, PORT: "8443" })).toEqual({
+      ok: false,
+      error: "invalid-host",
+    });
+  });
+
   test("goes up to the highest port", () => {
     expect(parseListenSettings({ PORT: "65535" })).toEqual({
       ok: true,

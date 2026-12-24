@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer as createClearServer } from "node:http";
 import { createServer as createEncryptedServer } from "node:https";
@@ -12,20 +13,38 @@ import type { ListenSettings } from "./settings.ts";
 export async function listen(
   answer: (request: Request) => Promise<Response>,
   settings: ListenSettings,
-  // How long a request under way has to finish once the server stops, in
-  // milliseconds.
-  grace: number,
+  options: {
+    // How long a request under way has to finish once the server stops,
+    // in milliseconds.
+    readonly grace: number;
+    // Told of an answer that fails and of a failure to take a connection.
+    readonly report: (error: unknown) => void;
+  },
 ): Promise<{ readonly stop: () => Promise<void> }> {
-  const respond = getRequestListener(answer);
+  const respond = getRequestListener(answer, {
+    // Request and Response stay what they are for the rest of the process.
+    overrideGlobalObjects: false,
+    errorHandler(error) {
+      options.report(error);
+      return new Response(null, { status: 500 });
+    },
+  });
   let stopping = false;
-  // A connection that a client keeps open after its answer would hold a
-  // server that stops until the client lets go: it is closed as soon as
-  // its answer has left.
-  const handle: typeof respond = (incoming, outgoing) => {
+  const handle: typeof respond = async (incoming, outgoing) => {
+    // A request may name a whole address in place of a path, which would
+    // then pass for the host it names and for how the connection came.
+    if (!String(incoming.url).startsWith("/")) {
+      outgoing.statusCode = 400;
+      outgoing.end();
+      return;
+    }
+    // A connection that a client keeps open after its answer would hold a
+    // server that stops until the client lets go: it is closed as soon as
+    // its answer has left.
     outgoing.once("close", () => {
       if (stopping) setImmediate(() => server.closeIdleConnections());
     });
-    return respond(incoming, outgoing);
+    await respond(incoming, outgoing);
   };
   const server =
     settings.tls === undefined
@@ -37,18 +56,20 @@ export async function listen(
           },
           handle,
         );
-  await new Promise<void>((resolve, reject) => {
-    server.once("listening", resolve);
-    server.once("error", reject);
-    server.listen(settings.port, settings.host);
-  });
+  server.listen(settings.port, settings.host);
+  await once(server, "listening");
+  // Left untold, a connection that cannot be taken would stop the process.
+  server.on("error", options.report);
   return {
     // Takes no new request, lets those under way finish, and cuts off
     // those that have not when their time is up.
     stop: () =>
       new Promise<void>((resolve) => {
         stopping = true;
-        const late = setTimeout(() => server.closeAllConnections(), grace);
+        const late = setTimeout(
+          () => server.closeAllConnections(),
+          options.grace,
+        );
         server.close(() => {
           clearTimeout(late);
           resolve();
