@@ -50,6 +50,8 @@ export function draftbox(
     readonly prototypeSessions: PrototypeSessionRepository;
     readonly passes: PassRepository;
     readonly identity: IdentityProvider;
+    // The files the pages load, each under its name.
+    readonly assets: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
     readonly report: (error: unknown) => void;
   },
 ): (request: Request) => Promise<Response> {
@@ -74,6 +76,7 @@ export function draftbox(
     issuePass: issuePass(deps),
     redeemPass: redeemPass(deps),
     origin: config.origin,
+    assets: adapters.assets,
     prototypesDomain: config.prototypesDomain,
     createSpace: createSpace(deps),
     listMySpaces: listMySpaces(deps),

@@ -37,9 +37,18 @@ description = "Typecheck the sources, the tests and the development tooling with
 depends = ["install"]
 run = "pnpm exec tsc"
 
-[tasks.test]
-description = "Run the tests with Vitest: those in memory, and those of the adapters and of the whole application on a Postgres and a storage started for the run."
+[tasks.build]
+description = "Compile the application with tsc into dist, with the files its pages load: what an installation runs. Node runs the sources of the tests as they are, but not the pages, which are written in JSX."
 depends = ["install"]
+run = [
+  "rm -rf dist",
+  "pnpm exec tsc --project tsconfig.build.json",
+  "cp -R src/adapters/http/ui/assets dist/adapters/http/ui/assets",
+]
+
+[tasks.test]
+description = "Run the tests with Vitest: those in memory, and those of the adapters and of the whole application on a Postgres and a storage started for the run. Some start the application as an installation does, from dist."
+depends = ["build"]
 run = "pnpm exec vitest run"
 
 [tasks.migrate]
@@ -49,12 +58,12 @@ run = "pnpm exec drizzle-kit migrate"
 
 [tasks.start]
 description = "Start the application on the database, the storage and the identity provider that the environment names, as .env.example tells."
-depends = ["install"]
-run = "node src/composition/main.ts"
+depends = ["build"]
+run = "node dist/composition/main.js"
 
 [tasks.dev]
 description = "Run the whole application on this machine at https://draftbox.localhost:8443, with a Postgres, a storage and an identity provider of its own, where anyone signs in as the address they type and owner@example.com may create spaces. Data is kept in .dev between runs. First has mkcert add an authority of its own to what this machine and its browsers trust, so that they take its certificate: it asks for the rights it needs, and does nothing when the authority is there already."
-depends = ["install"]
+depends = ["build"]
 run = ["mkcert -install", "node dev/run.ts"]
 
 [tasks."dev:reset"]
@@ -73,7 +82,7 @@ run = "pnpm exec playwright install chromium firefox webkit"
 
 [tasks.e2e]
 description = "Run the journeys of e2e in Chromium, Firefox and WebKit with Playwright, on the whole application as mise run dev runs it, at ports and on data of its own. Leaves a report in playwright-report."
-depends = ["e2e:browsers"]
+depends = ["e2e:browsers", "build"]
 run = "pnpm exec playwright test"
 
 [tasks.check]
@@ -82,10 +91,10 @@ depends = ["lint", "typecheck", "test"]
 
 [tasks.mutate]
 description = "Run mutation testing with Stryker on the domain, application and adapter layers."
-depends = ["install"]
+depends = ["build"]
 run = "pnpm exec stryker run"
 
 [tasks."mutate:incremental"]
 description = "Run mutation testing with Stryker on what changed since the last incremental run of this clone, and keep the results for the next, in a file that every worktree of the clone shares. A mutant is run again only when its own lines or the tests that killed it changed, not when another file, a helper that tests share or a dependency did: the run of every mutant on GitHub is the proof."
-depends = ["install"]
+depends = ["build"]
 run = 'pnpm exec stryker run --incremental --incrementalFile "$(git rev-parse --path-format=absolute --git-common-dir)/stryker/incremental.json"'

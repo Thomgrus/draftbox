@@ -1,0 +1,49 @@
+import { serialize } from "hono/utils/cookie";
+import { LIMITS } from "../../../domain/limits.ts";
+
+// The languages the pages are written in. The first is the one read by who
+// asks for none of them.
+export const LANGUAGES = ["en", "fr"] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+// The looks someone may choose over the one their system asks for.
+export const THEMES = ["light", "dark"] as const;
+export type Theme = (typeof THEMES)[number];
+
+// A browser takes a cookie of such a name only from the host itself, over
+// an encrypted connection.
+export const LANGUAGE_COOKIE = "__Host-language";
+export const THEME_COOKIE = "__Host-theme";
+
+// Sent when a link followed elsewhere brings the browser here, so that
+// the first page is already as chosen.
+const KEPT = {
+  path: "/",
+  secure: true,
+  httpOnly: true,
+  sameSite: "Lax",
+  maxAge: LIMITS.preferenceAge / 1000,
+} as const;
+
+// Tells the browser to keep the language someone chose.
+export function languageCookie(language: Language): string {
+  return serialize(LANGUAGE_COOKIE, language, KEPT);
+}
+
+// Tells the browser to keep the look someone chose, or to forget it when
+// they go back to the one their system asks for.
+export function themeCookie(theme: Theme | "system"): string {
+  return theme === "system"
+    ? serialize(THEME_COOKIE, "", { path: "/", secure: true, maxAge: 0 })
+    : serialize(THEME_COOKIE, theme, KEPT);
+}
+
+// The look a kept value stands for, if it stands for one.
+export function themeOf(kept: string | undefined): Theme | undefined {
+  return THEMES.find((theme) => theme === kept);
+}
+
+// The language a detected one stands for.
+export function languageOf(detected: string): Language {
+  return LANGUAGES.find((language) => language === detected) ?? LANGUAGES[0];
+}

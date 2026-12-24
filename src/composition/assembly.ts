@@ -1,3 +1,4 @@
+import { readAssets } from "../adapters/node/assets.ts";
 import { listen } from "../adapters/node/server.ts";
 import type { ListenSettings } from "../adapters/node/settings.ts";
 import { oidcIdentityProvider } from "../adapters/oidc/identity-provider.ts";
@@ -5,6 +6,9 @@ import { openPostgres } from "../adapters/postgres/store.ts";
 import { s3FileStore } from "../adapters/s3/file-store.ts";
 import type { Config } from "./config.ts";
 import { draftbox } from "./draftbox.ts";
+
+// Where the files that the pages load are kept, next to the pages.
+const ASSETS = new URL("../adapters/http/ui/assets/", import.meta.url);
 
 // How long the identity provider has to answer, in seconds.
 const PROVIDER_PATIENCE = 10;
@@ -29,6 +33,7 @@ export async function assemble(
   readonly close: () => Promise<void>;
 }> {
   // Before the database, which would have a connection to let go of.
+  const assets = await readAssets(ASSETS);
   const identity = await oidcIdentityProvider(
     config.identity,
     PROVIDER_PATIENCE,
@@ -41,6 +46,7 @@ export async function assemble(
       ...postgres.store,
       files: s3FileStore(config.storage, STORAGE_PATIENCE),
       identity,
+      assets,
       report,
     }),
     close: postgres.close,

@@ -18,6 +18,28 @@ export function applicationHeaders() {
   });
 }
 
+// For a page of the application. It loads its styles, its images and its
+// scripts from this host alone, sends its forms nowhere else, and nothing
+// may frame it. A link that leaves it does not tell where it was followed
+// from, and one that stays does: under a policy that never tells, a browser
+// names no origin when it sends a form, and the form would be refused as
+// one sent from elsewhere.
+export function pageHeaders() {
+  return secureHeaders({
+    contentSecurityPolicy: {
+      defaultSrc: ["'none'"],
+      styleSrc: ["'self'"],
+      imgSrc: ["'self'"],
+      formAction: ["'self'"],
+      baseUri: ["'none'"],
+      frameAncestors: ["'none'"],
+    },
+    referrerPolicy: "same-origin",
+    strictTransportSecurity: ENCRYPTED_ONLY,
+    xFrameOptions: "DENY",
+  });
+}
+
 // For a prototype, a site that someone else wrote. Only its own pages may
 // frame it, and a link that leaves it does not tell where it was followed
 // from unless the page says otherwise. It is denied what a page asks its

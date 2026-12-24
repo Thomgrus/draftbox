@@ -2,8 +2,9 @@
   "$schema": "./node_modules/knip/schema-jsonc.json",
   // dependency-cruiser loads it at runtime because .dependency-cruiser.mjs sets parser: "swc".
   "ignoreDependencies": ["@swc/core"],
-  // dev/run.ts starts it as a process of its own.
-  "entry": ["dev/stack.ts"],
+  // dev/run.ts starts the first as a process of its own, and an
+  // installation starts what mise run build compiles of the second.
+  "entry": ["dev/stack.ts", "src/composition/main.ts"],
   // mise installs them, as mise.toml says: they are no npm packages.
   "ignoreBinaries": ["versitygw", "mkcert"]
 }

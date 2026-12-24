@@ -50,6 +50,14 @@ export default {
       to: { path: "node_modules/(hono|zod)/" },
     },
     {
+      name: "views-import-no-use-case",
+      comment:
+        "A view, under src/adapters/http/ui/views, may import nothing of src/application: it turns what it is given into HTML. Fix the root cause: call the use case in the page that renders the view, in src/adapters/http/ui/pages.tsx, and hand the view what came of it.",
+      severity: "error",
+      from: { path: "^src/adapters/http/ui/views/" },
+      to: { path: "^src/application/" },
+    },
+    {
       name: "only-the-node-adapter-imports-the-node-server",
       comment:
         "Only src/adapters/node may import @hono/node-server. Fix the root cause: the application is a function from a request to its response, and src/adapters/node is where that function meets a socket.",
