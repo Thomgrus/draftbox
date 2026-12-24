@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { createServer } from "node:https";
 import Provider from "oidc-provider";
 
@@ -46,9 +47,8 @@ export async function startProvider(at: {
   });
   if (at.first !== undefined) provider.use(at.first);
   const server = createServer(at.tls, provider.callback());
-  await new Promise<void>((resolve) => {
-    server.listen(at.port, "127.0.0.1", resolve);
-  });
+  server.listen(at.port, "127.0.0.1");
+  await once(server, "listening");
   return {
     issuer,
     stop: () =>

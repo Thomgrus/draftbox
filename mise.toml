@@ -10,6 +10,7 @@ _.file = { path = ".env", redact = true }
 "github:versity/versitygw" = "1.12.0"
 gitleaks = "8.30.1"
 hk = "2.17.0"
+mkcert = "1.4.4"
 node = "26.15.0"
 pnpm = "12.29.0"
 
@@ -50,6 +51,15 @@ run = "pnpm exec drizzle-kit migrate"
 description = "Start the application on the database, the storage and the identity provider that the environment names, as .env.example tells."
 depends = ["install"]
 run = "node src/composition/main.ts"
+
+[tasks.dev]
+description = "Run the whole application on this machine at https://draftbox.localhost:8443, with a Postgres, a storage and an identity provider of its own, where anyone signs in as the address they type and owner@example.com may create spaces. Data is kept in .dev between runs. First has mkcert add an authority of its own to what this machine and its browsers trust, so that they take its certificate: it asks for the rights it needs, and does nothing when the authority is there already."
+depends = ["install"]
+run = ["mkcert -install", "node dev/run.ts"]
+
+[tasks."dev:reset"]
+description = "Forget what mise run dev stored, and its certificate."
+run = "rm -rf .dev"
 
 [tasks.check]
 description = "Run lint (Biome, dependency-cruiser, knip), typecheck (tsc) and test (Vitest)."
