@@ -68,7 +68,7 @@ export async function run(
     async (error: unknown) => {
       // What stopped it from listening is what fails, whatever closing
       // does.
-      await application.close().catch(() => {});
+      await application.close().catch(options.report);
       throw error;
     },
   );

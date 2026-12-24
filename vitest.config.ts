@@ -36,8 +36,10 @@ export default defineConfig({
       {
         test: {
           // Tests of the application on a database and a storage of its
-          // own, as an installation runs it.
+          // own, as an installation runs it. Some start it as a process,
+          // more than once, which takes seconds on a busy machine.
           name: "installation",
+          testTimeout: 30_000,
           include: [INSTALLATION_TESTS],
           globalSetup: [
             "tests/adapters/postgres/database.ts",

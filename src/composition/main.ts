@@ -27,8 +27,8 @@ const application = await run(config.value, settings.value, {
   report,
 }).catch(refuse);
 // Before it says that it answers: a signal that comes first would end the
-// process at once. So does the same signal sent again, for a stop that
-// takes too long.
+// process at once. The same signal sent again ends the process at once,
+// for a stop that takes too long.
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, application.stop);
 }
