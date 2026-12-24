@@ -1,5 +1,7 @@
 // The addresses of the pages, and of what they send their forms to. A page
 // links to nothing that is not spelled here.
+export { SIGN_IN } from "../sign-in-addresses.ts";
+
 export const HOME = "/";
 export const PREFERENCES = "/preferences";
 export const SIGN_OUT = "/sign-out";

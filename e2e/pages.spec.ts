@@ -32,9 +32,12 @@ for (const colorScheme of ["light", "dark"] as const) {
         await page.goto("/");
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await expectAccessible(page);
+        expect(heard).toEqual([]);
         const missing = await page.goto("/nowhere");
         await expectAccessible(page);
 
+        // A browser tells of the page itself, which is not found, and of
+        // nothing else.
         expect(missing?.status()).toBe(404);
         expect(heard.filter((text) => !text.includes("404"))).toEqual([]);
       });
@@ -77,7 +80,7 @@ test.describe("someone whose browser prefers French", () => {
 
     await expect(page).toHaveURL(`${APP}/nowhere`);
     await expect(page.getByRole("button", { name: "Sombre" })).toHaveAttribute(
-      "aria-pressed",
+      "aria-current",
       "true",
     );
     await expect(body).toHaveCSS("background-color", DARK);

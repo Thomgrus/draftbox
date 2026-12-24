@@ -1,5 +1,6 @@
 import { html } from "hono/html";
 import type { Child } from "hono/jsx";
+import type { Email } from "../../../../domain/email.ts";
 import {
   language,
   type Message,
@@ -10,7 +11,12 @@ import {
   themeLight,
   themeSystem,
 } from "../messages.ts";
-import type { Language, Theme } from "../preferences.ts";
+import {
+  LANGUAGES,
+  type Language,
+  THEMES,
+  type Theme,
+} from "../preferences.ts";
 import { assetPath, HOME, PREFERENCES, SIGN_OUT } from "../routes.ts";
 
 // What every page is set in, whatever it shows.
@@ -19,27 +25,46 @@ export type Frame = {
   // Undefined when the look is the one the system asks for.
   readonly theme: Theme | undefined;
   // Who is signed in, if anyone.
-  readonly actor: string | undefined;
+  readonly actor: Email | undefined;
   // The address of the page, where a change of preference comes back to.
   readonly path: string;
   // Which files of the pages the browser is to load.
   readonly version: string;
 };
 
-function Choice(props: {
-  readonly name: string;
-  readonly value: string;
-  readonly chosen: boolean;
-  readonly lang?: Language;
-  readonly children: Child;
-}) {
+// What each language calls itself.
+const LANGUAGE_NAMES = {
+  en: "English",
+  fr: "Français",
+} satisfies Record<Language, string>;
+
+const LOOKS = ["system", ...THEMES] as const;
+
+const LOOK_NAMES = {
+  system: themeSystem,
+  light: themeLight,
+  dark: themeDark,
+} satisfies Record<(typeof LOOKS)[number], Message>;
+
+// One of the choices of a preference: a button that sends it, marked when
+// it is the one in use.
+function Choice(
+  props: {
+    readonly chosen: boolean;
+    readonly lang?: Language;
+    readonly children: Child;
+  } & (
+    | { readonly name: "language"; readonly value: Language }
+    | { readonly name: "theme"; readonly value: (typeof LOOKS)[number] }
+  ),
+) {
   return (
     <button
       type="submit"
       name={props.name}
       value={props.value}
       lang={props.lang}
-      aria-pressed={props.chosen ? "true" : "false"}
+      aria-current={props.chosen ? "true" : undefined}
     >
       {props.children}
     </button>
@@ -89,42 +114,28 @@ export function Layout(props: {
             <input type="hidden" name="return" value={frame.path} />
             <fieldset>
               <legend>{say(language)}</legend>
-              <Choice
-                name="language"
-                value="en"
-                lang="en"
-                chosen={frame.language === "en"}
-              >
-                English
-              </Choice>
-              <Choice
-                name="language"
-                value="fr"
-                lang="fr"
-                chosen={frame.language === "fr"}
-              >
-                Français
-              </Choice>
+              {LANGUAGES.map((language) => (
+                <Choice
+                  name="language"
+                  value={language}
+                  lang={language}
+                  chosen={frame.language === language}
+                >
+                  {LANGUAGE_NAMES[language]}
+                </Choice>
+              ))}
             </fieldset>
             <fieldset>
               <legend>{say(theme)}</legend>
-              <Choice
-                name="theme"
-                value="system"
-                chosen={frame.theme === undefined}
-              >
-                {say(themeSystem)}
-              </Choice>
-              <Choice
-                name="theme"
-                value="light"
-                chosen={frame.theme === "light"}
-              >
-                {say(themeLight)}
-              </Choice>
-              <Choice name="theme" value="dark" chosen={frame.theme === "dark"}>
-                {say(themeDark)}
-              </Choice>
+              {LOOKS.map((look) => (
+                <Choice
+                  name="theme"
+                  value={look}
+                  chosen={(frame.theme ?? "system") === look}
+                >
+                  {say(LOOK_NAMES[look])}
+                </Choice>
+              ))}
             </fieldset>
           </form>
         </footer>

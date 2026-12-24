@@ -1,4 +1,3 @@
-import { SIGN_IN } from "../../sign-in.ts";
 import {
   homeTitle,
   pitch,
@@ -6,6 +5,7 @@ import {
   signedInAs,
   signIn,
 } from "../messages.ts";
+import { SIGN_IN } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 
 // What someone finds at the address of the application: how to sign in,

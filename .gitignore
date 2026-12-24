@@ -21,6 +21,7 @@ next-env.d.ts
 
 # What mise run build compiles.
 dist/
+dist.next/
 
 .stryker-tmp/
 reports/

@@ -20,12 +20,7 @@ import {
   sessionCookie,
   signInCookie,
 } from "./session-cookie.ts";
-
-// Where a browser goes to sign in.
-export const SIGN_IN = "/sign-in";
-
-// Where the identity provider sends the browser back, under the origin.
-export const SIGN_IN_RETURN = "/sign-in/callback";
+import { SIGN_IN, SIGN_IN_RETURN } from "./sign-in-addresses.ts";
 
 // The addresses that signInPages answers at.
 export const SIGN_IN_PATHS: readonly string[] = [PASS, SIGN_IN, SIGN_IN_RETURN];

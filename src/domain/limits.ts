@@ -31,7 +31,4 @@ export const LIMITS = {
   // application to the address of a prototype: two redirections, which no
   // one waits on.
   passTime: 60 * 1000,
-  // In milliseconds. How long a browser keeps the language and the look
-  // someone chose.
-  preferenceAge: 365 * 24 * 60 * 60 * 1000,
 } as const;

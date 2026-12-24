@@ -1,3 +1,4 @@
+import type { Email } from "../../../domain/email.ts";
 import type { Language } from "./preferences.ts";
 
 // One thing a page says, in each language.
@@ -27,10 +28,10 @@ export const pitchDetail = {
   fr: "Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez.",
 } satisfies Message;
 
-export const signedInAs = (email: string) =>
+export const signedInAs = (email: Email) =>
   ({
     en: `You are signed in as ${email}.`,
-    fr: `Vous êtes connecté en tant que ${email}.`,
+    fr: `Votre session est ouverte en tant que ${email}.`,
   }) satisfies Message;
 
 export const language = { en: "Language", fr: "Langue" } satisfies Message;
@@ -50,7 +51,7 @@ export const notFoundTitle = {
 
 export const notFoundDetail = {
   en: "Nothing is at this address, or it is not shared with you.",
-  fr: "Il n'y a rien à cette adresse, ou cela n'est pas partagé avec vous.",
+  fr: "Il n’y a rien à cette adresse, ou vous n’y avez pas accès.",
 } satisfies Message;
 
 export const refusedTitle = {
@@ -60,7 +61,7 @@ export const refusedTitle = {
 
 export const refusedDetail = {
   en: "This request did not come from a page of draftbox. Go back and try again.",
-  fr: "Cette demande ne vient pas d'une page de draftbox. Revenez en arrière et réessayez.",
+  fr: "Cette demande ne vient pas d’une page de draftbox. Revenez en arrière et réessayez.",
 } satisfies Message;
 
 export const failedTitle = {
@@ -70,10 +71,10 @@ export const failedTitle = {
 
 export const failedDetail = {
   en: "The page could not be shown. Try again in a moment.",
-  fr: "La page n'a pas pu être affichée. Réessayez dans un instant.",
+  fr: "La page n’a pas pu être affichée. Réessayez dans un instant.",
 } satisfies Message;
 
 export const backHome = {
   en: "Back to the home page",
-  fr: "Retour à l'accueil",
+  fr: "Retour à l’accueil",
 } satisfies Message;

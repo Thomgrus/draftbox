@@ -176,19 +176,21 @@ describe("the home page", () => {
     );
     expect(french.body).toContain("<h1>Accueil</h1>");
     expect(french.body).toContain(
-      "<p>Vous êtes connecté en tant que owner@example.com.</p>",
+      "<p>Votre session est ouverte en tant que owner@example.com.</p>",
     );
   });
 });
 
 describe("the preferences", () => {
+  // A button of the preferences as the page writes it, marked when it is
+  // the choice in use.
   const choice = (
     name: string,
     value: string,
-    pressed: boolean,
+    chosen: boolean,
     label: string,
   ) =>
-    `name="${name}" value="${value}" aria-pressed="${pressed}">${label}</button>`;
+    `name="${name}" value="${value}"${chosen ? ' aria-current="true"' : ""}>${label}</button>`;
 
   test("offer each language under its own name and each look, and show which are in use", async () => {
     const { ask } = setup();
@@ -201,17 +203,19 @@ describe("the preferences", () => {
     );
     expect(english.body).toContain("<legend>Language</legend>");
     expect(english.body).toContain(
-      '<button type="submit" name="language" value="en" lang="en" aria-pressed="true">English</button>',
+      '<button type="submit" name="language" value="en" lang="en" aria-current="true">English</button>',
     );
     expect(english.body).toContain(
-      '<button type="submit" name="language" value="fr" lang="fr" aria-pressed="false">Français</button>',
+      '<button type="submit" name="language" value="fr" lang="fr">Français</button>',
     );
     expect(english.body).toContain("<legend>Theme</legend>");
     expect(english.body).toContain(choice("theme", "system", true, "System"));
     expect(english.body).toContain(choice("theme", "light", false, "Light"));
     expect(english.body).toContain(choice("theme", "dark", false, "Dark"));
-    expect(french.body).toContain('value="en" lang="en" aria-pressed="false"');
-    expect(french.body).toContain('value="fr" lang="fr" aria-pressed="true"');
+    expect(french.body).toContain('value="en" lang="en">English');
+    expect(french.body).toContain(
+      'value="fr" lang="fr" aria-current="true">Français',
+    );
     expect(french.body).toContain("<legend>Langue</legend>");
     expect(french.body).toContain("<legend>Thème</legend>");
     expect(french.body).toContain(choice("theme", "system", true, "Système"));
@@ -229,9 +233,9 @@ describe("the preferences", () => {
 
       expect(body).toContain(`<html lang="en" data-theme="${theme}">`);
       expect(body).toContain(`<meta name="color-scheme" content="${theme}"/>`);
-      expect(body).toContain(`value="system" aria-pressed="false"`);
-      expect(body).toContain(`value="${theme}" aria-pressed="true"`);
-      expect(body).toContain(`value="${other}" aria-pressed="false"`);
+      expect(body).toContain('value="system">');
+      expect(body).toContain(`value="${theme}" aria-current="true">`);
+      expect(body).toContain(`value="${other}">`);
     },
   );
 
@@ -375,11 +379,12 @@ describe("a change asked from elsewhere", () => {
     expect(refused.body).toContain(
       "<p>This request did not come from a page of draftbox. Go back and try again.</p>",
     );
+    expect(refused.body).toContain('name="return" value="/"');
     expect(french.status).toBe(403);
     expect(french.kept).toEqual([]);
     expect(french.body).toContain("<h1>Demande refusée</h1>");
     expect(french.body).toContain(
-      "<p>Cette demande ne vient pas d&#39;une page de draftbox. Revenez en arrière et réessayez.</p>",
+      "<p>Cette demande ne vient pas d’une page de draftbox. Revenez en arrière et réessayez.</p>",
     );
   });
 
@@ -456,6 +461,7 @@ describe("the files of the pages", () => {
     const unknown = await ask(`/assets/${version}/other.css`);
 
     expect(stale).toMatchObject({ status: 404, body: "" });
+    expect(stale.headers).toMatchObject({ "cache-control": "no-store" });
     expect(unknown).toMatchObject({ status: 404, body: "" });
   });
 
@@ -519,10 +525,10 @@ describe("an address with no page", () => {
     expect(french.status).toBe(404);
     expect(french.body).toContain("<h1>Page introuvable</h1>");
     expect(french.body).toContain(
-      "<p>Il n&#39;y a rien à cette adresse, ou cela n&#39;est pas partagé avec vous.</p>",
+      "<p>Il n’y a rien à cette adresse, ou vous n’y avez pas accès.</p>",
     );
     expect(french.body).toContain(
-      '<a class="button" href="/">Retour à l&#39;accueil</a>',
+      '<a class="button" href="/">Retour à l’accueil</a>',
     );
   });
 });
@@ -558,13 +564,13 @@ describe("a page that fails", () => {
     expect(english.body).toContain(
       "<p>The page could not be shown. Try again in a moment.</p>",
     );
-    expect(english.body).toContain('name="return" value="/"');
+    expect(english.body).toContain('name="return" value="/spaces"');
     expect(english.body).not.toContain("owner@example.com");
     expect(french.status).toBe(500);
     expect(french.body).toContain('<html lang="fr">');
     expect(french.body).toContain("<h1>Une erreur est survenue</h1>");
     expect(french.body).toContain(
-      "<p>La page n&#39;a pas pu être affichée. Réessayez dans un instant.</p>",
+      "<p>La page n’a pas pu être affichée. Réessayez dans un instant.</p>",
     );
   });
 });

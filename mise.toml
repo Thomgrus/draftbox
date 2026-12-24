@@ -41,9 +41,13 @@ run = "pnpm exec tsc"
 description = "Compile the application with tsc into dist, with the files its pages load: what an installation runs. Node runs the sources of the tests as they are, but not the pages, which are written in JSX."
 depends = ["install"]
 run = [
+  # Compiled aside, then put in place at once: a task that runs dist while
+  # another builds does not find it half written.
+  "rm -rf dist.next",
+  "pnpm exec tsc --project tsconfig.build.json --outDir dist.next",
+  "cp -R src/adapters/http/ui/assets dist.next/adapters/http/ui/assets",
   "rm -rf dist",
-  "pnpm exec tsc --project tsconfig.build.json",
-  "cp -R src/adapters/http/ui/assets dist/adapters/http/ui/assets",
+  "mv dist.next dist",
 ]
 
 [tasks.test]

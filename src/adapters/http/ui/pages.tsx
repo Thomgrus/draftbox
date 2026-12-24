@@ -11,11 +11,7 @@ import type {
 } from "../../../application/ports/driving.ts";
 import { mayChange } from "../same-origin.ts";
 import { pageHeaders } from "../secure-headers.ts";
-import {
-  NO_SESSION_COOKIE,
-  presentedToken,
-  signedIn,
-} from "../session-cookie.ts";
+import { signedIn, signOut } from "../session-cookie.ts";
 import {
   failedDetail,
   failedTitle,
@@ -91,13 +87,18 @@ export function pages(deps: {
     }),
   );
 
-  async function frame(c: Context<Env>): Promise<Frame> {
+  // What a page is set in. unsigned leaves out who is signed in, for when
+  // finding it out is what failed.
+  async function frame(c: Context<Env>, unsigned = false): Promise<Frame> {
     const { pathname, search } = new URL(c.req.url);
     return {
       language: languageOf(c.var.language),
       theme: themeOf(getCookie(c, THEME_COOKIE)),
-      actor: await signedIn(c.req.raw, deps.resolveSession),
-      path: `${pathname}${search}`,
+      actor: unsigned
+        ? undefined
+        : await signedIn(c.req.raw, deps.resolveSession),
+      // A form is not a page to come back to.
+      path: c.req.method === "GET" ? `${pathname}${search}` : HOME,
       version,
     };
   }
@@ -107,10 +108,8 @@ export function pages(deps: {
     status: 403 | 404 | 500,
     title: Message,
     detail: Message,
-    // Without the session, when reading it is what failed.
-    shown?: Frame,
   ) {
-    const set = shown ?? (await frame(c));
+    const set = await frame(c, status === 500);
     return c.html(
       <Problem frame={set} title={title} detail={detail} />,
       status,
@@ -122,7 +121,8 @@ export function pages(deps: {
   app.get(ASSET, (c) => {
     const asset = served.get(c.req.param("name"));
     if (asset === undefined || c.req.param("version") !== version) {
-      return c.body(null, 404);
+      // Not kept: a later set of files may be served there.
+      return c.body(null, 404, { "cache-control": "no-store" });
     }
     return c.body(asset.bytes, 200, {
       "content-type": asset.type,
@@ -150,13 +150,7 @@ export function pages(deps: {
   );
   app.onError(async (error, c) => {
     deps.report(error);
-    return problem(c, 500, failedTitle, failedDetail, {
-      language: languageOf(c.var.language),
-      theme: themeOf(getCookie(c, THEME_COOKIE)),
-      actor: undefined,
-      path: HOME,
-      version,
-    });
+    return problem(c, 500, failedTitle, failedDetail);
   });
   app.notFound((c) => problem(c, 404, notFoundTitle, notFoundDetail));
   app.use(async (c, next) =>
@@ -190,16 +184,9 @@ export function pages(deps: {
     return c.redirect(back?.origin === deps.origin ? back.href : HOME, 303);
   });
 
-  // Signing out does not require a session that still stands: a browser
-  // whose session is over is told to forget it all the same.
   app.post(SIGN_OUT, async (c) => {
-    const token = presentedToken(c.req.raw);
-    if (token !== undefined) await deps.closeSession.execute({ token });
-    c.header("set-cookie", NO_SESSION_COOKIE);
-    // What this host's pages kept in the browser is not for who uses it
-    // next. Not "cookies": that would reach every host of the domain this
-    // one is registered under.
-    c.header("clear-site-data", '"cache", "storage"');
+    const forget = await signOut(c.req.raw, deps.closeSession);
+    for (const [name, value] of Object.entries(forget)) c.header(name, value);
     return c.redirect(HOME, 303);
   });
 

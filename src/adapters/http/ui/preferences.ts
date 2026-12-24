@@ -1,5 +1,4 @@
 import { serialize } from "hono/utils/cookie";
-import { LIMITS } from "../../../domain/limits.ts";
 
 // The languages the pages are written in. The first is the one read by who
 // asks for none of them.
@@ -15,6 +14,9 @@ export type Theme = (typeof THEMES)[number];
 export const LANGUAGE_COOKIE = "__Host-language";
 export const THEME_COOKIE = "__Host-theme";
 
+// How long a browser keeps what someone chose, in seconds: a year.
+const KEPT_FOR = 365 * 24 * 60 * 60;
+
 // Sent when a link followed elsewhere brings the browser here, so that
 // the first page is already as chosen.
 const KEPT = {
@@ -22,7 +24,7 @@ const KEPT = {
   secure: true,
   httpOnly: true,
   sameSite: "Lax",
-  maxAge: LIMITS.preferenceAge / 1000,
+  maxAge: KEPT_FOR,
 } as const;
 
 // Tells the browser to keep the language someone chose.
