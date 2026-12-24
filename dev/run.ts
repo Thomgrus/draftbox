@@ -6,11 +6,15 @@
 // the terminal, in dev/stack.ts, and is told once from here: the
 // application then finishes what it is doing before what it runs on
 // stops. Told a second time, everything ends at once.
+//
+// The stack also stops when this process is gone, however it went: it
+// holds the other end of a pipe that closes then. With --until-stdin-ends,
+// this process stops the same way when what started it is gone.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 
 const stack = spawn(process.execPath, ["dev/stack.ts"], {
-  stdio: "inherit",
+  stdio: ["pipe", "inherit", "inherit"],
   detached: true,
 });
 const exited = once(stack, "exit");
@@ -30,15 +34,21 @@ function endAll(): void {
 // than someone takes to.
 const AGAIN = 200;
 let toldAt: number | undefined;
+function tell(): void {
+  if (toldAt === undefined) {
+    toldAt = Date.now();
+    stack.kill("SIGTERM");
+  } else if (Date.now() - toldAt > AGAIN) {
+    endAll();
+  }
+}
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-  process.on(signal, () => {
-    if (toldAt === undefined) {
-      toldAt = Date.now();
-      stack.kill("SIGTERM");
-    } else if (Date.now() - toldAt > AGAIN) {
-      endAll();
-    }
-  });
+  process.on(signal, tell);
+}
+if (process.argv.includes("--until-stdin-ends")) {
+  // Listened to without being a reason to go on once the stack is gone.
+  process.stdin.resume().unref();
+  process.stdin.once("end", tell);
 }
 
 const [code, signal] = await exited;

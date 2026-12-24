@@ -1,7 +1,8 @@
 // The whole application on this machine: a Postgres, a storage and an
 // identity provider of its own, and the application started the way an
-// installation starts it. What it stores is kept in .dev between runs.
-// dev/run.ts starts it, and tells it to stop with one SIGTERM.
+// installation starts it. dev/run.ts starts it, tells it to stop with one
+// SIGTERM, and holds the other end of its standard input: when that
+// closes, what started it is gone, and it stops.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, readFile } from "node:fs/promises";
@@ -23,6 +24,7 @@ const {
 // A whole path: the storage reads it from a directory of its own.
 const DATA = resolve(DRAFTBOX_DEV_DATA);
 const FIRST = Number(DRAFTBOX_DEV_PORT);
+if (!Number.isInteger(FIRST)) throw new Error("DRAFTBOX_DEV_PORT is no port");
 const PORTS = {
   app: FIRST,
   provider: FIRST + 1,
@@ -64,6 +66,9 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   for (const handler of theirs) process.off(signal, handler);
 }
 for (const event of ["exit", "beforeExit"]) process.removeAllListeners(event);
+// Listened to without being a reason to go on once everything stopped.
+process.stdin.resume().unref();
+process.stdin.once("end", stop);
 
 class ToldToStop extends Error {}
 function unlessTold(): void {

@@ -34,8 +34,9 @@ export default defineConfig({
   ],
   webServer: {
     // The whole application as mise run dev runs it, on data of its own
-    // that no earlier run left.
-    command: `rm -rf ${DATA} && node dev/run.ts`,
+    // that no earlier run left. It stops when this run is gone, however
+    // it went.
+    command: `rm -rf ${DATA} && exec node dev/run.ts --until-stdin-ends`,
     env: { DRAFTBOX_DEV_DATA: DATA, DRAFTBOX_DEV_PORT: String(PORT) },
     url: `${APP}/api/session`,
     ignoreHTTPSErrors: true,

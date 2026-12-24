@@ -8,9 +8,6 @@ import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { listen } from "../../../src/adapters/node/server.ts";
 import { freePort, temporaryDirectory } from "../../run-resources.ts";
 
-// As they are before any server of this file listens.
-const NATIVE = [globalThis.Request, globalThis.Response];
-
 const HOST = "127.0.0.1";
 const GRACE = 200;
 
@@ -297,11 +294,19 @@ describe("the server", () => {
     expect((await ask(port)).status).toBe(203);
   });
 
-  test("leaves Request and Response as the rest of the process knows them", async () => {
-    await serving(echo);
+  test("gives a request that another can be built from, even one that tells no length", async () => {
+    const { port, reported } = await serving(
+      async (request) => new Response(new Request(request).url),
+    );
 
-    expect(globalThis.Request).toBe(NATIVE[0]);
-    expect(globalThis.Response).toBe(NATIVE[1]);
+    const answer = await raw(
+      port,
+      "DELETE /here HTTP/1.1\r\nHost: draftbox.example\r\nConnection: close\r\n\r\n",
+    );
+
+    expect(answer.split("\r\n", 1)).toEqual(["HTTP/1.1 200 OK"]);
+    expect(answer).toContain("http://draftbox.example/here");
+    expect(reported).toEqual([]);
   });
 
   test("does not wait for a connection that a client keeps open for nothing", async () => {
