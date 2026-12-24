@@ -21,6 +21,7 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@hono/node-server": "2.1.13",
     "aws4fetch": "1.0.20",
     "drizzle-orm": "0.45.4",
     "hono": "5.0.3",
