@@ -15,23 +15,35 @@ const stack = spawn(process.execPath, ["dev/stack.ts"], {
 });
 const exited = once(stack, "exit");
 
+// Ends at once whatever is left of the group that the stack leads.
+function endAll(): void {
+  if (stack.pid === undefined) return;
+  try {
+    process.kill(-stack.pid, "SIGKILL");
+  } catch {
+    // Nothing is left of it.
+  }
+}
+
 // How long after the first one a signal counts as a second, in
-// milliseconds: longer than what runs a task takes to tell again.
-const AGAIN = 1_000;
+// milliseconds: longer than what runs a task takes to tell again, shorter
+// than someone takes to.
+const AGAIN = 200;
 let toldAt: number | undefined;
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   process.on(signal, () => {
-    const { pid } = stack;
-    if (pid === undefined) return;
     if (toldAt === undefined) {
       toldAt = Date.now();
       stack.kill("SIGTERM");
     } else if (Date.now() - toldAt > AGAIN) {
-      // The whole group that the stack leads.
-      process.kill(-pid, "SIGKILL");
+      endAll();
     }
   });
 }
 
-const [code] = await exited;
-process.exitCode = code === 0 ? 0 : 1;
+const [code, signal] = await exited;
+// A stack that ends by itself leaves nothing behind either.
+endAll();
+// Told to stop before it could take the signal, it stopped all the same.
+const stopped = toldAt !== undefined && signal === "SIGTERM";
+process.exitCode = code === 0 || stopped ? 0 : 1;

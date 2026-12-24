@@ -40,10 +40,14 @@ for (const event of ["SIGINT", "SIGTERM", "SIGHUP", "exit", "beforeExit"]) {
 // the step it is at and starts nothing more.
 let told = false;
 let application: ChildProcess | undefined;
-process.on("SIGTERM", () => {
-  told = true;
-  application?.kill("SIGTERM");
-});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.on(signal, () => {
+    // Once: the application takes the same signal twice as an order to
+    // end at once.
+    if (!told) application?.kill("SIGTERM");
+    told = true;
+  });
+}
 class ToldToStop extends Error {}
 function unlessTold(): void {
   if (told) throw new ToldToStop();
