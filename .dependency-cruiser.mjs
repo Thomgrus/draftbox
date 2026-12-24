@@ -58,6 +58,22 @@ export default {
       to: { path: "^src/application/" },
     },
     {
+      name: "views-take-addresses-from-routes",
+      comment:
+        "A view, under src/adapters/http/ui/views, may import nothing of src/adapters/http outside src/adapters/http/ui: the addresses it links to are spelled in src/adapters/http/ui/routes.ts. Fix the root cause: export the address from routes.ts and import it from there.",
+      severity: "error",
+      from: { path: "^src/adapters/http/ui/views/" },
+      to: { path: "^src/adapters/http/", pathNot: "^src/adapters/http/ui/" },
+    },
+    {
+      name: "sign-in-addresses-import-nothing",
+      comment:
+        "src/adapters/http/sign-in-addresses.ts may import nothing: the views reach it through routes.ts, and must not come to depend on what signing in does. Fix the root cause: keep there only the addresses, as constants.",
+      severity: "error",
+      from: { path: "^src/adapters/http/sign-in-addresses\\.ts$" },
+      to: {},
+    },
+    {
       name: "only-the-node-adapter-imports-the-node-server",
       comment:
         "Only src/adapters/node may import @hono/node-server. Fix the root cause: the application is a function from a request to its response, and src/adapters/node is where that function meets a socket.",

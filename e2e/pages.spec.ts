@@ -2,12 +2,14 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { APP } from "../playwright.config.ts";
 
-// What a page complained of in the console, a file it could not load or a
-// rule of its own it broke: nothing, on a page that is as meant.
+// What the pages of the application complained of in the console, a file
+// one could not load or a rule of its own it broke: nothing, on a page that
+// is as meant. Not what the identity provider's pages complain of.
 function complaints(page: Page) {
   const heard: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error") heard.push(message.text());
+    const ours = message.location().url.startsWith(APP);
+    if (message.type() === "error" && ours) heard.push(message.text());
   });
   page.on("pageerror", (error) => heard.push(String(error)));
   return heard;
@@ -36,10 +38,11 @@ for (const colorScheme of ["light", "dark"] as const) {
         const missing = await page.goto("/nowhere");
         await expectAccessible(page);
 
-        // A browser tells of the page itself, which is not found, and of
-        // nothing else.
+        // Some browsers tell of the page itself, which is not found: of
+        // that at most, so not of a file the page could not load too.
         expect(missing?.status()).toBe(404);
         expect(heard.filter((text) => !text.includes("404"))).toEqual([]);
+        expect(heard.length).toBeLessThanOrEqual(1);
       });
     });
   }

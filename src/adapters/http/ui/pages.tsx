@@ -24,10 +24,10 @@ import {
 import {
   LANGUAGE_COOKIE,
   LANGUAGES,
+  LOOKS,
   languageCookie,
   languageOf,
   THEME_COOKIE,
-  THEMES,
   themeCookie,
   themeOf,
 } from "./preferences.ts";
@@ -50,7 +50,7 @@ const FOR_GOOD = "public, max-age=31536000, immutable";
 // to come back to.
 const PreferencesInput = z.object({
   language: z.enum(LANGUAGES).optional(),
-  theme: z.enum(["system", ...THEMES]).optional(),
+  theme: z.enum(LOOKS).optional(),
   return: z.string(),
 });
 

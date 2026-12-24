@@ -40,15 +40,16 @@ run = "pnpm exec tsc"
 [tasks.build]
 description = "Compile the application with tsc into dist, with the files its pages load: what an installation runs. Node runs the sources of the tests as they are, but not the pages, which are written in JSX."
 depends = ["install"]
-run = [
-  # Compiled aside, then put in place at once: a task that runs dist while
-  # another builds does not find it half written.
-  "rm -rf dist.next",
-  "pnpm exec tsc --project tsconfig.build.json --outDir dist.next",
-  "cp -R src/adapters/http/ui/assets dist.next/adapters/http/ui/assets",
-  "rm -rf dist",
-  "mv dist.next dist",
-]
+# Compiled in a directory of its own, then put in place: two builds at once
+# do not write over each other, and a task that runs dist while another
+# builds finds it missing for an instant, not half written for seconds.
+run = '''
+next="$(mktemp -d dist.XXXXXX)"
+pnpm exec tsc --project tsconfig.build.json --outDir "$next"
+cp -R src/adapters/http/ui/assets "$next/adapters/http/ui/assets"
+rm -rf dist
+mv "$next" dist
+'''
 
 [tasks.test]
 description = "Run the tests with Vitest: those in memory, and those of the adapters and of the whole application on a Postgres and a storage started for the run. Some start the application as an installation does, from dist."

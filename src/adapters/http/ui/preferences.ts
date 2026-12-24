@@ -6,8 +6,12 @@ export const LANGUAGES = ["en", "fr"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 // The looks someone may choose over the one their system asks for.
-export const THEMES = ["light", "dark"] as const;
+const THEMES = ["light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
+
+// What someone may ask for: one of the looks, or the one of their system.
+export const LOOKS = ["system", ...THEMES] as const;
+export type Look = (typeof LOOKS)[number];
 
 // A browser takes a cookie of such a name only from the host itself, over
 // an encrypted connection.
@@ -34,7 +38,7 @@ export function languageCookie(language: Language): string {
 
 // Tells the browser to keep the look someone chose, or to forget it when
 // they go back to the one their system asks for.
-export function themeCookie(theme: Theme | "system"): string {
+export function themeCookie(theme: Look): string {
   return theme === "system"
     ? serialize(THEME_COOKIE, "", { path: "/", secure: true, maxAge: 0 })
     : serialize(THEME_COOKIE, theme, KEPT);

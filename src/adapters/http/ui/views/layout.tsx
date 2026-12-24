@@ -14,7 +14,8 @@ import {
 import {
   LANGUAGES,
   type Language,
-  THEMES,
+  LOOKS,
+  type Look,
   type Theme,
 } from "../preferences.ts";
 import { assetPath, HOME, PREFERENCES, SIGN_OUT } from "../routes.ts";
@@ -38,13 +39,11 @@ const LANGUAGE_NAMES = {
   fr: "Français",
 } satisfies Record<Language, string>;
 
-const LOOKS = ["system", ...THEMES] as const;
-
 const LOOK_NAMES = {
   system: themeSystem,
   light: themeLight,
   dark: themeDark,
-} satisfies Record<(typeof LOOKS)[number], Message>;
+} satisfies Record<Look, Message>;
 
 // One of the choices of a preference: a button that sends it, marked when
 // it is the one in use.
@@ -55,7 +54,7 @@ function Choice(
     readonly children: Child;
   } & (
     | { readonly name: "language"; readonly value: Language }
-    | { readonly name: "theme"; readonly value: (typeof LOOKS)[number] }
+    | { readonly name: "theme"; readonly value: Look }
   ),
 ) {
   return (
@@ -114,14 +113,14 @@ export function Layout(props: {
             <input type="hidden" name="return" value={frame.path} />
             <fieldset>
               <legend>{say(language)}</legend>
-              {LANGUAGES.map((language) => (
+              {LANGUAGES.map((code) => (
                 <Choice
                   name="language"
-                  value={language}
-                  lang={language}
-                  chosen={frame.language === language}
+                  value={code}
+                  lang={code}
+                  chosen={frame.language === code}
                 >
-                  {LANGUAGE_NAMES[language]}
+                  {LANGUAGE_NAMES[code]}
                 </Choice>
               ))}
             </fieldset>
