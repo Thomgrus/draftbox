@@ -40,9 +40,10 @@ run = "pnpm exec tsc"
 [tasks.build]
 description = "Compile the application with tsc into dist, with the files its pages load: what an installation runs. Node runs the sources of the tests as they are, but not the pages, which are written in JSX."
 depends = ["install"]
-# Compiled in a directory of its own, then put in place: two builds at once
-# do not write over each other, and a task that runs dist while another
-# builds finds it missing for an instant, not half written for seconds.
+# Compiled in a directory of its own, then put in place, so that a task
+# that runs dist while another builds finds it missing for an instant, not
+# half written for seconds. Two builds that end at the same instant can
+# still cross: run one task that builds at a time.
 run = '''
 next="$(mktemp -d dist.XXXXXX)"
 trap 'rm -rf "$next"' EXIT

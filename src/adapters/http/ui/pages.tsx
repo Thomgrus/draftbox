@@ -55,18 +55,15 @@ const PreferencesInput = z.object({
 });
 
 // What tells one set of files from another: a few characters that change
-// when a name or a byte does.
+// when a name or a byte does. Each file is told by its name and what its
+// bytes hash to, and the files are told in the order of their characters,
+// which is the same on every machine.
 function versionOf(assets: Assets): string {
-  const hash = createHash("sha256");
-  const sorted = [...assets].toSorted(([one], [other]) =>
-    one.localeCompare(other),
+  const files = [...assets].map(([name, bytes]) =>
+    JSON.stringify([name, createHash("sha256").update(bytes).digest().toHex()]),
   );
-  for (const [name, bytes] of sorted) {
-    // With its length, so that where a name ends and its bytes start is
-    // part of what is told apart.
-    hash.update(JSON.stringify([name, bytes.length])).update(bytes);
-  }
-  return hash.digest("hex").slice(0, 16);
+  const told = files.toSorted().join();
+  return createHash("sha256").update(told).digest("hex").slice(0, 16);
 }
 
 type Env = { Variables: LanguageVariables };
