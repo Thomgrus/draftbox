@@ -11,6 +11,7 @@ const env = {
   DRAFTBOX_ORIGIN: "https://draftbox.example",
   DRAFTBOX_PROTOTYPES_DOMAIN: "prototypes.example",
   DRAFTBOX_CREATORS: "owner@example.com, Second@Example.com",
+  DATABASE_URL: "postgres://user:secret@db.example/draftbox",
   DRAFTBOX_STORAGE_ENDPOINT: "https://s3.eu-west-3.amazonaws.com",
   DRAFTBOX_STORAGE_REGION: "eu-west-3",
   DRAFTBOX_STORAGE_BUCKET: "draftbox-files",
@@ -29,6 +30,7 @@ describe("parseConfig", () => {
         origin: "https://draftbox.example",
         prototypesDomain: "prototypes.example",
         creators: new Set(["owner@example.com", "second@example.com"]),
+        database: "postgres://user:secret@db.example/draftbox",
         storage: {
           endpoint: "https://s3.eu-west-3.amazonaws.com",
           region: "eu-west-3",
@@ -296,6 +298,12 @@ describe("parseConfig", () => {
     });
   });
 
+  test("refuses a database that is not a Postgres one", () => {
+    expect(
+      parseConfig({ ...env, DATABASE_URL: "mysql://db.example/draftbox" }),
+    ).toEqual({ ok: false, error: "invalid-database-url" });
+  });
+
   test.each([
     ["missing-origin", { ...env, DRAFTBOX_ORIGIN: undefined }],
     [
@@ -303,6 +311,7 @@ describe("parseConfig", () => {
       { ...env, DRAFTBOX_PROTOTYPES_DOMAIN: undefined },
     ],
     ["missing-creators", { ...env, DRAFTBOX_CREATORS: undefined }],
+    ["missing-database-url", { ...env, DATABASE_URL: undefined }],
     [
       "missing-storage-endpoint",
       { ...env, DRAFTBOX_STORAGE_ENDPOINT: undefined },

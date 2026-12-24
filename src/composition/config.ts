@@ -5,6 +5,11 @@ import {
   parseOidcSettings,
 } from "../adapters/oidc/settings.ts";
 import {
+  type DatabaseUrl,
+  type DatabaseUrlError,
+  parseDatabaseUrl,
+} from "../adapters/postgres/settings.ts";
+import {
   parseS3Settings,
   type S3Settings,
   type S3SettingsError,
@@ -33,6 +38,8 @@ export type Config = {
   readonly prototypesDomain: HostName;
   // Who may create spaces.
   readonly creators: ReadonlySet<Email>;
+  // Where everything but the files of the prototypes is kept.
+  readonly database: DatabaseUrl;
   // Where the files of the prototypes are kept.
   readonly storage: S3Settings;
   // Who vouches for the e-mail address of someone who signs in.
@@ -94,6 +101,7 @@ type ConfigError =
   | "overlapping-prototypes-domain"
   | "missing-creators"
   | "invalid-creators"
+  | DatabaseUrlError
   | S3SettingsError
   | OidcSettingsError;
 
@@ -102,6 +110,7 @@ export function parseConfig(env: {
   readonly DRAFTBOX_ORIGIN?: string | undefined;
   readonly DRAFTBOX_PROTOTYPES_DOMAIN?: string | undefined;
   readonly DRAFTBOX_CREATORS?: string | undefined;
+  readonly DATABASE_URL?: string | undefined;
   readonly DRAFTBOX_STORAGE_ENDPOINT?: string | undefined;
   readonly DRAFTBOX_STORAGE_REGION?: string | undefined;
   readonly DRAFTBOX_STORAGE_BUCKET?: string | undefined;
@@ -130,6 +139,8 @@ export function parseConfig(env: {
   if (list === undefined) return { ok: false, error: "missing-creators" };
   const creators = parseCreators(list);
   if (creators === undefined) return { ok: false, error: "invalid-creators" };
+  const database = parseDatabaseUrl(env.DATABASE_URL);
+  if (!database.ok) return database;
   const storage = parseS3Settings({
     endpoint: env.DRAFTBOX_STORAGE_ENDPOINT,
     region: env.DRAFTBOX_STORAGE_REGION,
@@ -151,6 +162,7 @@ export function parseConfig(env: {
       origin,
       prototypesDomain: domain,
       creators,
+      database: database.value,
       storage: storage.value,
       identity: identity.value,
     },

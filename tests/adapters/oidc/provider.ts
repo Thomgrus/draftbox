@@ -12,8 +12,9 @@ export const BACK = "https://draftbox.example/sign-in/callback";
 
 let trusted: Promise<{ key: string; cert: string }> | undefined;
 
-// A certificate for this machine that this process, and no other, trusts.
-function certificate() {
+// A certificate for this machine that this process trusts, and no other
+// unless it is told to.
+export function certificate() {
   trusted ??= generate([{ name: "commonName", value: "127.0.0.1" }], {
     keySize: 2048,
     extensions: [

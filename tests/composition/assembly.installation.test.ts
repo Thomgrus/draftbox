@@ -1,0 +1,277 @@
+import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { connect, createServer } from "node:net";
+import { Client } from "pg";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  inject,
+  onTestFinished,
+  test,
+} from "vitest";
+import { assemble, run } from "../../src/composition/assembly.ts";
+import { parseConfig } from "../../src/composition/config.ts";
+import { startProvider } from "../adapters/oidc/provider.ts";
+import { freePort } from "../run-resources.ts";
+import { unwrap } from "../unwrap.ts";
+import { APP, environment, OWNER, PROTOTYPES } from "./installation.ts";
+
+let world: Awaited<ReturnType<typeof startProvider>>;
+
+beforeAll(async () => {
+  world = await startProvider();
+});
+
+afterAll(() => world.stop());
+
+const GUEST = "guest@example.com";
+const PAGE = "<h1>Hero</h1>";
+const BYTES = new TextEncoder().encode(PAGE);
+const page = {
+  path: "index.html",
+  hash: createHash("sha256").update(BYTES).digest("hex"),
+  size: BYTES.length,
+};
+
+// What a browser says when someone goes to an address.
+const VISIT = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+
+// The name and value of the cookie an answer sets whose name starts so.
+function kept(response: Response, name: string) {
+  return (
+    response.headers
+      .getSetCookie()
+      .map((cookie) => cookie.split(";", 1).join(""))
+      .find((pair) => pair.startsWith(name)) ?? ""
+  );
+}
+
+function to(response: Response) {
+  return new URL(response.headers.get("location") ?? "", APP).href;
+}
+
+// The application of an installation that differs from the one of this
+// run by different, and what it reported.
+async function installation(different: Record<string, string> = {}) {
+  const env = { ...(await environment(world.issuer)), ...different };
+  const reported: unknown[] = [];
+  const application = await assemble(unwrap(parseConfig(env)), (error) =>
+    reported.push(error),
+  );
+  const ask = (url: string, headers: Record<string, string> = {}) =>
+    application.answer(new Request(url, { headers }));
+  // Signs in with the provider, from an answer that sends there, and
+  // gives the answer that the application has for who comes back.
+  async function prove(sent: Response, email: string, cookies: string[]) {
+    const back = await world.prove(to(sent), { email });
+    return ask(`${APP}/sign-in/callback?${back}`, {
+      cookie: [kept(sent, "__Host-sign-in="), ...cookies].join("; "),
+    });
+  }
+  // The Cookie header of a browser where someone signed in.
+  async function signedIn(email: string) {
+    const returned = await prove(await ask(`${APP}/sign-in`), email, []);
+    return kept(returned, "__Host-session=");
+  }
+  async function call(
+    cookie: string,
+    method: string,
+    path: string,
+    body?: unknown,
+  ) {
+    return application.answer(
+      new Request(`${APP}${path}`, {
+        method,
+        headers: { cookie, origin: APP, "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
+  }
+  return { ...application, reported, ask, prove, signedIn, call };
+}
+
+describe("assemble", () => {
+  test("an owner signs in, publishes a prototype and shares it; the guest signs in on the way to it and reads it", async () => {
+    const { reported, ask, prove, signedIn, call, close } =
+      await installation();
+    const owner = await signedIn(OWNER);
+    const json = async (response: Promise<Response>) =>
+      JSON.parse(await (await response).text());
+
+    const space = await json(
+      call(owner, "POST", "/api/spaces", { name: "Landing" }),
+    );
+    const prototype = await json(
+      call(owner, "POST", `/api/spaces/${space.slug}/prototypes`, {
+        label: "Hero",
+      }),
+    );
+    const versions = `/api/prototypes/${prototype.id}/versions`;
+    const prepared = await json(
+      call(owner, "POST", `${versions}/prepare`, { files: [page] }),
+    );
+    const { url, method, headers } = prepared.missing[0].upload;
+    const sent = await fetch(url, { method, headers, body: BYTES });
+    const published = await call(owner, "POST", versions, { files: [page] });
+    const shared = await call(
+      owner,
+      "PUT",
+      `/api/spaces/${space.slug}/viewers/${GUEST}`,
+    );
+    const visit = await ask(`https://${prototype.id}.${PROTOTYPES}/`, VISIT);
+    const asked = await ask(to(visit));
+    const returned = await prove(await ask(to(asked)), GUEST, [
+      kept(asked, "__Host-pass-wanted="),
+    ]);
+    const back = await ask(to(returned), {
+      ...VISIT,
+      cookie: kept(visit, "__Host-pass-"),
+    });
+    const arrived = await ask(to(back), {
+      cookie: kept(back, "__Host-prototype-session="),
+    });
+    await close();
+
+    expect(sent.status).toBe(200);
+    expect(published.status).toBe(200);
+    expect(shared.status).toBe(204);
+    expect(arrived.status).toBe(200);
+    expect(await arrived.text()).toBe(PAGE);
+    expect(reported).toEqual([]);
+  });
+
+  test("answers nothing more once it is closed, and tells why", async () => {
+    const { reported, signedIn, call, close } = await installation();
+    const owner = await signedIn(OWNER);
+
+    await close();
+    const response = await call(owner, "GET", "/api/spaces");
+
+    expect(response.status).toBe(500);
+    expect(reported).toEqual([expect.any(Error)]);
+  });
+
+  test("fails when the database does not answer", async () => {
+    const nowhere = `postgres://postgres:postgres@127.0.0.1:${await freePort()}/postgres`;
+
+    await expect(installation({ DATABASE_URL: nowhere })).rejects.toMatchObject(
+      { code: "ECONNREFUSED", port: Number(new URL(nowhere).port) },
+    );
+  });
+
+  test("fails when the identity provider does not answer", async () => {
+    const nowhere = `https://127.0.0.1:${await freePort()}`;
+
+    await expect(
+      installation({ DRAFTBOX_OIDC_ISSUER: nowhere }),
+    ).rejects.toMatchObject({ cause: { code: "ECONNREFUSED" } });
+  });
+});
+
+// The application of this run answering at a port of this machine, and
+// how many connections it holds to the database.
+async function listening(taken?: number) {
+  const name = `draftbox-${randomUUID()}`;
+  const env = await environment(world.issuer);
+  const url = new URL(env.DATABASE_URL);
+  url.searchParams.set("application_name", name);
+  const config = parseConfig({ ...env, DATABASE_URL: url.href });
+  const port = taken ?? (await freePort());
+  const reported: unknown[] = [];
+  const other = new Client({ connectionString: inject("databaseUrl") });
+  await other.connect();
+  onTestFinished(() => other.end());
+  async function connections() {
+    const { rows } = await other.query(
+      "SELECT pid FROM pg_stat_activity WHERE application_name = $1",
+      [name],
+    );
+    return rows.length;
+  }
+  const start = () =>
+    run(
+      unwrap(config),
+      { host: "127.0.0.1", port },
+      { grace: 5_000, report: (error) => reported.push(error) },
+    );
+  return { port, reported, connections, start };
+}
+
+// Everything a server sends back on a connection until it closes it.
+function answerOn(socket: ReturnType<typeof connect>) {
+  return new Promise<string>((resolve, reject) => {
+    let got = "";
+    socket.on("data", (chunk) => {
+      got += chunk;
+    });
+    socket.once("end", () => resolve(got));
+    socket.once("error", reject);
+  });
+}
+
+describe("run", () => {
+  test("lets a request under way finish, with the database, when it stops", async () => {
+    const signIn = await installation();
+    const owner = await signIn.signedIn(OWNER);
+    await signIn.close();
+    const { port, reported, connections, start } = await listening();
+    const { stop } = await start();
+    const body = JSON.stringify({ name: "Landing" });
+    const socket = connect(port, "127.0.0.1");
+    onTestFinished(() => void socket.destroy());
+    const answer = answerOn(socket);
+    socket.write(
+      [
+        "POST /api/spaces HTTP/1.1",
+        `Host: ${new URL(APP).host}`,
+        `Origin: ${APP}`,
+        `Cookie: ${owner}`,
+        "Content-Type: application/json",
+        `Content-Length: ${body.length}`,
+        "",
+        "",
+      ].join("\r\n"),
+    );
+    // Long enough for the server to have begun reading the request.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const during = await connections();
+
+    const stopped = stop();
+    socket.write(body);
+
+    expect((await answer).split("\r\n", 1)).toEqual(["HTTP/1.1 201 Created"]);
+    await stopped;
+    expect(during).toBeGreaterThan(0);
+    expect(await connections()).toBe(0);
+    expect(reported).toEqual([]);
+  });
+
+  test("stops once, however many times it is told to", async () => {
+    const { port, start } = await listening();
+    const { stop } = await start();
+
+    const [first, second] = [stop(), stop()];
+    await first;
+
+    expect(second).toBe(first);
+    await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toMatchObject({
+      cause: { code: "ECONNREFUSED" },
+    });
+  });
+
+  test("fails at a port that is taken, and keeps no connection to the database", async () => {
+    const holder = createServer();
+    holder.listen(0, "127.0.0.1");
+    await once(holder, "listening");
+    onTestFinished(() => void holder.close());
+    const address = holder.address();
+    if (address === null || typeof address === "string") throw new Error();
+    const { connections, start } = await listening(address.port);
+
+    await expect(start()).rejects.toMatchObject({ code: "EADDRINUSE" });
+
+    expect(await connections()).toBe(0);
+  });
+});

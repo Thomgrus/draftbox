@@ -47,6 +47,7 @@ function setup() {
         DRAFTBOX_ORIGIN: APP,
         DRAFTBOX_PROTOTYPES_DOMAIN: PROTOTYPES,
         DRAFTBOX_CREATORS: owner,
+        DATABASE_URL: "postgres://user:secret@db.example/draftbox",
         DRAFTBOX_STORAGE_ENDPOINT: "https://storage.example",
         DRAFTBOX_STORAGE_REGION: "region",
         DRAFTBOX_STORAGE_BUCKET: "bucket",

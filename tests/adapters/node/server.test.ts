@@ -4,7 +4,7 @@ import { Agent, request as encryptedRequest } from "node:https";
 import { connect, Server } from "node:net";
 import { join } from "node:path";
 import { generate } from "selfsigned";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { listen } from "../../../src/adapters/node/server.ts";
 import { freePort, temporaryDirectory } from "../../run-resources.ts";
 
@@ -266,6 +266,7 @@ describe("the server", () => {
     const { port, stop } = await serving(echo, 60_000);
     const head = "GET http://other.example/here HTTP/1.1\r\n";
     const socket = connect(port, HOST);
+    onTestFinished(() => void socket.destroy());
     socket.write(head);
     // Long enough for the server to have begun reading the request.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -273,14 +274,12 @@ describe("the server", () => {
       socket.once("data", () => resolve());
     });
 
-    const stopped = stop();
+    const stopped = stop().then(() => "stopped");
     socket.write("Host: draftbox.example\r\n\r\n");
     await refused;
-    const before = performance.now();
-    await stopped;
+    const held = new Promise((resolve) => setTimeout(resolve, 1_000, "held"));
 
-    expect(performance.now() - before).toBeLessThan(1_000);
-    socket.destroy();
+    expect(await Promise.race([stopped, held])).toBe("stopped");
   });
 
   test("reports a connection it fails to take, and goes on", async () => {
