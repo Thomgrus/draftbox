@@ -22,5 +22,8 @@ next-env.d.ts
 .stryker-tmp/
 reports/
 
+# What mise run dev keeps between runs.
+.dev/
+
 mise.local.toml
 mise.local.lock

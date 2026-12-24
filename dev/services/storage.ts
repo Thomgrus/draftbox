@@ -26,16 +26,20 @@ export async function startStorage(at: {
   readonly region: string;
   readonly accessKeyId: string;
   readonly secretAccessKey: string;
+  // The files of the certificate and key it answers with. Without them
+  // it speaks in the clear.
+  readonly tls?: { readonly cert: string; readonly key: string };
 }): Promise<{
   readonly endpoint: string;
   // The file where the storage writes down each request it gets.
   readonly log: string;
   readonly stop: () => Promise<void>;
 }> {
-  const endpoint = `http://127.0.0.1:${at.port}`;
+  const scheme = at.tls === undefined ? "http" : "https";
+  const endpoint = `${scheme}://127.0.0.1:${at.port}`;
   const log = join(at.directory, "access.log");
   const buckets = join(at.directory, "buckets");
-  await mkdir(buckets);
+  await mkdir(buckets, { recursive: true });
   const server = spawn(
     "versitygw",
     [
@@ -49,6 +53,9 @@ export async function startStorage(at: {
       at.region,
       "--access-log",
       log,
+      ...(at.tls === undefined
+        ? []
+        : ["--cert", at.tls.cert, "--key", at.tls.key]),
       "posix",
       buckets,
     ],
