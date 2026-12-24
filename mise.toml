@@ -52,14 +52,10 @@ description = "Start the application on the database, the storage and the identi
 depends = ["install"]
 run = "node src/composition/main.ts"
 
-[tasks."dev:trust"]
-description = "Have mkcert add an authority of its own to what this machine and its browsers trust, so that they take the certificate of mise run dev. Does nothing when it is there already. Asks for the rights it needs."
-run = "mkcert -install"
-
 [tasks.dev]
-description = "Run the whole application on this machine at https://draftbox.localhost:8443, with a Postgres, a storage and an identity provider of its own, where anyone signs in as the address they type and owner@example.com may create spaces. Data is kept in .dev between runs."
-depends = ["install", "dev:trust"]
-run = "node dev/run.ts"
+description = "Run the whole application on this machine at https://draftbox.localhost:8443, with a Postgres, a storage and an identity provider of its own, where anyone signs in as the address they type and owner@example.com may create spaces. Data is kept in .dev between runs. First has mkcert add an authority of its own to what this machine and its browsers trust, so that they take its certificate: it asks for the rights it needs, and does nothing when the authority is there already."
+depends = ["install"]
+run = ["mkcert -install", "node dev/run.ts"]
 
 [tasks."dev:reset"]
 description = "Forget what mise run dev stored, and its certificate."
