@@ -23,13 +23,18 @@ export function postgresStore(database: Database) {
 }
 
 // The repositories of the database at an address, which connects when it
-// is first asked. Tells report of a connection that breaks while it waits
-// to be used: left untold, that would stop the whole process.
+// is first asked and gives up on a connection it does not get within
+// patience milliseconds. Tells report of a connection that breaks while it
+// waits to be used: left untold, that would stop the whole process.
 export function openPostgres(
   url: DatabaseUrl,
+  patience: number,
   report: (error: unknown) => void,
 ) {
-  const pool = new Pool({ connectionString: url });
+  const pool = new Pool({
+    connectionString: url,
+    connectionTimeoutMillis: patience,
+  });
   pool.on("error", report);
   return {
     store: postgresStore(postgresDatabase(pool)),

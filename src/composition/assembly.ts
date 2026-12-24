@@ -1,3 +1,5 @@
+import { listen } from "../adapters/node/server.ts";
+import type { ListenSettings } from "../adapters/node/settings.ts";
 import { oidcIdentityProvider } from "../adapters/oidc/identity-provider.ts";
 import { openPostgres } from "../adapters/postgres/store.ts";
 import { s3FileStore } from "../adapters/s3/file-store.ts";
@@ -6,6 +8,9 @@ import { draftbox } from "./draftbox.ts";
 
 // How long the identity provider has to answer, in seconds.
 const PROVIDER_PATIENCE = 10;
+
+// How long the database has to take a connection, in milliseconds.
+const DATABASE_PATIENCE = 10_000;
 
 // How long the storage has to start its answer, in milliseconds.
 const STORAGE_PATIENCE = 10_000;
@@ -29,7 +34,7 @@ export async function assemble(
     PROVIDER_PATIENCE,
     report,
   );
-  const postgres = openPostgres(config.database, report);
+  const postgres = openPostgres(config.database, DATABASE_PATIENCE, report);
   await postgres.ask();
   return {
     answer: draftbox(config, {
@@ -39,5 +44,37 @@ export async function assemble(
       report,
     }),
     close: postgres.close,
+  };
+}
+
+// The application of an installation, answering at the address of
+// settings. Fails when assemble does, or when it cannot listen there.
+export async function run(
+  config: Config,
+  settings: ListenSettings,
+  options: {
+    // How long a request under way has to finish once it stops, in
+    // milliseconds.
+    readonly grace: number;
+    readonly report: (error: unknown) => void;
+  },
+): Promise<{
+  // Lets the requests under way finish, then lets go of the database.
+  // Asked again, waits for the same end.
+  readonly stop: () => Promise<void>;
+}> {
+  const application = await assemble(config, options.report);
+  const server = await listen(application.answer, settings, options).catch(
+    async (error: unknown) => {
+      await application.close();
+      throw error;
+    },
+  );
+  let stopped: Promise<void> | undefined;
+  return {
+    stop() {
+      stopped ??= server.stop().then(application.close);
+      return stopped;
+    },
   };
 }

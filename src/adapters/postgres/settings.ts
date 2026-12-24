@@ -1,8 +1,8 @@
 import type { Brand } from "../../domain/brand.ts";
 import type { Result } from "../../domain/result.ts";
 
-// Where the database is and how to get in, as a postgres URL spells it. It
-// holds a password: nothing prints it.
+// Where the database is and how to get in, as a postgres URL spells it,
+// password included.
 export type DatabaseUrl = Brand<string, "DatabaseUrl">;
 
 const SCHEMES = ["postgres:", "postgresql:"];

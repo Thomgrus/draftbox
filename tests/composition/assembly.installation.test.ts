@@ -1,6 +1,17 @@
-import { createHash } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { assemble } from "../../src/composition/assembly.ts";
+import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { connect, createServer } from "node:net";
+import { Client } from "pg";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  inject,
+  onTestFinished,
+  test,
+} from "vitest";
+import { assemble, run } from "../../src/composition/assembly.ts";
 import { parseConfig } from "../../src/composition/config.ts";
 import { startProvider } from "../adapters/oidc/provider.ts";
 import { freePort } from "../run-resources.ts";
@@ -156,5 +167,111 @@ describe("assemble", () => {
     await expect(
       installation({ DRAFTBOX_OIDC_ISSUER: nowhere }),
     ).rejects.toMatchObject({ cause: { code: "ECONNREFUSED" } });
+  });
+});
+
+// The application of this run answering at a port of this machine, and
+// how many connections it holds to the database.
+async function listening(taken?: number) {
+  const name = `draftbox-${randomUUID()}`;
+  const env = await environment(world.issuer);
+  const url = new URL(env.DATABASE_URL);
+  url.searchParams.set("application_name", name);
+  const config = parseConfig({ ...env, DATABASE_URL: url.href });
+  const port = taken ?? (await freePort());
+  const reported: unknown[] = [];
+  const other = new Client({ connectionString: inject("databaseUrl") });
+  await other.connect();
+  onTestFinished(() => other.end());
+  async function connections() {
+    const { rows } = await other.query(
+      "SELECT pid FROM pg_stat_activity WHERE application_name = $1",
+      [name],
+    );
+    return rows.length;
+  }
+  const start = () =>
+    run(
+      unwrap(config),
+      { host: "127.0.0.1", port },
+      { grace: 5_000, report: (error) => reported.push(error) },
+    );
+  return { port, reported, connections, start };
+}
+
+// Everything a server sends back on a connection until it closes it.
+function answerOn(socket: ReturnType<typeof connect>) {
+  return new Promise<string>((resolve, reject) => {
+    let got = "";
+    socket.on("data", (chunk) => {
+      got += chunk;
+    });
+    socket.once("end", () => resolve(got));
+    socket.once("error", reject);
+  });
+}
+
+describe("run", () => {
+  test("lets a request under way finish, with the database, when it stops", async () => {
+    const signIn = await installation();
+    const owner = await signIn.signedIn(OWNER);
+    await signIn.close();
+    const { port, reported, connections, start } = await listening();
+    const { stop } = await start();
+    const body = JSON.stringify({ name: "Landing" });
+    const socket = connect(port, "127.0.0.1");
+    onTestFinished(() => void socket.destroy());
+    const answer = answerOn(socket);
+    socket.write(
+      [
+        "POST /api/spaces HTTP/1.1",
+        `Host: ${new URL(APP).host}`,
+        `Origin: ${APP}`,
+        `Cookie: ${owner}`,
+        "Content-Type: application/json",
+        `Content-Length: ${body.length}`,
+        "",
+        "",
+      ].join("\r\n"),
+    );
+    // Long enough for the server to have begun reading the request.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const during = await connections();
+
+    const stopped = stop();
+    socket.write(body);
+
+    expect((await answer).split("\r\n", 1)).toEqual(["HTTP/1.1 201 Created"]);
+    await stopped;
+    expect(during).toBeGreaterThan(0);
+    expect(await connections()).toBe(0);
+    expect(reported).toEqual([]);
+  });
+
+  test("stops once, however many times it is told to", async () => {
+    const { port, start } = await listening();
+    const { stop } = await start();
+
+    const [first, second] = [stop(), stop()];
+    await first;
+
+    expect(second).toBe(first);
+    await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toMatchObject({
+      cause: { code: "ECONNREFUSED" },
+    });
+  });
+
+  test("fails at a port that is taken, and keeps no connection to the database", async () => {
+    const holder = createServer();
+    holder.listen(0, "127.0.0.1");
+    await once(holder, "listening");
+    onTestFinished(() => void holder.close());
+    const address = holder.address();
+    if (address === null || typeof address === "string") throw new Error();
+    const { connections, start } = await listening(address.port);
+
+    await expect(start()).rejects.toMatchObject({ code: "EADDRINUSE" });
+
+    expect(await connections()).toBe(0);
   });
 });

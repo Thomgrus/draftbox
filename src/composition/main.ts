@@ -1,6 +1,5 @@
-import { listen } from "../adapters/node/server.ts";
 import { parseListenSettings } from "../adapters/node/settings.ts";
-import { assemble } from "./assembly.ts";
+import { run } from "./assembly.ts";
 import { parseConfig } from "./config.ts";
 
 // How long a request under way has to finish once the process is told to
@@ -23,16 +22,13 @@ if (!config.ok) refuse(config.error);
 const settings = parseListenSettings(process.env);
 if (!settings.ok) refuse(settings.error);
 
-const application = await assemble(config.value, report).catch(refuse);
-const server = await listen(application.answer, settings.value, {
+const application = await run(config.value, settings.value, {
   grace: GRACE,
   report,
 }).catch(refuse);
 console.log(`draftbox answers at ${config.value.origin}`);
 
+// Told to stop more than once, it stops once.
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, async () => {
-    await server.stop();
-    await application.close();
-  });
+  process.on(signal, application.stop);
 }

@@ -52,7 +52,7 @@ async function run(different: Record<string, string | undefined>) {
   child.stderr.on("data", (chunk) => {
     said.error += chunk;
   });
-  const ended = once(child, "exit").then(([code, signal]) => ({
+  const ended = once(child, "close").then(([code, signal]) => ({
     code,
     signal,
   }));
@@ -96,6 +96,18 @@ describe("main", () => {
     expect(status).toBe(401);
     expect(await ended).toEqual({ code: 0, signal: null });
     expect(said).toEqual({ out: `draftbox answers at ${APP}\n`, error: "" });
+  });
+
+  test("stops once when it is told to stop more than once", async () => {
+    const { child, said, ended, answers } = await run({});
+
+    await answers();
+    child.kill("SIGTERM");
+    child.kill("SIGINT");
+    child.kill("SIGTERM");
+
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(said.error).toBe("");
   });
 
   test.each([

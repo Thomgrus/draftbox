@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer } from "node:net";
 import { Client } from "pg";
 import { describe, expect, inject, onTestFinished, test, vi } from "vitest";
 import { parseDatabaseUrl } from "../../../src/adapters/postgres/settings.ts";
@@ -6,11 +8,12 @@ import { landing } from "../../contracts/store.ts";
 import { freePort } from "../../run-resources.ts";
 import { unwrap } from "../../unwrap.ts";
 
+const PATIENCE = 300;
 const url = unwrap(parseDatabaseUrl(inject("databaseUrl")));
 
 function open(at = url) {
   const reported: unknown[] = [];
-  const postgres = openPostgres(at, (error) => reported.push(error));
+  const postgres = openPostgres(at, PATIENCE, (error) => reported.push(error));
   onTestFinished(() => postgres.close().catch(() => {}));
   return { postgres, reported };
 }
@@ -34,6 +37,23 @@ describe("openPostgres", () => {
     await expect(postgres.ask()).rejects.toMatchObject({
       code: "ECONNREFUSED",
     });
+  });
+
+  test("gives up on a database that takes too long to answer", async () => {
+    const silent = createServer(() => {});
+    silent.listen(0, "127.0.0.1");
+    await once(silent, "listening");
+    onTestFinished(() => void silent.close());
+    const address = silent.address();
+    if (address === null || typeof address === "string") throw new Error();
+    const there = `postgres://postgres:postgres@127.0.0.1:${address.port}/postgres`;
+    const { postgres } = open(unwrap(parseDatabaseUrl(there)));
+    const before = performance.now();
+
+    await expect(postgres.ask()).rejects.toThrow("timeout");
+
+    expect(performance.now() - before).toBeGreaterThanOrEqual(PATIENCE - 5);
+    expect(performance.now() - before).toBeLessThan(PATIENCE + 2_000);
   });
 
   test("tells of a connection that breaks while it waits to be used", async () => {
