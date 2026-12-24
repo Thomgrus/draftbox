@@ -28,26 +28,30 @@ const STORAGE = {
 const BUCKET = "draftbox";
 const CLIENT = { id: "draftbox", secret: "draftbox-secret" };
 
-// The Postgres that is started here comes with handlers of its own, which
-// end this process as soon as it is told to stop, or by themselves when
-// it has nothing left to wait for. What stops, and when, is decided here.
-for (const event of ["SIGINT", "SIGTERM", "SIGHUP", "exit", "beforeExit"]) {
-  process.removeAllListeners(event);
-}
-
 // Told to stop, it lets the application finish what it is doing, then
 // stops what the application runs on. Told while it starts, it finishes
 // the step it is at and starts nothing more.
 let told = false;
 let application: ChildProcess | undefined;
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-  process.on(signal, () => {
-    // Once: the application takes the same signal twice as an order to
-    // end at once.
-    if (!told) application?.kill("SIGTERM");
-    told = true;
-  });
+function stop(): void {
+  // Once: the application takes the same signal twice as an order to end
+  // at once.
+  if (!told) application?.kill("SIGTERM");
+  told = true;
 }
+
+// The Postgres that is started here comes with handlers of its own, which
+// end this process as soon as it is told to stop, or by themselves when
+// it has nothing left to wait for. What stops, and when, is decided here.
+// A signal is never without a handler meanwhile: one that came while this
+// file was loading would be lost.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  const theirs = process.listeners(signal);
+  process.on(signal, stop);
+  for (const handler of theirs) process.off(signal, handler);
+}
+for (const event of ["exit", "beforeExit"]) process.removeAllListeners(event);
+
 class ToldToStop extends Error {}
 function unlessTold(): void {
   if (told) throw new ToldToStop();
