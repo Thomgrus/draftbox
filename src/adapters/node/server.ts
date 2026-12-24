@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer as createClearServer } from "node:http";
 import { createServer as createEncryptedServer } from "node:https";
-import { getRequestListener } from "@hono/node-server";
+import { getRequestListener, RequestError } from "@hono/node-server";
 import type { ListenSettings } from "./settings.ts";
 
 // Answers the requests that reach this machine at the address of settings
@@ -17,7 +17,7 @@ export async function listen(
     // How long a request under way has to finish once the server stops,
     // in milliseconds.
     readonly grace: number;
-    // Told of an answer that fails and of a failure to take a connection.
+    // Told of an answer that rejects and of a failure to take a connection.
     readonly report: (error: unknown) => void;
   },
 ): Promise<{ readonly stop: () => Promise<void> }> {
@@ -25,12 +25,22 @@ export async function listen(
     // Request and Response stay what they are for the rest of the process.
     overrideGlobalObjects: false,
     errorHandler(error) {
+      // A request that the library cannot read is the client's doing.
+      if (error instanceof RequestError) {
+        return new Response(null, { status: 400 });
+      }
       options.report(error);
       return new Response(null, { status: 500 });
     },
   });
   let stopping = false;
   const handle: typeof respond = async (incoming, outgoing) => {
+    // A connection that a client keeps open after its answer would hold a
+    // server that stops until the client lets go: it is closed as soon as
+    // its answer has left.
+    outgoing.once("close", () => {
+      if (stopping) setImmediate(() => server.closeIdleConnections());
+    });
     // A request may name a whole address in place of a path, which would
     // then pass for the host it names and for how the connection came.
     if (!String(incoming.url).startsWith("/")) {
@@ -38,12 +48,6 @@ export async function listen(
       outgoing.end();
       return;
     }
-    // A connection that a client keeps open after its answer would hold a
-    // server that stops until the client lets go: it is closed as soon as
-    // its answer has left.
-    outgoing.once("close", () => {
-      if (stopping) setImmediate(() => server.closeIdleConnections());
-    });
     await respond(incoming, outgoing);
   };
   const server =

@@ -18,6 +18,8 @@ type Answer = (request: Request) => Promise<Response>;
 
 const stops: (() => Promise<void>)[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   await Promise.all(stops.splice(0).map((stop) => stop()));
 });
 
@@ -55,6 +57,20 @@ function ask(
     })
       .on("error", reject)
       .end();
+  });
+}
+
+// What comes back for the bytes a client sends, whatever they are.
+function raw(port: number, bytes: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(port, HOST, () => socket.end(bytes));
+    let got = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk) => {
+      got += chunk;
+    });
+    socket.on("end", () => resolve(got));
+    socket.on("error", reject);
   });
 }
 
@@ -211,9 +227,7 @@ describe("the server", () => {
 
     await stop();
 
-    const waiting = vi.getTimerCount();
-    vi.useRealTimers();
-    expect(waiting).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   test("reports an answer that fails and answers with an error", async () => {
@@ -229,31 +243,50 @@ describe("the server", () => {
   test("refuses a request that names a whole address in place of a path", async () => {
     const { port, reported } = await serving(echo);
 
-    const answer = await new Promise<string>((resolve, reject) => {
-      const socket = connect(port, HOST, () => {
-        socket.end(
-          "GET http://other.example/here HTTP/1.1\r\n" +
-            "Host: draftbox.example\r\nConnection: close\r\n\r\n",
-        );
-      });
-      let got = "";
-      socket.setEncoding("utf8");
-      socket.on("data", (chunk) => {
-        got += chunk;
-      });
-      socket.on("end", () => resolve(got));
-      socket.on("error", reject);
-    });
+    const answer = await raw(
+      port,
+      "GET http://other.example/here HTTP/1.1\r\nHost: draftbox.example\r\n" +
+        "Connection: close\r\n\r\n",
+    );
 
     expect(answer.split("\r\n", 1)).toEqual(["HTTP/1.1 400 Bad Request"]);
     expect(reported).toEqual([]);
+  });
+
+  test("refuses a request it cannot read, and reports nothing", async () => {
+    const { port, reported } = await serving(echo);
+
+    const answer = await raw(port, "GET /here HTTP/1.0\r\n\r\n");
+
+    expect(answer.split("\r\n", 1)).toEqual(["HTTP/1.1 400 Bad Request"]);
+    expect(reported).toEqual([]);
+  });
+
+  test("does not wait for the client it refused when it stops", async () => {
+    const { port, stop } = await serving(echo, 60_000);
+    const head = "GET http://other.example/here HTTP/1.1\r\n";
+    const socket = connect(port, HOST);
+    socket.write(head);
+    // Long enough for the server to have begun reading the request.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const refused = new Promise<void>((resolve) => {
+      socket.once("data", () => resolve());
+    });
+
+    const stopped = stop();
+    socket.write("Host: draftbox.example\r\n\r\n");
+    await refused;
+    const before = performance.now();
+    await stopped;
+
+    expect(performance.now() - before).toBeLessThan(1_000);
+    socket.destroy();
   });
 
   test("reports a connection it fails to take, and goes on", async () => {
     const listened = vi.spyOn(Server.prototype, "listen");
     const { port, reported } = await serving(echo);
     const server = listened.mock.contexts.at(-1);
-    listened.mockRestore();
     if (!(server instanceof Server)) throw new Error("nothing listened");
     const failure = new Error("too many open files");
 
