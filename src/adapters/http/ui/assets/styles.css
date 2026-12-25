@@ -216,6 +216,14 @@
     background: var(--paper);
   }
 
+  /* On a narrow screen every date goes under its name: left to wrap, it
+     would stay beside a short name and go under a long one. */
+  @media (width < 30rem) {
+    .list li {
+      flex-direction: column;
+    }
+  }
+
   .list a {
     font-weight: 700;
   }
