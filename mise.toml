@@ -92,6 +92,11 @@ description = "Run the journeys of e2e in Chromium, Firefox and WebKit with Play
 depends = ["e2e:browsers", "build"]
 run = "pnpm exec playwright test"
 
+[tasks.verify]
+description = "Drive the application in a browser the way someone would, on a desktop and a phone screen, on the whole application as mise run dev runs it, at ports and on data of its own: the drives of .claude/skills/verify-draftbox and those of .dev/drives. Leaves screenshots and what each page tells a screen reader in .dev/evidence."
+depends = ["e2e:browsers", "build"]
+run = "pnpm exec playwright test --config .claude/skills/verify-draftbox/playwright.config.ts"
+
 [tasks.check]
 description = "Run lint (Biome, dependency-cruiser, knip), typecheck (tsc) and test (Vitest)."
 depends = ["lint", "typecheck", "test"]
