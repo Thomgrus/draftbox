@@ -813,6 +813,8 @@ describe("the access of a space", () => {
       await give(guest, outsider),
       // Also when what was sent is no address.
       await give("nobody", outsider),
+      // Or their own, which the owner is told of.
+      await give(outsider, outsider),
       await remove({ email: outsider }, outsider),
       await ask("/spaces/space9xxxxxx/access", { as: owner }),
       await ask("/spaces/Clients/access", { as: owner }),
