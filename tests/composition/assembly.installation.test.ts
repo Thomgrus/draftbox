@@ -140,7 +140,7 @@ describe("assemble", () => {
     );
     const visit = await ask(`https://${prototype.id}.${PROTOTYPES}/`, VISIT);
     const asked = await ask(to(visit));
-    const returned = await prove(await ask(to(asked)), GUEST, [
+    const returned = await prove(asked, GUEST, [
       kept(asked, "__Host-pass-wanted="),
     ]);
     const back = await ask(to(returned), {

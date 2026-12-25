@@ -24,6 +24,7 @@ import {
   parseSessionToken,
   type SessionToken,
 } from "../../domain/session.ts";
+import { type PagePath, pagePathOf } from "./page-path.ts";
 
 // A browser takes a cookie of such a name only from the host itself, over
 // an encrypted connection: no other host, a prototype's for one, can plant
@@ -33,6 +34,7 @@ const SIGN_IN = "__Host-sign-in";
 const PROTOTYPE_SESSION = "__Host-prototype-session";
 const PASS_LEAVE = "__Host-pass";
 const PASS_WANTED = "__Host-pass-wanted";
+const PAGE_WANTED = "__Host-page-wanted";
 
 // Kept from scripts. Sent when a link followed elsewhere brings the browser
 // here, as the identity provider does and as a link to the application
@@ -54,6 +56,9 @@ export const NO_SIGN_IN_COOKIE = serialize(SIGN_IN, "", FORGOTTEN);
 
 // Tells the browser to forget the pass it wanted before it signed in.
 export const NO_PASS_WANTED_COOKIE = serialize(PASS_WANTED, "", FORGOTTEN);
+
+// Tells the browser to forget the page it wanted before it signed in.
+export const NO_PAGE_WANTED_COOKIE = serialize(PAGE_WANTED, "", FORGOTTEN);
 
 // Tells the browser to keep its session for as long as a session may last.
 export function sessionCookie(token: SessionToken): string {
@@ -213,6 +218,22 @@ export function presentedPassWanted(request: Request): PassWanted | undefined {
       ? { prototypeId: prototypeId.value, challenge: challenge.value }
       : undefined;
   });
+}
+
+// Tells the browser to keep the page it wanted before it signed in for as
+// long as someone may take to prove who they are.
+export function pageWantedCookie(wanted: PagePath): string {
+  return serialize(PAGE_WANTED, Buffer.from(wanted).toString("base64url"), {
+    ...ATTRIBUTES,
+    maxAge: LIMITS.signInTime / 1000,
+  });
+}
+
+// The page the request shows was wanted, if it shows one.
+export function presentedPageWanted(request: Request): PagePath | undefined {
+  return shown(request, PAGE_WANTED, (value) =>
+    pagePathOf(Buffer.from(value, "base64url").toString()),
+  );
 }
 
 // The transaction of the sign-in the request shows, if it shows one.

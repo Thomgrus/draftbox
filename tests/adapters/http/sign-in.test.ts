@@ -30,8 +30,15 @@ const FORGET = ["Max-Age=0", "Path=/", "Secure", "__Host-sign-in="];
 // The same for the pass that was wanted before the sign-in.
 const FORGET_WANTED = ["Max-Age=0", "Path=/", "Secure", "__Host-pass-wanted="];
 
+// The same for the page that was wanted before the sign-in.
+const FORGET_PAGE = ["Max-Age=0", "Path=/", "Secure", "__Host-page-wanted="];
+
 // What every return from the identity provider has the browser forget.
-const FORGOTTEN = [FORGET, FORGET_WANTED];
+const FORGOTTEN = [FORGET, FORGET_WANTED, FORGET_PAGE];
+
+// What a browser keeps of the page it wanted, as the cookie holds it.
+const pageWanted = (page: string) =>
+  `__Host-page-wanted=${Buffer.from(page).toString("base64url")}`;
 
 const PROTOTYPES = "prototypes.example";
 const HERO = "p1aaaaaaaaaa";
@@ -140,16 +147,110 @@ describe("signing in", () => {
       body: "",
     });
     expect(sent.headers).toMatchObject(APPLICATION_HEADERS);
-    expect(sent.cookies).toHaveLength(1);
-    expect(sent.cookies[0]).toHaveLength(KEPT.length + 2);
-    expect(sent.cookies[0]).toEqual(
+    const [transaction, ...forgotten] = sent.cookies;
+    expect(transaction).toHaveLength(KEPT.length + 2);
+    expect(transaction).toEqual(
       expect.arrayContaining([
         ...KEPT,
         "Max-Age=600",
         expect.stringMatching(/^__Host-sign-in=.+$/),
       ]),
     );
+    // Nowhere to go once signed in, whatever a sign-in that was given up
+    // kept.
+    expect(forgotten).toEqual([FORGET_WANTED, FORGET_PAGE]);
   });
+
+  test("keeps the page it is asked to come back to, for ten minutes", async () => {
+    const { get } = setup();
+
+    const sent = await get("/sign-in?return=%2Fspaces%2Fabc%3Ftab%3D1");
+
+    expect(sent.status).toBe(303);
+    expect(sent.cookies.slice(1)).toEqual([
+      FORGET_WANTED,
+      [...KEPT, "Max-Age=600", pageWanted("/spaces/abc?tab=1")].sort(),
+    ]);
+  });
+
+  test.each([
+    ["another address", "https%3A%2F%2Fother.example%2F"],
+    ["no path", "spaces"],
+    ["a path with a line break", "%2Fspaces%0Aabc"],
+    ["a path longer than a cookie holds", `%2F${"a".repeat(1024)}`],
+    ["two pages", "%2Fspaces%2Fabc&return=%2Fspaces%2Fdef"],
+  ])("keeps no page when asked to come back to %s", async (_, asked) => {
+    const { get } = setup();
+
+    const sent = await get(`/sign-in?return=${asked}`);
+
+    expect(sent.status).toBe(303);
+    expect(sent.cookies.slice(1)).toEqual([FORGET_WANTED, FORGET_PAGE]);
+  });
+
+  test("keeps the longest page a cookie holds", async () => {
+    const { get } = setup();
+    const page = `/${"a".repeat(1023)}`;
+
+    const sent = await get(`/sign-in?return=${encodeURIComponent(page)}`);
+
+    expect(sent.cookies.slice(1)).toEqual([
+      FORGET_WANTED,
+      [...KEPT, "Max-Age=600", pageWanted(page)].sort(),
+    ]);
+  });
+
+  test.each([
+    { page: "/spaces/abc?tab=1", to: `${ORIGIN}/spaces/abc?tab=1` },
+    // Read as a path of this host, whatever it holds.
+    { page: "//other.example/", to: `${ORIGIN}//other.example/` },
+  ])(
+    "comes back to the page that was wanted, $page, and has the browser forget it",
+    async ({ page, to }) => {
+      const { get, begun, prove, who } = setup();
+      const { url, cookie } = await begun();
+      const back = await prove(url, { email: guest });
+
+      const returned = await get(
+        `/sign-in/callback?${back}`,
+        `${cookie}; ${pageWanted(page)}`,
+      );
+
+      expect(returned).toMatchObject({ status: 303, location: to });
+      const [session, ...forgotten] = returned.cookies;
+      expect(forgotten).toEqual(FORGOTTEN);
+      expect(await who(session)).toBe(guest);
+    },
+  );
+
+  test.each([
+    { kept: "another address", wanted: pageWanted("https://other.example/") },
+    { kept: "no path", wanted: pageWanted("spaces") },
+    { kept: "a path with a line break", wanted: pageWanted("/spaces\nabc") },
+    {
+      kept: "a path longer than a cookie holds",
+      wanted: pageWanted(`/${"a".repeat(1024)}`),
+    },
+    { kept: "nothing", wanted: pageWanted("") },
+    {
+      kept: "two pages",
+      wanted: `${pageWanted("/spaces/abc")}; ${pageWanted("/spaces/def")}`,
+    },
+  ])(
+    "comes back to the home page when the browser kept $kept as the page it wanted",
+    async ({ wanted }) => {
+      const { get, begun, prove } = setup();
+      const { url, cookie } = await begun();
+      const back = await prove(url, { email: guest });
+
+      const returned = await get(
+        `/sign-in/callback?${back}`,
+        `${cookie}; ${wanted}`,
+      );
+
+      expect(returned).toMatchObject({ status: 303, location: "/" });
+    },
+  );
 
   test("gives a session for a week to the browser that comes back with a proof, and has it forget the transaction", async () => {
     const { get, begun, prove, who } = setup();
@@ -315,7 +416,7 @@ describe("asking for a pass", () => {
     ["no session", () => undefined],
     ["a session that is over", () => `__Host-session=${"a".repeat(43)}`],
   ])(
-    "sends who has %s to sign in, with the pass they want to keep for ten minutes",
+    "sends who has %s to the identity provider, with the pass they want to keep for ten minutes",
     async (_, cookie) => {
       const { get } = setup();
 
@@ -323,14 +424,22 @@ describe("asking for a pass", () => {
 
       expect(sent).toMatchObject({
         status: 303,
-        location: "/sign-in",
+        location: expect.stringMatching(/^memory:sign-in\?/),
         cache: "no-store",
       });
-      expect(sent.cookies).toHaveLength(1);
-      expect(sent.cookies[0]).toHaveLength(KEPT.length + 2);
-      expect(sent.cookies[0]).toEqual(
-        expect.arrayContaining([...KEPT, "Max-Age=600", WANTED]),
+      const [transaction, ...wanted] = sent.cookies;
+      expect(transaction).toEqual(
+        expect.arrayContaining([
+          ...KEPT,
+          "Max-Age=600",
+          expect.stringMatching(/^__Host-sign-in=.+$/),
+        ]),
       );
+      // The pass, and no page a sign-in that was given up kept.
+      expect(wanted).toEqual([
+        [...KEPT, "Max-Age=600", WANTED].sort(),
+        FORGET_PAGE,
+      ]);
     },
   );
 
