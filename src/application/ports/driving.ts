@@ -33,6 +33,11 @@ export interface CreateSpace {
   >;
 }
 
+// Whether the actor may create spaces at all, however many they own.
+export interface CanCreateSpace {
+  execute(query: { readonly actor: Email }): boolean;
+}
+
 // The spaces the actor owns, newest first, then by slug.
 export interface ListMySpaces {
   execute(query: { readonly actor: Email }): Promise<readonly Space[]>;

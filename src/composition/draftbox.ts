@@ -7,6 +7,7 @@ import {
   randomPrototypeSessionTokens,
   randomSessionTokens,
 } from "../adapters/system/session-tokens.ts";
+import { canCreateSpace } from "../application/can-create-space.ts";
 import { closeSession } from "../application/close-session.ts";
 import { createPrototype } from "../application/create-prototype.ts";
 import { createSpace } from "../application/create-space.ts";
@@ -78,6 +79,7 @@ export function draftbox(
     origin: config.origin,
     assets: adapters.assets,
     prototypesDomain: config.prototypesDomain,
+    canCreateSpace: canCreateSpace(deps),
     createSpace: createSpace(deps),
     listMySpaces: listMySpaces(deps),
     createPrototype: createPrototype(deps),

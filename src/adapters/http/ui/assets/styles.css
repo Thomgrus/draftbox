@@ -10,6 +10,7 @@
     --wash: light-dark(#f6f5f9, #16151c);
     --brand: light-dark(#4b3fd6, #a59dff);
     --brand-ink: light-dark(#ffffff, #16151c);
+    --alert: light-dark(#b3261e, #ffb4ab);
     --radius: 8px;
   }
 
@@ -48,8 +49,20 @@
     outline-offset: 2px;
   }
 
-  button {
+  button,
+  input {
     font: inherit;
+  }
+
+  h1 {
+    margin: 0 0 1rem;
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+  }
+
+  h2 {
+    margin: 1.5rem 0 0.5rem;
+    font-size: 1.125rem;
   }
 }
 
@@ -178,5 +191,76 @@
     float: left;
     margin-right: 0.5rem;
     padding: 0;
+  }
+
+  .none {
+    color: var(--soft);
+  }
+
+  .list {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .list li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--paper);
+  }
+
+  .list time {
+    color: var(--soft);
+    font-size: 0.875rem;
+  }
+
+  .field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .field label {
+    font-weight: 550;
+  }
+
+  .field input {
+    width: min(100%, 20rem);
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--soft);
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: var(--ink);
+  }
+
+  /* What is wrong is told by more than its colour. */
+  .field input[aria-invalid="true"] {
+    border-color: var(--alert);
+    box-shadow: inset 0 0 0 1px var(--alert);
+  }
+
+  .problem {
+    margin-bottom: 1.5rem;
+    padding: 0.75rem 1rem;
+    border: 2px solid var(--alert);
+    border-radius: var(--radius);
+    background: var(--paper);
+  }
+
+  .problem h2 {
+    margin: 0 0 0.25rem;
+  }
+
+  .problem a {
+    color: var(--alert);
+    font-weight: 550;
   }
 }

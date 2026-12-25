@@ -6,16 +6,23 @@ import { type LanguageVariables, languageDetector } from "hono/language";
 import { getMimeType } from "hono/utils/mime";
 import { z } from "zod";
 import type {
+  CanCreateSpace,
   CloseSession,
+  CreateSpace,
+  ListMySpaces,
   ResolveSession,
 } from "../../../application/ports/driving.ts";
+import type { Email } from "../../../domain/email.ts";
+import { SpaceInput } from "../inputs.ts";
 import { mayChange } from "../same-origin.ts";
 import { pageHeaders } from "../secure-headers.ts";
 import { signedIn, signOut } from "../session-cookie.ts";
+import { STATUS } from "../statuses.ts";
 import {
   failedDetail,
   failedTitle,
   type Message,
+  mayNotCreate,
   notFoundDetail,
   notFoundTitle,
   refusedDetail,
@@ -31,10 +38,18 @@ import {
   themeCookie,
   themeOf,
 } from "./preferences.ts";
-import { ASSET, HOME, PREFERENCES, SIGN_OUT } from "./routes.ts";
+import {
+  ASSET,
+  HOME,
+  PREFERENCES,
+  SIGN_IN,
+  SIGN_OUT,
+  SPACES,
+} from "./routes.ts";
 import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
 import { Problem } from "./views/problem.tsx";
+import { type Refusal, Spaces } from "./views/spaces.tsx";
 
 // The files the pages load, each under its name.
 export type Assets = ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
@@ -73,6 +88,9 @@ type Env = { Variables: LanguageVariables };
 export function pages(deps: {
   readonly resolveSession: ResolveSession;
   readonly closeSession: CloseSession;
+  readonly canCreateSpace: CanCreateSpace;
+  readonly createSpace: CreateSpace;
+  readonly listMySpaces: ListMySpaces;
   readonly origin: string;
   readonly assets: Assets;
   // Told each error that a request ends on without an answer of its own.
@@ -114,6 +132,25 @@ export function pages(deps: {
     return c.html(
       <Problem frame={set} title={title} detail={detail} />,
       status,
+    );
+  }
+
+  // The spaces of whoever is signed in, and what just kept them from
+  // creating one, if anything did.
+  async function spaces(
+    c: Context<Env>,
+    set: Frame,
+    actor: Email,
+    refused?: { readonly name: string; readonly why: Refusal },
+  ) {
+    return c.html(
+      <Spaces
+        frame={set}
+        spaces={await deps.listMySpaces.execute({ actor })}
+        mayCreate={deps.canCreateSpace.execute({ actor })}
+        refused={refused}
+      />,
+      refused === undefined ? 200 : STATUS[refused.why],
     );
   }
 
@@ -166,7 +203,26 @@ export function pages(deps: {
     }),
   );
 
-  app.get(HOME, async (c) => c.html(<Home frame={await frame(c)} />));
+  app.get(HOME, async (c) => {
+    const set = await frame(c);
+    return set.actor === undefined
+      ? c.html(<Home frame={set} />)
+      : spaces(c, set, set.actor);
+  });
+
+  app.post(SPACES, async (c) => {
+    const set = await frame(c);
+    if (set.actor === undefined) return c.redirect(SIGN_IN, 303);
+    const input = SpaceInput.safeParse(await c.req.parseBody());
+    if (!input.success) return c.body(null, 400);
+    const { name } = input.data;
+    const created = await deps.createSpace.execute({ actor: set.actor, name });
+    if (created.ok) return c.redirect(HOME, 303);
+    if (created.error === "creator-not-allowed") {
+      return problem(c, 403, refusedTitle, mayNotCreate);
+    }
+    return spaces(c, set, set.actor, { name, why: created.error });
+  });
 
   app.post(PREFERENCES, async (c) => {
     const input = PreferencesInput.safeParse(await c.req.parseBody());

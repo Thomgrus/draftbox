@@ -282,6 +282,19 @@ describe("draftbox", () => {
     expect(hidden.status).toBe(404);
   });
 
+  test("shows someone the spaces they own on the home page, and a way to create one only to who may", async () => {
+    const { call } = setup();
+    await call(owner, "POST", `${APP}/api/spaces`, { name: "Landing" });
+
+    const mine = await (await call(owner, "GET", `${APP}/`)).text();
+    const theirs = await (await call(guest, "GET", `${APP}/`)).text();
+
+    expect(mine).toContain("<strong>Landing</strong>");
+    expect(mine).toContain('action="/spaces"');
+    expect(theirs).not.toContain("<strong>Landing</strong>");
+    expect(theirs).not.toContain('action="/spaces"');
+  });
+
   test("answers not found at a host that is neither the application's nor a prototype's", async () => {
     const { call } = setup();
 
@@ -300,7 +313,7 @@ describe("draftbox", () => {
     const signing = await call(owner, "POST", `${APP}/sign-in`);
 
     expect(home.status).toBe(200);
-    expect(await home.text()).toContain("You are signed in as owner@");
+    expect(await home.text()).toContain("<h1>Spaces</h1>");
     expect(nowhere.status).toBe(404);
     expect(await nowhere.text()).toContain("<h1>Page not found</h1>");
     expect(api.headers.get("content-type")).toBe("application/problem+json");

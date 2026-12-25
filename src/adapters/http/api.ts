@@ -3,13 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type {
   CloseSession,
-  CreatePrototype,
-  CreateSpace,
   GrantAccess,
-  ListMySpaces,
-  ListSpacePrototypes,
-  PrepareVersion,
-  PublishVersion,
   ResolveSession,
   RevokeAccess,
 } from "../../application/ports/driving.ts";
@@ -18,54 +12,13 @@ import type { AccessTarget } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
 import { type Prototype, parsePrototypeId } from "../../domain/prototype.ts";
-import type { Result } from "../../domain/result.ts";
 import { parseSpaceSlug, type Space } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
+import { SpaceInput } from "./inputs.ts";
 import { mayChange } from "./same-origin.ts";
 import { applicationHeaders } from "./secure-headers.ts";
 import { signedIn, signOut } from "./session-cookie.ts";
-
-type UseCases = {
-  readonly createSpace: CreateSpace;
-  readonly listMySpaces: ListMySpaces;
-  readonly createPrototype: CreatePrototype;
-  readonly listSpacePrototypes: ListSpacePrototypes;
-  readonly grantAccess: GrantAccess;
-  readonly revokeAccess: RevokeAccess;
-  readonly prepareVersion: PrepareVersion;
-  readonly publishVersion: PublishVersion;
-};
-
-type ErrorOf<Port> = Port extends {
-  execute(input: never): Promise<Result<unknown, infer E>>;
-}
-  ? E
-  : never;
-
-type UseCaseError = ErrorOf<UseCases[keyof UseCases]>;
-
-const STATUS = {
-  "creator-not-allowed": 403,
-  "space-not-found": 404,
-  "prototype-not-found": 404,
-  "too-many-spaces": 409,
-  "too-many-prototypes": 409,
-  "too-many-grants": 409,
-  "files-missing": 409,
-  "invalid-space-name": 422,
-  "invalid-prototype-label": 422,
-  "invalid-prototype-file-path": 422,
-  "invalid-content-hash": 422,
-  "invalid-file-size": 422,
-  "duplicate-file-path": 422,
-  "missing-entry-page": 422,
-  "too-many-files": 422,
-  "file-too-large": 422,
-  "version-too-large": 422,
-  // A generated id that was already taken: asking again draws another.
-  "slug-taken": 503,
-  "prototype-id-taken": 503,
-} as const satisfies Record<UseCaseError, number>;
+import { STATUS, type UseCaseError, type UseCases } from "./statuses.ts";
 
 // What the adapter refuses by itself, before any use case.
 type RequestError =
@@ -142,7 +95,6 @@ function versionBody(version: PrototypeVersion) {
   };
 }
 
-const SpaceInput = z.object({ name: z.string() });
 const PrototypeInput = z.object({ label: z.string() });
 const VersionInput = z.object({
   files: z.array(

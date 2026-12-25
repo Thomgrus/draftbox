@@ -8,6 +8,7 @@ import {
   test,
 } from "@playwright/test";
 import { APP, PROTOTYPES } from "../playwright.config.ts";
+import { prove } from "./identity.ts";
 
 const OWNER = "owner@example.com";
 
@@ -34,15 +35,6 @@ const SITE = [
   fileOf("pricing/index.html", PRICING),
 ];
 type Site = typeof SITE;
-
-// Fills the pages of the identity provider of this machine, where anyone
-// is who they say they are, until it sends the browser back.
-async function prove(page: Page, email: string) {
-  await page.locator('input[name="login"]').fill(email);
-  await page.locator('input[name="password"]').fill("any");
-  await page.getByRole("button", { name: "Sign-in" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-}
 
 // Signs someone in at the application, in a browser.
 async function signIn(page: Page, email: string) {
