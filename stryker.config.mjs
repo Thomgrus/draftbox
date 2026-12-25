@@ -14,6 +14,6 @@ export default {
   ],
   // Not copied to where the mutants run: a link to a folder, which Stryker
   // cannot copy, and which no test reads.
-  ignorePatterns: [".claude"],
+  ignorePatterns: [".claude/skills"],
   thresholds: { break: 100 },
 };

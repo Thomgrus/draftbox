@@ -14,7 +14,12 @@ const map = readdirSync(MAP)
   .join("\n");
 
 // The addresses a browser gets with GET, by the names the pages give them.
-const named = readFileSync(PAGES, "utf8").matchAll(/app\.get\((\w+),/gu);
+const pages = readFileSync(PAGES, "utf8");
+const named = [...pages.matchAll(/app\.get\(\s*(\w+)\s*,/gu)];
+// Each is read, however it is written: one this cannot name is not let by.
+if (named.length === 0 || named.length !== pages.split("app.get(").length - 1) {
+  throw new Error(`${PAGES} answers at an address this cannot read`);
+}
 
 const addresses: Readonly<Record<string, unknown>> = routes;
 let missing = 0;
