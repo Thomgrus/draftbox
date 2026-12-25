@@ -366,4 +366,24 @@ describe("a pass", () => {
 
     expect(await redeem(browser)).toEqual(REFUSED);
   });
+
+  test("tells of no prototype when it is deleted while the pass is redeemed", async () => {
+    const real = inMemoryStore({
+      spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+      prototypes: [hero],
+    });
+    const { left, redeem } = setup({
+      ...real,
+      prototypeSessions: {
+        ...real.prototypeSessions,
+        async insert(...session) {
+          await real.prototypes.delete(hero.id, () => new Date());
+          return real.prototypeSessions.insert(...session);
+        },
+      },
+    });
+    const browser = await left(owner);
+
+    expect(await redeem(browser)).toEqual(NOT_FOUND);
+  });
 });

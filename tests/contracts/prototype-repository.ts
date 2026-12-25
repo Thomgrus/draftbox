@@ -169,7 +169,7 @@ export function prototypeRepositoryContract(open: OpenStore): void {
     test("deletes a prototype with its versions, what shares it and the prototype sessions at its address", async () => {
       const store = await inUse(open);
 
-      const deleted = await store.prototypes.delete(hero.id, deletedAt);
+      const deleted = await store.prototypes.delete(hero.id, () => deletedAt);
 
       expect(deleted).toBe(true);
       expect(await store.prototypes.findById(hero.id)).toBeUndefined();
@@ -185,7 +185,7 @@ export function prototypeRepositoryContract(open: OpenStore): void {
     test("leaves the other prototypes of the space as they were", async () => {
       const store = await inUse(open);
 
-      await store.prototypes.delete(hero.id, deletedAt);
+      await store.prototypes.delete(hero.id, () => deletedAt);
 
       expect(await store.prototypes.findBySpace(landing.slug)).toEqual([
         pricing,
@@ -205,7 +205,9 @@ export function prototypeRepositoryContract(open: OpenStore): void {
       await store.spaces.insert(landing, owner, always);
       await store.prototypes.insert(hero, always);
 
-      expect(await store.prototypes.delete(hero.id, deletedAt)).toBe(true);
+      expect(await store.prototypes.delete(hero.id, () => deletedAt)).toBe(
+        true,
+      );
       expect(await store.prototypes.findBySpace(landing.slug)).toEqual([]);
     });
 
@@ -214,9 +216,15 @@ export function prototypeRepositoryContract(open: OpenStore): void {
       await store.spaces.insert(landing, owner, always);
       await store.prototypes.insert(pricing, always);
 
-      const deleted = await store.prototypes.delete(hero.id, deletedAt);
+      let asked = false;
+
+      const deleted = await store.prototypes.delete(hero.id, () => {
+        asked = true;
+        return deletedAt;
+      });
 
       expect(deleted).toBe(false);
+      expect(asked).toBe(false);
       expect(await store.prototypes.findBySpace(landing.slug)).toEqual([
         pricing,
       ]);
@@ -228,15 +236,17 @@ export function prototypeRepositoryContract(open: OpenStore): void {
 
     test("deletes a prototype once", async () => {
       const store = await inUse(open);
-      await store.prototypes.delete(hero.id, deletedAt);
+      await store.prototypes.delete(hero.id, () => deletedAt);
 
-      expect(await store.prototypes.delete(hero.id, deletedAt)).toBe(false);
+      expect(await store.prototypes.delete(hero.id, () => deletedAt)).toBe(
+        false,
+      );
     });
 
     test("gives the id of a deleted prototype to no other, in any space", async () => {
       const store = await inUse(open);
       await store.spaces.insert(clients, owner, always);
-      await store.prototypes.delete(hero.id, deletedAt);
+      await store.prototypes.delete(hero.id, () => deletedAt);
 
       const inserted = await store.prototypes.insert(
         prototypeOf(hero.id, clients, "Another"),
@@ -250,7 +260,7 @@ export function prototypeRepositoryContract(open: OpenStore): void {
 
     test("counts a deleted prototype no more in what its space holds", async () => {
       const store = await inUse(open);
-      await store.prototypes.delete(hero.id, deletedAt);
+      await store.prototypes.delete(hero.id, () => deletedAt);
       const counted: number[] = [];
 
       await store.prototypes.insert(

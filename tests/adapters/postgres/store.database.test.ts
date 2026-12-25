@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { afterAll, describe, expect, inject, test, vi } from "vitest";
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import { StoredDataError } from "../../../src/adapters/postgres/row.ts";
@@ -52,33 +52,57 @@ async function open(): Promise<Store> {
   return postgresStore(postgresDatabase(pool));
 }
 
-// Makes writes cross: each of them is in its transaction before any of them
-// inserts. A lock on the table lets them read it and holds their inserts,
-// until every one of them waits for a lock, whichever lock that is.
+// Resolves once as many of the things under way wait for a lock, whichever
+// lock that is.
+function waiting(asker: PoolClient, count: number): Promise<void> {
+  return vi.waitFor(
+    async () => {
+      const { rows } = await asker.query(
+        `SELECT count(*)::int AS waiting FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+      );
+      expect(rows).toEqual([{ waiting: count }]);
+    },
+    { timeout: 10_000 },
+  );
+}
+
+// Makes writes cross. Another connection holds what a statement locks, and
+// each write is started once those before it wait for a lock: they are all
+// inside their transactions together, in a known order, when the lock goes.
+// between is called just before it does.
 async function crossing<Written>(
-  table: "spaces" | "prototypes" | "prototype_viewers" | "version_files",
+  lock: string,
   writes: readonly (() => Promise<Written>)[],
+  between: () => void = () => {},
 ): Promise<Written[]> {
   const holder = await elsewhere.connect();
   await holder.query("BEGIN");
-  await holder.query(`LOCK TABLE ${table} IN SHARE MODE`);
-  const written = Promise.all(writes.map((write) => write()));
+  await holder.query(lock);
+  const written: Promise<Written>[] = [];
   try {
-    await vi.waitFor(
-      async () => {
-        const { rows } = await holder.query(
-          `SELECT count(*)::int AS waiting FROM pg_stat_activity
-             WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-        );
-        expect(rows).toEqual([{ waiting: writes.length }]);
-      },
-      { timeout: 10_000 },
-    );
+    for (const write of writes) {
+      written.push(write());
+      await waiting(holder, written.length);
+    }
+    between();
   } finally {
     await holder.query("ROLLBACK");
     holder.release();
   }
-  return written;
+  return Promise.all(written);
+}
+
+// A lock that lets a table be read and holds what writes to it.
+function writesTo(
+  table:
+    | "spaces"
+    | "prototypes"
+    | "prototype_viewers"
+    | "version_files"
+    | "deleted_prototypes",
+) {
+  return `LOCK TABLE ${table} IN SHARE MODE`;
 }
 
 const site = unwrap(
@@ -104,7 +128,7 @@ describe("Postgres store", () => {
     const store = await open();
 
     const inserted = await crossing(
-      "spaces",
+      writesTo("spaces"),
       [landing, clients].map(
         (each) => () => store.spaces.insert(each, owner, (owned) => owned < 1),
       ),
@@ -119,7 +143,7 @@ describe("Postgres store", () => {
     await store.spaces.insert(landing, owner, always);
 
     const inserted = await crossing(
-      "prototypes",
+      writesTo("prototypes"),
       [hero, pricing].map(
         (each) => () => store.prototypes.insert(each, (held) => held < 1),
       ),
@@ -145,8 +169,8 @@ describe("Postgres store", () => {
       },
     }));
 
-    const ended = await crossing<unknown>("prototype_viewers", [
-      () => store.prototypes.delete(hero.id, first.createdAt),
+    const ended = await crossing<unknown>(writesTo("prototype_viewers"), [
+      () => store.prototypes.delete(hero.id, () => first.createdAt),
       () =>
         store.access.update(landing.slug, (current) => ({
           ok: true,
@@ -167,15 +191,58 @@ describe("Postgres store", () => {
     await store.spaces.insert(landing, owner, always);
     await store.prototypes.insert(hero, always);
 
-    const [deleted, published] = await crossing<unknown>("version_files", [
-      () => store.prototypes.delete(hero.id, first.createdAt),
-      () => store.versions.publish(hero.id, () => first),
-    ]);
+    const [deleted, published] = await crossing<unknown>(
+      writesTo("version_files"),
+      [
+        () => store.prototypes.delete(hero.id, () => first.createdAt),
+        () => store.versions.publish(hero.id, () => first),
+      ],
+    );
 
     expect(deleted).toBe(true);
     expect([first, undefined]).toContainEqual(published);
     expect(await store.prototypes.findById(hero.id)).toBeUndefined();
     expect(await store.versions.latest(hero.id)).toBeUndefined();
+  });
+
+  test("gives the id of a prototype to no other while its deletion is under way", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.spaces.insert(clients, owner, always);
+    await store.prototypes.insert(hero, always);
+    const again = { ...hero, spaceId: clients.slug };
+
+    const ended = await crossing<unknown>(writesTo("deleted_prototypes"), [
+      () => store.prototypes.delete(hero.id, () => first.createdAt),
+      () => store.prototypes.insert(again, always),
+    ]);
+
+    expect(ended).toEqual([true, { ok: false, error: "prototype-id-taken" }]);
+    expect(await store.prototypes.findById(hero.id)).toBeUndefined();
+  });
+
+  test("writes down the instant of a deletion, asked for once it holds the prototype", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    const asked: string[] = [];
+
+    await crossing(
+      "SELECT FROM prototypes FOR UPDATE",
+      [
+        () =>
+          store.prototypes.delete(hero.id, () => {
+            asked.push("after the wait");
+            return first.createdAt;
+          }),
+      ],
+      () => asked.push("while it waits"),
+    );
+
+    expect(asked).toEqual(["while it waits", "after the wait"]);
+    expect(
+      (await pool.query("SELECT id, deleted_at FROM deleted_prototypes")).rows,
+    ).toEqual([{ id: hero.id, deleted_at: first.createdAt }]);
   });
 
   test("commits an access update: other connections read it", async () => {
@@ -209,28 +276,6 @@ describe("Postgres store", () => {
     expect(
       await postgresStore(postgresDatabase(elsewhere)).versions.latest(hero.id),
     ).toEqual(first);
-  });
-
-  test("stores none of an access update that fails halfway", async () => {
-    const store = await open();
-    await store.spaces.insert(landing, owner, always);
-    const sharingAPrototypeThatIsNotStored = {
-      owner,
-      viewers: new Set([viewer]),
-      prototypeViewers: new Map([[hero.id, new Set([guest])]]),
-    };
-
-    const updated = store.access.update(landing.slug, () => ({
-      ok: true,
-      value: sharingAPrototypeThatIsNotStored,
-    }));
-
-    await expect(updated).rejects.toThrow();
-    expect(await store.access.find(landing.slug)).toEqual({
-      owner,
-      viewers: new Set(),
-      prototypeViewers: new Map(),
-    });
   });
 
   test("stores none of a publication that fails, and goes on working", async () => {

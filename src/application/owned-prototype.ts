@@ -8,7 +8,7 @@ import type {
 
 // The prototype that has this id, when the actor owns its space. Nothing
 // changes the owner of a space, but the prototype may be deleted right
-// after: what then stores something for it finds out as it stores.
+// after.
 export async function ownedPrototype(
   deps: {
     readonly prototypes: Pick<PrototypeRepository, "findById">;

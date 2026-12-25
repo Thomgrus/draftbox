@@ -224,10 +224,8 @@ describe("RevokeAccess", () => {
     expect(await viewerCanView()).toBe(false);
   });
 
-  test("takes back a share of a prototype that no longer exists", async () => {
-    const { revoke } = setup([
-      { scope: "prototype", prototypeId: gonePrototypeId },
-    ]);
+  test("has nothing to take back of a prototype that no longer exists, and says done", async () => {
+    const { revoke } = setup();
 
     const result = await revoke.execute({
       actor: owner,

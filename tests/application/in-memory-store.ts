@@ -61,8 +61,8 @@ export function inMemoryStore(
     (seed.spaces ?? []).map((entry) => [entry.space.slug, { ...entry }]),
   );
   const prototypes = [...(seed.prototypes ?? [])];
-  // The ids of deleted prototypes whose files are still to be removed.
-  const deleted = new Set<PrototypeId>();
+  // Deleted prototypes whose files are still to be removed, and since when.
+  const deleted = new Map<PrototypeId, Date>();
   const uploaded = new Map<string, Uint8Array<ArrayBuffer>>();
   const keyOf = (prototypeId: PrototypeId, { hash, size }: StoredContent) =>
     `${prototypeId}/${hash}/${size}`;
@@ -110,6 +110,14 @@ export function inMemoryStore(
         const changed = change(entry.access);
         if (!changed.ok) return changed;
         const { viewers, prototypeViewers } = changed.value;
+        const held = (id: PrototypeId) =>
+          prototypes.some((p) => p.id === id && p.spaceId === slug);
+        const shared = [...prototypeViewers].flatMap(([id, emails]) =>
+          emails.size > 0 ? [id] : [],
+        );
+        if (!shared.every(held)) {
+          return { ok: false, error: "prototype-not-found" };
+        }
         entry.access = { owner: entry.access.owner, viewers, prototypeViewers };
         return { ok: true, value: undefined };
       },
@@ -149,7 +157,7 @@ export function inMemoryStore(
       findById: async (id) => prototypes.find((p) => p.id === id),
       findBySpace: async (space) =>
         prototypes.filter((p) => p.spaceId === space),
-      async delete(id) {
+      async delete(id, now) {
         const prototype = prototypes.find((p) => p.id === id);
         if (prototype === undefined) return false;
         prototypes.splice(prototypes.indexOf(prototype), 1);
@@ -163,7 +171,7 @@ export function inMemoryStore(
         for (const [held, session] of prototypeSessions) {
           if (session.prototypeId === id) prototypeSessions.delete(held);
         }
-        deleted.add(id);
+        deleted.set(id, now());
         return true;
       },
     },
@@ -227,7 +235,7 @@ export function inMemoryStore(
           return { ok: false, error: "session-not-found" };
         }
         if (!prototypes.some((p) => p.id === session.prototypeId)) {
-          throw new Error("prototype not stored");
+          return { ok: false, error: "prototype-not-found" };
         }
         const same = (held: PrototypeSession | undefined) =>
           held?.sessionId === session.sessionId &&

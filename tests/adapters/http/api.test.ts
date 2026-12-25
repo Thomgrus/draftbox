@@ -67,7 +67,7 @@ function setup(overrides: Overrides = {}) {
     viewSpace: viewSpace(store),
     grantAccess: grantAccess(store),
     revokeAccess: revokeAccess(store),
-    prepareVersion: prepareVersion(store),
+    prepareVersion: prepareVersion({ ...store, clock }),
     publishVersion: publishVersion({ ...store, clock }),
     ...overrides,
   });

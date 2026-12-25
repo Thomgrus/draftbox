@@ -4,7 +4,7 @@ import { parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSessionId } from "../../domain/session.ts";
 import { type Database, LOCK_THEN_READ } from "./database.ts";
 import { stored } from "./row.ts";
-import { prototypeSessions, sessions } from "./schema.ts";
+import { prototypeSessions, prototypes, sessions } from "./schema.ts";
 
 export function postgresPrototypeSessionRepository(
   database: Database,
@@ -20,6 +20,15 @@ export function postgresPrototypeSessionRepository(
           .for("key share");
         if (held === undefined)
           return { ok: false, error: "session-not-found" };
+        // And its prototype: a deletion under way ends first.
+        const [visited] = await transaction
+          .select()
+          .from(prototypes)
+          .where(eq(prototypes.id, session.prototypeId))
+          .for("key share");
+        if (visited === undefined) {
+          return { ok: false, error: "prototype-not-found" };
+        }
         await transaction
           .insert(prototypeSessions)
           .values({ id, ...session })

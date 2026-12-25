@@ -116,7 +116,7 @@ describe("DeletePrototype", () => {
     ).toEqual(notFound);
   });
 
-  test("tells the storage when the prototype was deleted", async () => {
+  test("tells the storage the instant it asks for, of the clock", async () => {
     const store = inMemoryStore({
       spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
       prototypes: [hero],
@@ -126,8 +126,8 @@ describe("DeletePrototype", () => {
       ...store,
       prototypes: {
         ...store.prototypes,
-        async delete(...said) {
-          told.push(said);
+        async delete(id, instant) {
+          told.push([id, instant()]);
           return true;
         },
       },

@@ -34,10 +34,10 @@ It does when it changes what a step of the model stands for:
 | Step | Code |
 | --- | --- |
 | Create | `src/application/create-prototype.ts`, `PrototypeRepository.insert`, which refuses the id of a row of `deleted_prototypes` |
-| Prepare, Expire | `src/application/prepare-version.ts`, `PrototypeFileStore.uploadTarget`, `LIMITS.uploadTime` |
+| Prepare, Expire | `src/application/prepare-version.ts`, `PrototypeFileStore.uploadTarget`, `LIMITS.uploadTime`. The time of a target is counted from an instant read before the prototype is looked for, so a target made late stops working no later |
 | Upload | the storage itself, which asks the database nothing |
 | Publish | `src/application/publish-version.ts`, `PrototypeVersionRepository.publish`, which stores nothing for a prototype that is gone |
-| Delete | `src/application/delete-prototype.ts`, `PrototypeRepository.delete`: one transaction removes the rows and writes the row of `deleted_prototypes` |
+| Delete | `src/application/delete-prototype.ts`, `PrototypeRepository.delete`: one transaction removes the rows and writes the row of `deleted_prototypes`, with an instant asked for once the prototype is held |
 | Sweep | not written yet: the model is the design it follows. Nothing else removes files |
 
 Each step of the model is one indivisible step. A change that splits one, for
@@ -78,6 +78,8 @@ in `model/check.ts`.
 ## What it does not cover
 
 One prototype id, one set of files, and a design: nothing ties the TypeScript
-to the model but this skill and review. It says nothing of an upload that
+to the model but this skill and review. The model has no clock: the sweep has
+to wait the upload time and a margin for clocks that differ and for the end
+of the transaction of a deletion. It says nothing of an upload that
 starts within the upload time and ends after it, of reading a file while its
 prototype is being deleted, or of contents no version uses any more.

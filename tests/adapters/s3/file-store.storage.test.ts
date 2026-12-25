@@ -14,6 +14,7 @@ import {
 } from "../../../src/adapters/s3/file-store.ts";
 import { parseS3Settings } from "../../../src/adapters/s3/settings.ts";
 import type { UploadTarget } from "../../../src/application/ports/upload.ts";
+import { LIMITS } from "../../../src/domain/limits.ts";
 import {
   contentOf,
   prototypeFileStoreContract,
@@ -108,9 +109,25 @@ const page = contentOf(PAGE);
 describe("S3 file store", () => {
   prototypeFileStoreContract(open);
 
+  test.each([
+    ["takes bytes at a target shortly before its time is up", -60_000, true],
+    ["refuses bytes at a target whose time is up", 60_000, false],
+  ])("%s, counted from the instant given", async (_, late, taken) => {
+    const { files } = await open();
+    const from = new Date(Date.now() - LIMITS.uploadTime - late);
+
+    const sent = await send(
+      await files.uploadTarget(hero.id, page, from),
+      PAGE,
+    );
+
+    expect(sent).toBe(taken);
+    expect(await files.missing(hero.id, [page])).toEqual(taken ? [] : [page]);
+  });
+
   test("refuses bytes sent without the checksum the target asks for", async () => {
     const { files } = await open();
-    const { url, method } = await files.uploadTarget(hero.id, page);
+    const { url, method } = await files.uploadTarget(hero.id, page, new Date());
 
     const sent = await send({ url, method, headers: {} }, PAGE);
 
@@ -121,11 +138,19 @@ describe("S3 file store", () => {
   test("refuses bytes sent with the checksum of other bytes", async () => {
     const { files } = await open();
     const other = new TextEncoder().encode("<h1>Zero</h1>");
-    const forged = await files.uploadTarget(hero.id, contentOf(other));
+    const forged = await files.uploadTarget(
+      hero.id,
+      contentOf(other),
+      new Date(),
+    );
 
-    const sent = await send(await files.uploadTarget(hero.id, page), other, {
-      "x-amz-checksum-sha256": forged.headers["x-amz-checksum-sha256"] ?? "",
-    });
+    const sent = await send(
+      await files.uploadTarget(hero.id, page, new Date()),
+      other,
+      {
+        "x-amz-checksum-sha256": forged.headers["x-amz-checksum-sha256"] ?? "",
+      },
+    );
 
     expect(sent).toBe(false);
     expect(await files.missing(hero.id, [page])).toEqual([page]);
@@ -133,8 +158,12 @@ describe("S3 file store", () => {
 
   test("refuses to write over a content when the target is sent without its condition", async () => {
     const { files } = await open();
-    await send(await files.uploadTarget(hero.id, page), PAGE);
-    const { url, method, headers } = await files.uploadTarget(hero.id, page);
+    await send(await files.uploadTarget(hero.id, page, new Date()), PAGE);
+    const { url, method, headers } = await files.uploadTarget(
+      hero.id,
+      page,
+      new Date(),
+    );
 
     const sent = await send(
       { url, method, headers: without(headers, "if-none-match") },
@@ -152,7 +181,7 @@ describe("S3 file store", () => {
     const { files } = await open();
 
     const sent = await send(
-      await files.uploadTarget(hero.id, page),
+      await files.uploadTarget(hero.id, page, new Date()),
       PAGE,
       changed,
     );
@@ -164,7 +193,11 @@ describe("S3 file store", () => {
   test("signs a target for a quarter of an hour, with the size and what the browser has to send", async () => {
     const { files } = await open();
 
-    const { url, headers } = await files.uploadTarget(hero.id, page);
+    const { url, headers } = await files.uploadTarget(
+      hero.id,
+      page,
+      new Date(),
+    );
 
     const signed = new URL(url).searchParams;
     expect(signed.get("X-Amz-Expires")).toBe("900");
@@ -183,7 +216,10 @@ describe("S3 file store", () => {
     const address = `${storage.endpoint}/${bucket}/${hero.id}/${page.hash}`;
     await root.fetch(address, { method: "PUT", body: PAGE });
 
-    const sent = await send(await files.uploadTarget(hero.id, page), PAGE);
+    const sent = await send(
+      await files.uploadTarget(hero.id, page, new Date()),
+      PAGE,
+    );
 
     expect(sent).toBe(false);
     expect(await files.missing(hero.id, [page])).toEqual([page]);
@@ -193,7 +229,10 @@ describe("S3 file store", () => {
     const { bucket } = await open();
     const files = storeAt({ endpoint: `${storage.endpoint}/`, bucket });
 
-    const sent = await send(await files.uploadTarget(hero.id, page), PAGE);
+    const sent = await send(
+      await files.uploadTarget(hero.id, page, new Date()),
+      PAGE,
+    );
 
     expect(sent).toBe(true);
     expect(await files.missing(hero.id, [page])).toEqual([]);
@@ -279,7 +318,7 @@ describe("S3 file store", () => {
     const { files, close } = await standIn(() => {});
     await close();
 
-    const { url } = await files.uploadTarget(hero.id, page);
+    const { url } = await files.uploadTarget(hero.id, page, new Date());
 
     expect(new URL(url).pathname).toBe(`/bucket/${hero.id}/${page.hash}`);
   });
@@ -319,7 +358,7 @@ describe("S3 file store", () => {
 
   test("learns whether a content is held without fetching its bytes", async () => {
     const { bucket, files } = await open();
-    await send(await files.uploadTarget(hero.id, page), PAGE);
+    await send(await files.uploadTarget(hero.id, page, new Date()), PAGE);
 
     await files.missing(hero.id, [page]);
 

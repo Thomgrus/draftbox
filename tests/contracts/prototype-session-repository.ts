@@ -12,6 +12,7 @@ import {
   type OpenStore,
   owner,
   pricing,
+  type Store,
 } from "./store.ts";
 
 const parent = unwrap(parseSessionId("a".repeat(64)));
@@ -121,15 +122,29 @@ export function prototypeSessionRepositoryContract(open: OpenStore): void {
       expect(await store.prototypeSessions.find(first)).toBeUndefined();
     });
 
-    test("refuses a prototype session for a prototype not stored", async () => {
-      const store = await open();
-      await store.sessions.insert(parent, session);
+    test.each([
+      ["was never stored", async () => {}],
+      [
+        "was deleted",
+        async (store: Store) => {
+          await store.spaces.insert(landing, owner, always);
+          await store.prototypes.insert(hero, always);
+          await store.prototypes.delete(hero.id, () => new Date());
+        },
+      ],
+    ])(
+      "stores no prototype session for a prototype that %s",
+      async (_, arrange) => {
+        const store = await open();
+        await store.sessions.insert(parent, session);
+        await arrange(store);
 
-      const inserted = store.prototypeSessions.insert(first, atHero);
+        const inserted = await store.prototypeSessions.insert(first, atHero);
 
-      await expect(inserted).rejects.toThrow();
-      expect(await store.prototypeSessions.find(first)).toBeUndefined();
-    });
+        expect(inserted).toEqual({ ok: false, error: "prototype-not-found" });
+        expect(await store.prototypeSessions.find(first)).toBeUndefined();
+      },
+    );
 
     test("ends with the session it depends on, and leaves the others", async () => {
       const store = await seeded(open);

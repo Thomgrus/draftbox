@@ -17,8 +17,7 @@ export function deletePrototype(deps: {
     async execute({ actor, prototypeId }) {
       const prototype = await ownedPrototype(deps, actor, prototypeId);
       if (prototype === undefined) return NOT_FOUND;
-      const deleted = await deps.prototypes.delete(
-        prototypeId,
+      const deleted = await deps.prototypes.delete(prototypeId, () =>
         deps.clock.now(),
       );
       return deleted ? { ok: true, value: undefined } : NOT_FOUND;
