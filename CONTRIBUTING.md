@@ -31,3 +31,9 @@ A comment says why. What the code already says, it does not say again.
 - A behavior that a comment promises to a caller has a test that holds it to it. What it asks of the caller, or leaves open, needs none.
 
 Nothing checks that a comment is true, so the less it restates, the less it can get wrong.
+
+## Review
+
+A pull request gets one review of the whole change, following `REVIEW.md`. When it finds something important, fix it and have the commits of the fix read, and nothing else again.
+
+A review that finds nothing important ends it. What is only worth changing does not hold up the merge.

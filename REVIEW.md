@@ -21,3 +21,7 @@
 ## Evidence
 
 A finding names the file and the line, the level of `AGENTS.md` that should have caught it, and whether it was seen in the code, shown by running something, or inferred.
+
+## Scope
+
+The first review reads the whole change. A review after corrections reads only the commits added since.
