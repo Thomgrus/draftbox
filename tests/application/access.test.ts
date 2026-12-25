@@ -170,6 +170,48 @@ describe("GrantAccess", () => {
     },
   );
 
+  test.each([
+    ["does not exist", gonePrototypeId],
+    ["belongs to another space", pricingPrototype.id],
+  ])(
+    "refuses the owner their own address on a prototype that %s, as a missing space",
+    async (_, prototypeId) => {
+      const result = await setup().grant.execute({
+        actor: owner,
+        space: landing.slug,
+        email: owner,
+        target: { scope: "prototype", prototypeId },
+      });
+
+      expect(result).toEqual(notFound);
+    },
+  );
+
+  test("refuses a prototype deleted while it is shared, as a missing space", async () => {
+    const store = inMemoryStore({
+      spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+      prototypes: [prototype],
+    });
+    const useCase = grantAccess({
+      ...store,
+      access: {
+        async update(...change) {
+          await store.prototypes.delete(prototype.id, () => new Date());
+          return store.access.update(...change);
+        },
+      },
+    });
+
+    const result = await useCase.execute({
+      actor: owner,
+      space: landing.slug,
+      email: viewer,
+      target: onePrototype,
+    });
+
+    expect(result).toEqual(notFound);
+  });
+
   test("refuses the owner a grant beyond the 500 a space holds", async () => {
     const { grant: useCase, viewerCanView } = setup();
     for (let index = 0; index < 500; index += 1) {
@@ -224,10 +266,8 @@ describe("RevokeAccess", () => {
     expect(await viewerCanView()).toBe(false);
   });
 
-  test("takes back a share of a prototype that no longer exists", async () => {
-    const { revoke } = setup([
-      { scope: "prototype", prototypeId: gonePrototypeId },
-    ]);
+  test("has nothing to take back of a prototype that no longer exists, and says done", async () => {
+    const { revoke } = setup();
 
     const result = await revoke.execute({
       actor: owner,

@@ -36,6 +36,13 @@
       "when": 1798198965787,
       "tag": "0004_index_prototype_viewers_email",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798235598453,
+      "tag": "0005_create_deleted_prototypes",
+      "breakpoints": true
     }
   ]
 }

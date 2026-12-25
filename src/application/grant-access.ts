@@ -21,10 +21,13 @@ export function grantAccess(deps: {
         grant(current, actor, email, target),
       );
       if (updated.ok) return updated;
+      // A prototype deleted since it was looked for reads as the rest does.
       return {
         ok: false,
         error:
-          updated.error === "not-owner" ? "space-not-found" : updated.error,
+          updated.error === "too-many-grants"
+            ? updated.error
+            : "space-not-found",
       };
     },
   };

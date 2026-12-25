@@ -281,6 +281,42 @@ describe("draftbox", () => {
     expect(hidden.status).toBe(404);
   });
 
+  test("deletes a prototype, which answers no more at its address", async () => {
+    const { store, call, view, reported } = setup();
+    const space = await json(
+      call(owner, "POST", `${APP}/api/spaces`, { name: "Landing" }),
+    );
+    const prototypes = `${APP}/api/spaces/${space.slug}/prototypes`;
+    const prototype = await json(
+      call(owner, "POST", prototypes, { label: "Hero" }),
+    );
+    const versions = `${APP}/api/prototypes/${prototype.id}/versions`;
+    const prepared = await json(
+      call(owner, "POST", `${versions}/prepare`, { files: [page] }),
+    );
+    await store.send(prepared.missing[0].upload, BYTES);
+    await call(owner, "POST", versions, { files: [page] });
+    const site = `https://${prototype.id}.${PROTOTYPES}/`;
+    const opened = await view(owner, site);
+
+    const deleted = await call(
+      owner,
+      "DELETE",
+      `${APP}/api/prototypes/${prototype.id}`,
+    );
+    const closed = await view(owner, site);
+    const republished = await call(owner, "POST", versions, { files: [page] });
+
+    expect(opened.status).toBe(200);
+    expect(deleted.status).toBe(204);
+    expect(closed.status).toBe(404);
+    expect(republished.status).toBe(404);
+    expect(await json(call(owner, "GET", prototypes))).toEqual({
+      prototypes: [],
+    });
+    expect(reported).toEqual([]);
+  });
+
   test("shows someone the spaces they own on the home page, those shared with them, and a way to create one only to who may", async () => {
     const { call } = setup();
     const space = await json(

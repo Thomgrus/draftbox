@@ -44,7 +44,7 @@ function setup() {
       creators: { includes: () => true },
     }),
     createPrototype: createPrototype({ ...store, ids, clock }),
-    prepare: prepareVersion(store),
+    prepare: prepareVersion({ ...store, clock }),
     publish: publishVersion({ ...store, clock }),
     grant: grantAccess(store),
     serve: servePrototypeFile(store),

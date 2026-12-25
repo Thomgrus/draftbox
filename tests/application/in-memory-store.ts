@@ -61,6 +61,8 @@ export function inMemoryStore(
     (seed.spaces ?? []).map((entry) => [entry.space.slug, { ...entry }]),
   );
   const prototypes = [...(seed.prototypes ?? [])];
+  // Deleted prototypes whose files are still to be removed, and since when.
+  const deleted = new Map<PrototypeId, Date>();
   const uploaded = new Map<string, Uint8Array<ArrayBuffer>>();
   const keyOf = (prototypeId: PrototypeId, { hash, size }: StoredContent) =>
     `${prototypeId}/${hash}/${size}`;
@@ -108,6 +110,14 @@ export function inMemoryStore(
         const changed = change(entry.access);
         if (!changed.ok) return changed;
         const { viewers, prototypeViewers } = changed.value;
+        const held = (id: PrototypeId) =>
+          prototypes.some((p) => p.id === id && p.spaceId === slug);
+        const shared = [...prototypeViewers].flatMap(([id, emails]) =>
+          emails.size > 0 ? [id] : [],
+        );
+        if (!shared.every(held)) {
+          return { ok: false, error: "prototype-not-found" };
+        }
         entry.access = { owner: entry.access.owner, viewers, prototypeViewers };
         return { ok: true, value: undefined };
       },
@@ -137,15 +147,33 @@ export function inMemoryStore(
         if (!mayAdd(held.length)) {
           return { ok: false, error: "too-many-prototypes" };
         }
-        if (prototypes.some((p) => p.id === prototype.id)) {
-          return { ok: false, error: "prototype-id-taken" };
-        }
+        const taken =
+          deleted.has(prototype.id) ||
+          prototypes.some((p) => p.id === prototype.id);
+        if (taken) return { ok: false, error: "prototype-id-taken" };
         prototypes.push(prototype);
         return { ok: true, value: undefined };
       },
       findById: async (id) => prototypes.find((p) => p.id === id),
       findBySpace: async (space) =>
         prototypes.filter((p) => p.spaceId === space),
+      async delete(id, now) {
+        const prototype = prototypes.find((p) => p.id === id);
+        if (prototype === undefined) return false;
+        prototypes.splice(prototypes.indexOf(prototype), 1);
+        const entry = stored.get(prototype.spaceId);
+        if (entry !== undefined) {
+          const shares = new Map(entry.access.prototypeViewers);
+          shares.delete(id);
+          entry.access = { ...entry.access, prototypeViewers: shares };
+        }
+        latestVersions.delete(id);
+        for (const [held, session] of prototypeSessions) {
+          if (session.prototypeId === id) prototypeSessions.delete(held);
+        }
+        deleted.set(id, now());
+        return true;
+      },
     },
     files: {
       missing: async (prototypeId, contents) =>
@@ -166,6 +194,7 @@ export function inMemoryStore(
     versions: {
       latest: async (prototypeId) => latestVersions.get(prototypeId),
       async publish(prototypeId, next) {
+        if (!prototypes.some((p) => p.id === prototypeId)) return undefined;
         const latest = latestVersions.get(prototypeId);
         const version = next(latest);
         if (version.number !== latest?.number) {
@@ -206,7 +235,7 @@ export function inMemoryStore(
           return { ok: false, error: "session-not-found" };
         }
         if (!prototypes.some((p) => p.id === session.prototypeId)) {
-          throw new Error("prototype not stored");
+          return { ok: false, error: "prototype-not-found" };
         }
         const same = (held: PrototypeSession | undefined) =>
           held?.sessionId === session.sessionId &&

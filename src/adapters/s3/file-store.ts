@@ -111,7 +111,7 @@ export function s3FileStore(
       );
       return missing.flat();
     },
-    async uploadTarget(prototypeId, content) {
+    async uploadTarget(prototypeId, content, from) {
       const address = addressOf(prototypeId, content);
       // The protocol counts in seconds.
       address.searchParams.set(
@@ -129,7 +129,12 @@ export function s3FileStore(
       const signed = await signer.sign(address, {
         method: "PUT",
         headers: { ...headers, "content-length": String(content.size) },
-        aws: { signQuery: true, allHeaders: true },
+        aws: {
+          signQuery: true,
+          allHeaders: true,
+          // The protocol writes an instant as 20260301T083000Z.
+          datetime: from.toISOString().replace(/[-:]|\.\d+/g, ""),
+        },
       });
       return { url: signed.url, method: "PUT", headers };
     },

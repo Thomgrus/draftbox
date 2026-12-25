@@ -254,6 +254,16 @@ export function httpApi(
     ),
   );
 
+  app.delete("/prototypes/:id", async (c) => {
+    const prototypeId = parsePrototypeId(c.req.param("id"));
+    if (!prototypeId.ok) return failure("prototype-not-found");
+    const deleted = await deps.deletePrototype.execute({
+      actor: c.var.actor,
+      prototypeId: prototypeId.value,
+    });
+    return deleted.ok ? done() : failure(deleted.error);
+  });
+
   app.post("/prototypes/:id/versions/prepare", async (c) => {
     const prototypeId = parsePrototypeId(c.req.param("id"));
     if (!prototypeId.ok) return failure("prototype-not-found");
