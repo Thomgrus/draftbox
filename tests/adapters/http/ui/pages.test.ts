@@ -402,7 +402,8 @@ describe("the spaces of who is signed in", () => {
     });
 
     expect(asked.status).toBe(303);
-    expect(asked.headers).toMatchObject({ location: "/sign-in" });
+    // The form is on the home page.
+    expect(asked.headers).toMatchObject({ location: "/sign-in?return=%2F" });
   });
 
   test("are not created by a form that has no name", async () => {
@@ -530,10 +531,10 @@ describe("the page of a space", () => {
     }
   });
 
-  test("sends who is not signed in to sign in, and adds nothing for them", async () => {
+  test("sends who is not signed in to sign in and come back, and adds nothing for them", async () => {
     const { ask } = await withSpace();
 
-    const seen = await ask(SPACE);
+    const seen = await ask(`${SPACE}?tab=1`);
     const tried = await ask(`${SPACE}/prototypes`, {
       method: "POST",
       form: { label: "Hero" },
@@ -541,9 +542,14 @@ describe("the page of a space", () => {
     const after = await ask(SPACE, { as: owner });
 
     expect(seen.status).toBe(303);
-    expect(seen.headers).toMatchObject({ location: "/sign-in" });
+    expect(seen.headers).toMatchObject({
+      location: "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%3Ftab%3D1",
+    });
+    // Back to the page of the form.
     expect(tried.status).toBe(303);
-    expect(tried.headers).toMatchObject({ location: "/sign-in" });
+    expect(tried.headers).toMatchObject({
+      location: "/sign-in?return=%2Fspaces%2Fspace1xxxxxx",
+    });
     expect(after.body).toContain("This space has no prototype yet.");
   });
 

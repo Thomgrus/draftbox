@@ -179,6 +179,14 @@ test("an owner publishes a prototype and shares it; the guest signs in on the wa
   await visit.page.getByRole("link", { name }).click();
   await visit.page.getByRole("link", { name: "Hero" }).click();
   await expect(visit.page).toHaveURL(`${site}/`);
+
+  // Someone else the space is shared with follows a link to it before
+  // they have signed in, and arrives there once they have.
+  await api(page.context()).share(space, "late@example.com");
+  const address = `${APP}/spaces/${space.slug}`;
+  const late = await visitor(browser, address, "late@example.com");
+  await expect(late.page).toHaveURL(address);
+  await expect(late.page.getByRole("heading", { level: 1 })).toHaveText(name);
 });
 
 test("the owner, already signed in, opens the prototype without signing in again", async ({

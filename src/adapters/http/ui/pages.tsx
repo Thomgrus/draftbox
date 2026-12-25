@@ -48,11 +48,11 @@ import {
   ASSET,
   HOME,
   PREFERENCES,
-  SIGN_IN,
   SIGN_OUT,
   SPACE,
   SPACE_PROTOTYPES,
   SPACES,
+  signInFor,
   spacePath,
 } from "./routes.ts";
 import { Home } from "./views/home.tsx";
@@ -256,7 +256,7 @@ export function pages(deps: {
 
   app.post(SPACES, async (c) => {
     const set = await frame(c);
-    if (set.actor === undefined) return c.redirect(SIGN_IN, 303);
+    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
     const input = SpaceInput.safeParse(await c.req.parseBody());
     if (!input.success) return c.body(null, 400);
     const { name } = input.data;
@@ -270,16 +270,19 @@ export function pages(deps: {
 
   app.get(SPACE, async (c) => {
     const set = await frame(c);
-    if (set.actor === undefined) return c.redirect(SIGN_IN, 303);
+    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
     const slug = parseSpaceSlug(c.req.param("slug"));
     return slug.ok ? space(c, set, set.actor, slug.value) : c.notFound();
   });
 
   app.post(SPACE_PROTOTYPES, async (c) => {
     const set = await frame(c);
-    if (set.actor === undefined) return c.redirect(SIGN_IN, 303);
     const slug = parseSpaceSlug(c.req.param("slug"));
     if (!slug.ok) return c.notFound();
+    // Back to the page of the form, once signed in.
+    if (set.actor === undefined) {
+      return c.redirect(signInFor(spacePath(slug.value)), 303);
+    }
     const input = PrototypeInput.safeParse(await c.req.parseBody());
     if (!input.success) return c.body(null, 400);
     const { label } = input.data;

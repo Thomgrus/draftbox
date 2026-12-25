@@ -33,6 +33,7 @@ const SIGN_IN = "__Host-sign-in";
 const PROTOTYPE_SESSION = "__Host-prototype-session";
 const PASS_LEAVE = "__Host-pass";
 const PASS_WANTED = "__Host-pass-wanted";
+const PAGE_WANTED = "__Host-page-wanted";
 
 // Kept from scripts. Sent when a link followed elsewhere brings the browser
 // here, as the identity provider does and as a link to the application
@@ -54,6 +55,9 @@ export const NO_SIGN_IN_COOKIE = serialize(SIGN_IN, "", FORGOTTEN);
 
 // Tells the browser to forget the pass it wanted before it signed in.
 export const NO_PASS_WANTED_COOKIE = serialize(PASS_WANTED, "", FORGOTTEN);
+
+// Tells the browser to forget the page it wanted before it signed in.
+export const NO_PAGE_WANTED_COOKIE = serialize(PAGE_WANTED, "", FORGOTTEN);
 
 // Tells the browser to keep its session for as long as a session may last.
 export function sessionCookie(token: SessionToken): string {
@@ -212,6 +216,26 @@ export function presentedPassWanted(request: Request): PassWanted | undefined {
     return prototypeId.ok && challenge.ok
       ? { prototypeId: prototypeId.value, challenge: challenge.value }
       : undefined;
+  });
+}
+
+// Tells the browser to keep the page it wanted before it signed in, a
+// path and a query, for as long as someone may take to prove who they are.
+// What is kept is whatever was asked: it is read as a page only when it
+// comes back.
+export function pageWantedCookie(wanted: string): string {
+  return serialize(PAGE_WANTED, Buffer.from(wanted).toString("base64url"), {
+    ...ATTRIBUTES,
+    maxAge: LIMITS.signInTime / 1000,
+  });
+}
+
+// The page the request shows was wanted, a path and a query that start
+// with a slash, if it shows one.
+export function presentedPageWanted(request: Request): string | undefined {
+  return shown(request, PAGE_WANTED, (value) => {
+    const wanted = Buffer.from(value, "base64url").toString();
+    return WANTED_FORMAT.test(wanted) ? wanted : undefined;
   });
 }
 

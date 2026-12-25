@@ -30,8 +30,15 @@ const FORGET = ["Max-Age=0", "Path=/", "Secure", "__Host-sign-in="];
 // The same for the pass that was wanted before the sign-in.
 const FORGET_WANTED = ["Max-Age=0", "Path=/", "Secure", "__Host-pass-wanted="];
 
+// The same for the page that was wanted before the sign-in.
+const FORGET_PAGE = ["Max-Age=0", "Path=/", "Secure", "__Host-page-wanted="];
+
 // What every return from the identity provider has the browser forget.
-const FORGOTTEN = [FORGET, FORGET_WANTED];
+const FORGOTTEN = [FORGET, FORGET_WANTED, FORGET_PAGE];
+
+// What a browser keeps of the page it wanted, as the cookie holds it.
+const pageWanted = (page: string) =>
+  `__Host-page-wanted=${Buffer.from(page).toString("base64url")}`;
 
 const PROTOTYPES = "prototypes.example";
 const HERO = "p1aaaaaaaaaa";
@@ -140,7 +147,7 @@ describe("signing in", () => {
       body: "",
     });
     expect(sent.headers).toMatchObject(APPLICATION_HEADERS);
-    expect(sent.cookies).toHaveLength(1);
+    expect(sent.cookies).toHaveLength(2);
     expect(sent.cookies[0]).toHaveLength(KEPT.length + 2);
     expect(sent.cookies[0]).toEqual(
       expect.arrayContaining([
@@ -149,7 +156,70 @@ describe("signing in", () => {
         expect.stringMatching(/^__Host-sign-in=.+$/),
       ]),
     );
+    // No page to come back to, whatever an earlier sign-in kept.
+    expect(sent.cookies[1]).toEqual(
+      [...KEPT, "Max-Age=600", "__Host-page-wanted="].sort(),
+    );
   });
+
+  test("keeps the page it is asked to come back to, for ten minutes", async () => {
+    const { get } = setup();
+
+    const sent = await get("/sign-in?return=%2Fspaces%2Fabc%3Ftab%3D1");
+
+    expect(sent.status).toBe(303);
+    expect(sent.cookies[1]).toEqual(
+      [...KEPT, "Max-Age=600", pageWanted("/spaces/abc?tab=1")].sort(),
+    );
+  });
+
+  test.each([
+    { page: "/spaces/abc?tab=1", to: `${ORIGIN}/spaces/abc?tab=1` },
+    // Read as a path of this host, whatever it holds.
+    { page: "//other.example/", to: `${ORIGIN}//other.example/` },
+  ])(
+    "comes back to the page that was wanted, $page, and has the browser forget it",
+    async ({ page, to }) => {
+      const { get, begun, prove, who } = setup();
+      const { url, cookie } = await begun();
+      const back = await prove(url, { email: guest });
+
+      const returned = await get(
+        `/sign-in/callback?${back}`,
+        `${cookie}; ${pageWanted(page)}`,
+      );
+
+      expect(returned).toMatchObject({ status: 303, location: to });
+      const [session, ...forgotten] = returned.cookies;
+      expect(forgotten).toEqual(FORGOTTEN);
+      expect(await who(session)).toBe(guest);
+    },
+  );
+
+  test.each([
+    { kept: "another address", wanted: pageWanted("https://other.example/") },
+    { kept: "no path", wanted: pageWanted("spaces") },
+    { kept: "a path with a line break", wanted: pageWanted("/spaces\nabc") },
+    { kept: "nothing", wanted: pageWanted("") },
+    {
+      kept: "two pages",
+      wanted: `${pageWanted("/spaces/abc")}; ${pageWanted("/spaces/def")}`,
+    },
+  ])(
+    "comes back to the home page when the browser kept $kept as the page it wanted",
+    async ({ wanted }) => {
+      const { get, begun, prove } = setup();
+      const { url, cookie } = await begun();
+      const back = await prove(url, { email: guest });
+
+      const returned = await get(
+        `/sign-in/callback?${back}`,
+        `${cookie}; ${wanted}`,
+      );
+
+      expect(returned).toMatchObject({ status: 303, location: "/" });
+    },
+  );
 
   test("gives a session for a week to the browser that comes back with a proof, and has it forget the transaction", async () => {
     const { get, begun, prove, who } = setup();

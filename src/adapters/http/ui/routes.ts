@@ -2,7 +2,7 @@
 // links to nothing that is not spelled here.
 import type { SpaceSlug } from "../../../domain/space.ts";
 
-export { SIGN_IN } from "../sign-in-addresses.ts";
+export { SIGN_IN, signInFor } from "../sign-in-addresses.ts";
 
 export const HOME = "/";
 export const SPACES = "/spaces";
