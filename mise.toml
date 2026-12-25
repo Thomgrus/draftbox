@@ -21,13 +21,14 @@ description = "Install the locked package dependencies."
 run = "pnpm install --frozen-lockfile"
 
 [tasks.lint]
-description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, check comment width, and check that the schema has its migrations."
+description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, check comment width, check that every page is in the feature map of verify-draftbox, and check that the schema has its migrations."
 depends = ["install"]
 run = [
   "pnpm exec biome check",
   "pnpm exec depcruise src --config .dependency-cruiser.mjs --output-type err-long",
   "pnpm exec knip",
   "node lint/comment-width.ts",
+  "node lint/feature-map.ts",
   # The schema has its migrations: asking for one writes none that is not
   # already known to git.
   "pnpm exec drizzle-kit generate",
@@ -97,6 +98,11 @@ run = "pnpm exec playwright test"
 [tasks.model]
 description = "Check the TLA+ model of deleting a prototype with TLC: the design holds, and each design it guards against breaks."
 run = 'node model/check.ts "$(mise where github:tlaplus/tlaplus)/tla2tools.jar"'
+
+[tasks.verify]
+description = "Drive the application in a browser the way someone would, on a desktop and a phone screen, on the whole application as mise run dev runs it, at ports and on data of its own: the drives of .agents/skills/verify-draftbox and those of .dev/drives. Leaves screenshots and what each page tells a screen reader in .dev/evidence."
+depends = ["e2e:browsers", "build"]
+run = "pnpm exec playwright test --config .agents/skills/verify-draftbox/playwright.config.ts"
 
 [tasks.check]
 description = "Run lint (Biome, dependency-cruiser, knip), typecheck (tsc), test (Vitest) and model (TLC)."
