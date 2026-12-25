@@ -188,3 +188,68 @@ export const prototypeNotAdded = {
   en: "The prototype could not be added. Try again.",
   fr: "Le prototype n’a pas pu être ajouté. Réessayez.",
 } satisfies Message;
+
+export const spaceSections = {
+  en: "Sections of the space",
+  fr: "Sections de l’espace",
+} satisfies Message;
+
+export const accessTitle = { en: "Access", fr: "Accès" } satisfies Message;
+
+// The title of the page of the access of a space.
+export const accessOf = (space: string) =>
+  ({
+    en: `Access · ${space}`,
+    fr: `Accès · ${space}`,
+  }) satisfies Message;
+
+export const spaceViewers = {
+  en: "People who view the whole space",
+  fr: "Personnes qui voient tout l’espace",
+} satisfies Message;
+
+export const noSpaceViewers = {
+  en: "Nobody but you views the whole space.",
+  fr: "Personne d’autre que vous ne voit tout l’espace.",
+} satisfies Message;
+
+export const sharedPrototypes = {
+  en: "Prototypes shared on their own",
+  fr: "Prototypes partagés séparément",
+} satisfies Message;
+
+export const remove = { en: "Remove", fr: "Retirer" } satisfies Message;
+
+// What a button that removes the access of someone is called by a screen
+// reader, which reads the buttons apart from their lines.
+export const removeAccessOf = (email: string) =>
+  ({
+    en: `Remove ${email}`,
+    fr: `Retirer ${email}`,
+  }) satisfies Message;
+
+export const giveAccessTitle = {
+  en: "Give access to the whole space",
+  fr: "Donner accès à tout l’espace",
+} satisfies Message;
+
+export const emailAddress = {
+  en: "E-mail address",
+  fr: "Adresse e-mail",
+} satisfies Message;
+
+export const giveAccess = {
+  en: "Give access",
+  fr: "Donner l’accès",
+} satisfies Message;
+
+export const invalidEmail = {
+  en: "Enter an e-mail address, like name@example.com.",
+  fr: "Saisissez une adresse e-mail, comme nom@example.com.",
+} satisfies Message;
+
+export const tooManyGrants = (most: number) =>
+  ({
+    en: `This space already gives ${most} accesses, the most one may.`,
+    fr: `Cet espace donne déjà ${most} accès, le maximum autorisé.`,
+  }) satisfies Message;

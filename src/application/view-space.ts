@@ -3,6 +3,7 @@ import {
   canViewPrototype,
   isMember,
 } from "../domain/access.ts";
+import { newestFirst } from "../domain/prototype.ts";
 import type {
   PrototypeRepository,
   SpaceAccessRepository,
@@ -32,11 +33,7 @@ export function viewSpace(deps: {
         value: {
           space,
           owned: canManageSpace(access, actor),
-          prototypes: visible.toSorted(
-            (a, b) =>
-              b.createdAt.getTime() - a.createdAt.getTime() ||
-              a.id.localeCompare(b.id),
-          ),
+          prototypes: newestFirst(visible),
         },
       };
     },

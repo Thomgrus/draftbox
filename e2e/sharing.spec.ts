@@ -61,10 +61,6 @@ function api(context: BrowserContext) {
       const path = `/api/spaces/${space.slug}/viewers/${email}`;
       expect((await request.put(path, { headers })).status()).toBe(204);
     },
-    async unshare(space: { slug: string }, email: string) {
-      const path = `/api/spaces/${space.slug}/viewers/${email}`;
-      expect((await request.delete(path, { headers })).status()).toBe(204);
-    },
   };
 }
 
@@ -238,17 +234,23 @@ test("what opens one prototype to a guest opens no other, even one shared with t
   expect(same.status()).toBe(200);
 });
 
-test("a guest the owner takes access back from finds nothing when they reload", async ({
+test("an owner lets a guest in from the pages of the space, then takes that back: the guest finds nothing when they reload", async ({
   page,
   browser,
 }) => {
   await signIn(page, OWNER);
   const { space, site } = await publish(page.context(), "Revoked");
-  await api(page.context()).share(space, "former@example.com");
+  await page.goto(`/spaces/${space.slug}`);
+  await page.getByRole("link", { name: "Access", exact: true }).click();
+  await page.getByRole("textbox").fill("former@example.com");
+  await page.getByRole("button", { name: "Give access" }).click();
+  const line = page.getByRole("listitem").filter({ hasText: "former@" });
+  await expect(line).toBeVisible();
   const visit = await visitor(browser, `${site}/`, "former@example.com");
   await expect(visit.page.locator("h1")).toHaveText("Hero");
 
-  await api(page.context()).unshare(space, "former@example.com");
+  await page.getByRole("button", { name: "Remove former@example.com" }).click();
+  await expect(line).toHaveCount(0);
   const reloaded = await visit.page.reload();
 
   expect(reloaded?.status()).toBe(404);

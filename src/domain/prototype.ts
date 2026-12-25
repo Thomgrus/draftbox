@@ -19,6 +19,16 @@ export type Prototype = {
   readonly createdAt: Date;
 };
 
+// The newest first, and those of one instant by id.
+export function newestFirst(
+  prototypes: readonly Prototype[],
+): readonly Prototype[] {
+  return prototypes.toSorted(
+    (a, b) =>
+      b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id),
+  );
+}
+
 // A prototype is served from a subdomain named after its id, so that the
 // root-relative links of its pages resolve inside it. The id therefore has to
 // be a valid DNS label.
