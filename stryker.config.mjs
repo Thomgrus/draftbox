@@ -12,5 +12,8 @@ export default {
     "!src/adapters/postgres/schema.ts",
     "!src/composition/main.ts",
   ],
+  // Not copied to where the mutants run: a link to a folder, which Stryker
+  // cannot copy, and which no test reads.
+  ignorePatterns: [".claude"],
   thresholds: { break: 100 },
 };
