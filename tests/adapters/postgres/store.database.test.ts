@@ -1,5 +1,5 @@
 import { Pool } from "pg";
-import { afterAll, describe, expect, inject, test } from "vitest";
+import { afterAll, describe, expect, inject, test, vi } from "vitest";
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import { StoredDataError } from "../../../src/adapters/postgres/row.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
@@ -13,10 +13,12 @@ import { spaceAccessRepositoryContract } from "../../contracts/space-access-repo
 import { spaceRepositoryContract } from "../../contracts/space-repository.ts";
 import {
   always,
+  clients,
   guest,
   hero,
   landing,
   owner,
+  pricing,
   type Store,
   viewer,
 } from "../../contracts/store.ts";
@@ -49,6 +51,35 @@ async function open(): Promise<Store> {
   return postgresStore(postgresDatabase(pool));
 }
 
+// Makes writes cross: each of them is in its transaction before any of them
+// inserts. A lock on the table lets them read it and holds their inserts,
+// until every one of them waits for a lock, whichever lock that is.
+async function crossing<Written>(
+  table: "spaces" | "prototypes",
+  writes: readonly (() => Promise<Written>)[],
+): Promise<Written[]> {
+  const holder = await elsewhere.connect();
+  await holder.query("BEGIN");
+  await holder.query(`LOCK TABLE ${table} IN SHARE MODE`);
+  const written = Promise.all(writes.map((write) => write()));
+  try {
+    await vi.waitFor(
+      async () => {
+        const { rows } = await holder.query(
+          `SELECT count(*)::int AS waiting FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        expect(rows).toEqual([{ waiting: writes.length }]);
+      },
+      { timeout: 10_000 },
+    );
+  } finally {
+    await holder.query("ROLLBACK");
+    holder.release();
+  }
+  return written;
+}
+
 const site = unwrap(
   parseManifest([{ path: "index.html", hash: "a".repeat(64), size: 120 }]),
 );
@@ -67,6 +98,38 @@ describe("Postgres store", () => {
   sessionRepositoryContract(open);
   prototypeSessionRepositoryContract(open);
   passRepositoryContract(open);
+
+  test("stores one of two spaces whose foundings cross, for an owner who may own one", async () => {
+    const store = await open();
+
+    const inserted = await crossing(
+      "spaces",
+      [landing, clients].map(
+        (each) => () => store.spaces.insert(each, owner, (owned) => owned < 1),
+      ),
+    );
+
+    expect(inserted.filter((result) => result.ok)).toHaveLength(1);
+    expect(inserted).toContainEqual({ ok: false, error: "too-many-spaces" });
+  });
+
+  test("stores one of two prototypes whose additions cross, in a space that may hold one", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+
+    const inserted = await crossing(
+      "prototypes",
+      [hero, pricing].map(
+        (each) => () => store.prototypes.insert(each, (held) => held < 1),
+      ),
+    );
+
+    expect(inserted.filter((result) => result.ok)).toHaveLength(1);
+    expect(inserted).toContainEqual({
+      ok: false,
+      error: "too-many-prototypes",
+    });
+  });
 
   test("commits an access update: other connections read it", async () => {
     const store = await open();
