@@ -39,7 +39,7 @@ export function postgresPrototypeVersionRepository(
         // publication waits here and then reads the version this one stored:
         // next is asked once, with the latest that stays the latest.
         const [held] = await transaction
-          .select({ id: prototypes.id })
+          .select()
           .from(prototypes)
           .where(eq(prototypes.id, prototypeId))
           .for("no key update");
