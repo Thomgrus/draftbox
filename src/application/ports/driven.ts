@@ -17,7 +17,7 @@ import type {
   SessionId,
   SessionToken,
 } from "../../domain/session.ts";
-import type { Space, SpaceSlug } from "../../domain/space.ts";
+import type { Space, SpaceName, SpaceSlug } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 import type { SignInStart, SignInTransaction } from "./sign-in.ts";
 import type { UploadTarget } from "./upload.ts";
@@ -36,6 +36,9 @@ export interface SpaceRepository {
   // Each stored space that has one of the slugs, once, in no particular
   // order.
   findBySlugs(slugs: readonly SpaceSlug[]): Promise<readonly Space[]>;
+  // Gives the space another name and changes nothing else of it. False,
+  // and nothing stored, when no space has this slug.
+  rename(slug: SpaceSlug, name: SpaceName): Promise<boolean>;
 }
 
 export interface SpaceAccessRepository {

@@ -14,6 +14,7 @@ import type {
   ListMySpaces,
   ListSpaceAccess,
   ListSpacesSharedWithMe,
+  RenameSpace,
   ResolveSession,
   RevokeAccess,
   ViewSpace,
@@ -58,16 +59,19 @@ import {
   SPACE_ACCESS,
   SPACE_ACCESS_REMOVAL,
   SPACE_PROTOTYPES,
+  SPACE_SETTINGS,
   SPACES,
   signInFor,
   spaceAccessPath,
   spacePath,
+  spaceSettingsPath,
 } from "./routes.ts";
 import { AccessPage, type AccessRefusal } from "./views/access.tsx";
 import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
 import type { Refused } from "./views/parts.tsx";
 import { Problem } from "./views/problem.tsx";
+import { type RenameRefusal, SettingsPage } from "./views/settings.tsx";
 import { type PrototypeRefusal, SpacePage } from "./views/space.tsx";
 import { type SpaceRefusal, Spaces } from "./views/spaces.tsx";
 
@@ -127,6 +131,7 @@ export function pages(deps: {
   readonly listSpaceAccess: ListSpaceAccess;
   readonly grantAccess: GrantAccess;
   readonly revokeAccess: RevokeAccess;
+  readonly renameSpace: RenameSpace;
   // The domain each prototype has its site at a subdomain of.
   readonly prototypesDomain: string;
   readonly origin: string;
@@ -244,6 +249,24 @@ export function pages(deps: {
       refused === undefined
         ? 200
         : STATUS[refused.why === "own-address" ? "invalid-email" : refused.why],
+    );
+  }
+
+  // The settings of a space, for its owner, and what just kept them from
+  // renaming it, if anything did. The page of an address with nothing for
+  // anyone else.
+  async function settings(
+    c: Context<Env>,
+    set: Frame,
+    actor: Email,
+    slug: SpaceSlug,
+    refused?: Refused<RenameRefusal>,
+  ) {
+    const viewed = await deps.viewSpace.execute({ actor, space: slug });
+    if (!viewed.ok || !viewed.value.owned) return c.notFound();
+    return c.html(
+      <SettingsPage frame={set} space={viewed.value.space} refused={refused} />,
+      refused === undefined ? 200 : STATUS[refused.why],
     );
   }
 
@@ -411,6 +434,37 @@ export function pages(deps: {
       target,
     });
     return revoked.ok ? c.redirect(page, 303) : c.notFound();
+  });
+
+  app.get(SPACE_SETTINGS, async (c) => {
+    const set = await frame(c);
+    const slug = parseSpaceSlug(c.req.param("slug"));
+    if (!slug.ok) return c.notFound();
+    return set.actor === undefined
+      ? c.redirect(signInFor(set.path), 303)
+      : settings(c, set, set.actor, slug.value);
+  });
+
+  app.post(SPACE_SETTINGS, async (c) => {
+    const set = await frame(c);
+    const slug = parseSpaceSlug(c.req.param("slug"));
+    if (!slug.ok) return c.notFound();
+    const page = spaceSettingsPath(slug.value);
+    if (set.actor === undefined) return c.redirect(signInFor(page), 303);
+    const input = SpaceInput.safeParse(await c.req.parseBody());
+    if (!input.success) return c.body(null, 400);
+    const { name } = input.data;
+    const renamed = await deps.renameSpace.execute({
+      actor: set.actor,
+      space: slug.value,
+      name,
+    });
+    if (renamed.ok) return c.redirect(page, 303);
+    if (renamed.error === "space-not-found") return c.notFound();
+    return settings(c, set, set.actor, slug.value, {
+      sent: name,
+      why: renamed.error,
+    });
   });
 
   app.post(PREFERENCES, async (c) => {

@@ -5,10 +5,11 @@ import {
   type Message,
   problemTitle,
   prototypesTitle,
+  settingsTitle,
   spaceSections,
 } from "../messages.ts";
 import type { Language } from "../preferences.ts";
-import { spaceAccessPath, spacePath } from "../routes.ts";
+import { spaceAccessPath, spacePath, spaceSettingsPath } from "../routes.ts";
 
 // The day of a date, as language writes it. The same day wherever the page
 // is read: the one it is at the meridian of Greenwich.
@@ -83,6 +84,8 @@ export function FieldForm(props: {
   readonly type: "text" | "email";
   readonly longest: number;
   readonly button: Message;
+  // What the field holds before anything is entered, if anything.
+  readonly held?: string;
   // What the field was sent when the form was just refused, and whether
   // that is what was wrong.
   readonly refused:
@@ -102,7 +105,7 @@ export function FieldForm(props: {
           required
           maxlength={props.longest}
           autocomplete="off"
-          value={refused?.sent}
+          value={refused === undefined ? props.held : refused.sent}
           aria-invalid={refused?.invalid === true ? "true" : undefined}
           aria-describedby={refused === undefined ? undefined : "refusal"}
         />
@@ -118,12 +121,17 @@ export function FieldForm(props: {
 export function SpaceTabs(props: {
   readonly language: Language;
   readonly space: SpaceSlug;
-  readonly current: "prototypes" | "access";
+  readonly current: "prototypes" | "access" | "settings";
 }) {
   const { language, current } = props;
   const tabs = [
     { tab: "prototypes", href: spacePath(props.space), name: prototypesTitle },
     { tab: "access", href: spaceAccessPath(props.space), name: accessTitle },
+    {
+      tab: "settings",
+      href: spaceSettingsPath(props.space),
+      name: settingsTitle,
+    },
   ] as const;
   return (
     <nav class="tabs" aria-label={spaceSections[language]}>

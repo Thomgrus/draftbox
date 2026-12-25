@@ -93,6 +93,12 @@ export function inMemoryStore(
       },
       findBySlugs: async (slugs) =>
         [...new Set(slugs)].flatMap((slug) => stored.get(slug)?.space ?? []),
+      async rename(slug, name) {
+        const entry = stored.get(slug);
+        if (entry === undefined) return false;
+        stored.set(slug, { ...entry, space: { ...entry.space, name } });
+        return true;
+      },
     },
     access: {
       find: async (slug) => stored.get(slug)?.access,

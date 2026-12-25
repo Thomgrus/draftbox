@@ -1,0 +1,70 @@
+import { LIMITS } from "../../../../domain/limits.ts";
+import type { Space } from "../../../../domain/space.ts";
+import {
+  allSpaces,
+  errorIn,
+  invalidSpaceName,
+  type Message,
+  renameSpace,
+  renameSpaceTitle,
+  settingsOf,
+  spaceName,
+} from "../messages.ts";
+import { HOME, spaceSettingsPath } from "../routes.ts";
+import { type Frame, Layout } from "./layout.tsx";
+import {
+  FieldForm,
+  RefusalSummary,
+  type Refused,
+  SpaceTabs,
+} from "./parts.tsx";
+
+// Why a space was not renamed, for its owner.
+export type RenameRefusal = "invalid-space-name";
+
+const REFUSALS = {
+  "invalid-space-name": invalidSpaceName(LIMITS.spaceNameLength),
+} satisfies Record<RenameRefusal, Message>;
+
+// What the owner of a space finds at the address of its settings: its
+// name, to change.
+export function SettingsPage(props: {
+  readonly frame: Frame;
+  readonly space: Space;
+  readonly refused: Refused<RenameRefusal> | undefined;
+}) {
+  const { frame, space, refused } = props;
+  const { language } = frame;
+  const title = settingsOf(space.name);
+  return (
+    <Layout
+      frame={frame}
+      title={refused === undefined ? title : errorIn(title)}
+    >
+      {refused === undefined ? null : (
+        <RefusalSummary
+          language={language}
+          field="name"
+          message={REFUSALS[refused.why]}
+        />
+      )}
+      <a class="back" href={HOME}>
+        {allSpaces[language]}
+      </a>
+      <h1>{space.name}</h1>
+      <SpaceTabs language={language} space={space.slug} current="settings" />
+      <FieldForm
+        language={language}
+        title={renameSpaceTitle}
+        action={spaceSettingsPath(space.slug)}
+        field="name"
+        label={spaceName}
+        type="text"
+        longest={LIMITS.spaceNameLength}
+        button={renameSpace}
+        held={space.name}
+        refused={refused && { sent: refused.sent, invalid: true }}
+      />
+    </Layout>
+  );
+}

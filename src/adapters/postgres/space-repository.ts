@@ -28,6 +28,14 @@ export function postgresSpaceRepository(database: Database): SpaceRepository {
           : { ok: true, value: undefined };
       }, LOCK_THEN_READ);
     },
+    async rename(slug, name) {
+      const renamed = await database
+        .update(spaces)
+        .set({ name })
+        .where(eq(spaces.slug, slug))
+        .returning({ slug: spaces.slug });
+      return renamed.length > 0;
+    },
     async findBySlugs(slugs) {
       const found = await database
         .select()

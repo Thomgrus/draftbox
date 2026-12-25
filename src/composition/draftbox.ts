@@ -29,6 +29,7 @@ import type {
 } from "../application/ports/driven.ts";
 import { prepareVersion } from "../application/prepare-version.ts";
 import { publishVersion } from "../application/publish-version.ts";
+import { renameSpace } from "../application/rename-space.ts";
 import {
   resolvePrototypeSession,
   resolveSession,
@@ -87,6 +88,7 @@ export function draftbox(
     listSpacesSharedWithMe: listSpacesSharedWithMe(deps),
     createPrototype: createPrototype(deps),
     viewSpace: viewSpace(deps),
+    renameSpace: renameSpace(deps),
     listSpaceAccess: listSpaceAccess(deps),
     grantAccess: grantAccess(deps),
     revokeAccess: revokeAccess(deps),

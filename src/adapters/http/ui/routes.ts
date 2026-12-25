@@ -10,6 +10,7 @@ export const SPACE = "/spaces/:slug";
 export const SPACE_PROTOTYPES = "/spaces/:slug/prototypes";
 export const SPACE_ACCESS = "/spaces/:slug/access";
 export const SPACE_ACCESS_REMOVAL = "/spaces/:slug/access/removal";
+export const SPACE_SETTINGS = "/spaces/:slug/settings";
 export const PREFERENCES = "/preferences";
 export const SIGN_OUT = "/sign-out";
 export const ASSET = "/assets/:version/:name";
@@ -38,4 +39,10 @@ export function spaceAccessPath(slug: SpaceSlug): string {
 // Where the form that takes an access back is sent.
 export function spaceAccessRemovalPath(slug: SpaceSlug): string {
   return `/spaces/${slug}/access/removal`;
+}
+
+// Where the page of the settings of a space is, and where the form that
+// renames the space is sent.
+export function spaceSettingsPath(slug: SpaceSlug): string {
+  return `/spaces/${slug}/settings`;
 }
