@@ -12,6 +12,7 @@ import {
   type OpenStore,
   owner,
   pricing,
+  type Store,
 } from "./store.ts";
 
 const site = unwrap(
@@ -134,10 +135,39 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
         ),
       );
 
-      expect(
-        published.map(({ number }) => number).sort((a, b) => a - b),
-      ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(published.map((each) => each?.number).sort()).toEqual([
+        1, 2, 3, 4, 5, 6, 7, 8, 9,
+      ]);
       expect(await store.versions.latest(hero.id)).toEqual(version(hero, 9));
     });
+
+    test.each([
+      ["was never stored", async () => {}],
+      [
+        "was deleted",
+        async (store: Store) => {
+          await store.prototypes.insert(hero, always);
+          await store.versions.publish(hero.id, () => version(hero, 1));
+          await store.prototypes.delete(hero.id, new Date());
+        },
+      ],
+    ])(
+      "publishes nothing for a prototype that %s, without asking next",
+      async (_, arrange) => {
+        const store = await open();
+        await store.spaces.insert(landing, owner, always);
+        await arrange(store);
+        let asked = false;
+
+        const published = await store.versions.publish(hero.id, () => {
+          asked = true;
+          return version(hero, 1);
+        });
+
+        expect(published).toBeUndefined();
+        expect(asked).toBe(false);
+        expect(await store.versions.latest(hero.id)).toBeUndefined();
+      },
+    );
   });
 }

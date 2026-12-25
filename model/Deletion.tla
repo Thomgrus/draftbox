@@ -71,15 +71,8 @@ Delete ==
     /\ todo' = TRUE
     /\ UNCHANGED <<stored, target>>
 
-\* Right after the transaction the files are removed, when the storage
-\* answers. The row stays.
-CleanNow ==
-    /\ todo
-    /\ stored' = FALSE
-    /\ UNCHANGED <<proto, published, todo, target>>
-
-\* The sweep removes the files again and then the row. A storage that
-\* fails is a sweep that does not happen.
+\* The sweep, and nothing else, removes the files and then the row. A
+\* storage that fails is a sweep that does not happen.
 Sweep ==
     /\ todo
     /\ WaitForTargets => ~target
@@ -89,7 +82,7 @@ Sweep ==
 
 Next ==
     \/ Create \/ Prepare \/ Upload \/ Expire \/ Publish
-    \/ Delete \/ CleanNow \/ Sweep
+    \/ Delete \/ Sweep
 
 \* The sweep runs again and again, and time passes.
 Spec == Init /\ [][Next]_vars /\ WF_vars(Sweep) /\ WF_vars(Expire)

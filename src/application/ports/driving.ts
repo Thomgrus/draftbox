@@ -80,6 +80,17 @@ export interface CreatePrototype {
   >;
 }
 
+// The actor, the owner of the prototype's space, deletes the prototype for
+// good: its versions, what shares it and its address. Nobody reads its
+// files from then on; the storage loses them later. A missing prototype and
+// an actor who does not own its space both read as prototype-not-found.
+export interface DeletePrototype {
+  execute(command: {
+    readonly actor: Email;
+    readonly prototypeId: PrototypeId;
+  }): Promise<Result<void, "prototype-not-found">>;
+}
+
 // What the actor sees of a space.
 type SpaceView = {
   readonly space: Space;

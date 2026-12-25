@@ -65,7 +65,8 @@ export interface SpaceAccessRepository {
 }
 
 export interface PrototypeRepository {
-  // Stores nothing when a prototype already has this id. The caller has
+  // Stores nothing when a prototype already has this id, or had it and was
+  // deleted while its files are still to be removed. The caller has
   // checked that the prototype's space exists. Tells mayAdd how many
   // prototypes that space holds and stores nothing when it refuses. Counting
   // and storing are one step that no other insert into the same space
@@ -77,6 +78,12 @@ export interface PrototypeRepository {
   findById(id: PrototypeId): Promise<Prototype | undefined>;
   // In no particular order. Empty when no space has this slug.
   findBySpace(space: SpaceSlug): Promise<readonly Prototype[]>;
+  // Deletes the prototype with its versions, what shares it and the
+  // prototype sessions at its address, and writes down that its files were
+  // left to remove at an instant, as one step: a publication either ends
+  // before it or finds no prototype. False, and nothing stored, when no
+  // prototype has this id.
+  delete(id: PrototypeId, at: Date): Promise<boolean>;
 }
 
 export interface PrototypeFileStore {
@@ -116,12 +123,12 @@ export interface PrototypeVersionRepository {
   // that has the latest's number, which means nothing changes and nothing is
   // stored. Two publications of one prototype never store the same number:
   // when another one got in first, next is asked again with the new latest.
-  // next is pure, so asking it again is safe. The caller has checked that the
-  // prototype exists.
+  // next is pure, so asking it again is safe. undefined, with next not asked
+  // and nothing stored, when no prototype has this id.
   publish(
     prototypeId: PrototypeId,
     next: (latest: PrototypeVersion | undefined) => PrototypeVersion,
-  ): Promise<PrototypeVersion>;
+  ): Promise<PrototypeVersion | undefined>;
 }
 
 export interface SessionRepository {

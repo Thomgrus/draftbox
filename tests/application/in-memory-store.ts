@@ -61,6 +61,8 @@ export function inMemoryStore(
     (seed.spaces ?? []).map((entry) => [entry.space.slug, { ...entry }]),
   );
   const prototypes = [...(seed.prototypes ?? [])];
+  // The ids of deleted prototypes whose files are still to be removed.
+  const deleted = new Set<PrototypeId>();
   const uploaded = new Map<string, Uint8Array<ArrayBuffer>>();
   const keyOf = (prototypeId: PrototypeId, { hash, size }: StoredContent) =>
     `${prototypeId}/${hash}/${size}`;
@@ -137,15 +139,33 @@ export function inMemoryStore(
         if (!mayAdd(held.length)) {
           return { ok: false, error: "too-many-prototypes" };
         }
-        if (prototypes.some((p) => p.id === prototype.id)) {
-          return { ok: false, error: "prototype-id-taken" };
-        }
+        const taken =
+          deleted.has(prototype.id) ||
+          prototypes.some((p) => p.id === prototype.id);
+        if (taken) return { ok: false, error: "prototype-id-taken" };
         prototypes.push(prototype);
         return { ok: true, value: undefined };
       },
       findById: async (id) => prototypes.find((p) => p.id === id),
       findBySpace: async (space) =>
         prototypes.filter((p) => p.spaceId === space),
+      async delete(id) {
+        const prototype = prototypes.find((p) => p.id === id);
+        if (prototype === undefined) return false;
+        prototypes.splice(prototypes.indexOf(prototype), 1);
+        const entry = stored.get(prototype.spaceId);
+        if (entry !== undefined) {
+          const shares = new Map(entry.access.prototypeViewers);
+          shares.delete(id);
+          entry.access = { ...entry.access, prototypeViewers: shares };
+        }
+        latestVersions.delete(id);
+        for (const [held, session] of prototypeSessions) {
+          if (session.prototypeId === id) prototypeSessions.delete(held);
+        }
+        deleted.add(id);
+        return true;
+      },
     },
     files: {
       missing: async (prototypeId, contents) =>
@@ -166,6 +186,7 @@ export function inMemoryStore(
     versions: {
       latest: async (prototypeId) => latestVersions.get(prototypeId),
       async publish(prototypeId, next) {
+        if (!prototypes.some((p) => p.id === prototypeId)) return undefined;
         const latest = latestVersions.get(prototypeId);
         const version = next(latest);
         if (version.number !== latest?.number) {

@@ -6,8 +6,7 @@ description: Check a change against the TLA+ model of deleting a prototype (data
 # Check the model of deleting a prototype
 
 `model/Deletion.tla` follows one prototype id through every order of these
-steps: create, prepare a version, upload, publish, delete, clean the storage,
-sweep. TLC checks it with `mise run model`, which is part of `mise run check`.
+steps: create, prepare a version, upload, publish, delete, sweep. TLC checks it with `mise run model`, which is part of `mise run check`.
 
 ## What is checked
 
@@ -26,7 +25,7 @@ model breaks without each:
   Without it (`SweepAtOnce.cfg`), an upload lands after the sweep.
 - `RefuseTakenId`: an id is not given to a new prototype while files of the
   one that had it are still to be deleted. Without it (`IdTakenAgain.cfg`),
-  the new prototype loses its files to the cleaning of the old one.
+  the new prototype loses its files to the sweep of the old one.
 
 ## Does a change touch it
 
@@ -34,18 +33,20 @@ It does when it changes what a step of the model stands for:
 
 | Step | Code |
 | --- | --- |
-| Create | `src/application/create-prototype.ts`, `PrototypeRepository.insert` |
+| Create | `src/application/create-prototype.ts`, `PrototypeRepository.insert`, which refuses the id of a row of `deleted_prototypes` |
 | Prepare, Expire | `src/application/prepare-version.ts`, `PrototypeFileStore.uploadTarget`, `LIMITS.uploadTime` |
 | Upload | the storage itself, which asks the database nothing |
-| Publish | `src/application/publish-version.ts`, `PrototypeVersionRepository.publish` |
-| Delete, CleanNow, Sweep | not written yet: the model is the design they follow |
+| Publish | `src/application/publish-version.ts`, `PrototypeVersionRepository.publish`, which stores nothing for a prototype that is gone |
+| Delete | `src/application/delete-prototype.ts`, `PrototypeRepository.delete`: one transaction removes the rows and writes the row of `deleted_prototypes` |
+| Sweep | not written yet: the model is the design it follows. Nothing else removes files |
 
 Each step of the model is one indivisible step. A change that splits one, for
 instance a deletion that removes the rows and writes the row of files to
 delete in two transactions, is a change to the model first.
 
-Last confirmed against the code at commit `e87c13c`. Move this forward only
-after reading the steps above against the code at the new commit.
+Last confirmed against the code at commit `dfd3662`, with the change that
+wrote `PrototypeRepository.delete`. Move this forward only after reading the
+steps above against the code at the new commit.
 
 ## Run it
 

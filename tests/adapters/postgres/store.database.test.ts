@@ -40,7 +40,8 @@ afterAll(async () => {
 async function open(): Promise<Store> {
   await pool.query(
     `TRUNCATE spaces, space_viewers, prototypes, prototype_viewers,
-       prototype_versions, version_files, sessions, prototype_sessions, passes`,
+       prototype_versions, version_files, sessions, prototype_sessions, passes,
+       deleted_prototypes`,
   );
   // A pool opens its connections as it goes, and a first connection that is
   // already open would be done before the others start. With all of them
@@ -55,7 +56,7 @@ async function open(): Promise<Store> {
 // inserts. A lock on the table lets them read it and holds their inserts,
 // until every one of them waits for a lock, whichever lock that is.
 async function crossing<Written>(
-  table: "spaces" | "prototypes",
+  table: "spaces" | "prototypes" | "prototype_viewers" | "version_files",
   writes: readonly (() => Promise<Written>)[],
 ): Promise<Written[]> {
   const holder = await elsewhere.connect();
@@ -129,6 +130,52 @@ describe("Postgres store", () => {
       ok: false,
       error: "too-many-prototypes",
     });
+  });
+
+  test("ends a deletion and a change of access that cross, with no share of the prototype left", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    await store.access.update(landing.slug, () => ({
+      ok: true,
+      value: {
+        owner,
+        viewers: new Set(),
+        prototypeViewers: new Map([[hero.id, new Set([guest])]]),
+      },
+    }));
+
+    const ended = await crossing<unknown>("prototype_viewers", [
+      () => store.prototypes.delete(hero.id, first.createdAt),
+      () =>
+        store.access.update(landing.slug, (current) => ({
+          ok: true,
+          value: { ...current, viewers: new Set([viewer]) },
+        })),
+    ]);
+
+    expect(ended).toEqual([true, { ok: true, value: undefined }]);
+    expect(await store.access.find(landing.slug)).toEqual({
+      owner,
+      viewers: new Set([viewer]),
+      prototypeViewers: new Map(),
+    });
+  });
+
+  test("ends a deletion and a publication that cross, with no version left", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+
+    const [deleted, published] = await crossing<unknown>("version_files", [
+      () => store.prototypes.delete(hero.id, first.createdAt),
+      () => store.versions.publish(hero.id, () => first),
+    ]);
+
+    expect(deleted).toBe(true);
+    expect([first, undefined]).toContainEqual(published);
+    expect(await store.prototypes.findById(hero.id)).toBeUndefined();
+    expect(await store.versions.latest(hero.id)).toBeUndefined();
   });
 
   test("commits an access update: other connections read it", async () => {

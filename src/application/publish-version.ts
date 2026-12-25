@@ -36,7 +36,10 @@ export function publishVersion(deps: {
         command.prototypeId,
         (latest) => versionAfter(latest, publication),
       );
-      return { ok: true, value: version };
+      // Deleted since the actor was known to own it.
+      return version === undefined
+        ? { ok: false, error: "prototype-not-found" }
+        : { ok: true, value: version };
     },
   };
 }

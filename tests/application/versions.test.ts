@@ -120,6 +120,35 @@ describe.each([
   });
 });
 
+describe("PublishVersion", () => {
+  test("publishes nothing for a prototype deleted while its files were looked for", async () => {
+    const store = inMemoryStore({
+      spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+      prototypes: [hero],
+    });
+    store.upload(hero.id, content(page));
+    const publish = publishVersion({
+      ...store,
+      files: {
+        async missing(...asked) {
+          const missing = await store.files.missing(...asked);
+          await store.prototypes.delete(hero.id, now);
+          return missing;
+        },
+      },
+      clock: { now: () => now },
+    });
+
+    const published = await publish.execute({
+      actor: owner,
+      prototypeId: hero.id,
+      files: [page],
+    });
+
+    expect(published).toEqual(notFound);
+  });
+});
+
 describe("PrepareVersion", () => {
   test("asks for every content of a prototype that holds none", async () => {
     const { prepareAs } = setup();
