@@ -84,8 +84,10 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(page).toHaveTitle(/^Err(o|eu)r/);
         await expect(page.getByRole("region")).toBeFocused();
         await expectAccessible(page);
-        // A page is told of at its own address for the status it has.
-        expect(heard.filter((at) => !/\/spaces(\/|$)/.test(at))).toEqual([]);
+        // A form that is refused is told of at the address it was sent to,
+        // for the status of its answer, and nothing else is.
+        const refused = /\/spaces(\/[a-z0-9]{12}\/prototypes)?$/;
+        expect(heard.filter((at) => !refused.test(at))).toEqual([]);
       });
     });
   }
