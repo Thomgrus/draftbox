@@ -14,7 +14,7 @@ export default defineConfig({
   testDir: "../../..",
   // The drives that are kept, and those written for one change.
   testMatch: [
-    ".claude/skills/verify-draftbox/drives/*.spec.ts",
+    ".agents/skills/verify-draftbox/drives/*.spec.ts",
     ".dev/drives/*.spec.ts",
   ],
   // One application for the whole run: its drives share a database.

@@ -5,11 +5,11 @@ test("an owner creates a space, adds a prototype, lets someone in and renames th
   page,
 }, { project }) => {
   // The screens share the application: each has a space of its own name.
+  const name = `Clients on a ${project.name}`;
   const renamed = `Customers on a ${project.name}`;
   await signInAs(page, OWNER);
-  await capture(page, "spaces-empty");
 
-  await page.getByLabel("Name").fill("Clients");
+  await page.getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Create the space" }).click();
   await page.getByLabel("Label").fill("Landing page");
   await page.getByRole("button", { name: "Add the prototype" }).click();
