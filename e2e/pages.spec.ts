@@ -46,7 +46,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         expect(heard.filter((at) => at !== `${APP}/nowhere`)).toEqual([]);
       });
 
-      test("the page of the spaces can be used by everyone, also when it tells of a name it did not take", async ({
+      test("the page of the spaces and the page of a space can be used by everyone, also when they tell of what they did not take", async ({
         page,
       }) => {
         const heard = complaints(page);
@@ -68,8 +68,24 @@ for (const colorScheme of ["light", "dark"] as const) {
           "true",
         );
         await expectAccessible(page);
-        // The page is told of at its own address for the status it has.
-        expect(heard.filter((at) => at !== `${APP}/spaces`)).toEqual([]);
+
+        await page.getByRole("textbox").fill("Clients");
+        await page.getByRole("textbox").press("Enter");
+
+        await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          "Clients",
+        );
+        await expectAccessible(page);
+
+        await page.getByRole("textbox").fill("   ");
+        await page.getByRole("textbox").press("Enter");
+
+        await expect(page).toHaveTitle(/^Err(o|eu)r/);
+        await expect(page.getByRole("region")).toBeFocused();
+        await expectAccessible(page);
+        // A page is told of at its own address for the status it has.
+        expect(heard.filter((at) => !/\/spaces(\/|$)/.test(at))).toEqual([]);
       });
     });
   }
@@ -122,7 +138,7 @@ test.describe("someone whose browser prefers French", () => {
   });
 });
 
-test("someone signs in from the home page, creates a space, finds it listed, and signs out", async ({
+test("someone signs in from the home page, creates a space, adds a prototype to it, finds both listed, and signs out", async ({
   page,
   browserName,
 }) => {
@@ -135,17 +151,31 @@ test("someone signs in from the home page, creates a space, finds it listed, and
 
   await expect(page).toHaveURL(`${APP}/`);
   await expect(page.getByRole("heading", { name: "My spaces" })).toBeVisible();
-  await expect(
-    page.getByRole("listitem").filter({ hasText: name }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("link", { name })).toHaveCount(0);
 
   await page.getByRole("textbox", { name: "Name" }).fill(name);
   await page.getByRole("button", { name: "Create the space" }).click();
 
-  await expect(page).toHaveURL(`${APP}/`);
+  await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   await expect(
-    page.getByRole("listitem").filter({ hasText: name }),
-  ).toContainText("Created on");
+    page.getByText("This space has no prototype yet."),
+  ).toBeVisible();
+
+  await page.getByRole("textbox", { name: "Label" }).fill("Hero");
+  await page.getByRole("button", { name: "Add the prototype" }).click();
+
+  await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
+  await expect(page.getByRole("link", { name: "Hero" })).toHaveAttribute(
+    "href",
+    /^https:\/\/[a-z0-9]{12}\.prototypes\.localhost:\d+\/$/,
+  );
+
+  await page.getByRole("link", { name: "All spaces" }).click();
+
+  await expect(page).toHaveURL(`${APP}/`);
+  await page.getByRole("link", { name }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 
   await page.getByRole("button", { name: "Sign out" }).click();
 

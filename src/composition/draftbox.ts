@@ -13,7 +13,6 @@ import { createPrototype } from "../application/create-prototype.ts";
 import { createSpace } from "../application/create-space.ts";
 import { grantAccess } from "../application/grant-access.ts";
 import { listMySpaces } from "../application/list-my-spaces.ts";
-import { listSpacePrototypes } from "../application/list-space-prototypes.ts";
 import { listSpacesSharedWithMe } from "../application/list-spaces-shared-with-me.ts";
 import { beginPass, issuePass, redeemPass } from "../application/pass.ts";
 import type {
@@ -36,6 +35,7 @@ import {
 import { revokeAccess } from "../application/revoke-access.ts";
 import { servePrototypeFile } from "../application/serve-prototype-file.ts";
 import { beginSignIn, completeSignIn } from "../application/sign-in.ts";
+import { viewSpace } from "../application/view-space.ts";
 import type { Email } from "../domain/email.ts";
 import type { Config } from "./config.ts";
 
@@ -85,7 +85,7 @@ export function draftbox(
     listMySpaces: listMySpaces(deps),
     listSpacesSharedWithMe: listSpacesSharedWithMe(deps),
     createPrototype: createPrototype(deps),
-    listSpacePrototypes: listSpacePrototypes(deps),
+    viewSpace: viewSpace(deps),
     grantAccess: grantAccess(deps),
     revokeAccess: revokeAccess(deps),
     prepareVersion: prepareVersion(deps),

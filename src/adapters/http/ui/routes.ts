@@ -1,9 +1,13 @@
 // The addresses of the pages, and of what they send their forms to. A page
 // links to nothing that is not spelled here.
+import type { SpaceSlug } from "../../../domain/space.ts";
+
 export { SIGN_IN } from "../sign-in-addresses.ts";
 
 export const HOME = "/";
 export const SPACES = "/spaces";
+export const SPACE = "/spaces/:slug";
+export const SPACE_PROTOTYPES = "/spaces/:slug/prototypes";
 export const PREFERENCES = "/preferences";
 export const SIGN_OUT = "/sign-out";
 export const ASSET = "/assets/:version/:name";
@@ -11,4 +15,14 @@ export const ASSET = "/assets/:version/:name";
 // Where a file of the pages is served, for as long as no file changes.
 export function assetPath(version: string, name: string): string {
   return `/assets/${version}/${name}`;
+}
+
+// Where the page of a space is.
+export function spacePath(slug: SpaceSlug): string {
+  return `/spaces/${slug}`;
+}
+
+// Where the form that adds a prototype to a space is sent.
+export function spacePrototypesPath(slug: SpaceSlug): string {
+  return `/spaces/${slug}/prototypes`;
 }

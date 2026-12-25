@@ -8,13 +8,18 @@ import { z } from "zod";
 import type {
   CanCreateSpace,
   CloseSession,
+  CreatePrototype,
   CreateSpace,
   ListMySpaces,
   ListSpacesSharedWithMe,
   ResolveSession,
+  ViewSpace,
 } from "../../../application/ports/driving.ts";
 import type { Email } from "../../../domain/email.ts";
-import { SpaceInput } from "../inputs.ts";
+import type { PrototypeId } from "../../../domain/prototype.ts";
+import { parseSpaceSlug, type SpaceSlug } from "../../../domain/space.ts";
+import { PrototypeInput, SpaceInput } from "../inputs.ts";
+import { originAt } from "../pass-addresses.ts";
 import { mayChange } from "../same-origin.ts";
 import { pageHeaders } from "../secure-headers.ts";
 import { signedIn, signOut } from "../session-cookie.ts";
@@ -45,12 +50,17 @@ import {
   PREFERENCES,
   SIGN_IN,
   SIGN_OUT,
+  SPACE,
+  SPACE_PROTOTYPES,
   SPACES,
+  spacePath,
 } from "./routes.ts";
 import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
+import type { Refused } from "./views/parts.tsx";
 import { Problem } from "./views/problem.tsx";
-import { type Refusal, Spaces } from "./views/spaces.tsx";
+import { type PrototypeRefusal, SpacePage } from "./views/space.tsx";
+import { type SpaceRefusal, Spaces } from "./views/spaces.tsx";
 
 // The files the pages load, each under its name.
 export type Assets = ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
@@ -93,6 +103,10 @@ export function pages(deps: {
   readonly createSpace: CreateSpace;
   readonly listMySpaces: ListMySpaces;
   readonly listSpacesSharedWithMe: ListSpacesSharedWithMe;
+  readonly viewSpace: ViewSpace;
+  readonly createPrototype: CreatePrototype;
+  // The domain each prototype has its site at a subdomain of.
+  readonly prototypesDomain: string;
   readonly origin: string;
   readonly assets: Assets;
   // Told each error that a request ends on without an answer of its own.
@@ -138,13 +152,12 @@ export function pages(deps: {
   }
 
   // The spaces of whoever is signed in, those shared with them, and what
-  // just kept them from
-  // creating one, if anything did.
+  // just kept them from creating one, if anything did.
   async function spaces(
     c: Context<Env>,
     set: Frame,
     actor: Email,
-    refused?: { readonly name: string; readonly why: Refusal },
+    refused?: Refused<SpaceRefusal>,
   ) {
     return c.html(
       <Spaces
@@ -152,6 +165,33 @@ export function pages(deps: {
         spaces={await deps.listMySpaces.execute({ actor })}
         shared={await deps.listSpacesSharedWithMe.execute({ actor })}
         mayCreate={deps.canCreateSpace.execute({ actor })}
+        refused={refused}
+      />,
+      refused === undefined ? 200 : STATUS[refused.why],
+    );
+  }
+
+  // What whoever is signed in sees of a space, and what just kept them
+  // from adding a prototype to it, if anything did. The page of an address
+  // with nothing when they see nothing of it.
+  async function space(
+    c: Context<Env>,
+    set: Frame,
+    actor: Email,
+    slug: SpaceSlug,
+    refused?: Refused<PrototypeRefusal>,
+  ) {
+    const viewed = await deps.viewSpace.execute({ actor, space: slug });
+    if (!viewed.ok) return c.notFound();
+    return c.html(
+      <SpacePage
+        frame={set}
+        space={viewed.value.space}
+        owned={viewed.value.owned}
+        prototypes={viewed.value.prototypes}
+        site={(id: PrototypeId) =>
+          `${originAt(deps.origin, `${id}.${deps.prototypesDomain}`)}/`
+        }
         refused={refused}
       />,
       refused === undefined ? 200 : STATUS[refused.why],
@@ -221,11 +261,39 @@ export function pages(deps: {
     if (!input.success) return c.body(null, 400);
     const { name } = input.data;
     const created = await deps.createSpace.execute({ actor: set.actor, name });
-    if (created.ok) return c.redirect(HOME, 303);
+    if (created.ok) return c.redirect(spacePath(created.value.slug), 303);
     if (created.error === "creator-not-allowed") {
       return problem(c, 403, refusedTitle, mayNotCreate);
     }
-    return spaces(c, set, set.actor, { name, why: created.error });
+    return spaces(c, set, set.actor, { sent: name, why: created.error });
+  });
+
+  app.get(SPACE, async (c) => {
+    const set = await frame(c);
+    if (set.actor === undefined) return c.redirect(SIGN_IN, 303);
+    const slug = parseSpaceSlug(c.req.param("slug"));
+    return slug.ok ? space(c, set, set.actor, slug.value) : c.notFound();
+  });
+
+  app.post(SPACE_PROTOTYPES, async (c) => {
+    const set = await frame(c);
+    if (set.actor === undefined) return c.redirect(SIGN_IN, 303);
+    const slug = parseSpaceSlug(c.req.param("slug"));
+    if (!slug.ok) return c.notFound();
+    const input = PrototypeInput.safeParse(await c.req.parseBody());
+    if (!input.success) return c.body(null, 400);
+    const { label } = input.data;
+    const created = await deps.createPrototype.execute({
+      actor: set.actor,
+      space: slug.value,
+      label,
+    });
+    if (created.ok) return c.redirect(spacePath(slug.value), 303);
+    if (created.error === "space-not-found") return c.notFound();
+    return space(c, set, set.actor, slug.value, {
+      sent: label,
+      why: created.error,
+    });
   });
 
   app.post(PREFERENCES, async (c) => {

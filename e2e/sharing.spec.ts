@@ -174,6 +174,11 @@ test("an owner publishes a prototype and shares it; the guest signs in on the wa
   await expect(
     visit.page.getByRole("listitem").filter({ hasText: name }),
   ).toBeVisible();
+
+  // And in it, the prototype, which leads to its site.
+  await visit.page.getByRole("link", { name }).click();
+  await visit.page.getByRole("link", { name: "Hero" }).click();
+  await expect(visit.page).toHaveURL(`${site}/`);
 });
 
 test("the owner, already signed in, opens the prototype without signing in again", async ({

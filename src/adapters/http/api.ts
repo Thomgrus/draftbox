@@ -14,7 +14,7 @@ import { LIMITS } from "../../domain/limits.ts";
 import { type Prototype, parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSpaceSlug, type Space } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
-import { SpaceInput } from "./inputs.ts";
+import { PrototypeInput, SpaceInput } from "./inputs.ts";
 import { mayChange } from "./same-origin.ts";
 import { applicationHeaders } from "./secure-headers.ts";
 import { signedIn, signOut } from "./session-cookie.ts";
@@ -95,7 +95,6 @@ function versionBody(version: PrototypeVersion) {
   };
 }
 
-const PrototypeInput = z.object({ label: z.string() });
 const VersionInput = z.object({
   files: z.array(
     z.object({ path: z.string(), hash: z.string(), size: z.number() }),
@@ -200,13 +199,13 @@ export function httpApi(
   app.get("/spaces/:slug/prototypes", async (c) => {
     const space = parseSpaceSlug(c.req.param("slug"));
     if (!space.ok) return failure("space-not-found");
-    const listed = await deps.listSpacePrototypes.execute({
+    const viewed = await deps.viewSpace.execute({
       actor: c.var.actor,
       space: space.value,
     });
-    return listed.ok
-      ? answer(200, { prototypes: listed.value.map(prototypeBody) })
-      : failure(listed.error);
+    return viewed.ok
+      ? answer(200, { prototypes: viewed.value.prototypes.map(prototypeBody) })
+      : failure(viewed.error);
   });
 
   async function changeAccess(

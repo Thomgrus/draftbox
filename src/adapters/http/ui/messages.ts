@@ -140,3 +140,51 @@ export const backHome = {
   en: "Back to the home page",
   fr: "Retour à l’accueil",
 } satisfies Message;
+
+// A text that is someone's own, the same in every language.
+export const verbatim = (text: string) =>
+  ({ en: text, fr: text }) satisfies Message;
+
+export const allSpaces = {
+  en: "All spaces",
+  fr: "Tous les espaces",
+} satisfies Message;
+
+export const prototypesTitle = {
+  en: "Prototypes",
+  fr: "Prototypes",
+} satisfies Message;
+
+export const noPrototypes = {
+  en: "This space has no prototype yet.",
+  fr: "Cet espace n’a pas encore de prototype.",
+} satisfies Message;
+
+export const addPrototypeTitle = {
+  en: "Add a prototype",
+  fr: "Ajouter un prototype",
+} satisfies Message;
+
+export const prototypeLabel = { en: "Label", fr: "Libellé" } satisfies Message;
+
+export const addPrototype = {
+  en: "Add the prototype",
+  fr: "Ajouter le prototype",
+} satisfies Message;
+
+export const invalidPrototypeLabel = (longest: number) =>
+  ({
+    en: `Enter a label of 1 to ${longest} characters, without control characters such as tabs or line breaks.`,
+    fr: `Saisissez un libellé de 1 à ${longest} caractères, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.`,
+  }) satisfies Message;
+
+export const tooManyPrototypes = (most: number) =>
+  ({
+    en: `This space already holds ${most} prototypes, the most one may.`,
+    fr: `Cet espace contient déjà ${most} prototypes, le maximum autorisé.`,
+  }) satisfies Message;
+
+export const prototypeNotAdded = {
+  en: "The prototype could not be added. Try again.",
+  fr: "Le prototype n’a pas pu être ajouté. Réessayez.",
+} satisfies Message;

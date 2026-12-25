@@ -69,16 +69,24 @@ export interface CreatePrototype {
   >;
 }
 
-// The prototypes of space the actor can view, newest first and by id when
-// created at the same instant: all of them for a member of the space,
-// otherwise only those shared with the actor. A missing
-// space and a space where the actor can view nothing both read as
+// What the actor sees of a space.
+type SpaceView = {
+  readonly space: Space;
+  // Whether the actor owns the space, and so manages it.
+  readonly owned: boolean;
+  // Those the actor can view, newest first and by id when created at the
+  // same instant: all of them for a member of the space, otherwise only
+  // those shared with the actor.
+  readonly prototypes: readonly Prototype[];
+};
+
+// A missing space and a space where the actor can view nothing both read as
 // space-not-found, unless the actor is a member of a space with no prototype.
-export interface ListSpacePrototypes {
+export interface ViewSpace {
   execute(query: {
     readonly actor: Email;
     readonly space: SpaceSlug;
-  }): Promise<Result<readonly Prototype[], "space-not-found">>;
+  }): Promise<Result<SpaceView, "space-not-found">>;
 }
 
 // The actor, the owner of the prototype's space, describes the files of a new

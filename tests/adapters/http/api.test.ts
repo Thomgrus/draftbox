@@ -4,10 +4,10 @@ import { createPrototype } from "../../../src/application/create-prototype.ts";
 import { createSpace } from "../../../src/application/create-space.ts";
 import { grantAccess } from "../../../src/application/grant-access.ts";
 import { listMySpaces } from "../../../src/application/list-my-spaces.ts";
-import { listSpacePrototypes } from "../../../src/application/list-space-prototypes.ts";
 import { prepareVersion } from "../../../src/application/prepare-version.ts";
 import { publishVersion } from "../../../src/application/publish-version.ts";
 import { revokeAccess } from "../../../src/application/revoke-access.ts";
+import { viewSpace } from "../../../src/application/view-space.ts";
 import { parsePrototypeId } from "../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../src/domain/space.ts";
 import { inMemoryStore } from "../../application/in-memory-store.ts";
@@ -62,7 +62,7 @@ function setup(overrides: Overrides = {}) {
     }),
     listMySpaces: listMySpaces(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
-    listSpacePrototypes: listSpacePrototypes(store),
+    viewSpace: viewSpace(store),
     grantAccess: grantAccess(store),
     revokeAccess: revokeAccess(store),
     prepareVersion: prepareVersion(store),
@@ -424,7 +424,11 @@ const accepting: Overrides = {
       throw new Error("asked");
     },
   },
-  listSpacePrototypes: { execute: async () => ({ ok: true, value: [] }) },
+  viewSpace: {
+    execute: async () => {
+      throw new Error("asked");
+    },
+  },
   prepareVersion: { execute: async () => ({ ok: true, value: [] }) },
   publishVersion: {
     execute: async () => {
