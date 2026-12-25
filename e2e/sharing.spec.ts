@@ -148,9 +148,12 @@ test("someone signs in with the identity provider, and out", async ({
 test("an owner publishes a prototype and shares it; the guest signs in on the way and browses it", async ({
   page,
   browser,
+  browserName,
 }) => {
+  // Each browser shares a space with the same guest: told apart by name.
+  const name = `Landing in ${browserName}`;
   await signIn(page, OWNER);
-  const { space, site } = await publish(page.context(), "Landing");
+  const { space, site } = await publish(page.context(), name);
   await api(page.context()).share(space, "guest@example.com");
 
   const visit = await visitor(browser, `${site}/`, "guest@example.com");
@@ -161,6 +164,16 @@ test("an owner publishes a prototype and shares it; the guest signs in on the wa
   await visit.page.getByRole("link", { name: "Pricing" }).click();
   await expect(visit.page).toHaveURL(`${site}/pricing/`);
   await expect(visit.page.locator("h1")).toHaveText("Pricing");
+
+  // At the application, the guest finds the space among those shared
+  // with them.
+  await visit.page.goto(`${APP}/`);
+  await expect(
+    visit.page.getByRole("heading", { name: "Shared with me" }),
+  ).toBeVisible();
+  await expect(
+    visit.page.getByRole("listitem").filter({ hasText: name }),
+  ).toBeVisible();
 });
 
 test("the owner, already signed in, opens the prototype without signing in again", async ({

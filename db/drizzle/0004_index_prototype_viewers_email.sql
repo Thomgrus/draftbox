@@ -1,0 +1,1 @@
+CREATE INDEX "prototype_viewers_email" ON "prototype_viewers" USING btree ("email");

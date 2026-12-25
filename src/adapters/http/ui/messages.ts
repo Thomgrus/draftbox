@@ -34,6 +34,11 @@ export const mySpaces = {
   fr: "Mes espaces",
 } satisfies Message;
 
+export const sharedWithMe = {
+  en: "Shared with me",
+  fr: "Partagés avec moi",
+} satisfies Message;
+
 export const noSpaces = {
   en: "You have no space yet.",
   fr: "Vous n’avez pas encore d’espace.",

@@ -1,4 +1,4 @@
-import { eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, ne, or } from "drizzle-orm";
 import type { SpaceAccessRepository } from "../../application/ports/driven.ts";
 import type { SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
@@ -102,6 +102,26 @@ export function postgresSpaceAccessRepository(
           row.ownerEmail === email ? "owner" : "viewer",
         ]),
       );
+    },
+    async sharedWith(email) {
+      const viewed = database
+        .select({ slug: spaceViewers.spaceSlug })
+        .from(spaceViewers)
+        .where(eq(spaceViewers.email, email));
+      const shared = database
+        .select({ slug: prototypeViewers.spaceSlug })
+        .from(prototypeViewers)
+        .where(eq(prototypeViewers.email, email));
+      const found = await database
+        .select({ slug: spaces.slug })
+        .from(spaces)
+        .where(
+          and(
+            ne(spaces.ownerEmail, email),
+            or(inArray(spaces.slug, viewed), inArray(spaces.slug, shared)),
+          ),
+        );
+      return new Set(found.map((row) => stored(parseSpaceSlug(row.slug))));
     },
   };
 }

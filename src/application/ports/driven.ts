@@ -56,6 +56,9 @@ export interface SpaceAccessRepository {
   // The role email holds on each space it is a member of. Prototype shares are
   // not listed.
   rolesOf(email: Email): Promise<ReadonlyMap<SpaceSlug, Role>>;
+  // The spaces email does not own and is among the viewers of, or of one of
+  // their prototypes.
+  sharedWith(email: Email): Promise<ReadonlySet<SpaceSlug>>;
 }
 
 export interface PrototypeRepository {

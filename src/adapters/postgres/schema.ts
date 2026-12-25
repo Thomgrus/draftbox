@@ -85,6 +85,7 @@ export const prototypeViewers = pgTable(
     }),
     check("prototype_viewers_email_present", sql`${table.email} <> ''`),
     index("prototype_viewers_space_slug").on(table.spaceSlug),
+    index("prototype_viewers_email").on(table.email),
   ],
 );
 

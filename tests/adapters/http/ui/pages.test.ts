@@ -3,6 +3,9 @@ import { pages } from "../../../../src/adapters/http/ui/pages.tsx";
 import { canCreateSpace } from "../../../../src/application/can-create-space.ts";
 import { createSpace } from "../../../../src/application/create-space.ts";
 import { listMySpaces } from "../../../../src/application/list-my-spaces.ts";
+import { listSpacesSharedWithMe } from "../../../../src/application/list-spaces-shared-with-me.ts";
+import { grant } from "../../../../src/domain/access.ts";
+import { parseEmail } from "../../../../src/domain/email.ts";
 import { parseSpaceSlug } from "../../../../src/domain/space.ts";
 import { inMemoryStore } from "../../../application/in-memory-store.ts";
 import { signIn } from "../../../signed-in.ts";
@@ -56,6 +59,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     canCreateSpace: canCreateSpace({ creators }),
     createSpace: createSpace({ ...store, ids, clock, creators }),
     listMySpaces: listMySpaces(store),
+    listSpacesSharedWithMe: listSpacesSharedWithMe(store),
     origin: ORIGIN,
     assets: ASSETS,
     report: (error) => reported.push(error),
@@ -91,7 +95,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
       body: await response.text(),
     };
   }
-  return { ask, reported, session };
+  return { ask, reported, session, store };
 }
 
 const FRENCH = { accept: "fr-CA,fr;q=0.9,en;q=0.8" };
@@ -246,6 +250,32 @@ describe("the spaces of who is signed in", () => {
       '<li><strong>Two</strong><time datetime="2026-03-06T23:30:00.000Z">Créé le 6 mars 2026</time></li>',
     );
     expect(other.body).toContain("You have no space yet.");
+  });
+
+  test("are listed apart when they are someone else's and were shared, in both languages", async () => {
+    const { ask, store } = setup();
+    await ask("/spaces", {
+      method: "POST",
+      as: owner,
+      form: { name: "Clients" },
+    });
+    await store.access.update(unwrap(parseSpaceSlug("space1xxxxxx")), (now) =>
+      grant(now, unwrap(parseEmail(owner)), unwrap(parseEmail(outsider)), {
+        scope: "space",
+      }),
+    );
+
+    const english = await ask("/", { as: outsider });
+    const french = await ask("/", { as: outsider, ...FRENCH });
+    const theirs = await ask("/", { as: owner });
+
+    expect(english.body).toContain(
+      '<p class="none">You have no space yet.</p></section><section><h2>Shared with me</h2><ul class="list"><li><strong>Clients</strong><time datetime="2026-03-05T23:30:00.000Z">Created on March 5, 2026</time></li></ul></section></main>',
+    );
+    expect(french.body).toContain(
+      '<section><h2>Partagés avec moi</h2><ul class="list"><li><strong>Clients</strong><time datetime="2026-03-05T23:30:00.000Z">Créé le 5 mars 2026</time></li></ul></section></main>',
+    );
+    expect(theirs.body).not.toContain("Shared with me");
   });
 
   test("cannot be created by who may not, who is shown no form for it", async () => {

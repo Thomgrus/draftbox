@@ -43,6 +43,12 @@ export interface ListMySpaces {
   execute(query: { readonly actor: Email }): Promise<readonly Space[]>;
 }
 
+// The spaces the actor does not own and was let into, whole or for one of
+// their prototypes: newest first, then by slug.
+export interface ListSpacesSharedWithMe {
+  execute(query: { readonly actor: Email }): Promise<readonly Space[]>;
+}
+
 // The actor, the owner of space, adds a prototype to it. The prototype has
 // nothing to show yet. A missing space and an actor who does not own the space
 // both read as space-not-found, so a non-owner cannot probe what exists.

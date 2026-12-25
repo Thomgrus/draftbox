@@ -274,5 +274,62 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
         new Map([[landing.slug, "owner"]]),
       );
     });
+
+    test("lists the spaces shared with someone, whole or for one prototype, and no other", async () => {
+      const store = await open();
+      const shared = space("b1b2c3d4e5f6", "Shared with a prototype only");
+      const unrelated = space("c1b2c3d4e5f6", "Unrelated");
+      await store.spaces.insert(landing, owner, always);
+      await store.spaces.insert(clients, guest, always);
+      await store.spaces.insert(shared, guest, always);
+      await store.spaces.insert(unrelated, guest, always);
+      await store.prototypes.insert({ ...hero, spaceId: shared.slug }, always);
+      await store.prototypes.insert(portal, always);
+      await store.access.update(
+        clients.slug,
+        to({
+          owner: guest,
+          viewers: new Set([owner, viewer]),
+          prototypeViewers: new Map([[portal.id, new Set([owner])]]),
+        }),
+      );
+      await store.access.update(
+        shared.slug,
+        to({
+          owner: guest,
+          viewers: new Set(),
+          prototypeViewers: new Map([[hero.id, new Set([owner])]]),
+        }),
+      );
+
+      expect(await store.access.sharedWith(owner)).toEqual(
+        new Set([clients.slug, shared.slug]),
+      );
+      expect(await store.access.sharedWith(viewer)).toEqual(
+        new Set([clients.slug]),
+      );
+      expect(await store.access.sharedWith(guest)).toEqual(new Set());
+    });
+
+    test("does not list a space as shared with its owner, even one whose viewers name them", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner, always);
+      await store.spaces.insert(clients, owner, always);
+      await store.prototypes.insert(hero, always);
+      await store.access.update(
+        landing.slug,
+        to({
+          owner,
+          viewers: new Set(),
+          prototypeViewers: new Map([[hero.id, new Set([owner])]]),
+        }),
+      );
+      await store.access.update(
+        clients.slug,
+        to({ owner, viewers: new Set([owner]), prototypeViewers: new Map() }),
+      );
+
+      expect(await store.access.sharedWith(owner)).toEqual(new Set());
+    });
   });
 }

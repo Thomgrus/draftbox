@@ -1,3 +1,4 @@
+import { newestFirst } from "../domain/space.ts";
 import type { SpaceAccessRepository, SpaceRepository } from "./ports/driven.ts";
 import type { ListMySpaces } from "./ports/driving.ts";
 
@@ -11,12 +12,7 @@ export function listMySpaces(deps: {
       const owned = [...roles]
         .filter(([, role]) => role === "owner")
         .map(([slug]) => slug);
-      const spaces = await deps.spaces.findBySlugs(owned);
-      return spaces.toSorted(
-        (a, b) =>
-          b.createdAt.getTime() - a.createdAt.getTime() ||
-          a.slug.localeCompare(b.slug),
-      );
+      return newestFirst(await deps.spaces.findBySlugs(owned));
     },
   };
 }
