@@ -3,6 +3,10 @@ import { afterAll, describe, expect, inject, test, vi } from "vitest";
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import { StoredDataError } from "../../../src/adapters/postgres/row.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
+import {
+  parsePrototypeSessionId,
+  parseSessionId,
+} from "../../../src/domain/session.ts";
 import { parseManifest } from "../../../src/domain/version.ts";
 import { passRepositoryContract } from "../../contracts/pass-repository.ts";
 import { prototypeRepositoryContract } from "../../contracts/prototype-repository.ts";
@@ -219,6 +223,31 @@ describe("Postgres store", () => {
 
     expect(ended).toEqual([true, { ok: false, error: "prototype-id-taken" }]);
     expect(await store.prototypes.findById(hero.id)).toBeUndefined();
+  });
+
+  test("opens no prototype session at a prototype whose deletion is under way", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    const visit = unwrap(parseSessionId("a".repeat(64)));
+    const arrival = unwrap(parsePrototypeSessionId("b".repeat(64)));
+    await store.sessions.insert(visit, {
+      email: viewer,
+      openedAt: first.createdAt,
+      lastSeenAt: first.createdAt,
+    });
+
+    const ended = await crossing<unknown>(writesTo("deleted_prototypes"), [
+      () => store.prototypes.delete(hero.id, () => first.createdAt),
+      () =>
+        store.prototypeSessions.insert(arrival, {
+          sessionId: visit,
+          prototypeId: hero.id,
+        }),
+    ]);
+
+    expect(ended).toEqual([true, { ok: false, error: "prototype-not-found" }]);
+    expect(await store.prototypeSessions.find(arrival)).toBeUndefined();
   });
 
   test("writes down the instant of a deletion, asked for once it holds the prototype", async () => {
