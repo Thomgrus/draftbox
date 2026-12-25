@@ -1,4 +1,3 @@
-import type { Email } from "../../../domain/email.ts";
 import type { Language } from "./preferences.ts";
 
 // One thing a page says, in each language.
@@ -28,11 +27,69 @@ export const pitchDetail = {
   fr: "Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez.",
 } satisfies Message;
 
-export const signedInAs = (email: Email) =>
+export const spacesTitle = { en: "Spaces", fr: "Espaces" } satisfies Message;
+
+export const mySpaces = {
+  en: "My spaces",
+  fr: "Mes espaces",
+} satisfies Message;
+
+export const noSpaces = {
+  en: "You have no space yet.",
+  fr: "Vous n’avez pas encore d’espace.",
+} satisfies Message;
+
+// day is a day as the language the message is read in writes it.
+export const createdOn = (day: string) =>
   ({
-    en: `You are signed in as ${email}.`,
-    fr: `Votre session est ouverte en tant que ${email}.`,
+    en: `Created on ${day}`,
+    fr: `Créé le ${day}`,
   }) satisfies Message;
+
+export const createSpaceTitle = {
+  en: "Create a space",
+  fr: "Créer un espace",
+} satisfies Message;
+
+export const spaceName = { en: "Name", fr: "Nom" } satisfies Message;
+
+export const createSpace = {
+  en: "Create the space",
+  fr: "Créer l’espace",
+} satisfies Message;
+
+export const errorIn = (title: Message) =>
+  ({
+    en: `Error: ${title.en}`,
+    fr: `Erreur : ${title.fr}`,
+  }) satisfies Message;
+
+export const problemTitle = {
+  en: "There is a problem",
+  fr: "Il y a un problème",
+} satisfies Message;
+
+export const invalidSpaceName = (longest: number) =>
+  ({
+    en: `Enter a name of ${longest} characters at most.`,
+    fr: `Saisissez un nom de ${longest} caractères au plus.`,
+  }) satisfies Message;
+
+export const tooManySpaces = (most: number) =>
+  ({
+    en: `You already own ${most} spaces, the most one may.`,
+    fr: `Vous possédez déjà ${most} espaces, le maximum autorisé.`,
+  }) satisfies Message;
+
+export const spaceNotCreated = {
+  en: "The space could not be created. Try again.",
+  fr: "L’espace n’a pas pu être créé. Réessayez.",
+} satisfies Message;
+
+export const mayNotCreate = {
+  en: "You may not create spaces here.",
+  fr: "Vous ne pouvez pas créer d’espace ici.",
+} satisfies Message;
 
 export const language = { en: "Language", fr: "Langue" } satisfies Message;
 

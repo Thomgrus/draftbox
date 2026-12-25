@@ -1,0 +1,24 @@
+// The status an answer has when a use case refuses with each of its errors,
+// whether the answer is JSON or a page.
+export const STATUS = {
+  "creator-not-allowed": 403,
+  "space-not-found": 404,
+  "prototype-not-found": 404,
+  "too-many-spaces": 409,
+  "too-many-prototypes": 409,
+  "too-many-grants": 409,
+  "files-missing": 409,
+  "invalid-space-name": 422,
+  "invalid-prototype-label": 422,
+  "invalid-prototype-file-path": 422,
+  "invalid-content-hash": 422,
+  "invalid-file-size": 422,
+  "duplicate-file-path": 422,
+  "missing-entry-page": 422,
+  "too-many-files": 422,
+  "file-too-large": 422,
+  "version-too-large": 422,
+  // A generated id that was already taken: asking again draws another.
+  "slug-taken": 503,
+  "prototype-id-taken": 503,
+} as const;

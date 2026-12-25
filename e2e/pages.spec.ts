@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { APP } from "../playwright.config.ts";
+import { prove } from "./identity.ts";
 
 // Where the pages of the application complained in the console, of a file
 // one could not load or of a rule of its own it broke: nowhere, on a page
@@ -43,6 +44,30 @@ for (const colorScheme of ["light", "dark"] as const) {
         // at its own address.
         expect(missing?.status()).toBe(404);
         expect(heard.filter((at) => at !== `${APP}/nowhere`)).toEqual([]);
+      });
+
+      test("the page of the spaces can be used by everyone, also when it tells of a name it did not take", async ({
+        page,
+      }) => {
+        const heard = complaints(page);
+        await page.goto("/sign-in");
+        await prove(page, "owner@example.com");
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expectAccessible(page);
+
+        // Spaces alone pass what the browser asks of the field, and are
+        // no name.
+        await page.getByRole("textbox").fill("   ");
+        await page.getByRole("textbox").press("Enter");
+
+        await expect(page).toHaveTitle(/^Err(o|eu)r/);
+        await expect(page.getByRole("textbox")).toHaveAttribute(
+          "aria-invalid",
+          "true",
+        );
+        await expectAccessible(page);
+        // The page is told of at its own address for the status it has.
+        expect(heard.filter((at) => at !== `${APP}/spaces`)).toEqual([]);
       });
     });
   }
@@ -95,27 +120,45 @@ test.describe("someone whose browser prefers French", () => {
   });
 });
 
-test("someone signs in from the home page, sees who they are, and signs out", async ({
+test("someone signs in from the home page, creates a space, finds it listed, and signs out", async ({
   page,
+  browserName,
 }) => {
   const heard = complaints(page);
+  const name = `Pitch for ${browserName}`;
   await page.goto("/");
 
   await page.getByRole("link", { name: "Sign in" }).click();
-  await page.locator('input[name="login"]').fill("owner@example.com");
-  await page.locator('input[name="password"]').fill("any");
-  await page.getByRole("button", { name: "Sign-in" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await prove(page, "owner@example.com");
+
+  await expect(page).toHaveURL(`${APP}/`);
+  await expect(page.getByRole("heading", { name: "My spaces" })).toBeVisible();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: name }),
+  ).toHaveCount(0);
+
+  await page.getByRole("textbox", { name: "Name" }).fill(name);
+  await page.getByRole("button", { name: "Create the space" }).click();
 
   await expect(page).toHaveURL(`${APP}/`);
   await expect(
-    page.getByText("You are signed in as owner@example.com."),
-  ).toBeVisible();
-  await expectAccessible(page);
+    page.getByRole("listitem").filter({ hasText: name }),
+  ).toContainText("Created on");
 
   await page.getByRole("button", { name: "Sign out" }).click();
 
   await expect(page).toHaveURL(`${APP}/`);
   await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
   expect(heard).toEqual([]);
+});
+
+test("someone who may not create spaces is offered no way to", async ({
+  page,
+}) => {
+  await page.goto("/sign-in");
+  await prove(page, "guest@example.com");
+
+  await expect(page.getByRole("heading", { name: "My spaces" })).toBeVisible();
+  await expect(page.getByText("You have no space yet.")).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
 });
