@@ -10,14 +10,18 @@ import type {
   CloseSession,
   CreatePrototype,
   CreateSpace,
+  GrantAccess,
   ListMySpaces,
+  ListSpaceAccess,
   ListSpacesSharedWithMe,
   ResolveSession,
+  RevokeAccess,
   ViewSpace,
 } from "../../../application/ports/driving.ts";
-import type { Email } from "../../../domain/email.ts";
+import { type Email, parseEmail } from "../../../domain/email.ts";
 import type { PrototypeId } from "../../../domain/prototype.ts";
 import { parseSpaceSlug, type SpaceSlug } from "../../../domain/space.ts";
+import { prototypeTarget, WHOLE_SPACE } from "../access-targets.ts";
 import { PrototypeInput, SpaceInput } from "../inputs.ts";
 import { pageAt, pagePathOf } from "../page-path.ts";
 import { originAt } from "../pass-addresses.ts";
@@ -51,11 +55,15 @@ import {
   PREFERENCES,
   SIGN_OUT,
   SPACE,
+  SPACE_ACCESS,
+  SPACE_ACCESS_REMOVAL,
   SPACE_PROTOTYPES,
   SPACES,
   signInFor,
+  spaceAccessPath,
   spacePath,
 } from "./routes.ts";
+import { AccessPage, type AccessRefusal } from "./views/access.tsx";
 import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
 import type { Refused } from "./views/parts.tsx";
@@ -93,6 +101,16 @@ function versionOf(assets: Assets): string {
   return createHash("sha256").update(told).digest("hex").slice(0, 16);
 }
 
+// Who to let into a space.
+const AccessInput = z.object({ email: z.string() });
+
+// Whose access to take back: to the whole space, unless prototype tells
+// one.
+const RemovalInput = z.object({
+  email: z.string(),
+  prototype: z.string().optional(),
+});
+
 type Env = { Variables: LanguageVariables };
 
 // The pages of the application, as a function from a request to its
@@ -106,6 +124,9 @@ export function pages(deps: {
   readonly listSpacesSharedWithMe: ListSpacesSharedWithMe;
   readonly viewSpace: ViewSpace;
   readonly createPrototype: CreatePrototype;
+  readonly listSpaceAccess: ListSpaceAccess;
+  readonly grantAccess: GrantAccess;
+  readonly revokeAccess: RevokeAccess;
   // The domain each prototype has its site at a subdomain of.
   readonly prototypesDomain: string;
   readonly origin: string;
@@ -196,6 +217,33 @@ export function pages(deps: {
         refused={refused}
       />,
       refused === undefined ? 200 : STATUS[refused.why],
+    );
+  }
+
+  // Who the owner of a space let into it, and what just kept them from
+  // letting someone in, if anything did. The page of an address with
+  // nothing for anyone else.
+  async function access(
+    c: Context<Env>,
+    set: Frame,
+    actor: Email,
+    slug: SpaceSlug,
+    refused?: Refused<AccessRefusal>,
+  ) {
+    const listed = await deps.listSpaceAccess.execute({ actor, space: slug });
+    if (!listed.ok) return c.notFound();
+    return c.html(
+      <AccessPage
+        frame={set}
+        space={listed.value.space}
+        viewers={listed.value.viewers}
+        shares={listed.value.shares}
+        refused={refused}
+      />,
+      // The owner's own address is no address to let in.
+      refused === undefined
+        ? 200
+        : STATUS[refused.why === "own-address" ? "invalid-email" : refused.why],
     );
   }
 
@@ -300,6 +348,69 @@ export function pages(deps: {
       sent: label,
       why: created.error,
     });
+  });
+
+  app.get(SPACE_ACCESS, async (c) => {
+    const set = await frame(c);
+    const slug = parseSpaceSlug(c.req.param("slug"));
+    if (!slug.ok) return c.notFound();
+    return set.actor === undefined
+      ? c.redirect(signInFor(set.path), 303)
+      : access(c, set, set.actor, slug.value);
+  });
+
+  app.post(SPACE_ACCESS, async (c) => {
+    const set = await frame(c);
+    const slug = parseSpaceSlug(c.req.param("slug"));
+    if (!slug.ok) return c.notFound();
+    const page = spaceAccessPath(slug.value);
+    if (set.actor === undefined) return c.redirect(signInFor(page), 303);
+    const input = AccessInput.safeParse(await c.req.parseBody());
+    if (!input.success) return c.body(null, 400);
+    const sent = input.data.email;
+    const email = parseEmail(sent);
+    if (!email.ok) {
+      return access(c, set, set.actor, slug.value, { sent, why: email.error });
+    }
+    // Letting the owner in changes nothing, and would be told as done.
+    if (email.value === set.actor) {
+      return access(c, set, set.actor, slug.value, {
+        sent,
+        why: "own-address",
+      });
+    }
+    const granted = await deps.grantAccess.execute({
+      actor: set.actor,
+      space: slug.value,
+      email: email.value,
+      target: WHOLE_SPACE,
+    });
+    if (granted.ok) return c.redirect(page, 303);
+    if (granted.error === "space-not-found") return c.notFound();
+    return access(c, set, set.actor, slug.value, { sent, why: granted.error });
+  });
+
+  app.post(SPACE_ACCESS_REMOVAL, async (c) => {
+    const set = await frame(c);
+    const slug = parseSpaceSlug(c.req.param("slug"));
+    if (!slug.ok) return c.notFound();
+    const page = spaceAccessPath(slug.value);
+    if (set.actor === undefined) return c.redirect(signInFor(page), 303);
+    const input = RemovalInput.safeParse(await c.req.parseBody());
+    if (!input.success) return c.body(null, 400);
+    const email = parseEmail(input.data.email);
+    // The whole space when the form names no prototype.
+    const { prototype } = input.data;
+    const target =
+      prototype === undefined ? WHOLE_SPACE : prototypeTarget(prototype);
+    if (!email.ok || target === undefined) return c.body(null, 400);
+    const revoked = await deps.revokeAccess.execute({
+      actor: set.actor,
+      space: slug.value,
+      email: email.value,
+      target,
+    });
+    return revoked.ok ? c.redirect(page, 303) : c.notFound();
   });
 
   app.post(PREFERENCES, async (c) => {

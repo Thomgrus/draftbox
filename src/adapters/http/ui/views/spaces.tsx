@@ -84,6 +84,7 @@ export function Spaces(props: {
           action={SPACES}
           field="name"
           label={spaceName}
+          type="text"
           longest={LIMITS.spaceNameLength}
           button={createSpace}
           refused={

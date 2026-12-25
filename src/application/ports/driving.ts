@@ -179,6 +179,30 @@ export interface RevokeAccess {
   execute(command: AccessCommand): Promise<Result<void, "space-not-found">>;
 }
 
+// Who the owner of a space let into it.
+type SpaceAccessView = {
+  readonly space: Space;
+  // Those who view the whole space, in the order of their characters.
+  readonly viewers: readonly Email[];
+  // Each prototype of the space that was shared on its own, newest first
+  // and by id when created at the same instant, with those it was shared
+  // with, in the order of their characters.
+  readonly shares: readonly {
+    readonly prototype: Prototype;
+    readonly viewers: readonly Email[];
+  }[];
+};
+
+// For the owner of space. A missing space and an actor who does not own the
+// space both read as space-not-found, so a non-owner cannot probe what
+// exists.
+export interface ListSpaceAccess {
+  execute(query: {
+    readonly actor: Email;
+    readonly space: SpaceSlug;
+  }): Promise<Result<SpaceAccessView, "space-not-found">>;
+}
+
 // Begins a sign-in: where the browser goes for someone to prove who they
 // are, and the transaction it keeps until it comes back.
 export interface BeginSignIn {

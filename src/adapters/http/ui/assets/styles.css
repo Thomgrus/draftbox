@@ -208,6 +208,7 @@
   .list li {
     display: flex;
     flex-wrap: wrap;
+    align-items: baseline;
     justify-content: space-between;
     gap: 0.25rem 1rem;
     padding: 0.75rem 1rem;
@@ -225,6 +226,36 @@
   }
 
   .list a {
+    font-weight: 700;
+  }
+
+  .list form {
+    margin: 0;
+  }
+
+  .list span {
+    overflow-wrap: anywhere;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 1.25rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .tabs a {
+    padding: 0.4rem 0;
+    border-bottom: 2px solid transparent;
+    color: var(--soft);
+    font-weight: 550;
+    text-decoration: none;
+  }
+
+  /* The page being read is told by more than its colour. */
+  .tabs a[aria-current="page"] {
+    border-bottom-color: var(--brand);
+    color: var(--ink);
     font-weight: 700;
   }
 

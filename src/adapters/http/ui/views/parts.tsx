@@ -1,5 +1,14 @@
-import { createdOn, type Message, problemTitle } from "../messages.ts";
+import type { SpaceSlug } from "../../../../domain/space.ts";
+import {
+  accessTitle,
+  createdOn,
+  type Message,
+  problemTitle,
+  prototypesTitle,
+  spaceSections,
+} from "../messages.ts";
 import type { Language } from "../preferences.ts";
+import { spaceAccessPath, spacePath } from "../routes.ts";
 
 // The day of a date, as language writes it. The same day wherever the page
 // is read: the one it is at the meridian of Greenwich.
@@ -70,6 +79,8 @@ export function FieldForm(props: {
   readonly action: string;
   readonly field: string;
   readonly label: Message;
+  // What the browser takes the field to hold.
+  readonly type: "text" | "email";
   readonly longest: number;
   readonly button: Message;
   // What the field was sent when the form was just refused, and whether
@@ -87,7 +98,7 @@ export function FieldForm(props: {
         <input
           id={field}
           name={field}
-          type="text"
+          type={props.type}
           required
           maxlength={props.longest}
           autocomplete="off"
@@ -100,5 +111,27 @@ export function FieldForm(props: {
         </button>
       </form>
     </section>
+  );
+}
+
+// The pages of a space, for its owner, with the one being read marked.
+export function SpaceTabs(props: {
+  readonly language: Language;
+  readonly space: SpaceSlug;
+  readonly current: "prototypes" | "access";
+}) {
+  const { language, current } = props;
+  const tabs = [
+    { tab: "prototypes", href: spacePath(props.space), name: prototypesTitle },
+    { tab: "access", href: spaceAccessPath(props.space), name: accessTitle },
+  ] as const;
+  return (
+    <nav class="tabs" aria-label={spaceSections[language]}>
+      {tabs.map(({ tab, href, name }) => (
+        <a href={href} aria-current={tab === current ? "page" : undefined}>
+          {name[language]}
+        </a>
+      ))}
+    </nav>
   );
 }

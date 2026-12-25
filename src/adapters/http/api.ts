@@ -14,6 +14,7 @@ import { LIMITS } from "../../domain/limits.ts";
 import { type Prototype, parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSpaceSlug, type Space } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
+import { prototypeTarget, WHOLE_SPACE } from "./access-targets.ts";
 import { PrototypeInput, SpaceInput } from "./inputs.ts";
 import { mayChange } from "./same-origin.ts";
 import { applicationHeaders } from "./secure-headers.ts";
@@ -217,7 +218,7 @@ export function httpApi(
     const space = parseSpaceSlug(path.slug);
     if (!space.ok || target === undefined) return failure("space-not-found");
     const email = parseEmail(path.email);
-    if (!email.ok) return problem(422, email.error);
+    if (!email.ok) return problem(STATUS[email.error], email.error);
     const changed = await useCase.execute({
       actor,
       space: space.value,
@@ -227,14 +228,6 @@ export function httpApi(
     return changed.ok ? done() : failure(changed.error);
   }
 
-  function prototypeTarget(id: string): AccessTarget | undefined {
-    const prototypeId = parsePrototypeId(id);
-    return prototypeId.ok
-      ? { scope: "prototype", prototypeId: prototypeId.value }
-      : undefined;
-  }
-
-  const WHOLE_SPACE: AccessTarget = { scope: "space" };
   const SPACE_VIEWER = "/spaces/:slug/viewers/:email";
   const PROTOTYPE_VIEWER = "/spaces/:slug/prototypes/:id/viewers/:email";
 

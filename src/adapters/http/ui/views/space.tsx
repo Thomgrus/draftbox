@@ -17,7 +17,13 @@ import {
 } from "../messages.ts";
 import { HOME, spacePrototypesPath } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
-import { FieldForm, Listing, RefusalSummary, type Refused } from "./parts.tsx";
+import {
+  FieldForm,
+  Listing,
+  RefusalSummary,
+  type Refused,
+  SpaceTabs,
+} from "./parts.tsx";
 
 // Why a prototype was not added, for the owner of the space.
 export type PrototypeRefusal =
@@ -60,6 +66,13 @@ export function SpacePage(props: {
         {say(allSpaces)}
       </a>
       <h1>{space.name}</h1>
+      {props.owned ? (
+        <SpaceTabs
+          language={language}
+          space={space.slug}
+          current="prototypes"
+        />
+      ) : null}
       <section>
         <h2>{say(prototypesTitle)}</h2>
         {prototypes.length === 0 ? (
@@ -82,6 +95,7 @@ export function SpacePage(props: {
           action={spacePrototypesPath(space.slug)}
           field="label"
           label={prototypeLabel}
+          type="text"
           longest={LIMITS.prototypeLabelLength}
           button={addPrototype}
           refused={

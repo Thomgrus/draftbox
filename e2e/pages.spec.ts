@@ -84,9 +84,33 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(page).toHaveTitle(/^Err(o|eu)r/);
         await expect(page.getByRole("region")).toBeFocused();
         await expectAccessible(page);
+
+        // The page of who was let into the space, which a browser lets
+        // send an address the application does not take.
+        await page.getByRole("link", { name: /^Acc(ess|ès)$/ }).click();
+        await expect(page).toHaveURL(/\/access$/);
+        await expectAccessible(page);
+        await page.getByRole("textbox").fill("guest@example");
+        await page.getByRole("textbox").press("Enter");
+
+        await expect(page).toHaveTitle(/^Err(o|eu)r/);
+        await expect(page.getByRole("region")).toBeFocused();
+        await expect(page.getByRole("textbox")).toHaveAttribute(
+          "aria-invalid",
+          "true",
+        );
+        await expectAccessible(page);
+
+        await page.getByRole("textbox").fill("guest@example.com");
+        await page.getByRole("textbox").press("Enter");
+
+        await expect(
+          page.getByRole("button", { name: /guest@example\.com/ }),
+        ).toBeVisible();
+        await expectAccessible(page);
         // A form that is refused is told of at the address it was sent to,
         // for the status of its answer, and nothing else is.
-        const refused = /\/spaces(\/[a-z0-9]{12}\/prototypes)?$/;
+        const refused = /\/spaces(\/[a-z0-9]{12}\/(prototypes|access))?$/;
         expect(heard.filter((at) => !refused.test(at))).toEqual([]);
       });
     });

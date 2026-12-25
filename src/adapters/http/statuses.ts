@@ -31,6 +31,7 @@ type ErrorOf<Port> = Port extends {
 export type UseCaseError = ErrorOf<UseCases[keyof UseCases]>;
 
 // The status an answer has when a use case refuses with each of its errors,
+// or when an address it was to be given is no e-mail address,
 // whether the answer is JSON or a page.
 export const STATUS = {
   "creator-not-allowed": 403,
@@ -40,6 +41,7 @@ export const STATUS = {
   "too-many-prototypes": 409,
   "too-many-grants": 409,
   "files-missing": 409,
+  "invalid-email": 422,
   "invalid-space-name": 422,
   "invalid-prototype-label": 422,
   "invalid-prototype-file-path": 422,
@@ -53,4 +55,4 @@ export const STATUS = {
   // A generated id that was already taken: asking again draws another.
   "slug-taken": 503,
   "prototype-id-taken": 503,
-} as const satisfies Record<UseCaseError, number>;
+} as const satisfies Record<UseCaseError | "invalid-email", number>;
