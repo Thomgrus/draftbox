@@ -78,6 +78,38 @@ export function spaceRepositoryContract(open: OpenStore): void {
       expect(await store.spaces.findBySlugs([])).toEqual([]);
     });
 
+    test("gives a space another name, and changes nothing else of it or of another", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner, always);
+      await store.spaces.insert(clients, owner, always);
+      await store.access.update(landing.slug, (access) =>
+        grant(access, owner, viewer, { scope: "space" }),
+      );
+      const renamed = space(landing.slug, "Landing pages, again");
+
+      expect(await store.spaces.rename(landing.slug, renamed.name)).toBe(true);
+
+      expect(await store.spaces.findBySlugs([landing.slug])).toEqual([renamed]);
+      expect(await store.spaces.findBySlugs([clients.slug])).toEqual([clients]);
+      expect(await store.access.find(landing.slug)).toEqual({
+        owner,
+        viewers: new Set([viewer]),
+        prototypeViewers: new Map(),
+      });
+    });
+
+    test("renames no space when none has the slug", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner, always);
+
+      const renamed = await store.spaces.rename(clients.slug, clients.name);
+
+      expect(renamed).toBe(false);
+      expect(
+        await store.spaces.findBySlugs([landing.slug, clients.slug]),
+      ).toEqual([landing]);
+    });
+
     test("tells mayFound how many spaces the owner owns, leaving out those of others and those the owner views", async () => {
       const store = await open();
       await store.spaces.insert(landing, owner, always);

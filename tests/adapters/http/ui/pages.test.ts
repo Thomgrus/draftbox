@@ -7,6 +7,7 @@ import { grantAccess } from "../../../../src/application/grant-access.ts";
 import { listMySpaces } from "../../../../src/application/list-my-spaces.ts";
 import { listSpaceAccess } from "../../../../src/application/list-space-access.ts";
 import { listSpacesSharedWithMe } from "../../../../src/application/list-spaces-shared-with-me.ts";
+import { renameSpace } from "../../../../src/application/rename-space.ts";
 import { revokeAccess } from "../../../../src/application/revoke-access.ts";
 import { viewSpace } from "../../../../src/application/view-space.ts";
 import { grant } from "../../../../src/domain/access.ts";
@@ -76,6 +77,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     listSpaceAccess: listSpaceAccess(store),
     grantAccess: grantAccess(store),
     revokeAccess: revokeAccess(store),
+    renameSpace: renameSpace(store),
     prototypesDomain: "prototypes.example",
     origin: ORIGIN,
     assets: ASSETS,
@@ -431,8 +433,8 @@ describe("the spaces of who is signed in", () => {
 const SPACE = "/spaces/space1xxxxxx";
 // What the owner of the space goes from one of its pages to another by.
 const TABS = {
-  en: `<nav class="tabs" aria-label="Sections of the space"><a href="${SPACE}" aria-current="page">Prototypes</a><a href="${SPACE}/access">Access</a></nav>`,
-  fr: `<nav class="tabs" aria-label="Sections de l’espace"><a href="${SPACE}" aria-current="page">Prototypes</a><a href="${SPACE}/access">Accès</a></nav>`,
+  en: `<nav class="tabs" aria-label="Sections of the space"><a href="${SPACE}" aria-current="page">Prototypes</a><a href="${SPACE}/access">Access</a><a href="${SPACE}/settings">Settings</a></nav>`,
+  fr: `<nav class="tabs" aria-label="Sections de l’espace"><a href="${SPACE}" aria-current="page">Prototypes</a><a href="${SPACE}/access">Accès</a><a href="${SPACE}/settings">Réglages</a></nav>`,
 };
 const ADD = {
   en: `<section><h2>Add a prototype</h2><form class="field" method="post" action="${SPACE}/prototypes"><label for="label">Label</label><input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Add the prototype</button></form></section>`,
@@ -663,8 +665,8 @@ describe("the page of a space", () => {
 
 const ACCESS = `${SPACE}/access`;
 const ACCESS_TABS = {
-  en: `<nav class="tabs" aria-label="Sections of the space"><a href="${SPACE}">Prototypes</a><a href="${ACCESS}" aria-current="page">Access</a></nav>`,
-  fr: `<nav class="tabs" aria-label="Sections de l’espace"><a href="${SPACE}">Prototypes</a><a href="${ACCESS}" aria-current="page">Accès</a></nav>`,
+  en: `<nav class="tabs" aria-label="Sections of the space"><a href="${SPACE}">Prototypes</a><a href="${ACCESS}" aria-current="page">Access</a><a href="${SPACE}/settings">Settings</a></nav>`,
+  fr: `<nav class="tabs" aria-label="Sections de l’espace"><a href="${SPACE}">Prototypes</a><a href="${ACCESS}" aria-current="page">Accès</a><a href="${SPACE}/settings">Réglages</a></nav>`,
 };
 const GIVE = {
   en: `<section><h2>Give access to the whole space</h2><form class="field" method="post" action="${ACCESS}"><label for="email">E-mail address</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button main" type="submit">Give access</button></form></section>`,
@@ -996,6 +998,164 @@ describe("the access of a space", () => {
     expect(after.body).toContain(
       `<ul class="list">${line("guest@example.com")}</ul></section>${GIVE.en}`,
     );
+  });
+});
+
+const SETTINGS = `${SPACE}/settings`;
+const SETTINGS_TABS = {
+  en: `<nav class="tabs" aria-label="Sections of the space"><a href="${SPACE}">Prototypes</a><a href="${ACCESS}">Access</a><a href="${SETTINGS}" aria-current="page">Settings</a></nav>`,
+  fr: `<nav class="tabs" aria-label="Sections de l’espace"><a href="${SPACE}">Prototypes</a><a href="${ACCESS}">Accès</a><a href="${SETTINGS}" aria-current="page">Réglages</a></nav>`,
+};
+
+describe("the settings of a space", () => {
+  const rename = (
+    ask: ReturnType<typeof setup>["ask"],
+    name: string,
+    as = owner,
+  ) => ask(SETTINGS, { method: "POST", as, form: { name } });
+
+  test("show its owner the name of the space, to change", async () => {
+    const { ask } = await withSpace();
+
+    const english = await ask(SETTINGS, { as: owner });
+    const french = await ask(SETTINGS, { as: owner, ...FRENCH });
+
+    expect(english.status).toBe(200);
+    expect(english.body).toContain(
+      "<title>Settings · Clients · draftbox</title>",
+    );
+    expect(english.body).toContain(
+      `<main id="main"><a class="back" href="/">All spaces</a><h1>Clients</h1>${SETTINGS_TABS.en}<section><h2>Rename the space</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Name</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Rename</button></form></section></main>`,
+    );
+    expect(french.body).toContain(
+      "<title>Réglages · Clients · draftbox</title>",
+    );
+    expect(french.body).toContain(
+      `<h1>Clients</h1>${SETTINGS_TABS.fr}<section><h2>Renommer l’espace</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Nom</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Renommer</button></form></section></main>`,
+    );
+  });
+
+  test("let its owner rename the space, which reads so everywhere", async () => {
+    const { ask } = await withSpace();
+
+    const renamed = await rename(ask, "  Customers & <more>  ");
+    const after = await ask(SETTINGS, { as: owner });
+    const listed = await ask("/", { as: owner });
+
+    expect(renamed.status).toBe(303);
+    expect(renamed.headers).toMatchObject({ location: SETTINGS });
+    expect(renamed.body).toBe("");
+    expect(after.body).toContain("<h1>Customers &amp; &lt;more&gt;</h1>");
+    expect(after.body).toContain('value="Customers &amp; &lt;more&gt;"/>');
+    expect(listed.body).toContain(
+      `<a href="${SPACE}">Customers &amp; &lt;more&gt;</a>`,
+    );
+    expect(listed.body).not.toContain("Clients");
+  });
+
+  test("are not found by anyone but its owner, who renames nothing, nor at an address that is not one of a space", async () => {
+    const { ask, share } = await withSpace();
+    await share();
+
+    const answers = [
+      await ask(SETTINGS, { as: outsider }),
+      await rename(ask, "Mine", outsider),
+      // Also under what is no name.
+      await rename(ask, "   ", outsider),
+      await ask("/spaces/space9xxxxxx/settings", { as: owner }),
+      await ask("/spaces/Clients/settings", { as: owner }),
+      // Whoever asks, signed in or not, and whatever is sent there.
+      await ask("/spaces/Clients/settings"),
+      await ask("/spaces/Clients/settings", { method: "POST", form: {} }),
+      await ask("/spaces/Clients/settings", {
+        method: "POST",
+        as: owner,
+        form: {},
+      }),
+    ];
+    const after = await ask(SPACE, { as: owner });
+
+    for (const answered of answers) {
+      expect(answered.status).toBe(404);
+      expect(answered.body).toContain("<h1>Page not found</h1>");
+    }
+    expect(after.body).toContain("<h1>Clients</h1>");
+  });
+
+  test("send who is not signed in to sign in and come back to them, and rename nothing for them", async () => {
+    const { ask } = await withSpace();
+
+    const seen = await ask(`${SETTINGS}?from=1`);
+    const tried = await ask(SETTINGS, {
+      method: "POST",
+      form: { name: "Customers" },
+    });
+    const after = await ask(SPACE, { as: owner });
+
+    expect(seen.status).toBe(303);
+    expect(seen.headers).toMatchObject({
+      location:
+        "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Fsettings%3Ffrom%3D1",
+    });
+    expect(tried.status).toBe(303);
+    expect(tried.headers).toMatchObject({
+      location: "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Fsettings",
+    });
+    expect(after.body).toContain("<h1>Clients</h1>");
+  });
+
+  test("do not rename the space to what is no name: the page says what to enter, keeps what was sent and the name the space has", async () => {
+    const { ask } = await withSpace();
+    const refused = { method: "POST", as: owner, form: { name: 'a\t"b"' } };
+
+    const english = await ask(SETTINGS, refused);
+    const french = await ask(SETTINGS, { ...refused, ...FRENCH });
+
+    expect(english.status).toBe(422);
+    expect(english.body).toContain(
+      "<title>Error: Settings · Clients · draftbox</title>",
+    );
+    expect(english.body).toContain(
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><h1>Clients</h1>',
+    );
+    expect(english.body).toContain(
+      '<input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
+    );
+    expect(french.status).toBe(422);
+    expect(french.body).toContain(
+      "<title>Erreur : Réglages · Clients · draftbox</title>",
+    );
+    expect(french.body).toContain(
+      '<a id="refusal" href="#name">Saisissez un nom de 1 à 100 caractères, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
+    );
+  });
+
+  test("are not found when the space is gone by the time it is renamed", async () => {
+    const { ask } = await withSpace({
+      renameSpace: {
+        execute: async () => ({ ok: false, error: "space-not-found" }),
+      },
+    });
+
+    const renamed = await rename(ask, "Customers");
+
+    expect(renamed.status).toBe(404);
+    expect(renamed.body).toContain("<h1>Page not found</h1>");
+  });
+
+  test("rename nothing from a form that has no name", async () => {
+    const { ask } = await withSpace();
+
+    const asked = await ask(SETTINGS, {
+      method: "POST",
+      as: owner,
+      form: { label: "Customers" },
+    });
+    const after = await ask(SPACE, { as: owner });
+
+    expect(asked.status).toBe(400);
+    expect(asked.body).toBe("");
+    expect(after.body).toContain("<h1>Clients</h1>");
   });
 });
 

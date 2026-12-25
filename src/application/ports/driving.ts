@@ -33,6 +33,17 @@ export interface CreateSpace {
   >;
 }
 
+// The actor, the owner of space, gives it another name. A missing space and
+// an actor who does not own the space both read as space-not-found, whatever
+// the name, so a non-owner cannot probe what exists.
+export interface RenameSpace {
+  execute(command: {
+    readonly actor: Email;
+    readonly space: SpaceSlug;
+    readonly name: string;
+  }): Promise<Result<void, "space-not-found" | "invalid-space-name">>;
+}
+
 // Whether the actor may create spaces at all, however many they own.
 export interface CanCreateSpace {
   execute(query: { readonly actor: Email }): boolean;

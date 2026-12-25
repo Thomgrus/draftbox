@@ -108,9 +108,30 @@ for (const colorScheme of ["light", "dark"] as const) {
           page.getByRole("button", { name: /guest@example\.com/ }),
         ).toBeVisible();
         await expectAccessible(page);
+
+        // The settings of the space, where it gets another name.
+        await page.getByRole("link", { name: /^(Settings|Réglages)$/ }).click();
+        await expect(page).toHaveURL(/\/settings$/);
+        await expect(page.getByRole("textbox")).toHaveValue("Clients");
+        await expectAccessible(page);
+        await page.getByRole("textbox").fill("   ");
+        await page.getByRole("textbox").press("Enter");
+
+        await expect(page).toHaveTitle(/^Err(o|eu)r/);
+        await expect(page.getByRole("region")).toBeFocused();
+        await expectAccessible(page);
+
+        await page.getByRole("textbox").fill("Customers");
+        await page.getByRole("textbox").press("Enter");
+
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          "Customers",
+        );
+        await expectAccessible(page);
         // A form that is refused is told of at the address it was sent to,
         // for the status of its answer, and nothing else is.
-        const refused = /\/spaces(\/[a-z0-9]{12}\/(prototypes|access))?$/;
+        const refused =
+          /\/spaces(\/[a-z0-9]{12}\/(prototypes|access|settings))?$/;
         expect(heard.filter((at) => !refused.test(at))).toEqual([]);
       });
     });

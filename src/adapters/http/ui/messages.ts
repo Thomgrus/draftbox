@@ -265,3 +265,22 @@ export const tooManyGrants = (most: number) =>
     en: `This space already gives ${most} accesses, the most one may.`,
     fr: `Cet espace donne déjà ${most} accès, le maximum autorisé.`,
   }) satisfies Message;
+
+export const settingsTitle = {
+  en: "Settings",
+  fr: "Réglages",
+} satisfies Message;
+
+// The title of the page of the settings of a space.
+export const settingsOf = (space: string) =>
+  ({
+    en: `Settings · ${space}`,
+    fr: `Réglages · ${space}`,
+  }) satisfies Message;
+
+export const renameSpaceTitle = {
+  en: "Rename the space",
+  fr: "Renommer l’espace",
+} satisfies Message;
+
+export const renameSpace = { en: "Rename", fr: "Renommer" } satisfies Message;
