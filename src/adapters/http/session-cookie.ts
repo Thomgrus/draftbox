@@ -1,6 +1,9 @@
 import { Buffer } from "node:buffer";
 import { serialize } from "hono/utils/cookie";
-import type { ResolveSession } from "../../application/ports/driving.ts";
+import type {
+  CloseSession,
+  ResolveSession,
+} from "../../application/ports/driving.ts";
 import {
   parseSignInTransaction,
   type SignInTransaction,
@@ -44,7 +47,7 @@ const ATTRIBUTES = {
 const FORGOTTEN = { path: "/", secure: true, maxAge: 0 } as const;
 
 // Tells the browser to forget the session cookie.
-export const NO_SESSION_COOKIE = serialize(SESSION, "", FORGOTTEN);
+const NO_SESSION_COOKIE = serialize(SESSION, "", FORGOTTEN);
 
 // Tells the browser to forget the transaction of its sign-in.
 export const NO_SIGN_IN_COOKIE = serialize(SIGN_IN, "", FORGOTTEN);
@@ -217,6 +220,24 @@ export function presentedSignIn(
   request: Request,
 ): SignInTransaction | undefined {
   return shown(request, SIGN_IN, valid(parseSignInTransaction));
+}
+
+// Ends the session the request shows, if it shows one, and gives what
+// tells the browser to forget it. That does not require a session that
+// still stands: a browser whose session is over is told all the same.
+export async function signOut(
+  request: Request,
+  closeSession: CloseSession,
+): Promise<Readonly<Record<string, string>>> {
+  const token = presentedToken(request);
+  if (token !== undefined) await closeSession.execute({ token });
+  return {
+    "set-cookie": NO_SESSION_COOKIE,
+    // What this host's pages kept in the browser is not for who uses it
+    // next. Not "cookies": that would reach every host of the domain this
+    // one is registered under.
+    "clear-site-data": '"cache", "storage"',
+  };
 }
 
 // Who sends the request, or undefined when it carries no session that

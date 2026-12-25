@@ -21,12 +21,9 @@ import { type Prototype, parsePrototypeId } from "../../domain/prototype.ts";
 import type { Result } from "../../domain/result.ts";
 import { parseSpaceSlug, type Space } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
+import { mayChange } from "./same-origin.ts";
 import { applicationHeaders } from "./secure-headers.ts";
-import {
-  NO_SESSION_COOKIE,
-  presentedToken,
-  signedIn,
-} from "./session-cookie.ts";
+import { signedIn, signOut } from "./session-cookie.ts";
 
 type UseCases = {
   readonly createSpace: CreateSpace;
@@ -84,8 +81,6 @@ type RequestError =
 // three bytes at most, and the rest of a file's entry is well under 256.
 const MAX_BODY_SIZE =
   LIMITS.filesPerVersion * (3 * LIMITS.prototypeFilePathLength + 256);
-
-const SAFE_METHODS = new Set(["GET", "HEAD"]);
 
 const HEADERS = { "cache-control": "no-store" };
 
@@ -180,36 +175,17 @@ export function httpApi(
   // These keep it from loading the answer, as a script or otherwise.
   app.use(applicationHeaders());
   app.use(async (c, next) => {
-    // A page of another origin, a prototype for one, can make the browser
-    // send a request along with the session. It cannot choose these headers:
-    // the origin a request names, and where a browser says it comes from.
-    // Hono's own check is not used: it lets a JSON body through and is
-    // content with either header.
-    const from = c.req.header("sec-fetch-site");
-    const same =
-      c.req.header("origin") === deps.origin &&
-      (from === undefined || from === "same-origin");
-    if (!SAFE_METHODS.has(c.req.method) && !same) {
+    if (!mayChange(c.req.raw, deps.origin)) {
       return problem(403, "cross-origin");
     }
     return next();
   });
 
-  // Signing out does not require a session that still stands: a browser
-  // whose session is over is told to forget it all the same.
   app.delete("/session", async (c) => {
-    const token = presentedToken(c.req.raw);
-    if (token !== undefined) await deps.closeSession.execute({ token });
+    const forget = await signOut(c.req.raw, deps.closeSession);
     return new Response(null, {
       status: 204,
-      headers: {
-        ...HEADERS,
-        "set-cookie": NO_SESSION_COOKIE,
-        // What this host's pages kept in the browser is not for who uses it
-        // next. Not "cookies": that would reach every host of the domain
-        // this one is registered under.
-        "clear-site-data": '"cache", "storage"',
-      },
+      headers: { ...HEADERS, ...forget },
     });
   });
 

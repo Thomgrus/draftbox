@@ -22,7 +22,15 @@ function isOverWidth(line: string): boolean {
 // The files Biome checks: tracked or new, not ignored, still on disk.
 const files = execFileSync(
   "git",
-  ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.ts"],
+  [
+    "ls-files",
+    "-z",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "*.ts",
+    "*.tsx",
+  ],
   { encoding: "utf8" },
 )
   .split("\0")

@@ -61,6 +61,7 @@ function setup() {
     {
       ...store,
       identity: identity.provider,
+      assets: new Map(),
       report: (error) => reported.push(error),
     },
   );
@@ -288,6 +289,23 @@ describe("draftbox", () => {
 
     expect(response.status).toBe(404);
     expect(await response.text()).toBe("");
+  });
+
+  test("answers with a page at the address of the application, and at any address there that is neither the API's nor one for signing in", async () => {
+    const { call } = setup();
+
+    const home = await call(owner, "GET", `${APP}/`);
+    const nowhere = await call(owner, "GET", `${APP}/apiary`);
+    const api = await call(owner, "GET", `${APP}/api/nowhere`);
+    const signing = await call(owner, "POST", `${APP}/sign-in`);
+
+    expect(home.status).toBe(200);
+    expect(await home.text()).toContain("You are signed in as owner@");
+    expect(nowhere.status).toBe(404);
+    expect(await nowhere.text()).toContain("<h1>Page not found</h1>");
+    expect(api.headers.get("content-type")).toBe("application/problem+json");
+    expect(signing.status).toBe(404);
+    expect(await signing.text()).toBe("");
   });
 
   test("does not answer as the API at a prototype's address", async () => {

@@ -1,9 +1,12 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**/*.ts"] },
+  "files": { "includes": ["**/*.ts", "**/*.tsx", "**/*.css"] },
   "formatter": { "useEditorconfig": true, "lineWidth": 80 },
-  "plugins": ["./lint/no-type-assertion.grit"],
+  "plugins": [
+    "./lint/no-type-assertion.grit",
+    "./lint/no-lowercase-attribute.grit"
+  ],
   "linter": {
     "rules": {
       "correctness": {

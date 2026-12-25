@@ -1,0 +1,10 @@
+language js(typescript, jsx)
+
+jsx_attribute(name = $name) where {
+  $name <: or { `tabindex`, `autofocus`, `accesskey` },
+  register_diagnostic(
+    span = $name,
+    message = "Lowercase attribute. Biome's accessibility rules read tabIndex, autoFocus and accessKey only, and Hono's JSX takes either spelling, so the lowercase one goes unchecked. Spell it in camel case.",
+    severity = "error"
+  )
+}

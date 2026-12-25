@@ -37,7 +37,7 @@ afterAll(async () => {
 // environment but what is given, until the test ends.
 async function run(different: Record<string, string | undefined>) {
   const port = await freePort();
-  const child = spawn(process.execPath, ["src/composition/main.ts"], {
+  const child = spawn(process.execPath, ["dist/composition/main.js"], {
     env: {
       ...(await environment(world.issuer)),
       PORT: String(port),

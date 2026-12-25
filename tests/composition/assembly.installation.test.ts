@@ -93,6 +93,24 @@ async function installation(different: Record<string, string> = {}) {
 }
 
 describe("assemble", () => {
+  test("the home page loads its styles and its icon from the application", async () => {
+    const { ask, close } = await installation();
+
+    const home = await (await ask(`${APP}/`)).text();
+    const [, styles] = /<link rel="stylesheet" href="([^"]+)"/.exec(home) ?? [];
+    const [, icon] = /<link rel="icon" [^>]*href="([^"]+)"/.exec(home) ?? [];
+    const sheet = await ask(`${APP}${styles}`);
+    const image = await ask(`${APP}${icon}`);
+    await close();
+
+    expect(sheet.headers.get("content-type")).toBe("text/css; charset=utf-8");
+    expect(await sheet.text()).toContain("@layer base");
+    expect(image.headers.get("content-type")).toBe(
+      "image/svg+xml; charset=utf-8",
+    );
+    expect(await image.text()).toContain("<svg");
+  });
+
   test("an owner signs in, publishes a prototype and shares it; the guest signs in on the way to it and reads it", async () => {
     const { reported, ask, prove, signedIn, call, close } =
       await installation();

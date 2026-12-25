@@ -1,0 +1,612 @@
+import { describe, expect, test } from "vitest";
+import { pages } from "../../../../src/adapters/http/ui/pages.tsx";
+import { inMemoryStore } from "../../../application/in-memory-store.ts";
+import { signIn } from "../../../signed-in.ts";
+import { PAGE_HEADERS } from "../expected-headers.ts";
+
+const ORIGIN = "https://draftbox.example";
+const owner = "owner@example.com";
+const STYLES = new TextEncoder().encode("body { margin: 0; }");
+const ICON = new TextEncoder().encode("<svg/>");
+const ASSETS = new Map([
+  ["styles.css", STYLES],
+  ["icon.svg", ICON],
+]);
+
+type Asked = {
+  readonly method?: string;
+  readonly as?: string;
+  readonly cookies?: readonly string[];
+  readonly accept?: string;
+  readonly origin?: string | null;
+  readonly from?: string;
+  readonly form?: Record<string, string>;
+};
+
+function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
+  const store = inMemoryStore();
+  const session = signIn(store, { now: () => new Date() });
+  const reported: unknown[] = [];
+  const page = pages({
+    resolveSession: session.resolveSession,
+    closeSession: session.closeSession,
+    origin: ORIGIN,
+    assets: ASSETS,
+    report: (error) => reported.push(error),
+    ...overrides,
+  });
+  async function ask(path: string, asked: Asked = {}) {
+    const method = asked.method ?? "GET";
+    const origin = asked.origin === undefined ? ORIGIN : asked.origin;
+    const cookies = [
+      ...(asked.cookies ?? []),
+      ...(asked.as === undefined ? [] : [await session.cookie(asked.as)]),
+    ];
+    const response = await page(
+      new Request(`${ORIGIN}${path}`, {
+        method,
+        headers: {
+          ...(cookies.length > 0 && { cookie: cookies.join("; ") }),
+          ...(asked.accept !== undefined && {
+            "accept-language": asked.accept,
+          }),
+          ...(method !== "GET" && origin !== null && { origin }),
+          ...(asked.from !== undefined && { "sec-fetch-site": asked.from }),
+        },
+        ...(asked.form !== undefined && {
+          body: new URLSearchParams(asked.form),
+        }),
+      }),
+    );
+    return {
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+      kept: response.headers.getSetCookie(),
+      body: await response.text(),
+    };
+  }
+  return { ask, reported, session };
+}
+
+const FRENCH = { accept: "fr-CA,fr;q=0.9,en;q=0.8" };
+
+// Where the files are served for the assets of these tests.
+async function versionOf(ask: ReturnType<typeof setup>["ask"]) {
+  const { body } = await ask("/");
+  const found = /href="\/assets\/([0-9a-f]{16})\/styles\.css"/.exec(body);
+  return found?.[1] ?? "";
+}
+
+describe("the home page", () => {
+  test("tells who is not signed in what draftbox is and how to sign in, in English unless asked otherwise", async () => {
+    const { ask } = setup();
+
+    const home = await ask("/");
+    const version = await versionOf(ask);
+
+    expect(home.status).toBe(200);
+    expect(home.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      "content-type": "text/html; charset=UTF-8",
+      "cache-control": "no-store",
+    });
+    expect(home.kept).toEqual([]);
+    expect(home.body.startsWith('<!DOCTYPE html><html lang="en"><head>')).toBe(
+      true,
+    );
+    expect(home.body).toContain(
+      '<meta name="color-scheme" content="light dark"/>',
+    );
+    expect(home.body).toContain("<title>Home · draftbox</title>");
+    expect(home.body).toContain(
+      `<link rel="stylesheet" href="/assets/${version}/styles.css"/>`,
+    );
+    expect(home.body).toContain(
+      `<link rel="icon" type="image/svg+xml" href="/assets/${version}/icon.svg"/>`,
+    );
+    expect(home.body).toContain(
+      '<a class="skip" href="#main">Skip to content</a>',
+    );
+    expect(home.body).toContain('<a class="logo" href="/">');
+    expect(home.body).toContain(
+      "<h1>Share website prototypes with the people you choose.</h1>",
+    );
+    expect(home.body).toContain(
+      "<p>Each prototype gets an address of its own, open only to those you invite.</p>",
+    );
+    expect(home.body).toContain(
+      '<a class="button main" href="/sign-in">Sign in</a>',
+    );
+    expect(home.body).not.toContain('action="/sign-out"');
+    expect(home.body).not.toContain("You are signed in");
+  });
+
+  test("is in French for a browser that prefers it", async () => {
+    const { ask } = setup();
+
+    const home = await ask("/", FRENCH);
+
+    expect(home.kept).toEqual([]);
+    expect(home.body).toContain('<html lang="fr">');
+    expect(home.body).toContain("<title>Accueil · draftbox</title>");
+    expect(home.body).toContain(
+      '<a class="skip" href="#main">Aller au contenu</a>',
+    );
+    expect(home.body).toContain(
+      "<h1>Partagez des prototypes de sites web avec les personnes de votre choix.</h1>",
+    );
+    expect(home.body).toContain(
+      "<p>Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez.</p>",
+    );
+    expect(home.body).toContain(
+      '<a class="button main" href="/sign-in">Se connecter</a>',
+    );
+  });
+
+  test.each([
+    ["en", { accept: "de,en;q=0.5" }],
+    ["en", { accept: "de" }],
+    ["fr", { accept: "en", cookies: ["__Host-language=fr"] }],
+    ["en", { ...FRENCH, cookies: ["__Host-language=en"] }],
+    ["fr", { ...FRENCH, cookies: ["__Host-language=de"] }],
+  ])("is in %s for a browser that asks %o", async (language, asked) => {
+    const { ask } = setup();
+
+    const home = await ask("/", asked);
+
+    expect(home.body).toContain(`<html lang="${language}">`);
+  });
+
+  test("tells who is signed in that they are, and lets them sign out", async () => {
+    const { ask } = setup();
+
+    const english = await ask("/", { as: owner });
+    const french = await ask("/", { as: owner, ...FRENCH });
+
+    expect(english.body).toContain(
+      '<form class="who" method="post" action="/sign-out"><span>owner@example.com</span><button type="submit">Sign out</button></form>',
+    );
+    expect(english.body).toContain("<h1>Home</h1>");
+    expect(english.body).toContain(
+      "<p>You are signed in as owner@example.com.</p>",
+    );
+    expect(english.body).not.toContain('href="/sign-in"');
+    expect(french.body).toContain(
+      '<button type="submit">Se déconnecter</button>',
+    );
+    expect(french.body).toContain("<h1>Accueil</h1>");
+    expect(french.body).toContain(
+      "<p>Votre session est ouverte en tant que owner@example.com.</p>",
+    );
+  });
+});
+
+describe("the preferences", () => {
+  // A button of the preferences as the page writes it, marked when it is
+  // the choice in use.
+  const choice = (
+    name: string,
+    value: string,
+    chosen: boolean,
+    label: string,
+  ) =>
+    `name="${name}" value="${value}"${chosen ? ' aria-current="true"' : ""}>${label}</button>`;
+
+  test("offer each language under its own name and each look, and show which are in use", async () => {
+    const { ask } = setup();
+
+    const english = await ask("/spaces?of=mine");
+    const french = await ask("/", FRENCH);
+
+    expect(english.body).toContain(
+      '<form class="preferences" method="post" action="/preferences"><input type="hidden" name="return" value="/spaces?of=mine"/>',
+    );
+    expect(english.body).toContain("<legend>Language</legend>");
+    expect(english.body).toContain(
+      '<button type="submit" name="language" value="en" lang="en" aria-current="true">English</button>',
+    );
+    expect(english.body).toContain(
+      '<button type="submit" name="language" value="fr" lang="fr">Français</button>',
+    );
+    expect(english.body).toContain("<legend>Theme</legend>");
+    expect(english.body).toContain(choice("theme", "system", true, "System"));
+    expect(english.body).toContain(choice("theme", "light", false, "Light"));
+    expect(english.body).toContain(choice("theme", "dark", false, "Dark"));
+    expect(french.body).toContain('value="en" lang="en">English');
+    expect(french.body).toContain(
+      'value="fr" lang="fr" aria-current="true">Français',
+    );
+    expect(french.body).toContain("<legend>Langue</legend>");
+    expect(french.body).toContain("<legend>Thème</legend>");
+    expect(french.body).toContain(choice("theme", "system", true, "Système"));
+    expect(french.body).toContain(choice("theme", "light", false, "Clair"));
+    expect(french.body).toContain(choice("theme", "dark", false, "Sombre"));
+  });
+
+  test.each(["light", "dark"])(
+    "give the page the %s look that was chosen",
+    async (theme) => {
+      const { ask } = setup();
+      const other = theme === "light" ? "dark" : "light";
+
+      const { body } = await ask("/", { cookies: [`__Host-theme=${theme}`] });
+
+      expect(body).toContain(`<html lang="en" data-theme="${theme}">`);
+      expect(body).toContain(`<meta name="color-scheme" content="${theme}"/>`);
+      expect(body).toContain('value="system">');
+      expect(body).toContain(`value="${theme}" aria-current="true">`);
+      expect(body).toContain(`value="${other}">`);
+    },
+  );
+
+  test("give the look of the system to a browser that kept anything else", async () => {
+    const { ask } = setup();
+
+    const { body } = await ask("/", { cookies: ["__Host-theme=sepia"] });
+
+    expect(body).toContain('<html lang="en"><head>');
+  });
+
+  test("keep the language that was chosen, and come back to the page", async () => {
+    const { ask } = setup();
+
+    const chosen = await ask("/preferences", {
+      method: "POST",
+      form: { language: "fr", return: "/spaces?of=mine" },
+    });
+
+    expect(chosen.status).toBe(303);
+    expect(chosen.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      location: `${ORIGIN}/spaces?of=mine`,
+      "cache-control": "no-store",
+    });
+    expect(chosen.kept).toEqual([
+      "__Host-language=fr; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax",
+    ]);
+  });
+
+  test("keep the look that was chosen, and forget it for the look of the system", async () => {
+    const { ask } = setup();
+    const choose = (theme: string) =>
+      ask("/preferences", { method: "POST", form: { theme, return: "/" } });
+
+    expect((await choose("dark")).kept).toEqual([
+      "__Host-theme=dark; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax",
+    ]);
+    expect((await choose("light")).kept).toEqual([
+      "__Host-theme=light; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax",
+    ]);
+    expect((await choose("system")).kept).toEqual([
+      "__Host-theme=; Max-Age=0; Path=/; Secure",
+    ]);
+  });
+
+  test("keep both when both are sent, and nothing when neither is", async () => {
+    const { ask } = setup();
+
+    const both = await ask("/preferences", {
+      method: "POST",
+      form: { language: "en", theme: "dark", return: "/" },
+    });
+    const neither = await ask("/preferences", {
+      method: "POST",
+      form: { return: "/" },
+    });
+
+    expect(both.kept).toEqual([
+      "__Host-language=en; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax",
+      "__Host-theme=dark; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax",
+    ]);
+    expect(neither.status).toBe(303);
+    expect(neither.kept).toEqual([]);
+  });
+
+  test.each([
+    "https://elsewhere.example/",
+    "@elsewhere.example/",
+    ".elsewhere.example/",
+    ":1/",
+    ":not-a-port/",
+  ])("come back home when told to go to %o", async (target) => {
+    const { ask } = setup();
+
+    const chosen = await ask("/preferences", {
+      method: "POST",
+      form: { theme: "dark", return: target },
+    });
+
+    expect(chosen.status).toBe(303);
+    expect(chosen.headers).toMatchObject({ location: "/" });
+  });
+
+  test.each([
+    "//elsewhere.example/",
+    "/\\elsewhere.example/",
+    "//nowhere?of=mine",
+  ])("come back to %s as to a path of the application", async (target) => {
+    const { ask } = setup();
+
+    const chosen = await ask("/preferences", {
+      method: "POST",
+      form: { theme: "dark", return: target },
+    });
+
+    expect(chosen.status).toBe(303);
+    expect(new URL(`${ORIGIN}${target}`).origin).toBe(ORIGIN);
+    expect(chosen.headers).toMatchObject({
+      location: new URL(`${ORIGIN}${target}`).href,
+    });
+  });
+
+  test.each([
+    ["an unknown language", { language: "de", return: "/" }],
+    ["an unknown look", { theme: "sepia", return: "/" }],
+    ["nowhere to come back to", { theme: "dark" }],
+  ])("refuse %s", async (_, form) => {
+    const { ask } = setup();
+
+    const refused = await ask("/preferences", { method: "POST", form });
+
+    expect(refused.status).toBe(400);
+    expect(refused.body).toBe("");
+    expect(refused.kept).toEqual([]);
+  });
+
+  test("refuse a form longer than a page sends", async () => {
+    const { ask } = setup();
+
+    const refused = await ask("/preferences", {
+      method: "POST",
+      form: { theme: "dark", return: `/${"a".repeat(16 * 1024)}` },
+    });
+    const taken = await ask("/preferences", {
+      method: "POST",
+      form: { theme: "dark", return: `/${"a".repeat(16 * 1024 - 30)}` },
+    });
+
+    expect(refused.status).toBe(413);
+    expect(taken.status).toBe(303);
+  });
+});
+
+describe("a change asked from elsewhere", () => {
+  test.each([
+    ["names another origin", { origin: "https://elsewhere.example" }],
+    ["names no origin", { origin: null }],
+    ["comes from another site", { from: "cross-site" }],
+    ["comes from a prototype", { from: "same-site" }],
+  ])("is refused when it %s", async (_, asked) => {
+    const { ask } = setup();
+    const form = { language: "fr", return: "/" };
+
+    const refused = await ask("/preferences", {
+      method: "POST",
+      form,
+      ...asked,
+    });
+    const french = await ask("/sign-out", {
+      method: "POST",
+      ...asked,
+      ...FRENCH,
+    });
+
+    expect(refused.status).toBe(403);
+    expect(refused.kept).toEqual([]);
+    expect(refused.body).toContain("<title>Request refused · draftbox</title>");
+    expect(refused.body).toContain("<h1>Request refused</h1>");
+    expect(refused.body).toContain(
+      "<p>This request did not come from a page of draftbox. Go back and try again.</p>",
+    );
+    expect(refused.body).toContain('name="return" value="/"');
+    expect(french.status).toBe(403);
+    expect(french.kept).toEqual([]);
+    expect(french.body).toContain("<h1>Demande refusée</h1>");
+    expect(french.body).toContain(
+      "<p>Cette demande ne vient pas d’une page de draftbox. Revenez en arrière et réessayez.</p>",
+    );
+  });
+
+  test("is taken when the browser says it comes from the application", async () => {
+    const { ask } = setup();
+
+    const taken = await ask("/preferences", {
+      method: "POST",
+      form: { language: "fr", return: "/" },
+      from: "same-origin",
+    });
+
+    expect(taken.status).toBe(303);
+  });
+});
+
+describe("signing out", () => {
+  test("ends the session, has the browser forget it, and comes back home", async () => {
+    const { ask, session } = setup();
+    const cookie = await session.cookie(owner);
+
+    const before = await ask("/", { cookies: [cookie] });
+    const out = await ask("/sign-out", { method: "POST", cookies: [cookie] });
+    const after = await ask("/", { cookies: [cookie] });
+
+    expect(before.body).toContain("owner@example.com");
+    expect(out.status).toBe(303);
+    expect(out.headers).toMatchObject({
+      location: "/",
+      "clear-site-data": '"cache", "storage"',
+      "cache-control": "no-store",
+    });
+    expect(out.kept).toEqual(["__Host-session=; Max-Age=0; Path=/; Secure"]);
+    expect(after.body).not.toContain("owner@example.com");
+  });
+
+  test("has a browser that shows no session forget it all the same", async () => {
+    const { ask } = setup();
+
+    const out = await ask("/sign-out", { method: "POST" });
+
+    expect(out.status).toBe(303);
+    expect(out.kept).toEqual(["__Host-session=; Max-Age=0; Path=/; Secure"]);
+  });
+});
+
+describe("the files of the pages", () => {
+  test("are served under an address that holds for as long as they do", async () => {
+    const { ask } = setup();
+    const version = await versionOf(ask);
+
+    const styles = await ask(`/assets/${version}/styles.css`);
+    const icon = await ask(`/assets/${version}/icon.svg`);
+
+    expect(version).toMatch(/^[0-9a-f]{16}$/);
+    expect(styles.status).toBe(200);
+    expect(styles.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      "content-type": "text/css; charset=utf-8",
+      "cache-control": "public, max-age=31536000, immutable",
+    });
+    expect(styles.body).toBe("body { margin: 0; }");
+    expect(icon.headers).toMatchObject({
+      "content-type": "image/svg+xml; charset=utf-8",
+    });
+    expect(icon.body).toBe("<svg/>");
+  });
+
+  test("are not found under another address", async () => {
+    const { ask } = setup();
+    const version = await versionOf(ask);
+
+    const stale = await ask(`/assets/${"0".repeat(16)}/styles.css`);
+    const unknown = await ask(`/assets/${version}/other.css`);
+
+    expect(stale).toMatchObject({ status: 404, body: "" });
+    expect(stale.headers).toMatchObject({ "cache-control": "no-store" });
+    expect(unknown).toMatchObject({ status: 404, body: "" });
+  });
+
+  test("change address when a byte or a name does, whatever their order", async () => {
+    const one = await versionOf(setup().ask);
+    const reordered = await versionOf(
+      setup({ assets: new Map([...ASSETS].reverse()) }).ask,
+    );
+    const changed = await versionOf(
+      setup({
+        assets: new Map([
+          ["styles.css", new TextEncoder().encode("body { margin: 1px; }")],
+          ["icon.svg", ICON],
+        ]),
+      }).ask,
+    );
+    const renamed = await versionOf(
+      setup({
+        assets: new Map([
+          ["styles.css", STYLES],
+          ["logo.svg", ICON],
+        ]),
+      }).ask,
+    );
+
+    expect(reordered).toBe(one);
+    expect(changed).not.toBe(one);
+    expect(renamed).not.toBe(one);
+    expect(new Set([one, changed, renamed]).size).toBe(3);
+  });
+
+  test("do not share an address with files cut elsewhere between name and bytes", async () => {
+    const encode = (text: string) => new TextEncoder().encode(text);
+    const one = await versionOf(
+      setup({ assets: new Map([["a.css", encode("sb.css")]]) }).ask,
+    );
+    const other = await versionOf(
+      setup({
+        assets: new Map([
+          ["a.css", encode("")],
+          ["a.csssb.css", encode("")],
+        ]),
+      }).ask,
+    );
+
+    expect(other).not.toBe(one);
+  });
+
+  test("are refused from the start when one is of no known kind", () => {
+    expect(() =>
+      setup({ assets: new Map([["notes.unknown", STYLES]]) }),
+    ).toThrow("asset of no known kind: notes.unknown");
+  });
+});
+
+describe("an address with no page", () => {
+  test("answers that nothing is there, with the way back", async () => {
+    const { ask } = setup();
+
+    const english = await ask("/nowhere", { as: owner });
+    const french = await ask("/nowhere", FRENCH);
+
+    expect(english.status).toBe(404);
+    expect(english.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      "cache-control": "no-store",
+    });
+    expect(english.body).toContain("<title>Page not found · draftbox</title>");
+    expect(english.body).toContain("<h1>Page not found</h1>");
+    expect(english.body).toContain(
+      "<p>Nothing is at this address, or it is not shared with you.</p>",
+    );
+    expect(english.body).toContain(
+      '<a class="button" href="/">Back to the home page</a>',
+    );
+    expect(english.body).toContain("owner@example.com");
+    expect(english.body).toContain('name="return" value="/nowhere"');
+    expect(french.status).toBe(404);
+    expect(french.body).toContain("<h1>Page introuvable</h1>");
+    expect(french.body).toContain(
+      "<p>Il n’y a rien à cette adresse, ou vous n’y avez pas accès.</p>",
+    );
+    expect(french.body).toContain(
+      '<a class="button" href="/">Retour à l’accueil</a>',
+    );
+  });
+});
+
+describe("a page that fails", () => {
+  test("says so, tells who runs the application, and shows no one as signed in", async () => {
+    const failure = new Error("the database is away");
+    const { ask, reported } = setup({
+      resolveSession: {
+        async execute() {
+          throw failure;
+        },
+      },
+    });
+
+    const english = await ask("/spaces", {
+      as: owner,
+      cookies: ["__Host-theme=dark"],
+    });
+    const french = await ask("/", { as: owner, ...FRENCH });
+
+    expect(reported).toEqual([failure, failure]);
+    expect(english.status).toBe(500);
+    expect(english.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      "cache-control": "no-store",
+    });
+    expect(english.body).toContain('<html lang="en" data-theme="dark">');
+    expect(english.body).toContain(
+      "<title>Something went wrong · draftbox</title>",
+    );
+    expect(english.body).toContain("<h1>Something went wrong</h1>");
+    expect(english.body).toContain(
+      "<p>The page could not be shown. Try again in a moment.</p>",
+    );
+    expect(english.body).toContain('name="return" value="/spaces"');
+    expect(english.body).not.toContain("owner@example.com");
+    expect(french.status).toBe(500);
+    expect(french.body).toContain('<html lang="fr">');
+    expect(french.body).toContain("<h1>Une erreur est survenue</h1>");
+    expect(french.body).toContain(
+      "<p>La page n’a pas pu être affichée. Réessayez dans un instant.</p>",
+    );
+  });
+});

@@ -20,9 +20,10 @@ import {
   sessionCookie,
   signInCookie,
 } from "./session-cookie.ts";
+import { SIGN_IN, SIGN_IN_RETURN } from "./sign-in-addresses.ts";
 
-// Where the identity provider sends the browser back, under the origin.
-export const SIGN_IN_RETURN = "/sign-in/callback";
+// The addresses that signInPages answers at.
+export const SIGN_IN_PATHS: readonly string[] = [PASS, SIGN_IN, SIGN_IN_RETURN];
 
 // Signing in, as a function from a request to its response: /sign-in sends
 // the browser to the identity provider, which sends it back to the return
@@ -85,12 +86,12 @@ export function signInPages(deps: {
     const to = token === undefined ? undefined : await passFor(token, wanted);
     if (to === undefined) {
       c.header("set-cookie", passWantedCookie(wanted));
-      return c.redirect("/sign-in", 303);
+      return c.redirect(SIGN_IN, 303);
     }
     return c.redirect(to, 303);
   });
 
-  app.get("/sign-in", async (c) => {
+  app.get(SIGN_IN, async (c) => {
     const { url, transaction } = await deps.beginSignIn.execute();
     c.header("set-cookie", signInCookie(transaction));
     return c.redirect(url, 303);

@@ -154,7 +154,7 @@ try {
 
   // Nothing of the environment of this process but where its programs
   // are: what the application reads is all here.
-  application = spawn(process.execPath, ["src/composition/main.ts"], {
+  application = spawn(process.execPath, ["dist/composition/main.js"], {
     env: {
       PATH,
       NODE_EXTRA_CA_CERTS: files.authority,

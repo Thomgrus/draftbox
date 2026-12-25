@@ -8,6 +8,7 @@ export default {
   // no mutant is switched on.
   mutate: [
     "src/**/*.ts",
+    "src/**/*.tsx",
     "!src/adapters/postgres/schema.ts",
     "!src/composition/main.ts",
   ],

@@ -1,0 +1,196 @@
+import { createHash } from "node:crypto";
+import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { getCookie } from "hono/cookie";
+import { type LanguageVariables, languageDetector } from "hono/language";
+import { getMimeType } from "hono/utils/mime";
+import { z } from "zod";
+import type {
+  CloseSession,
+  ResolveSession,
+} from "../../../application/ports/driving.ts";
+import { mayChange } from "../same-origin.ts";
+import { pageHeaders } from "../secure-headers.ts";
+import { signedIn, signOut } from "../session-cookie.ts";
+import {
+  failedDetail,
+  failedTitle,
+  type Message,
+  notFoundDetail,
+  notFoundTitle,
+  refusedDetail,
+  refusedTitle,
+} from "./messages.ts";
+import {
+  LANGUAGE_COOKIE,
+  LANGUAGES,
+  LOOKS,
+  languageCookie,
+  languageOf,
+  THEME_COOKIE,
+  themeCookie,
+  themeOf,
+} from "./preferences.ts";
+import { ASSET, HOME, PREFERENCES, SIGN_OUT } from "./routes.ts";
+import { Home } from "./views/home.tsx";
+import type { Frame } from "./views/layout.tsx";
+import { Problem } from "./views/problem.tsx";
+
+// The files the pages load, each under its name.
+export type Assets = ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
+
+// The longest form a page sends: a few short fields.
+const MAX_FORM_SIZE = 16 * 1024;
+
+// A browser keeps a file for a year without asking again: its address
+// changes when any file does.
+const FOR_GOOD = "public, max-age=31536000, immutable";
+
+// One button of the preferences was pressed: it alone is sent, with where
+// to come back to.
+const PreferencesInput = z.object({
+  language: z.enum(LANGUAGES).optional(),
+  theme: z.enum(LOOKS).optional(),
+  return: z.string(),
+});
+
+// What tells one set of files from another: a few characters that change
+// when a name or a byte does. Each file is told by its name and what its
+// bytes hash to, and the files are told in the order of their characters,
+// which is the same on every machine.
+function versionOf(assets: Assets): string {
+  const files = [...assets].map(([name, bytes]) =>
+    JSON.stringify([name, createHash("sha256").update(bytes).digest().toHex()]),
+  );
+  const told = files.toSorted().join();
+  return createHash("sha256").update(told).digest("hex").slice(0, 16);
+}
+
+type Env = { Variables: LanguageVariables };
+
+// The pages of the application, as a function from a request to its
+// response. Fails when a file of assets is of a kind it has no name for.
+export function pages(deps: {
+  readonly resolveSession: ResolveSession;
+  readonly closeSession: CloseSession;
+  readonly origin: string;
+  readonly assets: Assets;
+  // Told each error that a request ends on without an answer of its own.
+  readonly report: (error: unknown) => void;
+}): (request: Request) => Promise<Response> {
+  const version = versionOf(deps.assets);
+  const served = new Map(
+    [...deps.assets].map(([name, bytes]) => {
+      const type = getMimeType(name);
+      if (type === undefined)
+        throw new Error(`asset of no known kind: ${name}`);
+      return [name, { bytes, type }];
+    }),
+  );
+
+  // What a page is set in. unsigned leaves out who is signed in, for when
+  // finding it out is what failed.
+  async function frame(c: Context<Env>, unsigned = false): Promise<Frame> {
+    const { pathname, search } = new URL(c.req.url);
+    return {
+      language: languageOf(c.var.language),
+      theme: themeOf(getCookie(c, THEME_COOKIE)),
+      actor: unsigned
+        ? undefined
+        : await signedIn(c.req.raw, deps.resolveSession),
+      // A form is not a page to come back to.
+      path: c.req.method === "GET" ? `${pathname}${search}` : HOME,
+      version,
+    };
+  }
+
+  async function problem(
+    c: Context<Env>,
+    status: 403 | 404 | 500,
+    title: Message,
+    detail: Message,
+  ) {
+    const set = await frame(c, status === 500);
+    return c.html(
+      <Problem frame={set} title={title} detail={detail} />,
+      status,
+    );
+  }
+
+  const app = new Hono<Env>();
+  app.use(pageHeaders());
+  app.get(ASSET, (c) => {
+    const asset = served.get(c.req.param("name"));
+    if (asset === undefined || c.req.param("version") !== version) {
+      // Not kept: a later set of files may be served there.
+      return c.body(null, 404, { "cache-control": "no-store" });
+    }
+    return c.body(asset.bytes, 200, {
+      "content-type": asset.type,
+      "cache-control": FOR_GOOD,
+    });
+  });
+
+  // A page shows what one person may see, as of now.
+  app.use(async (c, next) => {
+    await next();
+    c.header("cache-control", "no-store");
+  });
+  app.use(
+    languageDetector({
+      supportedLanguages: [...LANGUAGES],
+      fallbackLanguage: LANGUAGES[0],
+      order: ["cookie", "header"],
+      lookupCookie: LANGUAGE_COOKIE,
+      // The language is kept when someone chooses it, not when it is read.
+      // The option takes false or a list: true is not a value it has, and
+      // Hono reads it as false.
+      // Stryker disable next-line BooleanLiteral: true is not of the type
+      caches: false,
+    }),
+  );
+  app.onError(async (error, c) => {
+    deps.report(error);
+    return problem(c, 500, failedTitle, failedDetail);
+  });
+  app.notFound((c) => problem(c, 404, notFoundTitle, notFoundDetail));
+  app.use(async (c, next) =>
+    mayChange(c.req.raw, deps.origin)
+      ? next()
+      : problem(c, 403, refusedTitle, refusedDetail),
+  );
+  app.use(
+    bodyLimit({
+      maxSize: MAX_FORM_SIZE,
+      onError: (c) => c.body(null, 413),
+    }),
+  );
+
+  app.get(HOME, async (c) => c.html(<Home frame={await frame(c)} />));
+
+  app.post(PREFERENCES, async (c) => {
+    const input = PreferencesInput.safeParse(await c.req.parseBody());
+    if (!input.success) return c.body(null, 400);
+    const { language, theme } = input.data;
+    const kept = [
+      ...(language === undefined ? [] : [languageCookie(language)]),
+      ...(theme === undefined ? [] : [themeCookie(theme)]),
+    ];
+    for (const cookie of kept) {
+      c.header("set-cookie", cookie, { append: true });
+    }
+    // Back to a page of this host, whatever the form says: what it names
+    // is read as a path here, and an address that still leads elsewhere is
+    // not followed.
+    const back = URL.parse(`${deps.origin}${input.data.return}`);
+    return c.redirect(back?.origin === deps.origin ? back.href : HOME, 303);
+  });
+
+  app.post(SIGN_OUT, async (c) => {
+    const forget = await signOut(c.req.raw, deps.closeSession);
+    for (const [name, value] of Object.entries(forget)) c.header(name, value);
+    return c.redirect(HOME, 303);
+  });
+
+  return async (request) => app.fetch(request);
+}

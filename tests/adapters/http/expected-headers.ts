@@ -22,6 +22,17 @@ export const APPLICATION_HEADERS = {
   "referrer-policy": "no-referrer",
 };
 
+// A page loads its styles and images from its own host, sends its forms
+// there, sits in no frame and tells its own host alone where a link was
+// followed from.
+export const PAGE_HEADERS = {
+  ...ALWAYS,
+  "content-security-policy":
+    "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  "x-frame-options": "DENY",
+  "referrer-policy": "same-origin",
+};
+
 const DENIED = [
   "accelerometer",
   "all-screens-capture",

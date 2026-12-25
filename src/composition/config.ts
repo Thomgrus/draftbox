@@ -1,4 +1,4 @@
-import { SIGN_IN_RETURN } from "../adapters/http/sign-in.ts";
+import { SIGN_IN_RETURN } from "../adapters/http/sign-in-addresses.ts";
 import {
   type OidcSettings,
   type OidcSettingsError,
