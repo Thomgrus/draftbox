@@ -14,6 +14,7 @@ import { createSpace } from "../application/create-space.ts";
 import { grantAccess } from "../application/grant-access.ts";
 import { listMySpaces } from "../application/list-my-spaces.ts";
 import { listSpacePrototypes } from "../application/list-space-prototypes.ts";
+import { listSpacesSharedWithMe } from "../application/list-spaces-shared-with-me.ts";
 import { beginPass, issuePass, redeemPass } from "../application/pass.ts";
 import type {
   IdentityProvider,
@@ -82,6 +83,7 @@ export function draftbox(
     canCreateSpace: canCreateSpace(deps),
     createSpace: createSpace(deps),
     listMySpaces: listMySpaces(deps),
+    listSpacesSharedWithMe: listSpacesSharedWithMe(deps),
     createPrototype: createPrototype(deps),
     listSpacePrototypes: listSpacePrototypes(deps),
     grantAccess: grantAccess(deps),

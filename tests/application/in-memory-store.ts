@@ -113,6 +113,17 @@ export function inMemoryStore(
         }
         return roles;
       },
+      async sharedWith(email) {
+        const shared = [...stored].filter(
+          ([, { access }]) =>
+            access.owner !== email &&
+            (access.viewers.has(email) ||
+              access.prototypeViewers
+                .values()
+                .some((viewers) => viewers.has(email))),
+        );
+        return new Set(shared.map(([slug]) => slug));
+      },
     },
     prototypes: {
       async insert(prototype, mayAdd) {

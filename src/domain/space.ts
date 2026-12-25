@@ -47,3 +47,12 @@ export function parseSpaceName(
 export function mayFoundSpace(owned: number): boolean {
   return owned < LIMITS.spacesPerOwner;
 }
+
+// The newest first, and those of one instant by slug.
+export function newestFirst(spaces: readonly Space[]): readonly Space[] {
+  return spaces.toSorted(
+    (a, b) =>
+      b.createdAt.getTime() - a.createdAt.getTime() ||
+      a.slug.localeCompare(b.slug),
+  );
+}

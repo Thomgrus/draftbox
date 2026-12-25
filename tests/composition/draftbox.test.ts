@@ -282,17 +282,28 @@ describe("draftbox", () => {
     expect(hidden.status).toBe(404);
   });
 
-  test("shows someone the spaces they own on the home page, and a way to create one only to who may", async () => {
+  test("shows someone the spaces they own on the home page, those shared with them, and a way to create one only to who may", async () => {
     const { call } = setup();
-    await call(owner, "POST", `${APP}/api/spaces`, { name: "Landing" });
+    const space = await json(
+      call(owner, "POST", `${APP}/api/spaces`, { name: "Landing" }),
+    );
 
     const mine = await (await call(owner, "GET", `${APP}/`)).text();
     const theirs = await (await call(guest, "GET", `${APP}/`)).text();
+    await call(
+      owner,
+      "PUT",
+      `${APP}/api/spaces/${space.slug}/viewers/${guest}`,
+    );
+    const shared = await (await call(guest, "GET", `${APP}/`)).text();
 
     expect(mine).toContain("<strong>Landing</strong>");
     expect(mine).toContain('action="/spaces"');
     expect(theirs).not.toContain("<strong>Landing</strong>");
     expect(theirs).not.toContain('action="/spaces"');
+    expect(shared).toContain(
+      '<h2>Shared with me</h2><ul class="list"><li><strong>Landing</strong>',
+    );
   });
 
   test("answers not found at a host that is neither the application's nor a prototype's", async () => {

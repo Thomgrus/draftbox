@@ -10,6 +10,7 @@ import type {
   CloseSession,
   CreateSpace,
   ListMySpaces,
+  ListSpacesSharedWithMe,
   ResolveSession,
 } from "../../../application/ports/driving.ts";
 import type { Email } from "../../../domain/email.ts";
@@ -91,6 +92,7 @@ export function pages(deps: {
   readonly canCreateSpace: CanCreateSpace;
   readonly createSpace: CreateSpace;
   readonly listMySpaces: ListMySpaces;
+  readonly listSpacesSharedWithMe: ListSpacesSharedWithMe;
   readonly origin: string;
   readonly assets: Assets;
   // Told each error that a request ends on without an answer of its own.
@@ -135,7 +137,8 @@ export function pages(deps: {
     );
   }
 
-  // The spaces of whoever is signed in, and what just kept them from
+  // The spaces of whoever is signed in, those shared with them, and what
+  // just kept them from
   // creating one, if anything did.
   async function spaces(
     c: Context<Env>,
@@ -147,6 +150,7 @@ export function pages(deps: {
       <Spaces
         frame={set}
         spaces={await deps.listMySpaces.execute({ actor })}
+        shared={await deps.listSpacesSharedWithMe.execute({ actor })}
         mayCreate={deps.canCreateSpace.execute({ actor })}
         refused={refused}
       />,

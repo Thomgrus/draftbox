@@ -10,6 +10,7 @@ import {
   mySpaces,
   noSpaces,
   problemTitle,
+  sharedWithMe,
   spaceName,
   spaceNotCreated,
   spacesTitle,
@@ -37,11 +38,33 @@ function dayOf(date: Date, language: Language) {
   }).format(date);
 }
 
+// Some spaces, each with its name and the day it was created.
+function SpaceList(props: {
+  readonly spaces: readonly Space[];
+  readonly language: Language;
+}) {
+  return (
+    <ul class="list">
+      {props.spaces.map((space) => (
+        <li>
+          <strong>{space.name}</strong>
+          <time datetime={space.createdAt.toISOString()}>
+            {createdOn(dayOf(space.createdAt, props.language))[props.language]}
+          </time>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // What someone who is signed in finds at the address of the application:
-// the spaces they own, and how to create one when they may.
+// the spaces they own, those shared with them, and how to create one when
+// they may.
 export function Spaces(props: {
   readonly frame: Frame;
   readonly spaces: readonly Space[];
+  // Those of others that they were let into.
+  readonly shared: readonly Space[];
   readonly mayCreate: boolean;
   // A creation that was just refused: the name it was sent, and why.
   readonly refused:
@@ -78,18 +101,15 @@ export function Spaces(props: {
         {spaces.length === 0 ? (
           <p class="none">{say(noSpaces)}</p>
         ) : (
-          <ul class="list">
-            {spaces.map((space) => (
-              <li>
-                <strong>{space.name}</strong>
-                <time datetime={space.createdAt.toISOString()}>
-                  {say(createdOn(dayOf(space.createdAt, frame.language)))}
-                </time>
-              </li>
-            ))}
-          </ul>
+          <SpaceList spaces={spaces} language={frame.language} />
         )}
       </section>
+      {props.shared.length === 0 ? null : (
+        <section>
+          <h2>{say(sharedWithMe)}</h2>
+          <SpaceList spaces={props.shared} language={frame.language} />
+        </section>
+      )}
       {props.mayCreate ? (
         <section>
           <h2>{say(createSpaceTitle)}</h2>
