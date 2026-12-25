@@ -71,8 +71,8 @@ export const problemTitle = {
 
 export const invalidSpaceName = (longest: number) =>
   ({
-    en: `Enter a name of ${longest} characters at most.`,
-    fr: `Saisissez un nom de ${longest} caractères au plus.`,
+    en: `Enter a name of 1 to ${longest} characters, without tabulations or line breaks.`,
+    fr: `Saisissez un nom de 1 à ${longest} caractères, sans tabulation ni retour à la ligne.`,
   }) satisfies Message;
 
 export const tooManySpaces = (most: number) =>

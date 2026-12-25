@@ -1,3 +1,35 @@
+import type {
+  CreatePrototype,
+  CreateSpace,
+  GrantAccess,
+  ListMySpaces,
+  ListSpacePrototypes,
+  PrepareVersion,
+  PublishVersion,
+  RevokeAccess,
+} from "../../application/ports/driving.ts";
+import type { Result } from "../../domain/result.ts";
+
+// The use cases whose refusals are answered over HTTP.
+export type UseCases = {
+  readonly createSpace: CreateSpace;
+  readonly listMySpaces: ListMySpaces;
+  readonly createPrototype: CreatePrototype;
+  readonly listSpacePrototypes: ListSpacePrototypes;
+  readonly grantAccess: GrantAccess;
+  readonly revokeAccess: RevokeAccess;
+  readonly prepareVersion: PrepareVersion;
+  readonly publishVersion: PublishVersion;
+};
+
+type ErrorOf<Port> = Port extends {
+  execute(input: never): Promise<Result<unknown, infer E>>;
+}
+  ? E
+  : never;
+
+export type UseCaseError = ErrorOf<UseCases[keyof UseCases]>;
+
 // The status an answer has when a use case refuses with each of its errors,
 // whether the answer is JSON or a page.
 export const STATUS = {
@@ -21,4 +53,4 @@ export const STATUS = {
   // A generated id that was already taken: asking again draws another.
   "slug-taken": 503,
   "prototype-id-taken": 503,
-} as const;
+} as const satisfies Record<UseCaseError, number>;

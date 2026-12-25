@@ -300,7 +300,7 @@ describe("the spaces of who is signed in", () => {
     });
     expect(english.body).toContain("<title>Error: Spaces · draftbox</title>");
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem"><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 100 characters at most.</a></section><h1>Spaces</h1>',
+      '<main id="main"><section class="problem" aria-labelledby="problem"><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, without tabulations or line breaks.</a></section><h1>Spaces</h1>',
     );
     expect(english.body).toContain(
       '<input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
@@ -312,7 +312,7 @@ describe("the spaces of who is signed in", () => {
     expect(french.status).toBe(422);
     expect(french.body).toContain("<title>Erreur : Espaces · draftbox</title>");
     expect(french.body).toContain(
-      '<h2 id="problem">Il y a un problème</h2><a id="refusal" href="#name">Saisissez un nom de 100 caractères au plus.</a>',
+      '<h2 id="problem">Il y a un problème</h2><a id="refusal" href="#name">Saisissez un nom de 1 à 100 caractères, sans tabulation ni retour à la ligne.</a>',
     );
     expect(long.status).toBe(422);
     expect(after.body).toContain("You have no space yet.");

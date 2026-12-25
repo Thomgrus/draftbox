@@ -3,13 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type {
   CloseSession,
-  CreatePrototype,
-  CreateSpace,
   GrantAccess,
-  ListMySpaces,
-  ListSpacePrototypes,
-  PrepareVersion,
-  PublishVersion,
   ResolveSession,
   RevokeAccess,
 } from "../../application/ports/driving.ts";
@@ -18,33 +12,13 @@ import type { AccessTarget } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
 import { type Prototype, parsePrototypeId } from "../../domain/prototype.ts";
-import type { Result } from "../../domain/result.ts";
 import { parseSpaceSlug, type Space } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 import { SpaceInput } from "./inputs.ts";
 import { mayChange } from "./same-origin.ts";
 import { applicationHeaders } from "./secure-headers.ts";
 import { signedIn, signOut } from "./session-cookie.ts";
-import { STATUS } from "./statuses.ts";
-
-type UseCases = {
-  readonly createSpace: CreateSpace;
-  readonly listMySpaces: ListMySpaces;
-  readonly createPrototype: CreatePrototype;
-  readonly listSpacePrototypes: ListSpacePrototypes;
-  readonly grantAccess: GrantAccess;
-  readonly revokeAccess: RevokeAccess;
-  readonly prepareVersion: PrepareVersion;
-  readonly publishVersion: PublishVersion;
-};
-
-type ErrorOf<Port> = Port extends {
-  execute(input: never): Promise<Result<unknown, infer E>>;
-}
-  ? E
-  : never;
-
-type UseCaseError = ErrorOf<UseCases[keyof UseCases]>;
+import { STATUS, type UseCaseError, type UseCases } from "./statuses.ts";
 
 // What the adapter refuses by itself, before any use case.
 type RequestError =
