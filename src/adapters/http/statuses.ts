@@ -3,10 +3,10 @@ import type {
   CreateSpace,
   GrantAccess,
   ListMySpaces,
-  ListSpacePrototypes,
   PrepareVersion,
   PublishVersion,
   RevokeAccess,
+  ViewSpace,
 } from "../../application/ports/driving.ts";
 import type { Result } from "../../domain/result.ts";
 
@@ -15,7 +15,7 @@ export type UseCases = {
   readonly createSpace: CreateSpace;
   readonly listMySpaces: ListMySpaces;
   readonly createPrototype: CreatePrototype;
-  readonly listSpacePrototypes: ListSpacePrototypes;
+  readonly viewSpace: ViewSpace;
   readonly grantAccess: GrantAccess;
   readonly revokeAccess: RevokeAccess;
   readonly prepareVersion: PrepareVersion;

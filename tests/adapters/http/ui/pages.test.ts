@@ -1,11 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { pages } from "../../../../src/adapters/http/ui/pages.tsx";
 import { canCreateSpace } from "../../../../src/application/can-create-space.ts";
+import { createPrototype } from "../../../../src/application/create-prototype.ts";
 import { createSpace } from "../../../../src/application/create-space.ts";
 import { listMySpaces } from "../../../../src/application/list-my-spaces.ts";
 import { listSpacesSharedWithMe } from "../../../../src/application/list-spaces-shared-with-me.ts";
+import { viewSpace } from "../../../../src/application/view-space.ts";
 import { grant } from "../../../../src/domain/access.ts";
 import { parseEmail } from "../../../../src/domain/email.ts";
+import { parsePrototypeId } from "../../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../../src/domain/space.ts";
 import { inMemoryStore } from "../../../application/in-memory-store.ts";
 import { signIn } from "../../../signed-in.ts";
@@ -46,10 +49,15 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     },
   };
   let drawn = 0;
+  let added = 0;
   const ids = {
     spaceSlug() {
       drawn += 1;
       return unwrap(parseSpaceSlug(`space${drawn}`.padEnd(12, "x")));
+    },
+    prototypeId() {
+      added += 1;
+      return unwrap(parsePrototypeId(`proto${added}`.padEnd(12, "x")));
     },
   };
   const creators = { includes: (actor: string) => actor !== outsider };
@@ -60,6 +68,9 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     createSpace: createSpace({ ...store, ids, clock, creators }),
     listMySpaces: listMySpaces(store),
     listSpacesSharedWithMe: listSpacesSharedWithMe(store),
+    viewSpace: viewSpace(store),
+    createPrototype: createPrototype({ ...store, ids, clock }),
+    prototypesDomain: "prototypes.example",
     origin: ORIGIN,
     assets: ASSETS,
     report: (error) => reported.push(error),
@@ -240,14 +251,14 @@ describe("the spaces of who is signed in", () => {
     const other = await ask("/", { as: outsider });
 
     expect(first.status).toBe(303);
-    expect(first.headers).toMatchObject({ location: "/" });
+    expect(first.headers).toMatchObject({ location: "/spaces/space1xxxxxx" });
     expect(first.body).toBe("");
     expect(english.body).toContain(
-      '<section><h2>My spaces</h2><ul class="list"><li><strong>Two</strong><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time></li><li><strong>Tom &amp; &lt;Jerry&gt;</strong><time datetime="2026-03-05T23:30:00.000Z">Created on March 5, 2026</time></li></ul></section>',
+      '<section><h2>My spaces</h2><ul class="list"><li><a href="/spaces/space2xxxxxx">Two</a><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time></li><li><a href="/spaces/space1xxxxxx">Tom &amp; &lt;Jerry&gt;</a><time datetime="2026-03-05T23:30:00.000Z">Created on March 5, 2026</time></li></ul></section>',
     );
     expect(english.body).not.toContain("You have no space yet.");
     expect(french.body).toContain(
-      '<li><strong>Two</strong><time datetime="2026-03-06T23:30:00.000Z">Créé le 6 mars 2026</time></li>',
+      '<li><a href="/spaces/space2xxxxxx">Two</a><time datetime="2026-03-06T23:30:00.000Z">Créé le 6 mars 2026</time></li>',
     );
     expect(other.body).toContain("You have no space yet.");
   });
@@ -270,10 +281,10 @@ describe("the spaces of who is signed in", () => {
     const theirs = await ask("/", { as: owner });
 
     expect(english.body).toContain(
-      '<p class="none">You have no space yet.</p></section><section><h2>Shared with me</h2><ul class="list"><li><strong>Clients</strong><time datetime="2026-03-05T23:30:00.000Z">Created on March 5, 2026</time></li></ul></section></main>',
+      '<p class="none">You have no space yet.</p></section><section><h2>Shared with me</h2><ul class="list"><li><a href="/spaces/space1xxxxxx">Clients</a><time datetime="2026-03-05T23:30:00.000Z">Created on March 5, 2026</time></li></ul></section></main>',
     );
     expect(french.body).toContain(
-      '<section><h2>Partagés avec moi</h2><ul class="list"><li><strong>Clients</strong><time datetime="2026-03-05T23:30:00.000Z">Créé le 5 mars 2026</time></li></ul></section></main>',
+      '<section><h2>Partagés avec moi</h2><ul class="list"><li><a href="/spaces/space1xxxxxx">Clients</a><time datetime="2026-03-05T23:30:00.000Z">Créé le 5 mars 2026</time></li></ul></section></main>',
     );
     expect(theirs.body).not.toContain("Shared with me");
   });
@@ -407,6 +418,213 @@ describe("the spaces of who is signed in", () => {
     expect(asked.status).toBe(400);
     expect(asked.body).toBe("");
     expect(after.body).toContain("You have no space yet.");
+  });
+});
+
+const SPACE = "/spaces/space1xxxxxx";
+const ADD = {
+  en: `<section><h2>Add a prototype</h2><form class="field" method="post" action="${SPACE}/prototypes"><label for="label">Label</label><input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Add the prototype</button></form></section>`,
+  fr: `<section><h2>Ajouter un prototype</h2><form class="field" method="post" action="${SPACE}/prototypes"><label for="label">Libellé</label><input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Ajouter le prototype</button></form></section>`,
+};
+
+// A setup where the owner has one space, Clients, at SPACE.
+async function withSpace(overrides: Parameters<typeof setup>[0] = {}) {
+  const made = setup(overrides);
+  await made.ask("/spaces", {
+    method: "POST",
+    as: owner,
+    form: { name: "Clients" },
+  });
+  const add = (label: string, as = owner) =>
+    made.ask(`${SPACE}/prototypes`, { method: "POST", as, form: { label } });
+  const share = () =>
+    made.store.access.update(unwrap(parseSpaceSlug("space1xxxxxx")), (now) =>
+      grant(now, unwrap(parseEmail(owner)), unwrap(parseEmail(outsider)), {
+        scope: "space",
+      }),
+    );
+  return { ...made, add, share };
+}
+
+describe("the page of a space", () => {
+  test("shows its owner that it has no prototype yet, and how to add one", async () => {
+    const { ask } = await withSpace();
+
+    const english = await ask(SPACE, { as: owner });
+    const french = await ask(SPACE, { as: owner, ...FRENCH });
+
+    expect(english.status).toBe(200);
+    expect(english.body).toContain("<title>Clients · draftbox</title>");
+    expect(english.body).toContain(
+      `<main id="main"><a class="back" href="/">All spaces</a><h1>Clients</h1><section><h2>Prototypes</h2><p class="none">This space has no prototype yet.</p></section>${ADD.en}</main>`,
+    );
+    expect(english.body).toContain(
+      `<input type="hidden" name="return" value="${SPACE}"/>`,
+    );
+    expect(french.body).toContain("<title>Clients · draftbox</title>");
+    expect(french.body).toContain(
+      `<main id="main"><a class="back" href="/">Tous les espaces</a><h1>Clients</h1><section><h2>Prototypes</h2><p class="none">Cet espace n’a pas encore de prototype.</p></section>${ADD.fr}</main>`,
+    );
+  });
+
+  test("lists the prototypes its owner adds, the newest first, each a link to its site", async () => {
+    const { ask, add } = await withSpace();
+
+    const first = await add("  Hero & <more>  ");
+    await add("Pricing");
+    const english = await ask(SPACE, { as: owner });
+    const french = await ask(SPACE, { as: owner, ...FRENCH });
+
+    expect(first.status).toBe(303);
+    expect(first.headers).toMatchObject({ location: SPACE });
+    expect(first.body).toBe("");
+    expect(english.body).toContain(
+      `<section><h2>Prototypes</h2><ul class="list"><li><a href="https://proto2xxxxxx.prototypes.example/">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Created on March 7, 2026</time></li><li><a href="https://proto1xxxxxx.prototypes.example/">Hero &amp; &lt;more&gt;</a><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time></li></ul></section>${ADD.en}`,
+    );
+    expect(english.body).not.toContain("This space has no prototype yet.");
+    expect(french.body).toContain(
+      '<a href="https://proto2xxxxxx.prototypes.example/">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Créé le 7 mars 2026</time>',
+    );
+  });
+
+  test("shows someone it was shared with its prototypes, and no way to add one", async () => {
+    const { ask, add, share } = await withSpace();
+    await add("Hero");
+    await share();
+
+    const seen = await ask(SPACE, { as: outsider });
+    const tried = await add("Mine", outsider);
+    const after = await ask(SPACE, { as: owner });
+
+    expect(seen.status).toBe(200);
+    expect(seen.body).toContain(
+      '<a href="https://proto1xxxxxx.prototypes.example/">Hero</a><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time></li></ul></section></main>',
+    );
+    expect(tried.status).toBe(404);
+    expect(tried.body).toContain("<h1>Page not found</h1>");
+    expect(after.body).not.toContain("Mine");
+  });
+
+  test("is not found by someone who sees nothing of it, nor at an address that is not one of a space", async () => {
+    const { ask, add } = await withSpace();
+    await add("Hero");
+
+    const hidden = await ask(SPACE, { as: outsider });
+    const missing = await ask("/spaces/space9xxxxxx", { as: owner });
+    const malformed = await ask("/spaces/Clients", { as: owner });
+    const added = await ask("/spaces/Clients/prototypes", {
+      method: "POST",
+      as: owner,
+      form: { label: "Hero" },
+    });
+    // Whatever is sent there.
+    const empty = await ask("/spaces/Clients/prototypes", {
+      method: "POST",
+      as: owner,
+      form: {},
+    });
+
+    for (const answered of [hidden, missing, malformed, added, empty]) {
+      expect(answered.status).toBe(404);
+      expect(answered.body).toContain("<h1>Page not found</h1>");
+    }
+  });
+
+  test("sends who is not signed in to sign in, and adds nothing for them", async () => {
+    const { ask } = await withSpace();
+
+    const seen = await ask(SPACE);
+    const tried = await ask(`${SPACE}/prototypes`, {
+      method: "POST",
+      form: { label: "Hero" },
+    });
+    const after = await ask(SPACE, { as: owner });
+
+    expect(seen.status).toBe(303);
+    expect(seen.headers).toMatchObject({ location: "/sign-in" });
+    expect(tried.status).toBe(303);
+    expect(tried.headers).toMatchObject({ location: "/sign-in" });
+    expect(after.body).toContain("This space has no prototype yet.");
+  });
+
+  test("adds no prototype under a label that is not one: it says what to enter, and keeps what was sent", async () => {
+    const { ask } = await withSpace();
+    // A tabulation is no character of a label.
+    const refused = { method: "POST", as: owner, form: { label: 'a\t"b"' } };
+
+    const english = await ask(`${SPACE}/prototypes`, refused);
+    const french = await ask(`${SPACE}/prototypes`, { ...refused, ...FRENCH });
+    const after = await ask(SPACE, { as: owner });
+
+    expect(english.status).toBe(422);
+    expect(english.body).toContain("<title>Error: Clients · draftbox</title>");
+    expect(english.body).toContain(
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#label">Enter a label of 1 to 100 characters, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><h1>Clients</h1>',
+    );
+    expect(english.body).toContain(
+      '<input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
+    );
+    expect(english.body).toContain(
+      '<input type="hidden" name="return" value="/"/>',
+    );
+    expect(french.status).toBe(422);
+    expect(french.body).toContain("<title>Erreur : Clients · draftbox</title>");
+    expect(french.body).toContain(
+      '<a id="refusal" href="#label">Saisissez un libellé de 1 à 100 caractères, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
+    );
+    expect(after.body).toContain("This space has no prototype yet.");
+  });
+
+  test.each([
+    {
+      error: "too-many-prototypes",
+      status: 409,
+      en: "This space already holds 100 prototypes, the most one may.",
+      fr: "Cet espace contient déjà 100 prototypes, le maximum autorisé.",
+    },
+    {
+      error: "prototype-id-taken",
+      status: 503,
+      en: "The prototype could not be added. Try again.",
+      fr: "Le prototype n’a pas pu être ajouté. Réessayez.",
+    },
+  ] as const)(
+    "adds no prototype on $error: it says why, and the label is not said to be wrong",
+    async ({ error, status, en, fr }) => {
+      const { ask } = await withSpace({
+        createPrototype: { execute: async () => ({ ok: false, error }) },
+      });
+      const refused = { method: "POST", as: owner, form: { label: "Hero" } };
+
+      const english = await ask(`${SPACE}/prototypes`, refused);
+      const french = await ask(`${SPACE}/prototypes`, {
+        ...refused,
+        ...FRENCH,
+      });
+
+      expect(english.status).toBe(status);
+      expect(english.body).toContain(`<a id="refusal" href="#label">${en}</a>`);
+      expect(english.body).toContain(
+        '<input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off" value="Hero" aria-describedby="refusal"/>',
+      );
+      expect(french.status).toBe(status);
+      expect(french.body).toContain(`<a id="refusal" href="#label">${fr}</a>`);
+    },
+  );
+
+  test("adds no prototype from a form that has no label", async () => {
+    const { ask } = await withSpace();
+
+    const asked = await ask(`${SPACE}/prototypes`, {
+      method: "POST",
+      as: owner,
+      form: { name: "Hero" },
+    });
+    const after = await ask(SPACE, { as: owner });
+
+    expect(asked.status).toBe(400);
+    expect(asked.body).toBe("");
+    expect(after.body).toContain("This space has no prototype yet.");
   });
 });
 

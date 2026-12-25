@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { canViewPrototype } from "../../src/application/can-view-prototype.ts";
 import { createPrototype } from "../../src/application/create-prototype.ts";
 import { grantAccess } from "../../src/application/grant-access.ts";
-import { listSpacePrototypes } from "../../src/application/list-space-prototypes.ts";
+import { viewSpace } from "../../src/application/view-space.ts";
 import { foundSpaceAccess, grant } from "../../src/domain/access.ts";
 import { type Email, parseEmail } from "../../src/domain/email.ts";
 import { parsePrototypeId } from "../../src/domain/prototype.ts";
@@ -77,12 +77,19 @@ function setup(
       },
     },
   });
-  const list = listSpacePrototypes(store);
+  const view = viewSpace(store);
   return {
     createAs: (actor: Email, label: string, slug = landing.slug) =>
       create.execute({ actor, space: slug, label }),
-    listAs: (actor: Email, slug = landing.slug) =>
-      list.execute({ actor, space: slug }),
+    viewAs: (actor: Email, slug = landing.slug) =>
+      view.execute({ actor, space: slug }),
+    // The prototypes of what the actor sees of the space.
+    async listAs(actor: Email, slug = landing.slug) {
+      const seen = await view.execute({ actor, space: slug });
+      return seen.ok
+        ? { ok: true as const, value: seen.value.prototypes }
+        : seen;
+    },
     grant: grantAccess(store),
     view: canViewPrototype(store),
   };
@@ -158,7 +165,52 @@ describe("CreatePrototype", () => {
   });
 });
 
-describe("ListSpacePrototypes", () => {
+describe("ViewSpace", () => {
+  test.each([
+    { gone: "spaces", findBySlugs: async () => [] },
+    { gone: "access", find: async () => undefined },
+  ])(
+    "reads a space whose $gone are gone by the time it looks as a missing space",
+    async ({ gone: _, ...removed }) => {
+      const store = inMemoryStore({
+        spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+      });
+      const view = viewSpace({
+        spaces: { ...store.spaces, ...removed },
+        access: { ...store.access, ...removed },
+        prototypes: store.prototypes,
+      });
+
+      expect(await view.execute({ actor: owner, space: landing.slug })).toEqual(
+        notFound,
+      );
+    },
+  );
+
+  test("shows the space, and tells its owner alone that they own it", async () => {
+    const { createAs, grant: share, viewAs } = setup();
+    const hero = unwrap(await createAs(owner, "Hero"));
+    await share.execute({
+      actor: owner,
+      space: landing.slug,
+      email: guest,
+      target: { scope: "prototype", prototypeId: hero.id },
+    });
+
+    expect(await viewAs(owner)).toEqual({
+      ok: true,
+      value: { space: landing, owned: true, prototypes: [hero] },
+    });
+    expect(await viewAs(member)).toEqual({
+      ok: true,
+      value: { space: landing, owned: false, prototypes: [hero] },
+    });
+    expect(await viewAs(guest)).toEqual({
+      ok: true,
+      value: { space: landing, owned: false, prototypes: [hero] },
+    });
+  });
+
   test("shows a member every prototype of the space, newest first", async () => {
     const { createAs, listAs } = setup(
       [firstId, secondId, thirdId],

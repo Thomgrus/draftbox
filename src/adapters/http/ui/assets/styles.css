@@ -216,6 +216,16 @@
     background: var(--paper);
   }
 
+  .list a {
+    font-weight: 700;
+  }
+
+  .back {
+    display: inline-block;
+    margin-bottom: 0.5rem;
+    font-size: 0.875rem;
+  }
+
   .list time {
     color: var(--soft);
     font-size: 0.875rem;
