@@ -21,7 +21,7 @@ if (jar === undefined) throw new Error("usage: check.ts <tla2tools.jar>");
 
 let failed = false;
 for (const [configuration, expected] of Object.entries(EXPECTED)) {
-  const { stdout } = spawnSync(
+  const { stdout, error } = spawnSync(
     "java",
     [
       "-XX:+UseParallelGC",
@@ -38,6 +38,8 @@ for (const [configuration, expected] of Object.entries(EXPECTED)) {
     ],
     { cwd: import.meta.dirname, encoding: "utf8" },
   );
+  // Java did not start.
+  if (error !== undefined) throw error;
   if (stdout.includes(expected)) {
     console.log(`${configuration}: ${expected}`);
   } else {
