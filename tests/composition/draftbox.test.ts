@@ -223,15 +223,14 @@ describe("draftbox", () => {
       }),
     );
     const asked = await follow(visit, "");
-    const sent = await follow(asked, "");
-    const back = await identity.prove(sent.headers.get("location") ?? "", {
+    const back = await identity.prove(asked.headers.get("location") ?? "", {
       email: guest,
     });
     const returned = await app(
       new Request(`${APP}/sign-in/callback?${back}`, {
         headers: {
           cookie: [
-            kept(sent, "__Host-sign-in="),
+            kept(asked, "__Host-sign-in="),
             kept(asked, "__Host-pass-wanted="),
           ].join("; "),
         },

@@ -24,6 +24,7 @@ import {
   parseSessionToken,
   type SessionToken,
 } from "../../domain/session.ts";
+import { type PagePath, pagePathOf } from "./page-path.ts";
 
 // A browser takes a cookie of such a name only from the host itself, over
 // an encrypted connection: no other host, a prototype's for one, can plant
@@ -219,24 +220,20 @@ export function presentedPassWanted(request: Request): PassWanted | undefined {
   });
 }
 
-// Tells the browser to keep the page it wanted before it signed in, a
-// path and a query, for as long as someone may take to prove who they are.
-// What is kept is whatever was asked: it is read as a page only when it
-// comes back.
-export function pageWantedCookie(wanted: string): string {
+// Tells the browser to keep the page it wanted before it signed in for as
+// long as someone may take to prove who they are.
+export function pageWantedCookie(wanted: PagePath): string {
   return serialize(PAGE_WANTED, Buffer.from(wanted).toString("base64url"), {
     ...ATTRIBUTES,
     maxAge: LIMITS.signInTime / 1000,
   });
 }
 
-// The page the request shows was wanted, a path and a query that start
-// with a slash, if it shows one.
-export function presentedPageWanted(request: Request): string | undefined {
-  return shown(request, PAGE_WANTED, (value) => {
-    const wanted = Buffer.from(value, "base64url").toString();
-    return WANTED_FORMAT.test(wanted) ? wanted : undefined;
-  });
+// The page the request shows was wanted, if it shows one.
+export function presentedPageWanted(request: Request): PagePath | undefined {
+  return shown(request, PAGE_WANTED, (value) =>
+    pagePathOf(Buffer.from(value, "base64url").toString()),
+  );
 }
 
 // The transaction of the sign-in the request shows, if it shows one.

@@ -19,6 +19,7 @@ import type { Email } from "../../../domain/email.ts";
 import type { PrototypeId } from "../../../domain/prototype.ts";
 import { parseSpaceSlug, type SpaceSlug } from "../../../domain/space.ts";
 import { PrototypeInput, SpaceInput } from "../inputs.ts";
+import { pageAt, pagePathOf } from "../page-path.ts";
 import { originAt } from "../pass-addresses.ts";
 import { mayChange } from "../same-origin.ts";
 import { pageHeaders } from "../secure-headers.ts";
@@ -270,9 +271,11 @@ export function pages(deps: {
 
   app.get(SPACE, async (c) => {
     const set = await frame(c);
-    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
     const slug = parseSpaceSlug(c.req.param("slug"));
-    return slug.ok ? space(c, set, set.actor, slug.value) : c.notFound();
+    if (!slug.ok) return c.notFound();
+    return set.actor === undefined
+      ? c.redirect(signInFor(set.path), 303)
+      : space(c, set, set.actor, slug.value);
   });
 
   app.post(SPACE_PROTOTYPES, async (c) => {
@@ -310,11 +313,11 @@ export function pages(deps: {
     for (const cookie of kept) {
       c.header("set-cookie", cookie, { append: true });
     }
-    // Back to a page of this host, whatever the form says: what it names
-    // is read as a path here, and an address that still leads elsewhere is
-    // not followed.
-    const back = URL.parse(`${deps.origin}${input.data.return}`);
-    return c.redirect(back?.origin === deps.origin ? back.href : HOME, 303);
+    const back = pagePathOf(input.data.return);
+    return c.redirect(
+      back === undefined ? HOME : pageAt(deps.origin, back),
+      303,
+    );
   });
 
   app.post(SIGN_OUT, async (c) => {

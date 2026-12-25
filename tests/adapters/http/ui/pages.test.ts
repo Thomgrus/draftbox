@@ -525,7 +525,22 @@ describe("the page of a space", () => {
       form: {},
     });
 
-    for (const answered of [hidden, missing, malformed, added, empty]) {
+    // Whoever asks, signed in or not.
+    const unsigned = await ask("/spaces/Clients");
+    const unsignedAdded = await ask("/spaces/Clients/prototypes", {
+      method: "POST",
+      form: { label: "Hero" },
+    });
+
+    for (const answered of [
+      hidden,
+      missing,
+      malformed,
+      added,
+      empty,
+      unsigned,
+      unsignedAdded,
+    ]) {
       expect(answered.status).toBe(404);
       expect(answered.body).toContain("<h1>Page not found</h1>");
     }
@@ -787,9 +802,7 @@ describe("the preferences", () => {
 
     expect(chosen.status).toBe(303);
     expect(new URL(`${ORIGIN}${target}`).origin).toBe(ORIGIN);
-    expect(chosen.headers).toMatchObject({
-      location: new URL(`${ORIGIN}${target}`).href,
-    });
+    expect(chosen.headers).toMatchObject({ location: `${ORIGIN}${target}` });
   });
 
   test.each([

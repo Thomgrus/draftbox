@@ -8,9 +8,9 @@ export const PASS = "/pass";
 export const PASS_RETURN = `/${RESERVED_FOLDER}/pass`;
 
 // The value a query gives a name once, or what parses to nothing when it
-// gives none or several.
+// gives none or several: no value that parses holds a line break.
 export function only(query: URLSearchParams, name: string): string {
-  return query.getAll(name).join(",");
+  return query.getAll(name).join("\n");
 }
 
 // Where a browser that came to a prototype without a session goes for a

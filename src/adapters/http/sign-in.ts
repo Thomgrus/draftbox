@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import type {
   BeginSignIn,
   CompleteSignIn,
@@ -7,6 +7,7 @@ import type {
 import { parsePassChallenge } from "../../domain/pass.ts";
 import { parsePrototypeId } from "../../domain/prototype.ts";
 import type { SessionToken } from "../../domain/session.ts";
+import { pageAt, pagePathOf } from "./page-path.ts";
 import { only, PASS, passReturn } from "./pass-addresses.ts";
 import { applicationHeaders } from "./secure-headers.ts";
 import {
@@ -74,6 +75,17 @@ export function signInPages(deps: {
         );
   }
 
+  // Begins a sign-in. The browser keeps what it wants once signed in, a
+  // pass or a page, and forgets the other: no sign-in ends where an
+  // earlier one that was given up was going.
+  async function begin(c: Context, pass: string, page: string) {
+    const { url, transaction } = await deps.beginSignIn.execute();
+    for (const cookie of [signInCookie(transaction), pass, page]) {
+      c.header("set-cookie", cookie, { append: true });
+    }
+    return c.redirect(url, 303);
+  }
+
   // The answer is the same whether or not the prototype is there and
   // whoever asks may view it: that is told at the prototype's address, to
   // who brings the pass.
@@ -88,21 +100,18 @@ export function signInPages(deps: {
     };
     const token = presentedToken(c.req.raw);
     const to = token === undefined ? undefined : await passFor(token, wanted);
-    if (to === undefined) {
-      c.header("set-cookie", passWantedCookie(wanted));
-      return c.redirect(SIGN_IN, 303);
-    }
-    return c.redirect(to, 303);
+    return to === undefined
+      ? begin(c, passWantedCookie(wanted), NO_PAGE_WANTED_COOKIE)
+      : c.redirect(to, 303);
   });
 
-  // The page to come back to is kept at each sign-in, so that none comes
-  // back to the page of an earlier one that was given up.
   app.get(SIGN_IN, async (c) => {
-    const { url, transaction } = await deps.beginSignIn.execute();
-    const page = only(new URL(c.req.url).searchParams, "return");
-    c.header("set-cookie", signInCookie(transaction));
-    c.header("set-cookie", pageWantedCookie(page), { append: true });
-    return c.redirect(url, 303);
+    const page = pagePathOf(only(new URL(c.req.url).searchParams, "return"));
+    return begin(
+      c,
+      NO_PASS_WANTED_COOKIE,
+      page === undefined ? NO_PAGE_WANTED_COOKIE : pageWantedCookie(page),
+    );
   });
 
   app.get(
@@ -133,11 +142,9 @@ export function signInPages(deps: {
           ? undefined
           : await passFor(signedIn.value, wanted);
       if (to !== undefined) return c.redirect(to, 303);
-      // A page is a path of this host: under the origin, it leads nowhere
-      // else, whatever it holds.
       const page = presentedPageWanted(c.req.raw);
       return c.redirect(
-        page === undefined ? "/" : `${deps.origin}${page}`,
+        page === undefined ? "/" : pageAt(deps.origin, page),
         303,
       );
     },

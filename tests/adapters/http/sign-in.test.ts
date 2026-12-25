@@ -147,19 +147,18 @@ describe("signing in", () => {
       body: "",
     });
     expect(sent.headers).toMatchObject(APPLICATION_HEADERS);
-    expect(sent.cookies).toHaveLength(2);
-    expect(sent.cookies[0]).toHaveLength(KEPT.length + 2);
-    expect(sent.cookies[0]).toEqual(
+    const [transaction, ...forgotten] = sent.cookies;
+    expect(transaction).toHaveLength(KEPT.length + 2);
+    expect(transaction).toEqual(
       expect.arrayContaining([
         ...KEPT,
         "Max-Age=600",
         expect.stringMatching(/^__Host-sign-in=.+$/),
       ]),
     );
-    // No page to come back to, whatever an earlier sign-in kept.
-    expect(sent.cookies[1]).toEqual(
-      [...KEPT, "Max-Age=600", "__Host-page-wanted="].sort(),
-    );
+    // Nowhere to go once signed in, whatever a sign-in that was given up
+    // kept.
+    expect(forgotten).toEqual([FORGET_WANTED, FORGET_PAGE]);
   });
 
   test("keeps the page it is asked to come back to, for ten minutes", async () => {
@@ -168,9 +167,37 @@ describe("signing in", () => {
     const sent = await get("/sign-in?return=%2Fspaces%2Fabc%3Ftab%3D1");
 
     expect(sent.status).toBe(303);
-    expect(sent.cookies[1]).toEqual(
+    expect(sent.cookies.slice(1)).toEqual([
+      FORGET_WANTED,
       [...KEPT, "Max-Age=600", pageWanted("/spaces/abc?tab=1")].sort(),
-    );
+    ]);
+  });
+
+  test.each([
+    ["another address", "https%3A%2F%2Fother.example%2F"],
+    ["no path", "spaces"],
+    ["a path with a line break", "%2Fspaces%0Aabc"],
+    ["a path longer than a cookie holds", `%2F${"a".repeat(1024)}`],
+    ["two pages", "%2Fspaces%2Fabc&return=%2Fspaces%2Fdef"],
+  ])("keeps no page when asked to come back to %s", async (_, asked) => {
+    const { get } = setup();
+
+    const sent = await get(`/sign-in?return=${asked}`);
+
+    expect(sent.status).toBe(303);
+    expect(sent.cookies.slice(1)).toEqual([FORGET_WANTED, FORGET_PAGE]);
+  });
+
+  test("keeps the longest page a cookie holds", async () => {
+    const { get } = setup();
+    const page = `/${"a".repeat(1023)}`;
+
+    const sent = await get(`/sign-in?return=${encodeURIComponent(page)}`);
+
+    expect(sent.cookies.slice(1)).toEqual([
+      FORGET_WANTED,
+      [...KEPT, "Max-Age=600", pageWanted(page)].sort(),
+    ]);
   });
 
   test.each([
@@ -200,6 +227,10 @@ describe("signing in", () => {
     { kept: "another address", wanted: pageWanted("https://other.example/") },
     { kept: "no path", wanted: pageWanted("spaces") },
     { kept: "a path with a line break", wanted: pageWanted("/spaces\nabc") },
+    {
+      kept: "a path longer than a cookie holds",
+      wanted: pageWanted(`/${"a".repeat(1024)}`),
+    },
     { kept: "nothing", wanted: pageWanted("") },
     {
       kept: "two pages",
@@ -385,7 +416,7 @@ describe("asking for a pass", () => {
     ["no session", () => undefined],
     ["a session that is over", () => `__Host-session=${"a".repeat(43)}`],
   ])(
-    "sends who has %s to sign in, with the pass they want to keep for ten minutes",
+    "sends who has %s to the identity provider, with the pass they want to keep for ten minutes",
     async (_, cookie) => {
       const { get } = setup();
 
@@ -393,14 +424,22 @@ describe("asking for a pass", () => {
 
       expect(sent).toMatchObject({
         status: 303,
-        location: "/sign-in",
+        location: expect.stringMatching(/^memory:sign-in\?/),
         cache: "no-store",
       });
-      expect(sent.cookies).toHaveLength(1);
-      expect(sent.cookies[0]).toHaveLength(KEPT.length + 2);
-      expect(sent.cookies[0]).toEqual(
-        expect.arrayContaining([...KEPT, "Max-Age=600", WANTED]),
+      const [transaction, ...wanted] = sent.cookies;
+      expect(transaction).toEqual(
+        expect.arrayContaining([
+          ...KEPT,
+          "Max-Age=600",
+          expect.stringMatching(/^__Host-sign-in=.+$/),
+        ]),
       );
+      // The pass, and no page a sign-in that was given up kept.
+      expect(wanted).toEqual([
+        [...KEPT, "Max-Age=600", WANTED].sort(),
+        FORGET_PAGE,
+      ]);
     },
   );
 
