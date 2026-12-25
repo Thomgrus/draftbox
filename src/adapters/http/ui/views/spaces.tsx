@@ -60,8 +60,11 @@ export function Spaces(props: {
           class="problem"
           aria-labelledby="problem"
           tabIndex={-1}
+          // The page answers a form just sent, and with no script nothing
+          // else moves the focus to what is wrong. Spelled in camel case for
+          // Biome to see it, and empty for the markup to be valid.
           // biome-ignore lint/a11y/noAutofocus: the answer to a form just sent
-          autoFocus
+          autoFocus=""
         >
           <h2 id="problem">{say(problemTitle)}</h2>
           <a id="refusal" href="#name">
