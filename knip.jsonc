@@ -6,5 +6,5 @@
   // installation starts what mise run build compiles of the second.
   "entry": ["dev/stack.ts", "src/composition/main.ts"],
   // mise installs them, as mise.toml says: they are no npm packages.
-  "ignoreBinaries": ["versitygw", "mkcert"]
+  "ignoreBinaries": ["versitygw", "mkcert", "java"]
 }

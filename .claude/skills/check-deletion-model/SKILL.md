@@ -1,0 +1,82 @@
+---
+name: check-deletion-model
+description: Check a change against the TLA+ model of deleting a prototype (database rows and stored files, with no shared transaction). Use when a change touches creating or deleting a prototype or a space, preparing or publishing a version, upload targets or their lifetime, or the sweep of files to delete.
+---
+
+# Check the model of deleting a prototype
+
+`model/Deletion.tla` follows one prototype id through every order of these
+steps: create, prepare a version, upload, publish, delete, clean the storage,
+sweep. TLC checks it with `mise run model`, which is part of `mise run check`.
+
+## What is checked
+
+- **PublishedFilesKept.** The files of a version that can be read are in the
+  storage. Broken, a live prototype answers with missing files.
+- **LeftoversKnown.** Files of a prototype that is no more are known to the
+  sweep. Broken, files stay in the storage for good and nothing finds them.
+- **LeftoversRemoved.** Files of a deleted prototype end up removed, as long
+  as the sweep keeps running.
+
+Two rules of the design make them hold, and `model/check.ts` checks that the
+model breaks without each:
+
+- `WaitForTargets`: the sweep leaves a deleted prototype alone until no upload
+  target made for it can still work (`LIMITS.uploadTime` after the deletion).
+  Without it (`SweepAtOnce.cfg`), an upload lands after the sweep.
+- `RefuseTakenId`: an id is not given to a new prototype while files of the
+  one that had it are still to be deleted. Without it (`IdTakenAgain.cfg`),
+  the new prototype loses its files to the cleaning of the old one.
+
+## Does a change touch it
+
+It does when it changes what a step of the model stands for:
+
+| Step | Code |
+| --- | --- |
+| Create | `src/application/create-prototype.ts`, `PrototypeRepository.insert` |
+| Prepare, Expire | `src/application/prepare-version.ts`, `PrototypeFileStore.uploadTarget`, `LIMITS.uploadTime` |
+| Upload | the storage itself, which asks the database nothing |
+| Publish | `src/application/publish-version.ts`, `PrototypeVersionRepository.publish` |
+| Delete, CleanNow, Sweep | not written yet: the model is the design they follow |
+
+Each step of the model is one indivisible step. A change that splits one, for
+instance a deletion that removes the rows and writes the row of files to
+delete in two transactions, is a change to the model first.
+
+Last confirmed against the code at commit `e87c13c`. Move this forward only
+after reading the steps above against the code at the new commit.
+
+## Run it
+
+```
+mise run model
+```
+
+It passes when TLC says the design holds and each broken design breaks its
+invariant. Read every result with the pstack `/statechart` skill: it tells a
+violation as its shortest path in plain words, and draws the states when the
+check passes.
+
+## A failure: bug or modeling error
+
+- `Deletion` reports a violation: replay the steps TLC lists in the code. If
+  the code can do them in that order, it is a bug in the design or the code:
+  report it, and do not weaken the invariant or the model to pass. If the
+  code cannot, a step of the model is wider than the code: narrow the step
+  and say which code makes it so.
+- A broken design stops breaking: the model no longer needs that rule, or the
+  invariant lost its teeth. Find which before changing `model/check.ts`.
+
+## An intended change
+
+Change `model/Deletion.tla` first, run the check, then change the code. A new
+rule of the design gets a constant, a configuration without it, and its line
+in `model/check.ts`.
+
+## What it does not cover
+
+One prototype id, one set of files, and a design: nothing ties the TypeScript
+to the model but this skill and review. It says nothing of an upload that
+starts within the upload time and ends after it, of reading a file while its
+prototype is being deleted, or of contents no version uses any more.
