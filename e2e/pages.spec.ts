@@ -61,6 +61,8 @@ for (const colorScheme of ["light", "dark"] as const) {
         await page.getByRole("textbox").press("Enter");
 
         await expect(page).toHaveTitle(/^Err(o|eu)r/);
+        // What is wrong is where reading starts.
+        await expect(page.getByRole("region")).toBeFocused();
         await expect(page.getByRole("textbox")).toHaveAttribute(
           "aria-invalid",
           "true",

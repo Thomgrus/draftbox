@@ -56,7 +56,13 @@ export function Spaces(props: {
       title={refused === undefined ? spacesTitle : errorIn(spacesTitle)}
     >
       {refused === undefined ? null : (
-        <section class="problem" aria-labelledby="problem">
+        <section
+          class="problem"
+          aria-labelledby="problem"
+          tabIndex={-1}
+          // biome-ignore lint/a11y/noAutofocus: the answer to a form just sent
+          autoFocus
+        >
           <h2 id="problem">{say(problemTitle)}</h2>
           <a id="refusal" href="#name">
             {say(REFUSALS[refused.why])}

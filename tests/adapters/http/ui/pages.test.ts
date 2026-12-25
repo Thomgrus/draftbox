@@ -300,7 +300,7 @@ describe("the spaces of who is signed in", () => {
     });
     expect(english.body).toContain("<title>Error: Spaces · draftbox</title>");
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem"><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, without control characters such as tabs or line breaks.</a></section><h1>Spaces</h1>',
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus="true"><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, without control characters such as tabs or line breaks.</a></section><h1>Spaces</h1>',
     );
     expect(english.body).toContain(
       '<input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
