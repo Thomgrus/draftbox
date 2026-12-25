@@ -671,9 +671,19 @@ const GIVE = {
   fr: `<section><h2>Donner accès à tout l’espace</h2><form class="field" method="post" action="${ACCESS}"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button main" type="submit">Donner l’accès</button></form></section>`,
 };
 
-// The line of someone who was let in, with the button that takes it back.
-function line(email: string, remove = "Remove", prototype = "") {
-  return `<li><span>${email}</span><form method="post" action="${ACCESS}/removal"><input type="hidden" name="email" value="${email}"/>${prototype}<button type="submit" aria-label="${remove} ${email}">${remove}</button></form></li>`;
+// The line of someone who was let in, with the button that takes it back:
+// into the whole space, unless shared tells the label of the first
+// prototype, as the page writes it.
+function line(email: string, language: "en" | "fr" = "en", shared?: string) {
+  const [remove, from, whole] =
+    language === "en"
+      ? ["Remove", "from", "the whole space"]
+      : ["Retirer", "de", "tout l’espace"];
+  const named =
+    shared === undefined
+      ? ""
+      : '<input type="hidden" name="prototype" value="proto1xxxxxx"/>';
+  return `<li><span>${email}</span><form method="post" action="${ACCESS}/removal"><input type="hidden" name="email" value="${email}"/>${named}<button type="submit" aria-label="${remove} ${email} ${from} ${shared ?? whole}">${remove}</button></form></li>`;
 }
 
 describe("the access of a space", () => {
@@ -734,7 +744,7 @@ describe("the access of a space", () => {
     );
     expect(english.body).not.toContain("Nobody but you");
     expect(french.body).toContain(
-      `<ul class="list">${line("anna@example.com", "Retirer")}${line("zoe@example.com", "Retirer")}</ul>`,
+      `<ul class="list">${line("anna@example.com", "fr")}${line("zoe@example.com", "fr")}</ul>`,
     );
     expect(seen.status).toBe(200);
   });
@@ -744,17 +754,16 @@ describe("the access of a space", () => {
     await add("Hero & <more>");
     await add("Pricing");
     await shareFirst("guest@example.com");
-    const named =
-      '<input type="hidden" name="prototype" value="proto1xxxxxx"/>';
+    const label = "Hero &amp; &lt;more&gt;";
 
     const english = await ask(ACCESS, { as: owner });
     const french = await ask(ACCESS, { as: owner, ...FRENCH });
 
     expect(english.body).toContain(
-      `<p class="none">Nobody but you views the whole space.</p></section><section><h2>Prototypes shared on their own</h2><h3>Hero &amp; &lt;more&gt;</h3><ul class="list">${line("guest@example.com", "Remove", named)}</ul></section>${GIVE.en}`,
+      `<p class="none">Nobody but you views the whole space.</p></section><section><h2>Prototypes shared on their own</h2><h3>Hero &amp; &lt;more&gt;</h3><ul class="list">${line("guest@example.com", "en", label)}</ul></section>${GIVE.en}`,
     );
     expect(french.body).toContain(
-      `<section><h2>Prototypes partagés séparément</h2><h3>Hero &amp; &lt;more&gt;</h3><ul class="list">${line("guest@example.com", "Retirer", named)}</ul></section>`,
+      `<section><h2>Prototypes partagés séparément</h2><h3>Hero &amp; &lt;more&gt;</h3><ul class="list">${line("guest@example.com", "fr", label)}</ul></section>`,
     );
   });
 
@@ -889,6 +898,30 @@ describe("the access of a space", () => {
       '<a id="refusal" href="#email">Saisissez une adresse e-mail, comme nom@example.com.</a>',
     );
     expect(after.body).toContain("Nobody but you views the whole space.");
+  });
+
+  test("does not let the owner in by their own address: it says the space is theirs", async () => {
+    const { ask } = await withAccess();
+    const refused = {
+      method: "POST",
+      as: owner,
+      form: { email: " Owner@Example.com " },
+    };
+
+    const english = await ask(ACCESS, refused);
+    const french = await ask(ACCESS, { ...refused, ...FRENCH });
+
+    expect(english.status).toBe(422);
+    expect(english.body).toContain(
+      '<a id="refusal" href="#email">This is your own address: the space is yours, and you view all of it.</a>',
+    );
+    expect(english.body).toContain(
+      'value=" Owner@Example.com " aria-invalid="true" aria-describedby="refusal"/>',
+    );
+    expect(french.status).toBe(422);
+    expect(french.body).toContain(
+      '<a id="refusal" href="#email">C’est votre propre adresse : l’espace est à vous, et vous le voyez en entier.</a>',
+    );
   });
 
   test("lets nobody in once the space gives as many accesses as it may: it says so, and the address is not said to be wrong", async () => {

@@ -218,7 +218,7 @@ export function httpApi(
     const space = parseSpaceSlug(path.slug);
     if (!space.ok || target === undefined) return failure("space-not-found");
     const email = parseEmail(path.email);
-    if (!email.ok) return problem(422, email.error);
+    if (!email.ok) return problem(STATUS[email.error], email.error);
     const changed = await useCase.execute({
       actor,
       space: space.value,

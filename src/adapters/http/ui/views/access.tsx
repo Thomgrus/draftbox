@@ -1,6 +1,6 @@
 import type { Email } from "../../../../domain/email.ts";
 import { LIMITS } from "../../../../domain/limits.ts";
-import type { Prototype, PrototypeId } from "../../../../domain/prototype.ts";
+import type { Prototype } from "../../../../domain/prototype.ts";
 import type { Space } from "../../../../domain/space.ts";
 import {
   accessOf,
@@ -12,8 +12,10 @@ import {
   invalidEmail,
   type Message,
   noSpaceViewers,
+  ownAddress,
   remove,
-  removeAccessOf,
+  removeFromPrototype,
+  removeFromSpace,
   sharedPrototypes,
   spaceViewers,
   tooManyGrants,
@@ -29,10 +31,11 @@ import {
 } from "./parts.tsx";
 
 // Why someone was not let into a space, for its owner.
-export type AccessRefusal = "invalid-email" | "too-many-grants";
+export type AccessRefusal = "invalid-email" | "own-address" | "too-many-grants";
 
 const REFUSALS = {
   "invalid-email": invalidEmail,
+  "own-address": ownAddress,
   "too-many-grants": tooManyGrants(LIMITS.grantsPerSpace),
 } satisfies Record<AccessRefusal, Message>;
 
@@ -42,9 +45,9 @@ function Viewers(props: {
   readonly language: Language;
   readonly removal: string;
   readonly viewers: readonly Email[];
-  readonly prototype?: PrototypeId;
+  readonly prototype?: Prototype;
 }) {
-  const { language } = props;
+  const { language, prototype } = props;
   return (
     <ul class="list">
       {props.viewers.map((email) => (
@@ -52,10 +55,17 @@ function Viewers(props: {
           <span>{email}</span>
           <form method="post" action={props.removal}>
             <input type="hidden" name="email" value={email} />
-            {props.prototype === undefined ? null : (
-              <input type="hidden" name="prototype" value={props.prototype} />
+            {prototype === undefined ? null : (
+              <input type="hidden" name="prototype" value={prototype.id} />
             )}
-            <button type="submit" aria-label={removeAccessOf(email)[language]}>
+            <button
+              type="submit"
+              aria-label={
+                (prototype === undefined
+                  ? removeFromSpace(email)
+                  : removeFromPrototype(email, prototype.label))[language]
+              }
+            >
               {remove[language]}
             </button>
           </form>
@@ -118,7 +128,7 @@ export function AccessPage(props: {
                 language={language}
                 removal={removal}
                 viewers={share.viewers}
-                prototype={share.prototype.id}
+                prototype={share.prototype}
               />
             </>
           ))}
@@ -136,7 +146,7 @@ export function AccessPage(props: {
         refused={
           refused && {
             sent: refused.sent,
-            invalid: refused.why === "invalid-email",
+            invalid: refused.why !== "too-many-grants",
           }
         }
       />

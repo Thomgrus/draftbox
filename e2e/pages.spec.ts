@@ -105,7 +105,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await page.getByRole("textbox").press("Enter");
 
         await expect(
-          page.getByRole("button", { name: /guest@example\.com$/ }),
+          page.getByRole("button", { name: /guest@example\.com/ }),
         ).toBeVisible();
         await expectAccessible(page);
         // A form that is refused is told of at the address it was sent to,

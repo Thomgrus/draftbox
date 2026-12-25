@@ -111,9 +111,6 @@ const RemovalInput = z.object({
   prototype: z.string().optional(),
 });
 
-// The status of a page that tells of an address that is not one.
-const INVALID_EMAIL = 422;
-
 type Env = { Variables: LanguageVariables };
 
 // The pages of the application, as a function from a request to its
@@ -243,11 +240,10 @@ export function pages(deps: {
         shares={listed.value.shares}
         refused={refused}
       />,
+      // The owner's own address is no address to let in.
       refused === undefined
         ? 200
-        : refused.why === "invalid-email"
-          ? INVALID_EMAIL
-          : STATUS[refused.why],
+        : STATUS[refused.why === "own-address" ? "invalid-email" : refused.why],
     );
   }
 
@@ -375,6 +371,13 @@ export function pages(deps: {
     const email = parseEmail(sent);
     if (!email.ok) {
       return access(c, set, set.actor, slug.value, { sent, why: email.error });
+    }
+    // Letting the owner in changes nothing, and would be told as done.
+    if (email.value === set.actor) {
+      return access(c, set, set.actor, slug.value, {
+        sent,
+        why: "own-address",
+      });
     }
     const granted = await deps.grantAccess.execute({
       actor: set.actor,
