@@ -36,8 +36,9 @@ export function postgresSessionRepository(
       await database.delete(sessions).where(eq(sessions.id, id));
     },
     async deleteDead(since) {
-      const dead = sql`${sessions.openedAt} <= ${since.openedAt}
-        or ${sessions.lastSeenAt} <= ${since.lastSeenAt}`;
+      // One condition, whatever it is joined to.
+      const dead = sql`(${lte(sessions.openedAt, since.openedAt)}
+        or ${lte(sessions.lastSeenAt, since.lastSeenAt)})`;
       await database
         .delete(sessions)
         .where(inArray(sessions.id, sessionsToDelete(database, dead)));
