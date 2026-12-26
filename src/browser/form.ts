@@ -55,10 +55,10 @@ export type Page<Place> = {
       type: "beforeunload",
       listener: (event: Leaving) => void,
     ): void;
+    setTimeout(handler: () => void, timeout: number): number;
+    clearTimeout(id: number): void;
   };
   readonly fetch: typeof fetch;
-  // Resolves that many milliseconds later.
-  readonly wait: (milliseconds: number) => Promise<unknown>;
   // The address of the versions of the prototype in the API, and the path
   // of its page.
   readonly versions: string;
@@ -151,6 +151,18 @@ export function publishingForm<Place>(page: Page<Place>) {
 
   const warn = (event: Leaving) => event.preventDefault();
 
+  function wait(milliseconds: number, given: AbortSignal | null) {
+    const { window } = page;
+    return new Promise<void>((resolve, reject) => {
+      given?.throwIfAborted();
+      const timer = window.setTimeout(resolve, milliseconds);
+      given?.addEventListener("abort", () => {
+        window.clearTimeout(timer);
+        reject(given.reason);
+      });
+    });
+  }
+
   async function submit(): Promise<void> {
     if (running !== undefined) return;
     forget();
@@ -169,7 +181,7 @@ export function publishingForm<Place>(page: Page<Place>) {
       versions: page.versions,
       signal: running.signal,
       tell: show,
-      wait: page.wait,
+      wait,
     });
     page.window.removeEventListener("beforeunload", warn);
     if (outcome.kind === "published" || outcome.kind === "unknown") {

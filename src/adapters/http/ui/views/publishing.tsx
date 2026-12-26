@@ -36,11 +36,11 @@ import {
 } from "../messages.ts";
 import { assetPath, versionsApiPath } from "../routes.ts";
 import type { Frame } from "./layout.tsx";
-import { sizeOf } from "./parts.tsx";
+import { limitOf } from "./parts.tsx";
 
 // What the script shows, each under the name the script knows it by.
-// fileSize and versionSize are the most a file and a version may take, as
-// the language of the page writes a size.
+// fileSize and versionSize are sizes that a file and a version may take,
+// as the language of the page writes a size.
 function texts(fileSize: string, versionSize: string) {
   return {
     reading: readingFiles,
@@ -79,8 +79,8 @@ export function PublishVersion(props: {
 }) {
   const { language, version } = props.frame;
   const say = (message: Message) => message[language];
-  const fileSize = sizeOf(LIMITS.fileSize, language);
-  const versionSize = sizeOf(LIMITS.versionSize, language);
+  const fileSize = limitOf(LIMITS.fileSize, language);
+  const versionSize = limitOf(LIMITS.versionSize, language);
   const told = Object.fromEntries(
     Object.entries(texts(fileSize, versionSize)).map(([name, text]) => [
       `data-${name}`,

@@ -185,9 +185,15 @@ export async function setup(
         versions,
         signal: cancelling.signal,
         tell: (progress) => told.push(progress),
-        wait: (milliseconds) => {
+        wait: async (milliseconds, given) => {
+          given?.throwIfAborted();
           waited.push(milliseconds);
-          return waiting(milliseconds);
+          await Promise.race([
+            waiting(milliseconds),
+            new Promise((_, reject) => {
+              given?.addEventListener("abort", reject);
+            }),
+          ]);
         },
       }),
     async versions() {

@@ -62,8 +62,10 @@ const WAITS_FOR_AN_ANSWER = [1000, 3000];
 
 // How long it is left, each time in turn, while it is removing a content
 // the version needs, before it is asked again which are missing: a
-// quarter of a minute in all for one publication, the time such a
-// removal takes as a rule.
+// quarter of a minute in all for one publication. A sweep whose removal
+// goes well may be done by then; one whose removal failed holds the
+// content until another sweep takes it over, the removal time later at
+// the soonest.
 const WAITS_FOR_A_REMOVAL = [1000, 2000, 4000, 8000];
 
 // The refusal that a code of the API tells of, if it is one.
@@ -168,8 +170,12 @@ export async function publish(
     // publication already asked for, which goes to its end.
     readonly signal: AbortSignal;
     readonly tell: (progress: Progress) => void;
-    // Resolves that many milliseconds later.
-    readonly wait: (milliseconds: number) => Promise<unknown>;
+    // Resolves that many milliseconds later. Once given is aborted,
+    // rejects.
+    readonly wait: (
+      milliseconds: number,
+      given: AbortSignal | null,
+    ) => Promise<unknown>;
   },
 ): Promise<Outcome> {
   // Aborted when the publication is cancelled, and when it ends.
@@ -196,11 +202,6 @@ export async function publish(
     return { status: response.status, body: await response.json() };
   }
 
-  // Rejects then, for what waits to wait no longer.
-  const over = new Promise<never>((_, reject) => {
-    until.addEventListener("abort", reject);
-  });
-  over.catch(() => {});
   // Whether the application was asked to publish and did not say whether
   // it did.
   let unanswered = false;
@@ -217,7 +218,7 @@ export async function publish(
     if (code !== REMOVING || wait === undefined) return answer;
     patience = longer;
     tell({ phase: "waiting" });
-    await Promise.race([deps.wait(wait), over]);
+    await deps.wait(wait, until);
     return prepared(files);
   }
 
@@ -239,7 +240,7 @@ export async function publish(
     const [wait, ...longer] = waits;
     // Whichever way the publication ends from here, it ends as unknown.
     if (wait === undefined) throw new Stopped();
-    await deps.wait(wait);
+    await deps.wait(wait, null);
     return publication(files, longer);
   }
 
