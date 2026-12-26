@@ -4,6 +4,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # fix(deps) when what an installation runs changes, which makes a
+    # release, chore(deps-dev) when only the tooling does.
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
     groups:
       npm:
         patterns:
@@ -13,6 +19,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
     groups:
       github-actions:
         patterns:
