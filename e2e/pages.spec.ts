@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { APP } from "../playwright.config.ts";
 import { prove } from "./identity.ts";
+import { fileOf, publishVersion } from "./publishing.ts";
 
 // Where the pages of the application complained in the console, of a file
 // one could not load or of a rule of its own it broke: nowhere, on a page
@@ -85,31 +86,6 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(page.getByRole("region")).toBeFocused();
         await expectAccessible(page);
 
-        // A prototype, and the page that asks before it is deleted.
-        await page.getByRole("textbox").fill("Hero");
-        await page.getByRole("textbox").press("Enter");
-        await page
-          .getByRole("link", { name: /^(Delete|Supprimer) Hero$/ })
-          .click();
-
-        await expect(page).toHaveURL(/\/prototypes\/[a-z0-9]{12}\/deletion$/);
-        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-          /^(Delete Hero\?|Supprimer Hero \?)$/,
-        );
-        await expectAccessible(page);
-
-        await page
-          .getByRole("button", {
-            name: /^(Delete the prototype|Supprimer le prototype)$/,
-          })
-          .click();
-
-        await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
-        await expect(
-          page.getByRole("link", { name: "Hero", exact: true }),
-        ).toHaveCount(0);
-        await expectAccessible(page);
-
         // The page of who was let into the space, which a browser lets
         // send an address the application does not take.
         await page.getByRole("link", { name: /^Acc(ess|ès)$/ }).click();
@@ -138,6 +114,84 @@ for (const colorScheme of ["light", "dark"] as const) {
         // for the status of its answer, and nothing else is.
         const refused = /\/spaces(\/[a-z0-9]{12}\/(prototypes|access))?$/;
         expect(heard.filter((at) => !refused.test(at))).toEqual([]);
+      });
+
+      test("the page of a prototype and the page that asks before deleting it can be used by everyone, before and after a version is published", async ({
+        page,
+      }) => {
+        const heard = complaints(page);
+        await page.goto("/sign-in");
+        await prove(page, "owner@example.com");
+        await page.getByRole("textbox").fill("Clients");
+        await page.getByRole("textbox").press("Enter");
+        await page.getByRole("textbox").fill("Hero");
+        await page.getByRole("textbox").press("Enter");
+
+        await page.getByRole("link", { name: "Hero", exact: true }).click();
+
+        await expect(page).toHaveURL(/\/prototypes\/[a-z0-9]{12}$/);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          "Hero",
+        );
+        await expectAccessible(page);
+
+        // Only the API publishes and shares a single prototype: setup. Its
+        // address is the one of the page, under /api.
+        const { pathname } = new URL(page.url());
+        const id = pathname.slice(pathname.lastIndexOf("/") + 1);
+        await publishVersion(page.context(), APP, { id }, [
+          fileOf("index.html", "<!doctype html><h1>Hero</h1>"),
+        ]);
+        const shared = await page.request.put(
+          `/api${pathname}/viewers/guest@example.com`,
+          { headers: { origin: APP } },
+        );
+        expect(shared.status()).toBe(204);
+        await page.reload();
+
+        await expect(page.getByRole("table")).toBeVisible();
+        await expect(page.getByText("guest@example.com")).toBeVisible();
+        await expectAccessible(page);
+
+        await page
+          .getByRole("link", {
+            name: /^(Delete the prototype|Supprimer le prototype)$/,
+          })
+          .click();
+
+        await expect(page).toHaveURL(/\/prototypes\/[a-z0-9]{12}\/deletion$/);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          /^(Delete Hero\?|Supprimer Hero \?)$/,
+        );
+        await expectAccessible(page);
+
+        await page
+          .getByRole("button", {
+            name: /^(Delete the prototype|Supprimer le prototype)$/,
+          })
+          .click();
+
+        await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
+        await expect(
+          page.getByRole("link", { name: "Hero", exact: true }),
+        ).toHaveCount(0);
+
+        // Deleting the space keeps the owner below the most spaces one may
+        // own, over a whole run.
+        await page.getByRole("link", { name: /^(Settings|Réglages)$/ }).click();
+        await page
+          .getByRole("link", {
+            name: /^(Delete the space|Supprimer l’espace)$/,
+          })
+          .click();
+        await page
+          .getByRole("button", {
+            name: /^(Delete the space|Supprimer l’espace)$/,
+          })
+          .click();
+
+        await expect(page).toHaveURL(`${APP}/`);
+        expect(heard).toEqual([]);
       });
 
       test("the settings of a space and the page that asks before deleting it can be used by everyone, also when they tell of what they did not take", async ({
@@ -283,6 +337,10 @@ test("someone signs in from the home page, creates a space, adds a prototype to 
   await expect(
     page.getByRole("link", { name: "Hero", exact: true }),
   ).toHaveAttribute(
+    "href",
+    /^\/spaces\/[a-z0-9]{12}\/prototypes\/[a-z0-9]{12}$/,
+  );
+  await expect(page.getByRole("link", { name: "Open Hero" })).toHaveAttribute(
     "href",
     /^https:\/\/[a-z0-9]{12}\.prototypes\.localhost:\d+\/$/,
   );

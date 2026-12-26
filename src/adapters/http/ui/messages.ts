@@ -189,15 +189,76 @@ export const prototypeNotAdded = {
   fr: "Le prototype n’a pas pu être ajouté. Réessayez.",
 } satisfies Message;
 
-export const deleteIt = { en: "Delete", fr: "Supprimer" } satisfies Message;
+export const open = { en: "Open", fr: "Ouvrir" } satisfies Message;
 
-// What a link that leads to deleting a prototype is called by a screen
-// reader, which reads the links apart from their lines.
-export const deletePrototypeNamed = (label: string) =>
+// What a link to the site of a prototype is called by a screen reader,
+// which reads the links apart from their lines.
+export const openPrototypeNamed = (label: string) =>
   ({
-    en: `Delete ${label}`,
-    fr: `Supprimer ${label}`,
+    en: `Open ${label}`,
+    fr: `Ouvrir ${label}`,
   }) satisfies Message;
+
+export const openPrototype = {
+  en: "Open the prototype",
+  fr: "Ouvrir le prototype",
+} satisfies Message;
+
+export const prototypeAddress = {
+  en: "Address",
+  fr: "Adresse",
+} satisfies Message;
+
+export const versionsTitle = {
+  en: "Versions",
+  fr: "Versions",
+} satisfies Message;
+
+export const noVersions = {
+  en: "No version is published yet.",
+  fr: "Aucune version n’est encore publiée.",
+} satisfies Message;
+
+export const versionNumber = {
+  en: "Version",
+  fr: "Version",
+} satisfies Message;
+
+export const versionPublished = {
+  en: "Published",
+  fr: "Publication",
+} satisfies Message;
+
+export const versionFiles = { en: "Files", fr: "Fichiers" } satisfies Message;
+
+export const versionSize = { en: "Size", fr: "Taille" } satisfies Message;
+
+// most is how many versions a list shows at most.
+export const latestVersions = (most: number) =>
+  ({
+    en: `Only the latest ${most} versions are listed.`,
+    fr: `Seules les ${most} dernières versions sont affichées.`,
+  }) satisfies Message;
+
+export const prototypeViewers = {
+  en: "Shared on its own with",
+  fr: "Partagé séparément avec",
+} satisfies Message;
+
+export const noPrototypeViewers = {
+  en: "It is shared with nobody on its own.",
+  fr: "Il n’est partagé séparément avec personne.",
+} satisfies Message;
+
+export const spaceViewersSeeIt = {
+  en: "Everyone who views the whole space sees it too.",
+  fr: "Les personnes qui voient tout l’espace le voient aussi.",
+} satisfies Message;
+
+export const manageAccess = {
+  en: "Manage access",
+  fr: "Gérer les accès",
+} satisfies Message;
 
 export const deletePrototypeTitle = (label: string) =>
   ({
@@ -224,10 +285,11 @@ export const deletePrototype = {
 
 export const cancel = { en: "Cancel", fr: "Annuler" } satisfies Message;
 
-export const backToSpace = (space: string) =>
+// name is what is gone back to: a space or a prototype.
+export const backTo = (name: string) =>
   ({
-    en: `Back to ${space}`,
-    fr: `Retour à ${space}`,
+    en: `Back to ${name}`,
+    fr: `Retour à ${name}`,
   }) satisfies Message;
 
 export const spaceSections = {

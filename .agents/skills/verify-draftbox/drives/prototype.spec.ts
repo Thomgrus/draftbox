@@ -1,0 +1,68 @@
+import { expect, test } from "@playwright/test";
+import { fileOf, publishVersion } from "../../../../e2e/publishing.ts";
+import { capture, OWNER, signInAs } from "../drive.ts";
+import { APP } from "../playwright.config.ts";
+
+test("an owner finds the address, the versions and the shares of a prototype on its page", async ({
+  page,
+}, { project }) => {
+  await signInAs(page, OWNER);
+  await page.getByLabel("Name").fill(`Releases on a ${project.name}`);
+  await page.getByRole("button", { name: "Create the space" }).click();
+  await page.getByLabel("Label").fill("Landing page");
+  await page.getByRole("button", { name: "Add the prototype" }).click();
+
+  await page.getByRole("link", { name: "Landing page", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Landing page",
+  );
+  await expect(page.getByText("No version is published yet.")).toBeVisible();
+  await expect(
+    page.getByText("It is shared with nobody on its own."),
+  ).toBeVisible();
+  await capture(page, "prototype-empty");
+
+  // One click on the address selects all of it, and it is where the link
+  // leads.
+  const address = page.locator("code");
+  await address.click();
+  const selected = await page.evaluate(() => String(getSelection()));
+  expect(selected).toBe(await address.textContent());
+  await expect(
+    page.getByRole("link", { name: "Open the prototype" }),
+  ).toHaveAttribute("href", selected);
+
+  // Only the API publishes and shares a single prototype: setup. Its
+  // address is the one of the page, under /api.
+  const { pathname } = new URL(page.url());
+  const id = pathname.slice(pathname.lastIndexOf("/") + 1);
+  const index = fileOf("index.html", "<!doctype html><h1>Landing</h1>");
+  const style = fileOf("style.css", "h1 { color: teal; }\n".repeat(100));
+  const hero = fileOf("hero.svg", `<svg>${" ".repeat(1_500_000)}</svg>`);
+  for (const files of [[index], [index, style], [index, style, hero]]) {
+    await publishVersion(page.context(), APP, { id }, files);
+  }
+  for (const email of ["reviewer@example.com", "a.long.address@example.org"]) {
+    const shared = await page.request.put(`/api${pathname}/viewers/${email}`, {
+      headers: { origin: APP },
+    });
+    expect(shared.status()).toBe(204);
+  }
+  await page.reload();
+
+  const rows = page.getByRole("row");
+  // A row of headers, then the newest version first.
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(1)).toContainText("3");
+  await expect(rows.nth(1)).toContainText("1.5 MB");
+  await expect(rows.nth(3)).toContainText("31 bytes");
+  await expect(page.getByText("a.long.address@example.org")).toBeVisible();
+  await capture(page, "prototype");
+
+  await page.getByRole("link", { name: "Manage access" }).click();
+  await expect(
+    page.getByRole("button", {
+      name: "Remove reviewer@example.com from Landing page",
+    }),
+  ).toBeVisible();
+});
