@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { connect } from "node:net";
 import { join } from "node:path";
@@ -14,7 +15,15 @@ import {
 } from "vitest";
 import { certificate, startProvider } from "../adapters/oidc/provider.ts";
 import { freePort, temporaryDirectory } from "../run-resources.ts";
-import { APP, environment, recordsOf, UNHANDLED } from "./installation.ts";
+import {
+  APP,
+  environment,
+  LOADED,
+  PRELOAD,
+  recordsOf,
+  UNHANDLED,
+} from "./installation.ts";
+import { otlpReceiver, sendingTo } from "./otlp-receiver.ts";
 
 let world: Awaited<ReturnType<typeof startProvider>>;
 let directory: string;
@@ -37,15 +46,19 @@ afterAll(async () => {
 // environment but what is given, until the test ends.
 async function run(different: Record<string, string | undefined>) {
   const port = await freePort();
-  const child = spawn(process.execPath, ["dist/composition/main.js"], {
-    env: {
-      ...(await environment(world.issuer)),
-      PORT: String(port),
-      NODE_EXTRA_CA_CERTS: trusted,
-      ...different,
+  const child = spawn(
+    process.execPath,
+    [...PRELOAD, "dist/composition/main.js"],
+    {
+      env: {
+        ...(await environment(world.issuer)),
+        PORT: String(port),
+        NODE_EXTRA_CA_CERTS: trusted,
+        ...different,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
     },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  );
   const said = { out: "", error: "" };
   child.stdout.on("data", (chunk) => {
     said.out += chunk;
@@ -79,10 +92,10 @@ async function run(different: Record<string, string | undefined>) {
       }),
     ]);
   // The status it answers with to a request for a path of the application.
-  const ask = (path: string) =>
+  const ask = (path: string, headers: Record<string, string> = {}) =>
     new Promise<number | undefined>((resolve, reject) => {
       request(
-        { port, path, headers: { host: new URL(APP).host } },
+        { port, path, headers: { host: new URL(APP).host, ...headers } },
         (response) => {
           response.resume();
           resolve(response.statusCode);
@@ -235,5 +248,97 @@ describe("main", () => {
         err: { cause: { code: "ECONNREFUSED" } },
       },
     ]);
+  });
+});
+
+describe("main, with telemetry", () => {
+  test("sends a trace of each request it answers, with its queries and none of their values, and its metrics, once it stops", async () => {
+    const receiver = await otlpReceiver();
+    const { child, said, ended, answers, ask } = await run(sendingTo(receiver));
+    // A session that the application looks for, by what it stores of it.
+    const token = randomBytes(32).toString("base64url");
+    const stored = createHash("sha256").update(token).digest("hex");
+    await answers();
+
+    const session = await ask("/api/session", {
+      cookie: `__Host-session=${token}`,
+      authorization: "Bearer secret-of-the-authorization",
+    });
+    const callback = await ask(
+      "/sign-in/callback?code=secret-of-the-code&state=secret-of-the-state",
+    );
+    child.kill("SIGTERM");
+
+    expect([session, callback]).toEqual([401, 400]);
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(said.error).toBe("");
+    const spans = receiver.spans();
+    const answered = spans.find(
+      (span) => span.attributes["url.path"] === "/api/session",
+    );
+    expect(answered).toMatchObject({
+      service: "draftbox",
+      scope: "@opentelemetry/instrumentation-http",
+      attributes: { "http.response.status_code": 401 },
+    });
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        service: "draftbox",
+        scope: "@opentelemetry/instrumentation-pg",
+        traceId: answered?.traceId,
+        attributes: expect.objectContaining({
+          "db.query.text": expect.stringContaining("$1"),
+        }),
+      }),
+    );
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        attributes: expect.objectContaining({
+          "url.path": "/sign-in/callback",
+          "url.query": "code=REDACTED&state=REDACTED",
+        }),
+      }),
+    );
+    expect(receiver.metrics()).toContainEqual({
+      service: "draftbox",
+      name: "http.server.request.duration",
+    });
+    for (const secret of [token, stored, "secret-of-"]) {
+      expect(receiver.text()).not.toContain(secret);
+    }
+  });
+
+  test("loads nothing of OpenTelemetry unless told where to send, and writes JSON lines alone when it cannot send", async () => {
+    // What it loaded of OpenTelemetry and what it wrote, once it stopped.
+    async function stopped(different: Record<string, string>) {
+      const loaded = join(directory, `${randomBytes(8).toString("hex")}.txt`);
+      const { child, said, ended, answers } = await run({
+        NODE_OPTIONS: `--import=${LOADED}`,
+        LOADED: loaded,
+        ...different,
+      });
+      await answers();
+      child.kill("SIGTERM");
+      expect(await ended).toEqual({ code: 0, signal: null });
+      const urls = (await readFile(loaded, "utf8")).split("\n");
+      return {
+        openTelemetry: urls.filter((url) =>
+          /\/(@opentelemetry|import-in-the-middle)\//.test(url),
+        ),
+        records: recordsOf(said.out),
+      };
+    }
+
+    const nowhere = `http://127.0.0.1:${await freePort()}`;
+    const told = await stopped(sendingTo({ endpoint: nowhere }));
+    const untold = await stopped({
+      OTEL_SERVICE_NAME: "elsewhere",
+      OTEL_TRACES_EXPORTER: "console",
+    });
+
+    expect(told.openTelemetry).not.toEqual([]);
+    expect(told.records).toMatchObject([{ msg: "draftbox answers" }]);
+    expect(untold.openTelemetry).toEqual([]);
+    expect(untold.records).toMatchObject([{ msg: "draftbox answers" }]);
   });
 });

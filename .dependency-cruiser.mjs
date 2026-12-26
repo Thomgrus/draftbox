@@ -106,6 +106,32 @@ export default {
       to: { path: "node_modules/(pino|@opentelemetry/[^/]+)/" },
     },
     {
+      name: "only-telemetry-imports-opentelemetry",
+      comment:
+        "Only src/adapters/telemetry and the preload, src/composition/telemetry.ts, may import @opentelemetry/* or import-in-the-middle: the preload loads them only when telemetry is to be sent, and an import from anywhere else would load them in every process, or before the hooks that instrument what it imports. Fix the root cause: configure what an instrumentation records in src/adapters/telemetry/instrumentations.ts, and leave the rest of the application unaware of it.",
+      severity: "error",
+      from: { pathNot: "^src/(adapters/telemetry/|composition/telemetry\\.ts$)" },
+      to: { path: "node_modules/(@opentelemetry/[^/]+|import-in-the-middle)/" },
+    },
+    {
+      name: "only-the-preload-imports-the-sdk",
+      comment:
+        "Only the preload, src/composition/telemetry.ts, may import the SDK of OpenTelemetry, its exporters, its resources and core, or the hooks of import-in-the-middle: it starts them once it knows that telemetry is to be sent, before the application imports anything. Fix the root cause: what records is an instrumentation, in src/adapters/telemetry/instrumentations.ts; what sends is the preload.",
+      severity: "error",
+      from: { pathNot: "^src/composition/telemetry\\.ts$" },
+      to: {
+        path: "node_modules/(@opentelemetry/(sdk-[^/]+|exporter-[^/]+|resources|core)|import-in-the-middle)/",
+      },
+    },
+    {
+      name: "telemetry-settings-import-no-package",
+      comment:
+        "src/adapters/telemetry/settings.ts may import no npm package: the preload imports it in every process, to decide whether to load OpenTelemetry at all, and it would load the package even when nothing is sent. Fix the root cause: read the environment with what Node gives.",
+      severity: "error",
+      from: { path: "^src/adapters/telemetry/settings\\.ts$" },
+      to: { path: "node_modules/" },
+    },
+    {
       name: "only-the-log-adapter-imports-pino",
       comment:
         "Only src/adapters/log may import pino. Fix the root cause: take the report function that src/composition builds with the logger of src/adapters/log, and let that adapter decide what a record holds and what it leaves out.",
