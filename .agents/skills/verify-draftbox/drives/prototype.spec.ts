@@ -39,7 +39,8 @@ test("an owner finds the address, the versions and the shares of a prototype on 
   const index = fileOf("index.html", "<!doctype html><h1>Landing</h1>");
   const style = fileOf("style.css", "h1 { color: teal; }\n".repeat(100));
   const hero = fileOf("hero.svg", `<svg>${" ".repeat(1_500_000)}</svg>`);
-  for (const files of [[index], [index, style], [index, style, hero]]) {
+  // Fewer files at each version: no row has its number as its count.
+  for (const files of [[index, style, hero], [index, style], [index]]) {
     await publishVersion(page.context(), APP, { id }, files);
   }
   for (const email of ["reviewer@example.com", "a.long.address@example.org"]) {
@@ -53,9 +54,10 @@ test("an owner finds the address, the versions and the shares of a prototype on 
   const rows = page.getByRole("row");
   // A row of headers, then the newest version first.
   await expect(rows).toHaveCount(4);
-  await expect(rows.nth(1)).toContainText("3");
-  await expect(rows.nth(1)).toContainText("1.5 MB");
-  await expect(rows.nth(3)).toContainText("31 bytes");
+  await expect(rows.nth(1).getByRole("rowheader")).toHaveText("3");
+  await expect(rows.nth(1)).toContainText("31 bytes");
+  await expect(rows.nth(3).getByRole("rowheader")).toHaveText("1");
+  await expect(rows.nth(3)).toContainText("1.5 MB");
   await expect(page.getByText("a.long.address@example.org")).toBeVisible();
   await capture(page, "prototype");
 
