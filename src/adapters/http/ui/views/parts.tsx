@@ -56,9 +56,13 @@ export function sizeOf(bytes: number, language: Language) {
 }
 
 // The most that a size may be, cut to a whole number of its unit, so that
-// whatever is no larger than what it reads is taken.
+// whatever is no larger than what it reads is taken. In a sentence, its
+// number and its unit stay on one line.
 export function limitOf(bytes: number, language: Language) {
-  return sized(bytes, language, { maximumFractionDigits: 0 });
+  return sized(bytes, language, { maximumFractionDigits: 0 }).replace(
+    " ",
+    "\u00a0",
+  );
 }
 
 // Some things of one kind, each a link under its name, with the day it was
