@@ -24,6 +24,8 @@
     "jsx": "react-jsx",
     "jsxImportSource": "hono/jsx"
   },
+  // Checked by tsconfig.browser.json, with the types of a browser: it is
+  // the one file that names the document, which these types do not have.
   "exclude": ["src/browser/main.ts"],
   "include": ["src", "tests", "dev", "lint", "model", "db", "drizzle.config.ts", "e2e", "playwright.config.ts", ".agents"]
 }

@@ -8,13 +8,19 @@ export type SiteFile = { readonly path: string; readonly bytes: Blob };
 // in no address. A path is spelled the one way an address is, composed,
 // whatever the system the folder comes from. What a system, an editor or a
 // tool hides in a folder, under a name that starts with a dot, is not for
-// those the site is shown to, and is left out.
-export function siteIn(folder: readonly SiteFile[]): readonly SiteFile[] {
-  return folder
-    .map(({ path, bytes }) => ({
-      names: path.normalize("NFC").split("/").slice(1),
-      bytes,
-    }))
+// those the site is shown to, and is left out. A file that comes with no
+// folder in its path says that the browser gave files and no folder,
+// as one does that cannot choose a folder: there is then no site to tell.
+export function siteIn(
+  folder: readonly SiteFile[],
+): readonly SiteFile[] | undefined {
+  const named = folder.map(({ path, bytes }) => ({
+    names: path.normalize("NFC").split("/"),
+    bytes,
+  }));
+  if (named.some(({ names }) => names.length < 2)) return undefined;
+  return named
+    .map(({ names, bytes }) => ({ names: names.slice(1), bytes }))
     .filter(({ names }) => names.every((name) => !name.startsWith(".")))
     .map(({ names, bytes }) => ({ path: names.join("/"), bytes }));
 }

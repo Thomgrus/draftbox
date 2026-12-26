@@ -1,158 +1,19 @@
-import { createHash } from "node:crypto";
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { httpApi } from "../../src/adapters/http/api.ts";
-import { versionsApiPath } from "../../src/adapters/http/ui/routes.ts";
-import { createPrototype } from "../../src/application/create-prototype.ts";
-import { createSpace } from "../../src/application/create-space.ts";
-import { deletePrototype } from "../../src/application/delete-prototype.ts";
-import { deleteSpace } from "../../src/application/delete-space.ts";
-import { grantAccess } from "../../src/application/grant-access.ts";
-import { listMySpaces } from "../../src/application/list-my-spaces.ts";
-import { prepareVersion } from "../../src/application/prepare-version.ts";
-import { publishVersion } from "../../src/application/publish-version.ts";
-import { revokeAccess } from "../../src/application/revoke-access.ts";
-import { viewPrototype } from "../../src/application/view-prototype.ts";
-import { viewSpace } from "../../src/application/view-space.ts";
 import { REFUSALS } from "../../src/browser/contract.ts";
-import {
-  type Outcome,
-  type Progress,
-  publish,
-  textOf,
-} from "../../src/browser/publication.ts";
-import type { SiteFile } from "../../src/browser/site.ts";
-import { parseEmail } from "../../src/domain/email.ts";
+import { type Outcome, textOf } from "../../src/browser/publication.ts";
 import { LIMITS } from "../../src/domain/limits.ts";
-import { parsePrototypeId } from "../../src/domain/prototype.ts";
-import { parseSpaceSlug } from "../../src/domain/space.ts";
 import { parseManifest } from "../../src/domain/version.ts";
-import { inMemoryStore } from "../application/in-memory-store.ts";
-import { signIn } from "../signed-in.ts";
-import { unwrap } from "../unwrap.ts";
-
-const ORIGIN = "https://draftbox.example";
-const owner = unwrap(parseEmail("owner@example.com"));
-const prototypeId = unwrap(parsePrototypeId("proto1xxxxxx"));
-const VERSIONS = versionsApiPath(prototypeId);
-
-const file = (path: string, text: string): SiteFile => ({
-  path,
-  bytes: new Blob([text]),
-});
-const INDEX = file("index.html", "<h1>Hero</h1>");
-const STYLE = file("css/style.css", "h1 { color: teal; }");
-const hashOf = (text: string) =>
-  createHash("sha256").update(text).digest("hex");
-
-type Asked = {
-  readonly address: string;
-  readonly method: string | undefined;
-  readonly type: string | null;
-  readonly credentials: string | undefined;
-};
-
-// What a browser does of a request, but for the ones a test answers
-// itself: undefined leaves the request to the browser.
-type Answer = (
-  address: string,
-  init: RequestInit,
-) => Promise<Response | undefined> | Response | undefined;
-
-// The API of the application on a store in memory, with one prototype of
-// owner, and what stands for the browser of owner: its fetch sends the
-// session to the API as a page of the application does, and sends the
-// rest to the storage of the store.
-async function setup(answer: Answer = () => undefined) {
-  const store = inMemoryStore();
-  const clock = { now: () => new Date("2026-03-01T00:00:00.000Z") };
-  const ids = {
-    spaceSlug: () => unwrap(parseSpaceSlug("space1xxxxxx")),
-    prototypeId: () => prototypeId,
-  };
-  const session = signIn(store, clock);
-  const view = viewPrototype(store);
-  const api = httpApi({
-    resolveSession: session.resolveSession,
-    closeSession: session.closeSession,
-    origin: ORIGIN,
-    report: () => {},
-    createSpace: createSpace({
-      ...store,
-      ids,
-      clock,
-      creators: { includes: () => true },
-    }),
-    listMySpaces: listMySpaces(store),
-    createPrototype: createPrototype({ ...store, ids, clock }),
-    deletePrototype: deletePrototype({ ...store, clock }),
-    deleteSpace: deleteSpace({ ...store, clock }),
-    viewSpace: viewSpace(store),
-    viewPrototype: view,
-    grantAccess: grantAccess(store),
-    revokeAccess: revokeAccess(store),
-    prepareVersion: prepareVersion({ ...store, clock }),
-    publishVersion: publishVersion({ ...store, clock }),
-  });
-  const cookie = await session.cookie(owner);
-  const asked: Asked[] = [];
-  const browser: typeof fetch = async (input, init = {}) => {
-    const address = String(input);
-    asked.push({
-      address,
-      method: init.method,
-      type: new Headers(init.headers).get("content-type"),
-      credentials: init.credentials,
-    });
-    // A request that is given up fails, as a browser has it.
-    init.signal?.throwIfAborted();
-    const answered = await answer(address, init);
-    if (answered !== undefined) return answered;
-    if (address.startsWith("/api/")) {
-      return api(
-        new Request(`${ORIGIN}${address}`, {
-          ...init,
-          headers: { ...init.headers, cookie, origin: ORIGIN },
-        }),
-      );
-    }
-    const bytes = await new Response(init.body).bytes();
-    const taken = await store.send(
-      { url: address, method: "PUT", headers: {} },
-      bytes,
-    );
-    return new Response(null, { status: taken ? 200 : 412 });
-  };
-  const call = (path: string, body: unknown) =>
-    browser(path, { method: "POST", body: JSON.stringify(body) });
-  await call("/api/spaces", { name: "Clients" });
-  await call("/api/spaces/space1xxxxxx/prototypes", { label: "Hero" });
-  asked.length = 0;
-
-  const told: Progress[] = [];
-  const cancelling = new AbortController();
-  return {
-    store,
-    asked,
-    told,
-    cancel: () => cancelling.abort(),
-    publish: (site: readonly SiteFile[], versions = VERSIONS) =>
-      publish(site, {
-        fetch: browser,
-        versions,
-        signal: cancelling.signal,
-        tell: (progress) => told.push(progress),
-      }),
-    async versions() {
-      const viewed = await view.execute({ actor: owner, prototypeId });
-      return unwrap(viewed).versions.map(({ number, files, size }) => ({
-        number,
-        files,
-        size,
-      }));
-    },
-  };
-}
+import {
+  type Asked,
+  file,
+  hashOf,
+  INDEX,
+  PROTOTYPE,
+  STYLE,
+  setup,
+  VERSIONS,
+} from "./owner-browser.ts";
 
 const PREPARE = { address: `${VERSIONS}/prepare`, method: "POST" };
 const PUBLISH = { address: VERSIONS, method: "POST" };
@@ -380,10 +241,7 @@ describe("what the application refuses", () => {
 
     const refused = [
       await signedOut.publish([INDEX]),
-      await gone.publish(
-        [INDEX],
-        versionsApiPath(unwrap(parsePrototypeId("proto9xxxxxx"))),
-      ),
+      await gone.publish([INDEX], VERSIONS.replace("proto1", "proto9")),
     ];
 
     expect(refused).toEqual([
@@ -454,7 +312,7 @@ describe("a content the application found and no longer finds", () => {
       // Gone between the question and the publication, once.
       if (address === VERSIONS && !lost) {
         lost = true;
-        await store.files.removeAll(prototypeId);
+        await store.files.removeAll(PROTOTYPE);
       }
       return undefined;
     });
@@ -475,7 +333,7 @@ describe("a content the application found and no longer finds", () => {
 
   test("is not asked about for ever: the publication fails the third time", async () => {
     const { publish, versions, asked, store } = await setup(async (address) => {
-      if (address === VERSIONS) await store.files.removeAll(prototypeId);
+      if (address === VERSIONS) await store.files.removeAll(PROTOTYPE);
       return undefined;
     });
 
@@ -488,6 +346,14 @@ describe("a content the application found and no longer finds", () => {
   });
 });
 
+// A request that ends only when it is given up, as a browser has it.
+const untilGivenUp = (init: RequestInit) =>
+  new Promise<never>((_, reject) => {
+    init.signal?.addEventListener("abort", () =>
+      reject(new DOMException("given up", "AbortError")),
+    );
+  });
+
 describe("what the storage answers", () => {
   test("ends the publication when it does not take a content: nothing is published", async () => {
     const { publish, versions, asked } = await setup((address) =>
@@ -498,9 +364,45 @@ describe("what the storage answers", () => {
 
     const outcome = await publish([INDEX, STYLE]);
 
-    expect(outcome).toEqual({ kind: "failed" });
+    expect(outcome).toEqual({ kind: "unsent" });
     expect(asked.filter(({ address }) => address === VERSIONS)).toEqual([]);
     expect(await versions()).toEqual([]);
+  });
+
+  test("ends it when it gives no answer", async () => {
+    const { publish, versions } = await setup((address) => {
+      if (!address.startsWith("/api/")) throw new TypeError("Failed to fetch");
+      return undefined;
+    });
+
+    expect(await publish([INDEX])).toEqual({ kind: "unsent" });
+    expect(await versions()).toEqual([]);
+  });
+
+  test("ends it at the first content it does not take: those on their way with it are given up, no other is sent, and nothing more is told", async () => {
+    let first = true;
+    let givenUp = 0;
+    const { publish, asked, told } = await setup((address, init) => {
+      if (address.startsWith("/api/")) return undefined;
+      if (first) {
+        first = false;
+        return new Response(null, { status: 403 });
+      }
+      return untilGivenUp(init).finally(() => {
+        givenUp += 1;
+      });
+    });
+    const site = [
+      INDEX,
+      ...Array.from({ length: 7 }, (_, n) => file(`${n}.txt`, `file ${n}`)),
+    ];
+
+    const outcome = await publish(site);
+
+    expect(outcome).toEqual({ kind: "unsent" });
+    expect(toStorage(asked)).toHaveLength(4);
+    await expect.poll(() => givenUp).toBe(3);
+    expect(told.at(-1)).toEqual({ phase: "sending", done: 0, total: 8 });
   });
 
   test("does not end it when a content is there already, which another publication sent meanwhile", async () => {
@@ -515,6 +417,115 @@ describe("what the storage answers", () => {
 
     expect(outcome).toEqual({ kind: "published" });
     expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
+  });
+});
+
+describe("an application that is removing a content the version needs", () => {
+  const removing = () =>
+    Response.json({ code: "removal-under-way" }, { status: 503 });
+
+  test("is asked again a little later, and the version is published once it is done", async () => {
+    let left = 2;
+    const { publish, versions, asked, waited } = await setup((address) => {
+      if (!address.endsWith("/prepare") || left === 0) return undefined;
+      left -= 1;
+      return removing();
+    });
+
+    const outcome = await publish([INDEX]);
+
+    expect(outcome).toEqual({ kind: "published" });
+    expect(waited).toEqual([1000, 2000]);
+    expect(asked).toMatchObject([PREPARE, PREPARE, PREPARE, UPLOAD, PUBLISH]);
+    expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
+  });
+
+  test("is not asked for ever: five times, with a longer wait each time, then the publication ends as one to try again later", async () => {
+    const { publish, versions, asked, waited } = await setup((address) =>
+      address.endsWith("/prepare") ? removing() : undefined,
+    );
+
+    const outcome = await publish([INDEX]);
+
+    expect(outcome).toEqual({ kind: "busy" });
+    expect(waited).toEqual([1000, 2000, 4000, 8000]);
+    expect(asked).toMatchObject([PREPARE, PREPARE, PREPARE, PREPARE, PREPARE]);
+    expect(await versions()).toEqual([]);
+  });
+
+  test("is asked again only when it says so with the status that goes with it", async () => {
+    const { publish, waited } = await setup((address) =>
+      address.endsWith("/prepare")
+        ? Response.json({ code: "removal-under-way" }, { status: 409 })
+        : undefined,
+    );
+    const other = await setup((address) =>
+      address.endsWith("/prepare")
+        ? Response.json({ code: "unavailable" }, { status: 503 })
+        : undefined,
+    );
+
+    expect(await publish([INDEX])).toEqual({ kind: "busy" });
+    expect(waited).toEqual([]);
+    expect(await other.publish([INDEX])).toEqual({ kind: "failed" });
+    expect(other.waited).toEqual([]);
+  });
+
+  test("is not waited for once the publication is cancelled", async () => {
+    const { publish, cancel, asked, waited } = await setup(
+      (address) => (address.endsWith("/prepare") ? removing() : undefined),
+      () => new Promise(() => {}),
+    );
+    const waiting = publish([INDEX]);
+    await expect.poll(() => waited).toEqual([1000]);
+    cancel();
+
+    expect(await waiting).toEqual({ kind: "cancelled" });
+    expect(asked).toMatchObject([PREPARE]);
+  });
+});
+
+describe("what cannot go on", () => {
+  test("a file that cannot be read fails the publication, which tells nothing of the files read after it has ended", async () => {
+    const { publish, asked, told } = await setup();
+    const unreadable = Object.assign(new Blob(["gone"]), {
+      arrayBuffer: () => Promise.reject(new Error("NotReadableError")),
+    });
+
+    const outcome = await publish([
+      { path: "gone.txt", bytes: unreadable },
+      INDEX,
+      STYLE,
+    ]);
+    const before = [...told];
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(outcome).toEqual({ kind: "failed" });
+    expect(before).toEqual([{ phase: "reading", done: 0, total: 3 }]);
+    expect(told).toEqual(before);
+    expect(asked).toEqual([]);
+  });
+
+  test("an application that gives no answer fails it", async () => {
+    const { publish } = await setup((address) => {
+      if (address.startsWith(VERSIONS)) throw new TypeError("Failed to fetch");
+      return undefined;
+    });
+
+    expect(await publish([INDEX])).toEqual({ kind: "failed" });
+  });
+
+  test("a path that cannot be told fails it, and does not reject", async () => {
+    const { publish } = await setup();
+    const path = Object.assign(Object("index.html"), {
+      isWellFormed: () => {
+        throw new TypeError("no such function");
+      },
+    });
+
+    expect(await publish([{ path, bytes: INDEX.bytes }])).toEqual({
+      kind: "failed",
+    });
   });
 });
 
@@ -565,13 +576,42 @@ describe("cancelling", () => {
     ...Array.from({ length: 7 }, (_, n) => file(`${n}.txt`, `file ${n}`)),
   ];
 
-  test("while the files are read: those being read are, no more is, and nothing is asked", async () => {
+  // Files that count how many of them are read.
+  function counted() {
+    const count = { read: 0 };
+    class Counted extends Blob {
+      override arrayBuffer() {
+        count.read += 1;
+        return super.arrayBuffer();
+      }
+    }
+    const files = site.map(({ path, bytes }) => ({
+      path,
+      bytes: new Counted([bytes]),
+    }));
+    return { files, count };
+  }
+
+  test("before anything: nothing is read, asked or told", async () => {
     const { publish, cancel, told, asked } = await setup();
-    const reading = publish(site);
+    const { files, count } = counted();
+    cancel();
+
+    expect(await publish(files)).toEqual({ kind: "cancelled" });
+    expect(count.read).toBe(0);
+    expect(told).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  test("while the files are read: those being read are, no more is, and nothing is asked or told any more", async () => {
+    const { publish, cancel, told, asked } = await setup();
+    const { files, count } = counted();
+    const reading = publish(files);
     cancel();
 
     expect(await reading).toEqual({ kind: "cancelled" });
-    expect(told.at(-1)).toEqual({ phase: "reading", done: 4, total: 8 });
+    expect(count.read).toBe(4);
+    expect(told).toEqual([{ phase: "reading", done: 0, total: 8 }]);
     expect(asked).toEqual([]);
   });
 
@@ -595,14 +635,12 @@ describe("cancelling", () => {
   });
 
   test("while the contents are sent: the requests are given up, and nothing is published", async () => {
-    const waiting = Promise.withResolvers<undefined>();
-    const { publish, cancel, versions, asked } = await setup((address) =>
-      address.startsWith("/api/") ? undefined : waiting.promise,
+    const { publish, cancel, versions, asked } = await setup((address, init) =>
+      address.startsWith("/api/") ? undefined : untilGivenUp(init),
     );
     const sending = publish(site);
     await expect.poll(() => toStorage(asked).length).toBe(4);
     cancel();
-    waiting.reject(new DOMException("given up", "AbortError"));
 
     expect(await sending).toEqual({ kind: "cancelled" });
     expect(asked).toHaveLength(5);
@@ -612,7 +650,8 @@ describe("cancelling", () => {
   test("once every content is sent: the publication is not asked for", async () => {
     const { publish, cancel, versions, asked, told } = await setup();
     told.push = (progress) => {
-      if (progress.phase === "sending" && progress.done === 8) cancel();
+      const { phase, done } = { done: undefined, ...progress };
+      if (phase === "sending" && done === 8) cancel();
       return 0;
     };
 
@@ -638,6 +677,8 @@ describe("the text that tells of an outcome", () => {
     const outcomes: readonly Outcome[] = [
       { kind: "published" },
       { kind: "cancelled" },
+      { kind: "unsent" },
+      { kind: "busy" },
       { kind: "failed" },
       ...REFUSALS.map((why) => ({ kind: "refused", why }) as const),
     ];
@@ -645,6 +686,8 @@ describe("the text that tells of an outcome", () => {
     expect(outcomes.map(textOf)).toEqual([
       "published",
       "cancelled",
+      "unsent",
+      "busy",
       "failed",
       "too-many-files",
       "file-too-large",

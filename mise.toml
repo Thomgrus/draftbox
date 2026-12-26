@@ -82,9 +82,9 @@ depends = ["build"]
 run = "node --import ./dist/composition/telemetry.js dist/composition/sweep.js"
 
 [tasks."storage:cors"]
-description = "Have the bucket that the environment names, as .env.example tells, let the pages at DRAFTBOX_ORIGIN, and no other origin, send the files of a version from a browser: PUT alone, with the three headers of an upload target, content-type, if-none-match and x-amz-checksum-sha256, remembered for an hour. It replaces the rules of the bucket for other origins. Once per bucket, and again when the origin changes. mise run dev does it by itself for its own storage."
-depends = ["install"]
-run = "node dev/storage-cors.ts"
+description = "Have the bucket that the environment names, as .env.example tells, let the pages at DRAFTBOX_ORIGIN, and no other origin, send the files of a version from a browser: PUT alone, with the three headers of an upload target, content-type, if-none-match and x-amz-checksum-sha256, remembered for an hour. It replaces the rules of the bucket for other origins. Once per bucket, and again when the origin changes: an installation runs the same command. mise run dev does it by itself for its own storage."
+depends = ["build"]
+run = "node dist/composition/allow-uploads.js"
 
 [tasks.dev]
 description = "Run the whole application on this machine at https://draftbox.localhost:8443, with a Postgres, a storage and an identity provider of its own, where anyone signs in as the address they type and owner@example.com may create spaces. Data is kept in .dev between runs. First has mkcert add an authority of its own to what this machine and its browsers trust, so that they take its certificate: it asks for the rights it needs, and does nothing when the authority is there already."

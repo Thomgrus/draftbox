@@ -7,10 +7,12 @@ import type { PrototypeId } from "../../../../domain/prototype.ts";
 import {
   cancel,
   duplicateFilePath,
+  filesUnsent,
   fileTooLarge,
   invalidFilePath,
   type Message,
   missingEntryPage,
+  noFolderGiven,
   prototypeGone,
   publicationCancelled,
   publicationFailed,
@@ -20,6 +22,7 @@ import {
   publishingVersion,
   publishTitle,
   readingFiles,
+  removalUnderWay,
   sendingFiles,
   signedOut,
   siteFolder,
@@ -42,7 +45,10 @@ function texts(fileSize: string, versionSize: string) {
     publishing: publishingVersion,
     published: versionIsPublished,
     cancelled: publicationCancelled,
+    unsent: filesUnsent,
+    busy: removalUnderWay,
     failed: publicationFailed,
+    "no-folder": noFolderGiven,
     "too-many-files": tooManyFiles(LIMITS.filesPerVersion),
     "file-too-large": fileTooLarge(fileSize),
     "version-too-large": versionTooLarge(versionSize),
@@ -62,6 +68,8 @@ function texts(fileSize: string, versionSize: string) {
 export function PublishVersion(props: {
   readonly frame: Frame;
   readonly prototype: PrototypeId;
+  // The path of the page the form is on.
+  readonly page: string;
 }) {
   const { language, version } = props.frame;
   const say = (message: Message) => message[language];
@@ -81,6 +89,7 @@ export function PublishVersion(props: {
         class="publish"
         hidden
         data-versions={versionsApiPath(props.prototype)}
+        data-page={props.page}
         {...told}
       >
         <label htmlFor="site-folder">{say(siteFolder)}</label>

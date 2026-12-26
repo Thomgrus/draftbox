@@ -15,6 +15,8 @@ someone or take that back, and the way to delete it.
   anything is sent.
 - `prototype-publish-cancel` shows where a publication is while it runs,
   and cancels it.
+- `prototype-publish-no-script` says what publishing takes, with nothing
+  to press, on a page read with no script.
 - `prototype-versions-empty` says no version is published yet.
 - `prototype-versions` lists the versions, the newest first, with the day,
   the number of files and the size of each.
@@ -78,6 +80,12 @@ with a prototype `Landing page`.
 - The form is hidden until the script of the page runs: a page read with
   no script says what publishing takes instead. Wait for the field to be
   visible before choosing a folder.
+- To see the page with no script, read it in a context made with
+  `javaScriptEnabled: false` and the `storageState` of the signed-in one.
+- After a publication the page is got again at `#publish`: wait for the
+  rows of the table, not for a navigation.
+- `page.unroute` takes off a route only when given the very pattern that
+  `page.route` was: keep a regular expression in a constant.
 - Files and folders whose name starts with a dot are left out of what is
   published, and do not count.
 - Someone the space or the prototype is shared with finds `Page not found`

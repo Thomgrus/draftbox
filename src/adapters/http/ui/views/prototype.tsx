@@ -30,6 +30,7 @@ import {
   prototypeAccessPath,
   prototypeAccessRemovalPath,
   prototypeDeletionPath,
+  prototypePath,
   spaceAccessPath,
   spacePath,
 } from "../routes.ts";
@@ -83,7 +84,11 @@ export function PrototypePage(props: {
           {say(openPrototype)}
         </a>
       </section>
-      <PublishVersion frame={frame} prototype={prototype.id} />
+      <PublishVersion
+        frame={frame}
+        prototype={prototype.id}
+        page={prototypePath(space.slug, prototype.id)}
+      />
       <section>
         <h2>{say(versionsTitle)}</h2>
         {versions.length === 0 ? (

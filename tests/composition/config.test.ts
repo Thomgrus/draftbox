@@ -3,6 +3,7 @@ import {
   parseConfig,
   parseDrain,
   parseSweepConfig,
+  parseUploadsConfig,
 } from "../../src/composition/config.ts";
 
 // A host name of that many characters, in labels of the greatest length.
@@ -362,6 +363,44 @@ describe("parseSweepConfig", () => {
     ["missing-storage-bucket", { ...env, DRAFTBOX_STORAGE_BUCKET: undefined }],
   ])("refuses with %s", (error, changed) => {
     expect(parseSweepConfig(changed)).toEqual({ ok: false, error });
+  });
+});
+
+describe("parseUploadsConfig", () => {
+  const needed = {
+    DRAFTBOX_ORIGIN: env.DRAFTBOX_ORIGIN,
+    DRAFTBOX_STORAGE_ENDPOINT: env.DRAFTBOX_STORAGE_ENDPOINT,
+    DRAFTBOX_STORAGE_REGION: env.DRAFTBOX_STORAGE_REGION,
+    DRAFTBOX_STORAGE_BUCKET: env.DRAFTBOX_STORAGE_BUCKET,
+    DRAFTBOX_STORAGE_ACCESS_KEY_ID: env.DRAFTBOX_STORAGE_ACCESS_KEY_ID,
+    DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: env.DRAFTBOX_STORAGE_SECRET_ACCESS_KEY,
+  };
+
+  test("reads where the pages are and where the files go, as the application does, and needs nothing else", () => {
+    const whole = parseConfig(env);
+
+    expect(parseUploadsConfig(needed)).toEqual({
+      ok: true,
+      value: {
+        origin: whole.ok && whole.value.origin,
+        storage: whole.ok && whole.value.storage,
+      },
+    });
+  });
+
+  test.each([
+    ["missing-origin", { DRAFTBOX_ORIGIN: undefined }],
+    ["invalid-origin", { DRAFTBOX_ORIGIN: "https://draftbox.example/" }],
+    ["missing-storage-bucket", { DRAFTBOX_STORAGE_BUCKET: undefined }],
+    [
+      "missing-origin",
+      { DRAFTBOX_ORIGIN: undefined, DRAFTBOX_STORAGE_BUCKET: undefined },
+    ],
+  ])("refuses with %s", (error, changed) => {
+    expect(parseUploadsConfig({ ...needed, ...changed })).toEqual({
+      ok: false,
+      error,
+    });
   });
 });
 

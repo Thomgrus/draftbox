@@ -21,5 +21,13 @@ export type Refusal = (typeof REFUSALS)[number];
 // What a publication is doing, in the order it does it.
 export type Phase = "reading" | "sending" | "publishing";
 
+// no-folder: the browser gave files without the folder they are in.
 export type PublicationText =
-  Phase | "published" | "cancelled" | "failed" | Refusal;
+  | Phase
+  | "published"
+  | "cancelled"
+  | "unsent"
+  | "busy"
+  | "failed"
+  | "no-folder"
+  | Refusal;

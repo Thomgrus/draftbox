@@ -500,8 +500,23 @@ export const publicationCancelled = {
 } satisfies Message;
 
 export const publicationFailed = {
-  en: "The version could not be published. Check your connection and try again.",
-  fr: "La version n’a pas pu être publiée. Vérifiez votre connexion et réessayez.",
+  en: "The application did not answer as expected, and the version is not published. Check your connection and try again.",
+  fr: "L’application n’a pas répondu comme attendu, et la version n’est pas publiée. Vérifiez votre connexion et réessayez.",
+} satisfies Message;
+
+export const filesUnsent = {
+  en: "The storage did not take the files, and the version is not published. Try again; if it fails again, whoever runs this application has to look at its storage.",
+  fr: "Le stockage n’a pas accepté les fichiers, et la version n’est pas publiée. Réessayez ; si cela échoue encore, c’est à la personne qui administre cette application de vérifier son stockage.",
+} satisfies Message;
+
+export const removalUnderWay = {
+  en: "The application is still removing files that this version needs, and the version is not published. Try again in a few minutes.",
+  fr: "L’application est encore en train de supprimer des fichiers dont cette version a besoin, et la version n’est pas publiée. Réessayez dans quelques minutes.",
+} satisfies Message;
+
+export const noFolderGiven = {
+  en: "This browser gave the files without their folder. Publish from a browser that lets you choose a folder.",
+  fr: "Ce navigateur a transmis les fichiers sans leur dossier. Publiez depuis un navigateur qui permet de choisir un dossier.",
 } satisfies Message;
 
 export const signedOut = {

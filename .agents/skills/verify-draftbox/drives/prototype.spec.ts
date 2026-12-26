@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import { folderOf } from "../../../../e2e/publishing.ts";
 import { capture, OWNER, signInAs } from "../drive.ts";
 
+// Where the application of a drive has a browser send a content.
+const UPLOAD = /\/draftbox\/[a-z0-9]{12}\/[0-9a-f]{64}\?/;
+
 test("an owner finds the address, the versions and the shares of a prototype on its page, and publishes versions from it", async ({
   page,
 }, testInfo) => {
@@ -59,17 +62,35 @@ test("an owner finds the address, the versions and the shares of a prototype on 
     await publish.click();
     await expect(page.getByRole("row")).toHaveCount(published + 2);
   }
+  await expect(folder).toBeEnabled();
+  await capture(page, "prototype-published");
+
+  // With no script, the section says what publishing takes, and shows
+  // nothing to press.
+  const plain = await page
+    .context()
+    .browser()
+    ?.newContext({
+      ...project.use,
+      storageState: await page.context().storageState(),
+      javaScriptEnabled: false,
+    });
+  if (plain === undefined) throw new Error("no browser");
+  const read = await plain.newPage();
+  await read.goto(page.url());
+  await expect(read.getByText(/takes a browser that runs/)).toBeVisible();
+  await expect(read.getByLabel("Folder of the site")).toBeHidden();
+  await expect(read.getByRole("button", { name: "Publish" })).toBeHidden();
+  await capture(read, "prototype-no-script");
+  await plain.close();
 
   // A publication that the storage keeps waiting shows where it is, and
   // can be cancelled.
   const waiting = Promise.withResolvers<void>();
-  await page.route(
-    /\/draftbox\/[a-z0-9]{12}\/[0-9a-f]{64}\?/,
-    async (route) => {
-      await waiting.promise;
-      await route.abort();
-    },
-  );
+  await page.route(UPLOAD, async (route) => {
+    await waiting.promise;
+    await route.abort();
+  });
   await folder.setInputFiles(
     folderOf(testInfo.outputPath("site"), {
       "index.html": `${index}<p>Soon</p>`,
@@ -85,16 +106,17 @@ test("an owner finds the address, the versions and the shares of a prototype on 
     "Publication cancelled: no version was published.",
   );
   await capture(page, "prototype-publish-cancelled");
-  await page.unroute(/\/draftbox\//);
-  await page.reload();
+  await page.unroute(UPLOAD);
+  // With nothing held any more, the same folder goes through.
+  await publish.click();
 
   const rows = page.getByRole("row");
   // A row of headers, then the newest version first.
-  await expect(rows).toHaveCount(4);
-  await expect(rows.nth(1).getByRole("rowheader")).toHaveText("3");
-  await expect(rows.nth(1)).toContainText("31 bytes");
-  await expect(rows.nth(3).getByRole("rowheader")).toHaveText("1");
-  await expect(rows.nth(3)).toContainText("1.5 MB");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(1).getByRole("rowheader")).toHaveText("4");
+  await expect(rows.nth(1)).toContainText("42 bytes");
+  await expect(rows.nth(4).getByRole("rowheader")).toHaveText("1");
+  await expect(rows.nth(4)).toContainText("1.5 MB");
 
   // The owner's own address is none to share with.
   const field = page.getByLabel("E-mail address");

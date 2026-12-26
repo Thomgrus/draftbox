@@ -1,6 +1,10 @@
 import { AwsClient } from "aws4fetch";
 import { XMLBuilder } from "fast-xml-parser";
-import { StorageError, StorageUnreachableError } from "./file-store.ts";
+import {
+  StorageError,
+  StorageUnreachableError,
+  UPLOAD_HEADERS,
+} from "./file-store.ts";
 import type { S3Settings } from "./settings.ts";
 
 function bucketOf(settings: S3Settings): string {
@@ -17,10 +21,6 @@ function bucketOf(settings: S3Settings): string {
 export function uploadSource(settings: S3Settings): string {
   return `${bucketOf(settings)}/`;
 }
-
-// The headers an upload target has a browser send, which the storage has
-// to let a page of another origin send.
-const SENT = ["content-type", "if-none-match", "x-amz-checksum-sha256"];
 
 // How long a browser may go without asking the storage again whether it
 // lets a page send, in seconds.
@@ -44,7 +44,8 @@ export async function allowUploadsFrom(
       CORSRule: {
         AllowedOrigin: origin,
         AllowedMethod: "PUT",
-        AllowedHeader: SENT,
+        // What a target has a browser send, and no other header.
+        AllowedHeader: UPLOAD_HEADERS,
         MaxAgeSeconds: REMEMBERED,
       },
     },

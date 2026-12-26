@@ -22,7 +22,7 @@ async function versions(page: Page) {
   });
 }
 
-test("an owner publishes the folder of a site from the page of a prototype, then a changed one, after a folder that is not taken", async ({
+test("an owner publishes the folder of a site from the page of a prototype, then a changed one, after a folder that is not taken, and once more from the page that answers a share that is not taken", async ({
   page,
 }, testInfo) => {
   const { complaints, site, discard } = await onPrototypePage(page, "Publish");
@@ -58,8 +58,11 @@ test("an owner publishes the folder of a site from the page of a prototype, then
   await publish.click();
 
   await expect(page.getByRole("table")).toBeVisible();
-  // Where the page is read again from: the form, with the list after it.
+  // Where the page is read again from: the form, with the list after it,
+  // and ready for the next folder.
   await expect(page).toHaveURL(/#publish$/);
+  await expect(folder).toBeEnabled();
+  await expect(publish).toBeVisible();
   expect(await versions(page)).toEqual([
     ["1", "3", sizeOf(PAGE, STYLE, PRICING)],
   ]);
@@ -88,6 +91,26 @@ test("an owner publishes the folder of a site from the page of a prototype, then
     ["1", "3", sizeOf(PAGE, STYLE, PRICING)],
   ]);
 
+  // The page that answers a form that is not taken publishes too, and
+  // then leaves for the page of the prototype, got as any page is: read
+  // again, it sends no form again.
+  const own = page.url();
+  await page.getByLabel("E-mail address").fill("owner@example.com");
+  await page.getByRole("button", { name: "Give access" }).click();
+  await expect(page).toHaveURL(/\/access$/);
+  await folder.setInputFiles(
+    folderOf(testInfo.outputPath("landing"), { "index.html": PAGE }),
+  );
+  await publish.click();
+
+  await expect(page.getByRole("row")).toHaveCount(4);
+  expect(page.url()).toBe(own);
+  await expect(folder).toBeEnabled();
+  const again = await page.reload();
+  expect(again?.request().method()).toBe("GET");
+  await expect(page.getByRole("row")).toHaveCount(4);
+
   await discard();
-  expect(complaints).toEqual([]);
+  // Some browsers write down the answer to the share that is not taken.
+  expect(complaints.filter((said) => !said.includes("422"))).toEqual([]);
 });

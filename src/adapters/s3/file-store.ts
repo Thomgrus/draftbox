@@ -29,6 +29,13 @@ const AT_ONCE = 16;
 
 const CHECKSUM = "x-amz-checksum-sha256";
 
+// The headers an upload target has its sender send.
+export const UPLOAD_HEADERS = [
+  CHECKSUM,
+  "content-type",
+  "if-none-match",
+] as const;
+
 function checksumOf(hash: ContentHash): string {
   return Uint8Array.fromHex(hash).toBase64();
 }
@@ -149,7 +156,7 @@ export function s3FileStore(
         [CHECKSUM]: checksumOf(content.hash),
         "content-type": "application/octet-stream",
         "if-none-match": "*",
-      };
+      } satisfies Record<(typeof UPLOAD_HEADERS)[number], string>;
       const signed = await signer.sign(address, {
         method: "PUT",
         headers: { ...headers, "content-length": String(content.size) },
