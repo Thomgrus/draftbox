@@ -41,10 +41,17 @@ if (!drain.ok) refuse(drain.error);
 const telemetry = parseTelemetrySettings(process.env, process.argv[1]);
 if (!telemetry.ok) refuse(telemetry.error);
 
+// Loaded only when telemetry is sent, as the preload loads OpenTelemetry.
+const routed =
+  telemetry.value === undefined
+    ? undefined
+    : (await import("../adapters/telemetry/route.ts")).nameRoute;
+
 const application = await run(config.value, settings.value, {
   drain: drain.value,
   grace: GRACE,
   report,
+  routed,
 }).catch(refuse);
 // Before it says that it answers: a signal that comes first would end the
 // process at once. The same signal sent again ends the process at once,

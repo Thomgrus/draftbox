@@ -116,13 +116,23 @@ export default {
     {
       name: "only-the-preload-imports-the-sdk",
       comment:
-        "Only the preload, src/composition/telemetry.ts, may import the SDK of OpenTelemetry, its exporters, its resources and core, or the hooks of import-in-the-middle: it starts them once it knows that telemetry is to be sent, before the application imports anything. Fix the root cause: what records is an instrumentation, in src/adapters/telemetry/instrumentations.ts; what sends is the preload.",
+        "Only the preload, src/composition/telemetry.ts, may import the SDK of OpenTelemetry, its exporters and its resources, or the hooks of import-in-the-middle: it starts them once it knows that telemetry is to be sent, before the application imports anything. The metrics SDK and core have rules of their own, below. Fix the root cause: what records is an instrumentation, in src/adapters/telemetry/instrumentations.ts; what sends is the preload.",
       severity: "error",
       from: { pathNot: "^src/composition/telemetry\\.ts$" },
       to: {
-        path: "node_modules/(@opentelemetry/(sdk-[^/]+|exporter-[^/]+|resources|core)|import-in-the-middle)/",
+        path: "node_modules/(@opentelemetry/(sdk-[^/]+|exporter-[^/]+|resources)|import-in-the-middle)/",
         pathNot: "node_modules/@opentelemetry/sdk-metrics/",
       },
+    },
+    {
+      name: "only-the-preload-and-the-route-import-core",
+      comment:
+        "Only the preload and src/adapters/telemetry/route.ts may import the core of OpenTelemetry: the preload reads its settings with it, and route.ts names the route of a request in the metadata that the instrumentation of HTTP keeps there. The application imports route.ts only once it knows that telemetry is sent. Fix the root cause: what the application tells the telemetry goes through route.ts, given by the composition.",
+      severity: "error",
+      from: {
+        pathNot: "^src/(composition/telemetry|adapters/telemetry/route)\\.ts$",
+      },
+      to: { path: "node_modules/@opentelemetry/core/" },
     },
     {
       name: "only-telemetry-keeps-metric-attributes",

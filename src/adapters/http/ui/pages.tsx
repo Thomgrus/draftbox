@@ -35,6 +35,7 @@ import { prototypeTarget, WHOLE_SPACE } from "../access-targets.ts";
 import { PrototypeInput, SpaceInput } from "../inputs.ts";
 import { pageAt, pagePathOf } from "../page-path.ts";
 import { originAt } from "../pass-addresses.ts";
+import { type Routed, telling } from "../routed.ts";
 import { mayChange } from "../same-origin.ts";
 import { pageHeaders } from "../secure-headers.ts";
 import { signedIn, signOut } from "../session-cookie.ts";
@@ -162,6 +163,7 @@ export function pages(deps: {
   readonly assets: Assets;
   // Told each error that a request ends on without an answer of its own.
   readonly report: (error: unknown) => void;
+  readonly routed?: Routed | undefined;
 }): (request: Request) => Promise<Response> {
   const version = versionOf(deps.assets);
   const served = new Map(
@@ -403,6 +405,7 @@ export function pages(deps: {
   }
 
   const app = new Hono<Env>();
+  app.use(telling(deps.routed));
   app.use(pageHeaders());
   app.get(ASSET, (c) => {
     const asset = served.get(c.req.param("name"));

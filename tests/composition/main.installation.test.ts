@@ -27,6 +27,9 @@ import {
 } from "./installation.ts";
 import { otlpReceiver, sendingTo } from "./otlp-receiver.ts";
 
+// The kind of a span that answers a request, as OTLP numbers it.
+const SERVER = 2;
+
 let world: Awaited<ReturnType<typeof startProvider>>;
 let directory: string;
 // The file of the certificate that the provider answers with.
@@ -259,7 +262,7 @@ describe("main", () => {
 });
 
 describe("main, with telemetry", () => {
-  test("sends a trace of each request it answers, with its queries and none of their values nor who sent it, and its metrics, once it stops", async () => {
+  test("sends a trace of each request it answers, by its route, with its queries and none of their values nor who sent it, and its metrics, once it stops", async () => {
     const receiver = await otlpReceiver();
     const { child, said, ended, answers, ask } = await run(sendingTo(receiver));
     // A session that the application looks for, by what it stores of it.
@@ -279,18 +282,22 @@ describe("main, with telemetry", () => {
     );
     // What a form of a prototype sends, at the address of a prototype.
     const filled = await ask(
-      "/contact.html?email=visitor%40example.org&name=Visitor+of+a+prototype",
+      "/visitor-of-a-prototype/contact.html?email=visitor%40example.org&name=Visitor+of+a+prototype",
       { host: `landing.${PROTOTYPES}` },
     );
+    const page = await ask("/spaces/landing");
+    const listed = await ask("/api/spaces/landing/prototypes");
+    const nowhere = await ask("/nowhere-of-a-visitor");
     child.kill("SIGTERM");
 
-    expect([session, callback]).toEqual([401, 400]);
-    expect(filled).toBeDefined();
+    expect([session, callback, filled, page, listed, nowhere]).toEqual([
+      401, 400, 404, 404, 401, 404,
+    ]);
     expect(await ended).toEqual({ code: 0, signal: null });
     expect(said.error).toBe("");
     const spans = receiver.spans();
     const answered = spans.find(
-      (span) => span.attributes["url.path"] === "/api/session",
+      (span) => span.attributes["http.route"] === "/api/session",
     );
     expect(answered).toMatchObject({
       service: "draftbox",
@@ -307,15 +314,50 @@ describe("main, with telemetry", () => {
         }),
       }),
     );
-    for (const path of ["/sign-in/callback", "/contact.html"]) {
-      const served = spans.find((span) => span.attributes["url.path"] === path);
-      expect(served).toBeDefined();
-      expect(served?.attributes).not.toHaveProperty("url.query");
+    // A request that no route answers is named by its method alone.
+    const served = spans.filter((span) => span.kind === SERVER);
+    expect(
+      served.map(({ name, attributes }) => [
+        name,
+        attributes["http.route"],
+        attributes["http.response.status_code"],
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["GET /api/session", "/api/session", 401],
+        ["GET /sign-in/callback", "/sign-in/callback", 400],
+        ["GET /*", "/*", 404],
+        ["GET /spaces/:slug", "/spaces/:slug", 404],
+        [
+          "GET /api/spaces/:slug/prototypes",
+          "/api/spaces/:slug/prototypes",
+          401,
+        ],
+        ["GET", undefined, 404],
+      ]),
+    );
+    expect(served).toHaveLength(6);
+    for (const span of served) {
+      expect(span.attributes).not.toHaveProperty("url.path");
+      expect(span.attributes).not.toHaveProperty("url.query");
     }
-    expect(receiver.metrics()).toContainEqual({
-      service: "draftbox",
-      name: "http.server.request.duration",
-    });
+    expect(
+      new Set(
+        receiver
+          .points()
+          .filter((point) => point.name === "http.server.request.duration")
+          .map((point) => point.attributes["http.route"]),
+      ),
+    ).toEqual(
+      new Set([
+        "/*",
+        "/api/session",
+        "/api/spaces/:slug/prototypes",
+        "/sign-in/callback",
+        "/spaces/:slug",
+        undefined,
+      ]),
+    );
     for (const secret of [
       token,
       stored,
@@ -326,6 +368,8 @@ describe("main, with telemetry", () => {
       "visitor%40example.org",
       "visitor@example.org",
       "Visitor+of+a+prototype",
+      "visitor-of-a-prototype",
+      "nowhere-of-a-visitor",
       PROTOTYPES,
     ]) {
       expect(receiver.text()).not.toContain(secret);
@@ -403,7 +447,7 @@ describe("main, with telemetry", () => {
     expect(await ended).toEqual({ code: 0, signal: null });
     expect(traces.spans()).toContainEqual(
       expect.objectContaining({
-        attributes: expect.objectContaining({ "url.path": "/api/session" }),
+        attributes: expect.objectContaining({ "http.route": "/api/session" }),
       }),
     );
     expect(traces.metrics()).toEqual([]);
@@ -441,7 +485,7 @@ describe("main, with telemetry", () => {
     expect(await ended).toEqual({ code: 0, signal: null });
     const spans = receiver.spans();
     const served = (path: string) =>
-      spans.find((span) => span.attributes["url.path"] === path);
+      spans.find((span) => span.attributes["http.route"] === path);
     return {
       spans,
       first: served("/sign-in"),
