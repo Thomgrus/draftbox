@@ -757,6 +757,28 @@ describe("the deletion of a prototype", () => {
     expect(after.body).toContain("Hero &amp; &lt;more&gt;</a>");
   });
 
+  test("is not found at an address that is not one of a space, whatever is asked of the spaces", async () => {
+    const { ask, store } = await withPrototypes();
+    const real = viewSpace(store);
+    const { ask: lax } = await withSpace({
+      // Reads the one space, whatever the space it is asked.
+      viewSpace: {
+        execute: ({ actor }) =>
+          real.execute({
+            actor,
+            space: unwrap(parseSpaceSlug("space1xxxxxx")),
+          }),
+      },
+    });
+    const malformed = "/spaces/Clients/prototypes/proto1xxxxxx/deletion";
+
+    const known = await ask(DELETION, { as: owner });
+    const asked = await lax(malformed, { as: owner });
+
+    expect(known.status).toBe(200);
+    expect(asked.status).toBe(404);
+  });
+
   test("sends who is not signed in to sign in and come back to the question, and deletes nothing for them", async () => {
     const { ask } = await withPrototypes();
     const back = `/sign-in?return=${encodeURIComponent(DELETION)}`;
