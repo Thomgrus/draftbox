@@ -1,5 +1,9 @@
 # Contributing
 
+## Commits
+
+Each commit and the title of each pull request follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), by the rules of `commitlint.config.ts`, which the `commit-msg` hook and the `title` workflow apply. Squashing a pull request makes its title the commit on `main` that releases read: write it in the imperative, for the whole change.
+
 ## Tests
 
 Tests come third: types and lint come first. If a type, a lint rule or an import rule can catch it, don't write a test.

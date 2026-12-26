@@ -35,8 +35,6 @@ function start(section: Element): void {
     location,
     window,
     fetch: (...asked) => fetch(...asked),
-    wait: (milliseconds) =>
-      new Promise((resolve) => setTimeout(resolve, milliseconds)),
     versions: told(form, "data-versions"),
     path: told(form, "data-page"),
     anchor: section.id,

@@ -384,6 +384,74 @@ for (const colorScheme of ["light", "dark"] as const) {
   }
 }
 
+// While it waits, the form shows what it shows while it sends, which the
+// walks above check in both schemes of colours: one is enough here.
+for (const locale of ["en-GB", "fr-FR"]) {
+  test.describe(`in ${locale}`, () => {
+    test.use({ locale, colorScheme: "light" });
+
+    test("the form that publishes a version can be used by everyone while the application is removing files the version needs, until it is no longer waited for", async ({
+      page,
+    }, testInfo) => {
+      // On a clock that the test pauses, then moves.
+      await page.clock.install();
+      const { discard } = await onPrototypePage(page, "Drafts");
+      const folder = page.getByLabel(/^(Folder of the site|Dossier du site)$/);
+      const publish = page.getByRole("button", {
+        name: /^(Publish|Publier)$/,
+      });
+      // The application answers each time it is asked which files are
+      // missing that it is removing one of them, as it says it, but for
+      // the second time, which waits until the test lets it.
+      let asked = 0;
+      const second = Promise.withResolvers<void>();
+      await page.route(/\/versions\/prepare$/, async (route) => {
+        asked += 1;
+        if (asked === 2) await second.promise;
+        await route.fulfill({
+          status: 503,
+          contentType: "application/problem+json",
+          body: JSON.stringify({ status: 503, code: "removal-under-way" }),
+        });
+      });
+      await folder.setInputFiles(
+        folderOf(testInfo.outputPath("site"), {
+          "index.html": "<!doctype html><h1>Hero</h1>",
+        }),
+      );
+      await publish.click();
+
+      await expect(page.getByRole("status")).toHaveText(
+        /^(The application is removing files that this version needs\. Waiting to ask it again…|L’application supprime des fichiers dont cette version a besoin\. En attente avant de lui redemander…)$/,
+      );
+      await expect(
+        page.getByRole("button", { name: /^(Cancel|Annuler)$/ }),
+      ).toBeFocused();
+      await expect(page.getByRole("progressbar")).not.toHaveAttribute("value");
+      await expect.poll(() => asked).toBe(2);
+      await expectAccessible(page);
+
+      // Paused once axe, which needs it to run, is done: a wait is then
+      // over when the clock is moved past it.
+      await page.clock.pauseAt(Date.now() + 60_000);
+      second.resolve();
+      await expect
+        .poll(async () => {
+          await page.clock.runFor(8000);
+          return page.getByRole("alert").textContent();
+        })
+        .toMatch(
+          /^(The application is still removing files that this version needs, and the version is not published\. Try again later\.|L’application est encore en train de supprimer des fichiers dont cette version a besoin, et la version n’est pas publiée\. Réessayez plus tard\.)$/,
+        );
+      expect(asked).toBe(5);
+      await expect(publish).toBeFocused();
+      await expect(folder).not.toHaveAttribute("aria-invalid");
+
+      await discard();
+    });
+  });
+}
+
 test.describe("someone whose browser prefers French", () => {
   test.use({ locale: "fr-FR", colorScheme: "light" });
 
