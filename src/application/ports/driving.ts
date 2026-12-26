@@ -91,6 +91,18 @@ export interface DeletePrototype {
   }): Promise<Result<void, "prototype-not-found">>;
 }
 
+// Removes what nothing uses any more: the files of the prototypes deleted
+// long enough ago that no upload can still add to them, the sessions that
+// are over and the passes that expired. It can run at any time, any number
+// of times, and more than once at a time. Fails when the storage does, and
+// leaves the rest for the next run.
+export interface Sweep {
+  execute(): Promise<{
+    // How many deleted prototypes lost their files.
+    readonly prototypes: number;
+  }>;
+}
+
 // What the actor sees of a space.
 type SpaceView = {
   readonly space: Space;

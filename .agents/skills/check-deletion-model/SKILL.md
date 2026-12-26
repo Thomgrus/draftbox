@@ -38,14 +38,14 @@ It does when it changes what a step of the model stands for:
 | Upload | the storage itself, which asks the database nothing |
 | Publish | `src/application/publish-version.ts`, `PrototypeVersionRepository.publish`, which stores nothing for a prototype that is gone |
 | Delete | `src/application/delete-prototype.ts`, `PrototypeRepository.delete`: one transaction removes the rows and writes the row of `deleted_prototypes`, with an instant asked for once the prototype is held |
-| Sweep | not written yet: the model is the design it follows. Nothing else removes files |
+| Sweep | `src/application/sweep.ts`, `PrototypeRepository.sweep`, `PrototypeFileStore.removeAll`, `sweptSince` and `LIMITS.sweepMargin`: one transaction for each deletion holds its row while the files go, then removes the row. Nothing else removes files. `src/composition/sweep.ts` is the command that runs it |
 
 Each step of the model is one indivisible step. A change that splits one, for
 instance a deletion that removes the rows and writes the row of files to
 delete in two transactions, is a change to the model first.
 
-Last confirmed against the code at commit `dfd3662`, with the change that
-wrote `PrototypeRepository.delete`. Move this forward only after reading the
+Last confirmed against the code at commit `026ae8c`, with the change that
+wrote the sweep. Move this forward only after reading the
 steps above against the code at the new commit.
 
 ## Run it
@@ -78,8 +78,6 @@ in `model/check.ts`.
 ## What it does not cover
 
 One prototype id, one set of files, and a design: nothing ties the TypeScript
-to the model but this skill and review. The model has no clock: the sweep has
-to wait the upload time and a margin for clocks that differ and for the end
-of the transaction of a deletion. It says nothing of an upload that
-starts within the upload time and ends after it, of reading a file while its
-prototype is being deleted, or of contents no version uses any more.
+to the model but this skill and review. The model has no clock: the sweep waits the upload time and
+`LIMITS.sweepMargin`, for clocks that differ and for the end of the
+transaction of a deletion.

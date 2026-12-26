@@ -24,6 +24,11 @@ export const LIMITS = {
   // target: enough for a large file on a slow line, too little for a target
   // found later to be of use.
   uploadTime: 15 * 60 * 1000,
+  // In milliseconds. What the sweep adds to the upload time before it
+  // removes the files of a deleted prototype: for clocks that differ from
+  // one machine to another, and for the end of a deletion, which comes a
+  // moment after the instant it wrote down.
+  sweepMargin: 5 * 60 * 1000,
   // In milliseconds. How long someone has to prove who they are once a
   // sign-in has begun.
   signInTime: 10 * 60 * 1000,

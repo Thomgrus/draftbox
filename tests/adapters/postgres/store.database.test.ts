@@ -250,6 +250,28 @@ describe("Postgres store", () => {
     expect(await store.prototypeSessions.find(arrival)).toBeUndefined();
   });
 
+  test("leaves to a sweep under way the deletion it holds", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    await store.prototypes.delete(hero.id, () => first.createdAt);
+    const removing = Promise.withResolvers<void>();
+    const done = Promise.withResolvers<void>();
+
+    const under = store.prototypes.sweep(first.createdAt, () => {
+      removing.resolve();
+      return done.promise;
+    });
+    await removing.promise;
+    const other = await store.prototypes.sweep(first.createdAt, async () => {
+      throw new Error("held by the sweep under way");
+    });
+    done.resolve();
+
+    expect(other).toBe(0);
+    expect(await under).toBe(1);
+  });
+
   test("writes down the instant of a deletion, asked for once it holds the prototype", async () => {
     const store = await open();
     await store.spaces.insert(landing, owner, always);

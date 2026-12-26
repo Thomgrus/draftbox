@@ -11,6 +11,7 @@ export default {
     "src/**/*.tsx",
     "!src/adapters/postgres/schema.ts",
     "!src/composition/main.ts",
+    "!src/composition/sweep.ts",
   ],
   // Not copied to where the mutants run: a link to a folder, which Stryker
   // cannot copy, and which no test reads.

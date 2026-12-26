@@ -184,5 +184,50 @@ export function prototypeFileStoreContract(
         "<h1>Hero</h1>",
       );
     });
+
+    test("removes everything a prototype holds, and nothing of another", async () => {
+      const { files, send } = await open();
+      const contents = Array.from({ length: 40 }, (_, index) =>
+        bytesOf(`file ${index}`),
+      );
+      for (const bytes of contents) {
+        const content = contentOf(bytes);
+        await send(
+          await files.uploadTarget(hero.id, content, new Date()),
+          bytes,
+        );
+      }
+      await send(await files.uploadTarget(pricing.id, page, new Date()), PAGE);
+      const held = contents.map((bytes) => contentOf(bytes));
+
+      await files.removeAll(hero.id);
+
+      expect(await files.missing(hero.id, held)).toEqual(held);
+      expect(await files.missing(pricing.id, [page])).toEqual([]);
+    });
+
+    test("removes the one content a prototype holds, which can be sent anew", async () => {
+      const { files, send } = await open();
+      await send(await files.uploadTarget(hero.id, page, new Date()), PAGE);
+
+      await files.removeAll(hero.id);
+      const anew = await send(
+        await files.uploadTarget(hero.id, page, new Date()),
+        PAGE,
+      );
+
+      expect(anew).toBe(true);
+      expect(await files.missing(hero.id, [page])).toEqual([]);
+    });
+
+    test("removes nothing, and does not fail, for a prototype that holds nothing", async () => {
+      const { files, send } = await open();
+      await send(await files.uploadTarget(pricing.id, page, new Date()), PAGE);
+
+      await files.removeAll(hero.id);
+      await files.removeAll(hero.id);
+
+      expect(await files.missing(pricing.id, [page])).toEqual([]);
+    });
   });
 }

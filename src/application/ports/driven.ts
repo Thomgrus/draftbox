@@ -87,6 +87,15 @@ export interface PrototypeRepository {
   // from before the wait. False, with now not asked and nothing stored,
   // when no prototype has this id.
   delete(id: PrototypeId, now: () => Date): Promise<boolean>;
+  // Hands remove the id of each prototype deleted at or before an instant,
+  // one at a time, the earliest first, and forgets the deletion once remove
+  // is done: its id is free again. Resolves to how many it forgot. A
+  // deletion that another sweep holds at that moment is left to it. Rejects
+  // as remove does, and keeps that deletion and those after it.
+  sweep(
+    deletedBy: Date,
+    remove: (id: PrototypeId) => Promise<void>,
+  ): Promise<number>;
 }
 
 export interface PrototypeFileStore {
@@ -111,6 +120,10 @@ export interface PrototypeFileStore {
     content: VersionFile,
     from: Date,
   ): Promise<UploadTarget>;
+  // Removes everything the storage keeps for the prototype: the contents
+  // it holds and whatever else was put at its address. Removing what is
+  // not there is no failure, so it can be asked again.
+  removeAll(prototypeId: PrototypeId): Promise<void>;
   // The bytes of a content. The caller has checked that a version of the
   // prototype has a file with this content.
   read(

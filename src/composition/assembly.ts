@@ -4,7 +4,9 @@ import type { ListenSettings } from "../adapters/node/settings.ts";
 import { oidcIdentityProvider } from "../adapters/oidc/identity-provider.ts";
 import { openPostgres } from "../adapters/postgres/store.ts";
 import { s3FileStore } from "../adapters/s3/file-store.ts";
-import type { Config } from "./config.ts";
+import { systemClock } from "../adapters/system/clock.ts";
+import { sweep } from "../application/sweep.ts";
+import type { Config, SweepConfig } from "./config.ts";
 import { draftbox } from "./draftbox.ts";
 
 // Where the files that the pages load are kept, next to the pages.
@@ -51,6 +53,24 @@ export async function assemble(
     }),
     close: postgres.close,
   };
+}
+
+// One sweep of what an installation keeps, on its database and its
+// storage. Resolves to what it removed, with the database let go of.
+export async function sweepOnce(
+  config: SweepConfig,
+  report: (error: unknown) => void,
+): Promise<{ readonly prototypes: number }> {
+  const postgres = openPostgres(config.database, DATABASE_PATIENCE, report);
+  try {
+    return await sweep({
+      ...postgres.store,
+      files: s3FileStore(config.storage, STORAGE_PATIENCE),
+      clock: systemClock,
+    }).execute();
+  } finally {
+    await postgres.close();
+  }
 }
 
 // The application of an installation, answering at the address of

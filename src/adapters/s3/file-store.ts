@@ -1,4 +1,6 @@
 import { AwsClient } from "aws4fetch";
+import { XMLParser } from "fast-xml-parser";
+import { z } from "zod";
 import type { PrototypeFileStore } from "../../application/ports/driven.ts";
 import { LIMITS } from "../../domain/limits.ts";
 import type { PrototypeId } from "../../domain/prototype.ts";
@@ -30,6 +32,22 @@ const CHECKSUM = "x-amz-checksum-sha256";
 function checksumOf(hash: ContentHash): string {
   return Uint8Array.fromHex(hash).toBase64();
 }
+
+// What the storage lists of a bucket, as far as this adapter reads it. A
+// list of one object comes out of the parser as the object itself.
+const Listing = z.object({
+  ListBucketResult: z.object({
+    Contents: z
+      .union([
+        z.array(z.object({ Key: z.string() })),
+        z.object({ Key: z.string() }).transform((one) => [one]),
+      ])
+      .default([]),
+  }),
+});
+
+// Leaves every value as the text it is: a key made of digits is a key.
+const xml = new XMLParser({ parseTagValue: false });
 
 // The answers of ask about each item, in order, with a few asked at once.
 async function inBatches<T, A>(
@@ -67,6 +85,8 @@ export function s3FileStore(
     address.pathname = `${directory}/${settings.bucket}/${prototypeId}/${content.hash}`;
     return address;
   }
+  const bucket = new URL(endpoint);
+  bucket.pathname = `${directory}/${settings.bucket}`;
 
   async function ask(
     address: URL,
@@ -137,6 +157,28 @@ export function s3FileStore(
         },
       });
       return { url: signed.url, method: "PUT", headers };
+    },
+    async removeAll(prototypeId) {
+      const listing = new URL(bucket);
+      listing.searchParams.set("list-type", "2");
+      listing.searchParams.set("prefix", `${prototypeId}/`);
+      // The storage lists so many at a time: asked again until it lists
+      // none, it has none left.
+      for (;;) {
+        const listed = await ask(listing);
+        if (!listed.ok) return refused(listed);
+        const { Contents } = Listing.parse(
+          xml.parse(await listed.text()),
+        ).ListBucketResult;
+        if (Contents.length === 0) return;
+        await inBatches(Contents, async ({ Key }) => {
+          const object = new URL(bucket);
+          object.pathname += `/${Key.split("/").map(encodeURIComponent).join("/")}`;
+          const removed = await ask(object, { method: "DELETE" });
+          if (!removed.ok) await refused(removed);
+          await removed.body?.cancel();
+        });
+      }
     },
     async read(prototypeId, content) {
       const response = await ask(addressOf(prototypeId, content));

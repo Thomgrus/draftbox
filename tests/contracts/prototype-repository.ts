@@ -20,6 +20,7 @@ import {
 } from "./store.ts";
 
 const deletedAt = new Date("2026-04-01T12:00:00.321Z");
+const portalOfLanding = prototypeOf("p8aaaaaaaaaa", landing, "Portal");
 const files = unwrap(
   parseManifest([{ path: "index.html", hash: "a".repeat(64), size: 120 }]),
 );
@@ -272,6 +273,68 @@ export function prototypeRepositoryContract(open: OpenStore): void {
       );
 
       expect(counted).toEqual([1]);
+    });
+
+    test("sweeps the deletions made by an instant, the earliest first, and frees their ids", async () => {
+      const store = await inUse(open);
+      await store.prototypes.insert(portalOfLanding, always);
+      const later = new Date(deletedAt.getTime() + 1);
+      await store.prototypes.delete(pricing.id, () => later);
+      await store.prototypes.delete(portalOfLanding.id, () => deletedAt);
+      await store.prototypes.delete(
+        hero.id,
+        () => new Date(deletedAt.getTime() - 1),
+      );
+      const removed: unknown[] = [];
+
+      const swept = await store.prototypes.sweep(deletedAt, async (id) => {
+        removed.push(id);
+      });
+
+      expect(swept).toBe(2);
+      expect(removed).toEqual([hero.id, portalOfLanding.id]);
+      expect(await store.prototypes.insert(hero, always)).toEqual({
+        ok: true,
+        value: undefined,
+      });
+      expect(await store.prototypes.insert(pricing, always)).toEqual({
+        ok: false,
+        error: "prototype-id-taken",
+      });
+    });
+
+    test("sweeps nothing when no deletion is old enough", async () => {
+      const store = await inUse(open);
+      await store.prototypes.delete(hero.id, () => deletedAt);
+      let asked = false;
+
+      const swept = await store.prototypes.sweep(
+        new Date(deletedAt.getTime() - 1),
+        async () => {
+          asked = true;
+        },
+      );
+
+      expect(swept).toBe(0);
+      expect(asked).toBe(false);
+    });
+
+    test("keeps the deletion whose removal fails and those after it, and fails the same way", async () => {
+      const store = await inUse(open);
+      const later = new Date(deletedAt.getTime() + 1);
+      await store.prototypes.delete(hero.id, () => deletedAt);
+      await store.prototypes.delete(pricing.id, () => later);
+      const failure = new Error("storage is down");
+      const asked: unknown[] = [];
+
+      const failed = store.prototypes.sweep(later, async (id) => {
+        asked.push(id);
+        if (id === pricing.id) throw failure;
+      });
+
+      await expect(failed).rejects.toBe(failure);
+      expect(asked).toEqual([hero.id, pricing.id]);
+      expect(await store.prototypes.sweep(later, async () => {})).toBe(1);
     });
   });
 }

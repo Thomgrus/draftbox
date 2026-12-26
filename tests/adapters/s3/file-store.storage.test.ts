@@ -125,6 +125,59 @@ describe("S3 file store", () => {
     expect(await files.missing(hero.id, [page])).toEqual(taken ? [] : [page]);
   });
 
+  test("removes what was put at the address of a prototype any other way, whatever its name", async () => {
+    const { bucket, files } = await open();
+    const names = ["a b/ç&<é>.txt", "0123", "deep/er/file"];
+    const addresses = names.map(
+      (name) =>
+        `${storage.endpoint}/${bucket}/${hero.id}/${name
+          .split("/")
+          .map(encodeURIComponent)
+          .join("/")}`,
+    );
+    const beside = `${storage.endpoint}/${bucket}/${hero.id}x/file`;
+    for (const address of [...addresses, beside]) {
+      await root.fetch(address, { method: "PUT", body: "left" });
+    }
+
+    await files.removeAll(hero.id);
+
+    const statuses = await Promise.all(
+      [...addresses, beside].map(
+        async (address) =>
+          (await root.fetch(address, { method: "HEAD" })).status,
+      ),
+    );
+    expect(statuses).toEqual([404, 404, 404, 200]);
+  });
+
+  test.each([
+    ["list", "GET"],
+    ["remove", "DELETE"],
+  ])(
+    "fails with what storage answered when it refuses to %s",
+    async (_, refused) => {
+      const asked: unknown[] = [];
+      const { files } = await standIn((request, response) => {
+        asked.push(`${request.method} ${request.url}`);
+        if (request.method === refused) {
+          response.writeHead(503).end();
+          return;
+        }
+        response
+          .writeHead(200)
+          .end(
+            "<ListBucketResult><Contents><Key>k</Key></Contents></ListBucketResult>",
+          );
+      });
+
+      await expect(files.removeAll(hero.id)).rejects.toEqual(
+        new StorageError(503),
+      );
+      expect(asked[0]).toBe(`GET /bucket?list-type=2&prefix=${hero.id}%2F`);
+    },
+  );
+
   test("refuses bytes sent without the checksum the target asks for", async () => {
     const { files } = await open();
     const { url, method } = await files.uploadTarget(hero.id, page, new Date());

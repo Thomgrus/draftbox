@@ -28,6 +28,13 @@ type Origin = Brand<string, "Origin">;
 // IP address.
 type HostName = Brand<string, "HostName">;
 
+// What the sweep needs of what an installation decides: where things are
+// kept.
+export type SweepConfig = {
+  readonly database: DatabaseUrl;
+  readonly storage: S3Settings;
+};
+
 // What an installation decides for itself.
 export type Config = {
   readonly origin: Origin;
@@ -105,21 +112,45 @@ type ConfigError =
   | S3SettingsError
   | OidcSettingsError;
 
-// DRAFTBOX_CREATORS lists e-mail addresses, separated by commas.
-export function parseConfig(env: {
-  readonly DRAFTBOX_ORIGIN?: string | undefined;
-  readonly DRAFTBOX_PROTOTYPES_DOMAIN?: string | undefined;
-  readonly DRAFTBOX_CREATORS?: string | undefined;
+type KeptEnv = {
   readonly DATABASE_URL?: string | undefined;
   readonly DRAFTBOX_STORAGE_ENDPOINT?: string | undefined;
   readonly DRAFTBOX_STORAGE_REGION?: string | undefined;
   readonly DRAFTBOX_STORAGE_BUCKET?: string | undefined;
   readonly DRAFTBOX_STORAGE_ACCESS_KEY_ID?: string | undefined;
   readonly DRAFTBOX_STORAGE_SECRET_ACCESS_KEY?: string | undefined;
-  readonly DRAFTBOX_OIDC_ISSUER?: string | undefined;
-  readonly DRAFTBOX_OIDC_CLIENT_ID?: string | undefined;
-  readonly DRAFTBOX_OIDC_CLIENT_SECRET?: string | undefined;
-}): Result<Config, ConfigError> {
+};
+
+export function parseSweepConfig(
+  env: KeptEnv,
+): Result<SweepConfig, DatabaseUrlError | S3SettingsError> {
+  const database = parseDatabaseUrl(env.DATABASE_URL);
+  if (!database.ok) return database;
+  const storage = parseS3Settings({
+    endpoint: env.DRAFTBOX_STORAGE_ENDPOINT,
+    region: env.DRAFTBOX_STORAGE_REGION,
+    bucket: env.DRAFTBOX_STORAGE_BUCKET,
+    accessKeyId: env.DRAFTBOX_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: env.DRAFTBOX_STORAGE_SECRET_ACCESS_KEY,
+  });
+  if (!storage.ok) return storage;
+  return {
+    ok: true,
+    value: { database: database.value, storage: storage.value },
+  };
+}
+
+// DRAFTBOX_CREATORS lists e-mail addresses, separated by commas.
+export function parseConfig(
+  env: KeptEnv & {
+    readonly DRAFTBOX_ORIGIN?: string | undefined;
+    readonly DRAFTBOX_PROTOTYPES_DOMAIN?: string | undefined;
+    readonly DRAFTBOX_CREATORS?: string | undefined;
+    readonly DRAFTBOX_OIDC_ISSUER?: string | undefined;
+    readonly DRAFTBOX_OIDC_CLIENT_ID?: string | undefined;
+    readonly DRAFTBOX_OIDC_CLIENT_SECRET?: string | undefined;
+  },
+): Result<Config, ConfigError> {
   const {
     DRAFTBOX_ORIGIN: origin,
     DRAFTBOX_PROTOTYPES_DOMAIN: domain,
@@ -139,16 +170,8 @@ export function parseConfig(env: {
   if (list === undefined) return { ok: false, error: "missing-creators" };
   const creators = parseCreators(list);
   if (creators === undefined) return { ok: false, error: "invalid-creators" };
-  const database = parseDatabaseUrl(env.DATABASE_URL);
-  if (!database.ok) return database;
-  const storage = parseS3Settings({
-    endpoint: env.DRAFTBOX_STORAGE_ENDPOINT,
-    region: env.DRAFTBOX_STORAGE_REGION,
-    bucket: env.DRAFTBOX_STORAGE_BUCKET,
-    accessKeyId: env.DRAFTBOX_STORAGE_ACCESS_KEY_ID,
-    secretAccessKey: env.DRAFTBOX_STORAGE_SECRET_ACCESS_KEY,
-  });
-  if (!storage.ok) return storage;
+  const kept = parseSweepConfig(env);
+  if (!kept.ok) return kept;
   const identity = parseOidcSettings({
     issuer: env.DRAFTBOX_OIDC_ISSUER,
     clientId: env.DRAFTBOX_OIDC_CLIENT_ID,
@@ -162,8 +185,7 @@ export function parseConfig(env: {
       origin,
       prototypesDomain: domain,
       creators,
-      database: database.value,
-      storage: storage.value,
+      ...kept.value,
       identity: identity.value,
     },
   };
