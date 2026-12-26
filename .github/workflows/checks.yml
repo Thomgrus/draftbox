@@ -80,6 +80,36 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+  image:
+    # The image, built for amd64 and run as an installation runs it, then
+    # built for arm64 too, as edge.yml publishes it, with what it attests.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: draftbox:local
+          provenance: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - run: mise run image:smoke
+      - run: mise run image:scan
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          provenance: mode=max
+          sbom: true
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar
+          cache-from: type=gha
+
   dependencies:
     # Fails when a pull request brings in a package with a known
     # vulnerability.

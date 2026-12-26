@@ -1,7 +1,12 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
-import { migrate } from "../../db/migrate.ts";
+import { migrate } from "../../src/adapters/postgres/migrations.ts";
+import { parseDatabaseUrl } from "../../src/adapters/postgres/settings.ts";
+
+// How long the Postgres just started has to take a connection, in
+// milliseconds.
+const PATIENCE = 10_000;
 
 // Starts a Postgres on this machine, with the migrations applied, that
 // keeps its data in directory. Unless the data is lasting, stopping it
@@ -35,6 +40,8 @@ export async function startPostgres(at: {
   // that was not set up to the end has it too, and fails to start.
   const known = existsSync(join(at.directory, "PG_VERSION"));
   const url = `postgres://postgres:postgres@localhost:${at.port}/postgres`;
+  const parsed = parseDatabaseUrl(url);
+  if (!parsed.ok) throw new Error(parsed.error);
   const stop = () => postgres.stop();
   try {
     if (!known) await postgres.initialise();
@@ -45,7 +52,7 @@ export async function startPostgres(at: {
   }
   starting = false;
   try {
-    await migrate(url);
+    await migrate(parsed.value, PATIENCE);
   } catch (error) {
     await stop();
     throw error;

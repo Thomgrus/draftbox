@@ -1,0 +1,17 @@
+name: edge
+
+# The image of each commit on main, tagged edge and with the commit.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  image:
+    uses: ./.github/workflows/image.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write

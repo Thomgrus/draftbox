@@ -5,6 +5,8 @@ import { defineConfig } from "vitest/config";
 const DATABASE_TESTS = "tests/**/*.database.test.ts";
 const STORAGE_TESTS = "tests/**/*.storage.test.ts";
 const INSTALLATION_TESTS = "tests/**/*.installation.test.ts";
+// Run by mise run image:smoke alone, with vitest.image.config.ts.
+const IMAGE_TESTS = "tests/**/*.image.test.ts";
 
 export default defineConfig({
   test: {
@@ -13,7 +15,12 @@ export default defineConfig({
         test: {
           name: "memory",
           include: ["tests/**/*.test.ts"],
-          exclude: [DATABASE_TESTS, STORAGE_TESTS, INSTALLATION_TESTS],
+          exclude: [
+            DATABASE_TESTS,
+            STORAGE_TESTS,
+            INSTALLATION_TESTS,
+            IMAGE_TESTS,
+          ],
         },
       },
       {
