@@ -31,6 +31,38 @@ export class PostgresRefusal extends Error {
   }
 }
 
+// The connection to Postgres failed, or pg did before Postgres answered.
+// Of what was thrown, only the message, the code, the system call and the
+// address and port it was at are kept: pg sets the client on the error of
+// a connection that breaks while it waits, with its password and the key
+// that cancels its queries. pg spells no value of a query in its own
+// messages, and the system only the address of the database, which is the
+// installation's and no secret.
+export class ConnectionFailure extends Error {
+  readonly code: string | undefined;
+  readonly syscall: string | undefined;
+  readonly address: string | undefined;
+  readonly port: number | undefined;
+
+  constructor(failure: unknown) {
+    super(textOf(failure, "message"));
+    this.code = textOf(failure, "code");
+    this.syscall = textOf(failure, "syscall");
+    this.address = textOf(failure, "address");
+    const port = fieldOf(failure, "port");
+    this.port = port === undefined ? undefined : Number(port);
+  }
+}
+
+function fieldOf(failure: unknown, key: string): unknown {
+  return Reflect.get(Object(failure), key);
+}
+
+function textOf(failure: unknown, key: string): string | undefined {
+  const value = fieldOf(failure, key);
+  return value === undefined ? undefined : String(value);
+}
+
 // A query failed before Postgres answered it, for the cause: the
 // connection, most often. Drizzle spells the values of the query in its
 // own message, so its error is not kept.
@@ -39,7 +71,7 @@ export class QueryFailure extends Error {
   readonly query: string;
 
   constructor(query: string, cause: unknown) {
-    super(undefined, { cause });
+    super(undefined, { cause: new ConnectionFailure(cause) });
     this.query = query;
   }
 }
@@ -56,15 +88,25 @@ function* held(error: unknown, seen = new Set<unknown>()): Generator<Error> {
   }
 }
 
-// What a failure of the database becomes as it leaves this adapter: none
+const isRefusal = (each: Error) => each instanceof DatabaseError;
+
+// What a failure of the database becomes as it leaves a repository: none
 // of the values of the query or of the rows, wherever the error of Postgres
 // or of Drizzle sits in what was thrown. Anything else is left as it is.
 export function withoutValues(error: unknown): unknown {
   const all = [...held(error)];
-  const refusal = all.find((each) => each instanceof DatabaseError);
-  // The innermost, whose cause, which is kept, holds no other.
-  const query = all.findLast((each) => each instanceof DrizzleQueryError);
+  const refusal = all.find(isRefusal);
+  const query = all.find((each) => each instanceof DrizzleQueryError);
   if (refusal !== undefined) return new PostgresRefusal(refusal, query?.query);
   if (query !== undefined) return new QueryFailure(query.query, query.cause);
   return error;
+}
+
+// What pg threw outside a query of Drizzle, as it leaves this adapter: a
+// refusal of Postgres, or else a failure of the connection.
+export function pgFailure(error: unknown): Error {
+  const refusal = [...held(error)].find(isRefusal);
+  return refusal === undefined
+    ? new ConnectionFailure(error)
+    : new PostgresRefusal(refusal, undefined);
 }

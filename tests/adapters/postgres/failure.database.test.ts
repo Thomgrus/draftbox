@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { afterAll, describe, expect, inject, test } from "vitest";
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import {
+  ConnectionFailure,
   PostgresRefusal,
   QueryFailure,
   withoutValues,
@@ -142,7 +143,14 @@ describe("withoutValues", () => {
     expect(clean).toMatchObject({
       message: "",
       query: INSERT,
-      cause: { code: "ECONNREFUSED" },
+      cause: expect.any(ConnectionFailure),
+    });
+    expect(clean).toMatchObject({
+      cause: {
+        message: expect.stringMatching(/^connect ECONNREFUSED /),
+        code: "ECONNREFUSED",
+        syscall: "connect",
+      },
     });
     expect(whole(clean)).not.toContain(EMAIL);
   });
