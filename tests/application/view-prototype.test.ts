@@ -147,15 +147,18 @@ describe("ViewPrototype", () => {
     },
   );
 
-  test("answers as a missing prototype when its space lost its access meanwhile", async () => {
-    const { store } = await setup();
-    const useCase = viewPrototype({
-      ...store,
-      access: { find: async () => undefined },
-    });
+  test.each([
+    ["the space", { spaces: { findBySlugs: async () => [] } }],
+    ["its access", { access: { find: async () => undefined } }],
+  ])(
+    "answers as a missing prototype when %s is gone meanwhile",
+    async (_, missing) => {
+      const { store } = await setup();
+      const useCase = viewPrototype({ ...store, ...missing });
 
-    expect(
-      await useCase.execute({ actor: owner, prototypeId: hero.id }),
-    ).toEqual(notFound);
-  });
+      expect(
+        await useCase.execute({ actor: owner, prototypeId: hero.id }),
+      ).toEqual(notFound);
+    },
+  );
 });
