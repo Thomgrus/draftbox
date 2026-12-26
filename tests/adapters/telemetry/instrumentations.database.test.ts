@@ -41,7 +41,7 @@ class Reader extends MetricReader {
 }
 const reader = new Reader();
 const meters = new MeterProvider({ readers: [reader], views: views() });
-const instrumented = instrumentations();
+const { instrumented } = instrumentations();
 for (const each of instrumented) {
   each.setTracerProvider(provider);
   each.setMeterProvider(meters);

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { connect, createServer, type Socket } from "node:net";
+import { connect, createServer } from "node:net";
 import { Client } from "pg";
 import {
   afterAll,
@@ -17,7 +17,7 @@ import { parseConfig } from "../../src/composition/config.ts";
 import { startProvider } from "../adapters/oidc/provider.ts";
 import { freePort } from "../run-resources.ts";
 import { unwrap } from "../unwrap.ts";
-import { APP, environment, OWNER, PROTOTYPES } from "./installation.ts";
+import { APP, environment, OWNER, PROTOTYPES, relay } from "./installation.ts";
 
 let world: Awaited<ReturnType<typeof startProvider>>;
 
@@ -221,49 +221,6 @@ describe("assemble", () => {
     ).rejects.toMatchObject({ cause: { code: "ECONNREFUSED" } });
   });
 });
-
-// Passes connections on to the database at an address until it is
-// silenced: then it cuts those it passes on, and takes new ones without a
-// word.
-async function relay(database: URL) {
-  const sockets = new Set<Socket>();
-  const keep = (socket: Socket) => {
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-    socket.on("error", () => {});
-  };
-  let silent = false;
-  const server = createServer((client) => {
-    keep(client);
-    if (silent) return;
-    const upstream = connect(Number(database.port), database.hostname);
-    keep(upstream);
-    client.pipe(upstream).pipe(client);
-    client.once("close", () => upstream.destroy());
-    upstream.once("close", () => client.destroy());
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (address === null || typeof address === "string") throw new Error();
-  const url = new URL(database);
-  url.hostname = "127.0.0.1";
-  url.port = String(address.port);
-  const cut = () => {
-    for (const socket of sockets) socket.destroy();
-  };
-  return {
-    url: url.href,
-    silence() {
-      silent = true;
-      cut();
-    },
-    close() {
-      server.close();
-      cut();
-    },
-  };
-}
 
 // The application of this run answering at a port of this machine, and
 // how many connections it holds to the database.

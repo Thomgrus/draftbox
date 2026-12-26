@@ -8,10 +8,9 @@ const parsed = parseTelemetrySettings(process.env, process.argv[1]);
 const settings = parsed.ok ? parsed.value : undefined;
 
 if (settings !== undefined) {
-  const { diag } = await import("@opentelemetry/api");
-  const { getStringFromEnv, getStringListFromEnv } = await import(
-    "@opentelemetry/core"
-  );
+  const { DiagLogLevel, diag } = await import("@opentelemetry/api");
+  const { diagLogLevelFromString, getStringFromEnv, getStringListFromEnv } =
+    await import("@opentelemetry/core");
   const {
     defaultResource,
     resourceFromAttributes,
@@ -24,17 +23,23 @@ if (settings !== undefined) {
     "../adapters/telemetry/instrumentations.ts"
   );
 
-  const instrumented = instrumentations();
+  const { instrumented, sendLogs } = instrumentations();
   // In the thread of the application, and only the modules instrumented.
   register({
     include: instrumented.flatMap((each) =>
       each.getModuleDefinitions().map(({ name }) => name),
     ),
   });
+  // What OpenTelemetry tells of itself, at OTEL_LOG_LEVEL, warnings and
+  // what is more severe unless told.
+  const diagnosed =
+    diagLogLevelFromString(getStringFromEnv("OTEL_LOG_LEVEL")) ??
+    DiagLogLevel.WARN;
   const sdk = startNodeSdk({
-    // Its own console writes what is less severe than a warning on standard
-    // output, which holds JSON lines alone.
-    logLevel: getStringFromEnv("OTEL_LOG_LEVEL") ?? "warn",
+    // While it starts, its own console tells warnings at most: it writes
+    // what is less severe on standard output, which holds JSON lines alone,
+    // and the rest on standard error.
+    logLevel: DiagLogLevel[Math.min(diagnosed, DiagLogLevel.WARN)],
     instrumentations: instrumented,
     // None but those OTEL_PROPAGATORS names, read as OpenTelemetry reads
     // it: whoever sends a request could otherwise choose its trace, have it
@@ -42,8 +47,6 @@ if (settings !== undefined) {
     ...(getStringListFromEnv("OTEL_PROPAGATORS")?.length
       ? {}
       : { propagators: [] }),
-    // Nothing writes records of OpenTelemetry yet.
-    logRecordProcessors: [],
     // Under what OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES tell, and of
     // the process its runtime alone: not its user, its command or its host.
     resourceDetectors: [serviceInstanceIdDetector, serviceNameEnvDetector],
@@ -56,6 +59,15 @@ if (settings !== undefined) {
     ),
     views: views(),
   });
+  // Then as records of log, of any level that diag lets through, from a
+  // logger opened before records are sent: what it tells of records it
+  // fails to send is not sent, to fail again.
+  const { diagnostics, openLogger } = await import("../adapters/log/logger.ts");
+  diag.setLogger(diagnostics(openLogger("trace")), {
+    logLevel: diagnosed,
+    suppressOverrideMessage: true,
+  });
+  sendLogs();
   // Once the process has nothing left to do: the application once it has
   // stopped, the sweep once it has swept. Not when it calls process.exit.
   process.once("beforeExit", () => {

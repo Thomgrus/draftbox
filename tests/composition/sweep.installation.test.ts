@@ -181,7 +181,7 @@ describe("sweep", () => {
 });
 
 describe("sweep, with telemetry", () => {
-  test("sends a trace of its queries and of what it asks the storage, as a service of its own, once it has swept", async () => {
+  test("sends a trace of its queries and of what it asks the storage, and its records, as a service of its own, once it has swept", async () => {
     const receiver = await otlpReceiver();
     const env = await kept();
     const file = await leftover(env);
@@ -189,6 +189,19 @@ describe("sweep, with telemetry", () => {
     const ended = await run({ ...env, ...sendingTo(receiver) });
 
     expect(ended).toMatchObject({ code: 0, signal: null, said: { error: "" } });
+    expect(recordsOf(ended.said.out)).toMatchObject([
+      { level: "info", msg: "draftbox swept", prototypes: 1 },
+    ]);
+    expect(receiver.logs()).toEqual([
+      expect.objectContaining({
+        service: "draftbox-sweep",
+        scope: "@opentelemetry/instrumentation-pino",
+        severityNumber: 9,
+        severityText: "info",
+        body: "draftbox swept",
+        attributes: { prototypes: 1 },
+      }),
+    ]);
     const spans = receiver.spans();
     expect(spans).toContainEqual(
       expect.objectContaining({
