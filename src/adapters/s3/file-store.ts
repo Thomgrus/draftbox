@@ -33,9 +33,11 @@ function checksumOf(hash: ContentHash): string {
   return Uint8Array.fromHex(hash).toBase64();
 }
 
-// What the storage lists of a bucket, as far as this adapter reads it.
+// What the storage lists of a bucket, as far as this adapter reads it: a
+// list whose keys are not spelled as asked is not read at all.
 const Listing = z.object({
   ListBucketResult: z.object({
+    EncodingType: z.literal("url"),
     Contents: z.array(z.object({ Key: z.string() })).default([]),
   }),
 });
@@ -178,7 +180,9 @@ export function s3FileStore(
         ).ListBucketResult;
         if (Contents.length === 0) return;
         const keys = Contents.map(({ Key }) => Key);
-        await inBatches(keys, async (key) => {
+        // Every address is made before any is asked: a list with an object
+        // that cannot be removed has none of its objects removed.
+        const objects = keys.map((key) => {
           // The list spells a space as a plus sign, as a form does.
           const segments = key
             .split("/")
@@ -188,6 +192,9 @@ export function s3FileStore(
           }
           const object = new URL(bucket);
           object.pathname += `/${segments.map(encodeURIComponent).join("/")}`;
+          return object;
+        });
+        await inBatches(objects, async (object) => {
           const answer = await ask(object, { method: "DELETE" });
           if (!answer.ok) await refused(answer);
           await answer.body?.cancel();

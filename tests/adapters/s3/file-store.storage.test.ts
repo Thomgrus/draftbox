@@ -173,7 +173,7 @@ describe("S3 file store", () => {
         response
           .writeHead(200)
           .end(
-            "<ListBucketResult><Contents><Key>k</Key></Contents></ListBucketResult>",
+            "<ListBucketResult><EncodingType>url</EncodingType><Contents><Key>k</Key></Contents></ListBucketResult>",
           );
       });
 
@@ -188,7 +188,10 @@ describe("S3 file store", () => {
 
   // A storage that lists these pages one after the other, then nothing,
   // and what it was asked to remove.
-  async function listing(pages: readonly (readonly string[])[]) {
+  async function listing(
+    pages: readonly (readonly string[])[],
+    spelling = "<EncodingType>url</EncodingType>",
+  ) {
     const left = [...pages];
     const removed: unknown[] = [];
     const { files } = await standIn((request, response) => {
@@ -202,10 +205,17 @@ describe("S3 file store", () => {
         .join("");
       response
         .writeHead(200)
-        .end(`<ListBucketResult><Name>bucket</Name>${keys}</ListBucketResult>`);
+        .end(`<ListBucketResult>${spelling}${keys}</ListBucketResult>`);
     });
     return { files, removed };
   }
+
+  test("removes nothing from a list whose keys are not spelled as asked", async () => {
+    const { files, removed } = await listing([[`${hero.id}/a+b`]], "");
+
+    await expect(files.removeAll(hero.id)).rejects.toThrow();
+    expect(removed).toEqual([]);
+  });
 
   test("asks for the list again until the storage lists nothing", async () => {
     const { files, removed } = await listing([
@@ -215,11 +225,14 @@ describe("S3 file store", () => {
 
     await files.removeAll(hero.id);
 
-    expect(removed).toEqual([
-      `/bucket/${hero.id}/one`,
-      `/bucket/${hero.id}/two%20words%2B`,
-      `/bucket/${hero.id}/three`,
-    ]);
+    // The objects of one list are removed in any order.
+    expect(removed.slice(0, 2)).toEqual(
+      expect.arrayContaining([
+        `/bucket/${hero.id}/one`,
+        `/bucket/${hero.id}/two%20words%2B`,
+      ]),
+    );
+    expect(removed.slice(2)).toEqual([`/bucket/${hero.id}/three`]);
   });
 
   test.each([
