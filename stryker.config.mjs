@@ -1,18 +1,55 @@
+const sources = ["src/**/*.ts", "src/**/*.tsx"];
+// The tables are left out. What the tests run is the migrations, so no test
+// sees a change to a constraint; the lint task does, as it fails when the
+// tables ask for a migration that is not written.
+// So are the two entry points, the application and the sweep: their tests
+// run them as processes of their own, where no mutant is switched on.
+const excluded = [
+  "!src/adapters/postgres/schema.ts",
+  "!src/composition/main.ts",
+  "!src/composition/sweep.ts",
+];
+
+// GitHub splits the files over runners, so that every mutant runs in minutes
+// rather than ten. Shard k takes the files of group k that no group before it
+// takes, and the last shard the files that no group takes: whatever the
+// groups hold, each file runs in one shard. The groups only balance the time,
+// as measured on GitHub. The domain is split because it holds most of the
+// static mutants, each of which runs every test that imports its file.
+const groups = [
+  ["src/adapters/http/ui/**/*.ts", "src/adapters/http/ui/**/*.tsx"],
+  ["src/domain/serving.ts", "src/domain/version.ts"],
+  ["src/domain/**/*.ts"],
+  ["src/adapters/http/**/*.ts"],
+  ["src/adapters/**/*.ts"],
+];
+
+const not = (patterns) => patterns.map((pattern) => `!${pattern}`);
+
+const shards = [
+  ...groups.map((group, k) => [...group, ...not(groups.slice(0, k).flat())]),
+  [...sources, ...not(groups.flat())],
+].map((shard) => [...shard, ...excluded]);
+
+// MUTATE_SHARD is "index/total", the index counted from 0. A total that is
+// not the number of shards fails, so that a runner added to or taken from
+// the matrix cannot leave a shard unrun.
+function mutate(shard) {
+  if (shard === undefined) return [...sources, ...excluded];
+  const [, index, total] = /^(\d+)\/(\d+)$/.exec(shard)?.map(Number) ?? [];
+  if (total !== shards.length || !(index < total)) {
+    throw new Error(
+      `MUTATE_SHARD is "${shard}": expected "index/${shards.length}", ` +
+        `the index from 0 to ${shards.length - 1}.`,
+    );
+  }
+  return shards[index];
+}
+
 export default {
   plugins: ["@stryker-mutator/vitest-runner"],
   testRunner: "vitest",
-  // The tables are left out. What the tests run is the migrations, so no test
-  // sees a change to a constraint; the lint task does, as it fails when the
-  // tables ask for a migration that is not written.
-  // So are the two entry points, the application and the sweep: their tests
-  // run them as processes of their own, where no mutant is switched on.
-  mutate: [
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "!src/adapters/postgres/schema.ts",
-    "!src/composition/main.ts",
-    "!src/composition/sweep.ts",
-  ],
+  mutate: mutate(process.env.MUTATE_SHARD),
   // Not copied to where the mutants run: a link to a folder, which Stryker
   // cannot copy, and which no test reads.
   ignorePatterns: [".claude/skills"],
