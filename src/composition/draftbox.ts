@@ -57,6 +57,8 @@ export function draftbox(
     // The files the pages load, each under its name.
     readonly assets: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
     readonly report: (error: unknown) => void;
+    // Whether the instance can serve requests now. Never rejects.
+    readonly ready: () => Promise<boolean>;
   },
 ): (request: Request) => Promise<Response> {
   const deps = {
@@ -71,6 +73,7 @@ export function draftbox(
   };
   return httpApp({
     report: adapters.report,
+    ready: adapters.ready,
     resolveSession: resolveSession(deps),
     resolvePrototypeSession: resolvePrototypeSession(deps),
     closeSession: closeSession(deps),

@@ -38,10 +38,11 @@ export function openPostgres(
   pool.on("error", report);
   return {
     store: postgresStore(postgresDatabase(pool)),
-    // Fails when the database does not take a connection.
+    // Fails when the database does not answer a query. One that asks for
+    // nothing still goes there and back: a connection kept from before is
+    // no proof that the database is still there.
     async ask(): Promise<void> {
-      const connection = await pool.connect();
-      connection.release();
+      await pool.query("");
     },
     close: () => pool.end(),
   };

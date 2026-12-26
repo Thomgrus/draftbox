@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { readAssets } from "../adapters/node/assets.ts";
 import { listen } from "../adapters/node/server.ts";
 import type { ListenSettings } from "../adapters/node/settings.ts";
@@ -19,6 +21,11 @@ const DATABASE_PATIENCE = 10_000;
 // How long the storage has to start its answer, in milliseconds.
 const STORAGE_PATIENCE = 10_000;
 
+// How long the database has to answer whether the instance can serve, in
+// milliseconds: half the second that Kubernetes waits for a probe by
+// default, so that it hears a no rather than nothing.
+const READINESS_PATIENCE = 500;
+
 // The application on what an installation runs it with: its database, its
 // storage and its identity provider. Fails when the identity provider or
 // the database does not answer, so that an installation that cannot work
@@ -29,6 +36,9 @@ export async function assemble(
   report: (error: unknown) => void,
 ): Promise<{
   readonly answer: (request: Request) => Promise<Response>;
+  // From then on, the application says that it cannot serve, so that what
+  // routes requests to it stops, and goes on answering them.
+  readonly withdraw: () => void;
   // Lets go of the database. Nothing is answered after it.
   readonly close: () => Promise<void>;
 }> {
@@ -41,6 +51,25 @@ export async function assemble(
   );
   const postgres = openPostgres(config.database, DATABASE_PATIENCE, report);
   await postgres.ask();
+  let withdrawn = false;
+  // Nearly every request reads the database, a session to begin with. The
+  // storage and the identity provider serve a part of the application
+  // only, the files of the prototypes and signing in: the rest goes on
+  // without them, and every instance would say no at once when they are
+  // down.
+  async function ready(): Promise<boolean> {
+    if (withdrawn) return false;
+    const answered = postgres.ask().then(
+      () => true,
+      (error: unknown) => {
+        report(error);
+        return false;
+      },
+    );
+    const late = once(AbortSignal.timeout(READINESS_PATIENCE), "abort");
+    // Only the database says yes: the end of its patience says no.
+    return (await Promise.race([answered, late])) === true;
+  }
   return {
     answer: draftbox(config, {
       ...postgres.store,
@@ -48,7 +77,11 @@ export async function assemble(
       identity,
       assets,
       report,
+      ready,
     }),
+    withdraw() {
+      withdrawn = true;
+    },
     close: postgres.close,
   };
 }
@@ -59,13 +92,18 @@ export async function run(
   config: Config,
   settings: ListenSettings,
   options: {
-    // How long a request under way has to finish once it stops, in
-    // milliseconds.
+    // How long it goes on answering once it stops, while it says that it
+    // cannot serve, in milliseconds: what routes requests to it takes
+    // that long to stop.
+    readonly drain: number;
+    // How long a request under way has to finish once it takes no more,
+    // in milliseconds.
     readonly grace: number;
     readonly report: (error: unknown) => void;
   },
 ): Promise<{
-  // Lets the requests under way finish, then lets go of the database.
+  // Says that it cannot serve, takes no more request once the drain is
+  // over, lets those under way finish, then lets go of the database.
   // Asked again, waits for the same end.
   readonly stop: () => Promise<void>;
 }> {
@@ -81,7 +119,10 @@ export async function run(
   let stopped: Promise<void> | undefined;
   return {
     stop() {
-      stopped ??= server.stop().then(application.close);
+      application.withdraw();
+      stopped ??= delay(options.drain)
+        .then(server.stop)
+        .then(application.close);
       return stopped;
     },
   };
