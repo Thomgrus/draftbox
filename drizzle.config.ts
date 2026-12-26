@@ -1,11 +1,9 @@
 import { defineConfig } from "drizzle-kit";
 
-const { DATABASE_URL: url } = process.env;
-
+// What drizzle-kit generate reads to write a migration. They are applied by
+// mise run migrate, through the application's own code.
 export default defineConfig({
   dialect: "postgresql",
   schema: "./src/adapters/postgres/schema.ts",
   out: "./db/drizzle",
-  // Only applying migrations needs a database; writing one does not.
-  ...(url === undefined ? {} : { dbCredentials: { url } }),
 });

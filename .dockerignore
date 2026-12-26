@@ -1,0 +1,12 @@
+# Only what the Dockerfile copies goes to the builder, and nothing else: no
+# .env, no node_modules, no dist of this machine.
+*
+!build.sh
+!db/drizzle
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!src
+!tsconfig.json
+!tsconfig.browser.json
+!tsconfig.build.json

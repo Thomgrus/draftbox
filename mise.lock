@@ -11,45 +11,45 @@ specifiers = ["1.8.0"]
 asset_pattern = "tla2tools.jar"
 
 [tools."github:tlaplus/tlaplus"."platforms.linux-arm64"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.linux-arm64-musl"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.linux-x64"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.linux-x64-musl"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.macos-arm64"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.macos-x64"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.windows-x64"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [[tools."github:versity/versitygw"]]
 version = "1.12.0"
@@ -143,6 +143,100 @@ checksum = "sha256:d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332af
 checksum_source = "mise-versions"
 url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip"
 url_api = "https://api.github.com/repos/gitleaks/gitleaks/releases/assets/378333178"
+
+[[tools.grype]]
+version = "0.124.0"
+backend = "aqua:anchore/grype"
+specifiers = ["0.124.0"]
+
+[tools.grype."platforms.linux-arm64"]
+checksum = "sha256:aa47fcf12b17facbb55c7d620ce2eb819e2bc4a2fd3f1b5a67c416532cb5f145"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061409"
+provenance = "cosign"
+
+[tools.grype."platforms.linux-arm64-musl"]
+checksum = "sha256:aa47fcf12b17facbb55c7d620ce2eb819e2bc4a2fd3f1b5a67c416532cb5f145"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061409"
+provenance = "cosign"
+
+[tools.grype."platforms.linux-x64"]
+checksum = "sha256:eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061407"
+provenance = "cosign"
+
+[tools.grype."platforms.linux-x64-musl"]
+checksum = "sha256:eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061407"
+provenance = "cosign"
+
+[tools.grype."platforms.macos-arm64"]
+checksum = "sha256:0b7a3ebc5060c8b5d45c3f888c8d51c7d07b722326618c4bd3b1cfcffc5ed2e8"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061558"
+provenance = "cosign"
+
+[tools.grype."platforms.macos-x64"]
+checksum = "sha256:99d9e657523dd7299c7ec382ce1ee42749bbd8a1dce9f04dc4fcd4d35b83422e"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061589"
+provenance = "cosign"
+
+[tools.grype."platforms.windows-x64"]
+checksum = "sha256:e9d699622f579ee1b0d59b2bac2a1acdde839a47f7fe38226310c694c278bcbb"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_windows_amd64.zip"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061599"
+provenance = "cosign"
+
+[[tools.hadolint]]
+version = "2.17.0"
+backend = "aqua:hadolint/hadolint"
+specifiers = ["2.17.0"]
+
+[tools.hadolint."platforms.linux-arm64"]
+checksum = "sha256:10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-arm64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831760"
+provenance = "github-attestations"
+
+[tools.hadolint."platforms.linux-arm64-musl"]
+checksum = "sha256:10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-arm64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831760"
+provenance = "github-attestations"
+
+[tools.hadolint."platforms.linux-x64"]
+checksum = "sha256:f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-x86_64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831763"
+provenance = "github-attestations"
+
+[tools.hadolint."platforms.linux-x64-musl"]
+checksum = "sha256:f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-x86_64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831763"
+provenance = "github-attestations"
+
+[tools.hadolint."platforms.macos-arm64"]
+checksum = "sha256:bb33421eb8104943f62039656aeb8396a2fbc129a3f83f658217c54ca10c04f2"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-macos-arm64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831756"
+provenance = "github-attestations"
+
+[tools.hadolint."platforms.macos-x64"]
+checksum = "sha256:e72f0589bdc81a19cc83e4f5ca2f8c74be812fc6c158aacc04a3b56cfe944dc4"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-macos-x86_64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831757"
+provenance = "github-attestations"
+
+[tools.hadolint."platforms.windows-x64"]
+checksum = "sha256:c091485e4f0aff4756fb55162f47de3188e052f80dcc2faf01b456ab3bd0795a"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-windows-x86_64.exe"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831762"
+provenance = "github-attestations"
 
 [[tools.hk]]
 version = "2.17.0"
@@ -260,37 +354,37 @@ url = "https://github.com/FiloSottile/mkcert/releases/download/v1.4.4/mkcert-v1.
 url_api = "https://api.github.com/repos/FiloSottile/mkcert/releases/assets/63709958"
 
 [[tools.node]]
-version = "26.15.0"
+version = "26.15.1"
 backend = "core:node"
-specifiers = ["26.15.0"]
+specifiers = ["26.15.1"]
 
 [tools.node."platforms.linux-arm64"]
-checksum = "sha256:7fee839b2ac4e5f1ed4cf56c2e484b317e9ca8e06b7829fa10ba465a98251e67"
-url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-arm64.tar.gz"
+checksum = "sha256:445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5"
+url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.gz"
 
 [tools.node."platforms.linux-arm64-musl"]
-checksum = "sha256:0627d69272f0f6a5e039ab6181886a58fb61c2a4f01f7988c04393551133008c"
-url = "https://unofficial-builds.nodejs.org/download/release/v26.15.0/node-v26.15.0-linux-arm64-musl.tar.gz"
+checksum = "sha256:27d40f7d5b93efedd7af56fc00ee1e4646ff0a33f6593d627c1c3b1ea6bfd28f"
+url = "https://unofficial-builds.nodejs.org/download/release/v26.15.1/node-v26.15.1-linux-arm64-musl.tar.gz"
 
 [tools.node."platforms.linux-x64"]
-checksum = "sha256:a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0"
-url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.gz"
+checksum = "sha256:1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd"
+url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.gz"
 
 [tools.node."platforms.linux-x64-musl"]
-checksum = "sha256:533401eda25d4f517d668d1f93bc586eca1e120ca9d68f966518fd4268cfa352"
-url = "https://unofficial-builds.nodejs.org/download/release/v26.15.0/node-v26.15.0-linux-x64-musl.tar.gz"
+checksum = "sha256:efee4f064dca7445b102877948808658147747db940a8fa0b786c64c543e37a4"
+url = "https://unofficial-builds.nodejs.org/download/release/v26.15.1/node-v26.15.1-linux-x64-musl.tar.gz"
 
 [tools.node."platforms.macos-arm64"]
-checksum = "sha256:6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406"
-url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-arm64.tar.gz"
+checksum = "sha256:61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515"
+url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-arm64.tar.gz"
 
 [tools.node."platforms.macos-x64"]
-checksum = "sha256:4cb7bb2d4757f21159359588d340a77df31c6055af4948e0891de910474f7f06"
-url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-x64.tar.gz"
+checksum = "sha256:e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32"
+url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-x64.tar.gz"
 
 [tools.node."platforms.windows-x64"]
-checksum = "sha256:879421a4c4fc4c77a55c8e12ac1e1dadb3c4d4a52292d89d86a853468ba97f53"
-url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-win-x64.zip"
+checksum = "sha256:d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e"
+url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip"
 
 [[tools.pnpm]]
 version = "12.29.0"

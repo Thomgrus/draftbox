@@ -26,3 +26,17 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns:
+          - "*"
+    ignore:
+      # The image runs on the distroless image of Node 26, as its name says:
+      # another major version of Node changes that name, and mise.toml.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
