@@ -4,17 +4,20 @@ import {
   type Phase,
   type PublicationText,
   REFUSALS,
+  REMOVING,
   type Refusal,
+  TURNED_DOWN,
 } from "./contract.ts";
 import type { SiteFile } from "./site.ts";
 
 // How a publication ended. unreadable: a file of the site could not be
 // read. unsent: the storage did not take a content, or gave no answer
-// about one. unknown: the application was asked to publish and said
-// nothing that is understood, so the version may be published or not.
-// failed is whatever else went wrong that whoever publishes can only try
-// again, with nothing published: no answer of the application, or one
-// that is not understood.
+// about one. removing: the application was still removing a content the
+// version needs when asked for the last time. unknown: the application
+// was asked to publish and did not say whether it did, so the version may
+// be published or not. failed is whatever else went wrong that whoever
+// publishes can only try again. But for published and unknown, nothing
+// is published.
 export type Outcome =
   | { readonly kind: "published" }
   | { readonly kind: "refused"; readonly why: Refusal }
@@ -22,6 +25,7 @@ export type Outcome =
   | { readonly kind: "unreadable" }
   | { readonly kind: "unsent" }
   | { readonly kind: "unknown" }
+  | { readonly kind: "removing" }
   | { readonly kind: "failed" };
 
 // Where a publication is: the phase, and how much of it is done when it
@@ -48,10 +52,19 @@ export function textOf(outcome: Outcome): PublicationText {
   return outcome.kind === "refused" ? outcome.why : outcome.kind;
 }
 
-// How many times the application is asked to publish when it says nothing
-// that is understood: asking again is safe, as the files the latest
-// version already has make no new version.
-const ASKED = 3;
+// How long the application is left, each time in turn, before it is asked
+// to publish again when it did not say whether it did, in milliseconds:
+// asked three times. Asking again publishes nothing twice as long as no
+// one else published meanwhile, as the files the latest version already
+// has make no new version. If someone did, these files become the latest
+// version once more, as they would had the other come first.
+const WAITS_FOR_AN_ANSWER = [1000, 3000];
+
+// How long it is left, each time in turn, while it is removing a content
+// the version needs, before it is asked again which are missing: a
+// quarter of a minute in all for one publication, the time such a
+// removal takes as a rule.
+const WAITS_FOR_A_REMOVAL = [1000, 2000, 4000, 8000];
 
 // The refusal that a code of the API tells of, if it is one.
 function refusalIn(code: unknown): Outcome | undefined {
@@ -59,13 +72,29 @@ function refusalIn(code: unknown): Outcome | undefined {
   return why && { kind: "refused", why };
 }
 
-// How a publication ends on a code that says that nothing is published.
-function unpublished(code: unknown): Outcome {
+// How a publication ends on what the application answers when asked
+// which contents are missing, and does not tell: nothing is published.
+function unprepared(code: unknown): Outcome {
+  if (code === REMOVING) return { kind: "removing" };
   return refusalIn(code) ?? { kind: "failed" };
 }
 
+// What an answer to a publication says: that the version is published,
+// that contents are missing, or how the publication ends with nothing
+// published. undefined when it does not say whether it is.
+function said(answer: {
+  readonly status: number;
+  readonly body: unknown;
+}): Outcome | typeof FILES_MISSING | undefined {
+  if (answer.status === 200) return { kind: "published" };
+  const { code } = fields(answer.body);
+  if (code === FILES_MISSING) return FILES_MISSING;
+  if (TURNED_DOWN.some((one) => one === code)) return { kind: "failed" };
+  return refusalIn(code);
+}
+
 // What ends a publication that cannot go on: an answer that is not
-// understood.
+// understood, or none to a publication asked for the last time.
 class Stopped extends Error {}
 
 // What ends a publication whose content the storage did not take.
@@ -126,8 +155,10 @@ async function inBatches<T, A>(
 // prototype: reads each file to tell its content, asks which contents are
 // missing, sends each where the application says, and publishes. Refuses,
 // before it reads anything, what the application would refuse. Never
-// rejects. Once it has ended, it tells nothing more, and gives up what
-// it was still reading or sending.
+// rejects. Once the application was asked to publish and did not say
+// whether it did, it ends as published or as unknown, whatever comes
+// after: nothing else is known. Once it has ended, it tells nothing more,
+// and gives up what it was still reading or sending.
 export async function publish(
   site: readonly SiteFile[],
   deps: {
@@ -137,6 +168,8 @@ export async function publish(
     // publication already asked for, which goes to its end.
     readonly signal: AbortSignal;
     readonly tell: (progress: Progress) => void;
+    // Resolves that many milliseconds later.
+    readonly wait: (milliseconds: number) => Promise<unknown>;
   },
 ): Promise<Outcome> {
   // Aborted when the publication is cancelled, and when it ends.
@@ -163,26 +196,51 @@ export async function publish(
     return { status: response.status, body: await response.json() };
   }
 
-  // What the application says of the publication it is asked for: that
-  // the version is published, that contents are missing, or why it
-  // refuses. Asked again, tries times in all, for as long as it says
-  // nothing of the kind: then nothing is known. Never given up once
-  // asked, and never rejects: cancelled, the publication would be said to
-  // have published nothing whatever the application did.
+  // Rejects then, for what waits to wait no longer.
+  const over = new Promise<never>((_, reject) => {
+    until.addEventListener("abort", reject);
+  });
+  over.catch(() => {});
+  // Whether the application was asked to publish and did not say whether
+  // it did.
+  let unanswered = false;
+  // The waits that are left for a removal.
+  let patience: readonly number[] = WAITS_FOR_A_REMOVAL;
+
+  // What the application answers when asked which contents are missing,
+  // asked again after a wait for as long as it is removing one and
+  // patience lasts.
+  async function prepared(files: unknown) {
+    const answer = await ask(`${deps.versions}/prepare`, files, until);
+    const [wait, ...longer] = patience;
+    const { code } = fields(answer.body);
+    if (code !== REMOVING || wait === undefined) return answer;
+    patience = longer;
+    tell({ phase: "waiting" });
+    await Promise.race([deps.wait(wait), over]);
+    return prepared(files);
+  }
+
+  // What the application says of the publication it is asked for, asked
+  // again after each of the waits for as long as it does not say whether
+  // it published, and rejects when it never does. Never given up once
+  // asked: cancelled, the publication would be said to have published
+  // nothing whatever the application did.
   async function publication(
     files: unknown,
-    tries: number,
+    waits: readonly number[],
   ): Promise<Outcome | typeof FILES_MISSING> {
-    if (tries === 0) return { kind: "unknown" };
-    const said = await ask(deps.versions, files, null).then(
-      ({ status, body }): Outcome | typeof FILES_MISSING | undefined => {
-        if (status === 200) return { kind: "published" };
-        const { code } = fields(body);
-        return code === FILES_MISSING ? FILES_MISSING : refusalIn(code);
-      },
+    const heard = await ask(deps.versions, files, null).then(
+      said,
       () => undefined,
     );
-    return said ?? publication(files, tries - 1);
+    if (heard !== undefined) return heard;
+    unanswered = true;
+    const [wait, ...longer] = waits;
+    // Whichever way the publication ends from here, it ends as unknown.
+    if (wait === undefined) throw new Stopped();
+    await deps.wait(wait);
+    return publication(files, longer);
   }
 
   async function run(): Promise<Outcome> {
@@ -193,7 +251,7 @@ export async function publish(
         size: bytes.size,
       })),
     );
-    if (!shape.ok) return unpublished(shape.error);
+    if (!shape.ok) return unprepared(shape.error);
     let read = 0;
     tell({ phase: "reading", done: read, total: site.length });
     const contents = await inBatches(site, async ({ path, bytes }) => {
@@ -216,12 +274,12 @@ export async function publish(
       contents.map(({ hash, bytes }) => [hash, bytes]),
     );
     for (let round = 0; round < ROUNDS; round += 1) {
-      const prepared = await ask(`${deps.versions}/prepare`, files, until);
-      if (prepared.status !== 200) {
-        const { code } = fields(prepared.body);
-        return unpublished(code);
+      const asked = await prepared(files);
+      if (asked.status !== 200) {
+        const { code } = fields(asked.body);
+        return unprepared(code);
       }
-      const missing = uploadsIn(prepared.body);
+      const missing = uploadsIn(asked.body);
       let sent = 0;
       tell({ phase: "sending", done: sent, total: missing.length });
       await inBatches(missing, async (upload) => {
@@ -247,21 +305,20 @@ export async function publish(
       });
       until.throwIfAborted();
       tell({ phase: "publishing" });
-      const said = await publication(files, ASKED);
-      if (said !== FILES_MISSING) return said;
+      const heard = await publication(files, WAITS_FOR_AN_ANSWER);
+      if (heard !== FILES_MISSING) return heard;
     }
     return { kind: "failed" };
   }
 
-  try {
-    return await run();
-  } catch (error) {
-    if (deps.signal.aborted) return { kind: "cancelled" };
-    if (error instanceof Unreadable) return { kind: "unreadable" };
-    return { kind: error instanceof Unsent ? "unsent" : "failed" };
-  } finally {
+  const ended = await run()
+    .catch((error): Outcome => {
+      if (deps.signal.aborted) return { kind: "cancelled" };
+      if (error instanceof Unreadable) return { kind: "unreadable" };
+      return { kind: error instanceof Unsent ? "unsent" : "failed" };
+    })
     // The first content that is not taken ends the publication while
     // the others of its batch are on their way.
-    ending.abort();
-  }
+    .finally(() => ending.abort());
+  return unanswered && ended.kind !== "published" ? { kind: "unknown" } : ended;
 }

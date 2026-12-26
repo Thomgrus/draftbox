@@ -3,9 +3,12 @@
 // for it, in the language of the page, in the attribute data-<key> of
 // the form.
 
+// The codes below are those of the API, which api.ts holds its own to:
+// it compiles only as long as each call may answer with each code that
+// the script reads of it.
+
 // What keeps a version from being published and that whoever publishes
-// can set right, as the API names it: api.ts compiles only as long as
-// it answers with each of these codes.
+// can set right.
 export const REFUSALS = [
   "too-many-files",
   "file-too-large",
@@ -23,11 +26,33 @@ export type Refusal = (typeof REFUSALS)[number];
 // which the script sends before it asks again.
 export const FILES_MISSING = "files-missing";
 
-// The codes of the API that the script tells apart.
-export type ReadCode = Refusal | typeof FILES_MISSING;
+// What it answers, when asked which contents are missing, while it is
+// removing one of them: asked again a moment later, it asks for it.
+export const REMOVING = "removal-under-way";
+
+// What it answers a request that it takes no further, beside the
+// refusals: whatever was asked, nothing was stored.
+export const TURNED_DOWN = [
+  "invalid-request",
+  "cross-origin",
+  "not-found",
+  "request-too-large",
+  "invalid-content-hash",
+  "invalid-file-size",
+] as const;
+
+// The codes that the script reads of each call.
+export type ReadCodes = {
+  readonly prepare: Refusal | typeof REMOVING;
+  readonly publish:
+    | Refusal
+    | typeof FILES_MISSING
+    | (typeof TURNED_DOWN)[number];
+};
 
 // What a publication is doing, in the order it does it.
-export type Phase = "reading" | "sending" | "publishing";
+// waiting: for the application to be done removing a content.
+export type Phase = "reading" | "waiting" | "sending" | "publishing";
 
 // no-folder: the browser gave files without the folder they are in.
 export type PublicationText =
@@ -37,6 +62,7 @@ export type PublicationText =
   | "unreadable"
   | "unsent"
   | "unknown"
+  | "removing"
   | "failed"
   | "no-folder"
   | Refusal;

@@ -12,13 +12,16 @@ import { listMySpaces } from "../../src/application/list-my-spaces.ts";
 import { prepareVersion } from "../../src/application/prepare-version.ts";
 import { publishVersion } from "../../src/application/publish-version.ts";
 import { revokeAccess } from "../../src/application/revoke-access.ts";
+import { sweep } from "../../src/application/sweep.ts";
 import { viewPrototype } from "../../src/application/view-prototype.ts";
 import { viewSpace } from "../../src/application/view-space.ts";
 import { type Progress, publish } from "../../src/browser/publication.ts";
 import type { SiteFile } from "../../src/browser/site.ts";
 import { parseEmail } from "../../src/domain/email.ts";
+import { LIMITS } from "../../src/domain/limits.ts";
 import { parsePrototypeId } from "../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../src/domain/space.ts";
+import { contentsOf, parseManifest } from "../../src/domain/version.ts";
 import { inMemoryStore } from "../application/in-memory-store.ts";
 import { signIn } from "../signed-in.ts";
 import { unwrap } from "../unwrap.ts";
@@ -60,9 +63,17 @@ type Answer = (
 // owner, and what stands for the browser of owner: its fetch sends the
 // session to the API as a page of the application does, and sends the
 // rest to the storage of the store.
-export async function setup(answer: Answer = () => undefined) {
+export async function setup(
+  answer: Answer = () => undefined,
+  // What a wait of that long is: over at once, unless a test holds it.
+  waiting: (milliseconds: number) => Promise<unknown> = async () => {},
+) {
   const store = inMemoryStore();
-  const clock = { now: () => new Date("2026-03-01T00:00:00.000Z") };
+  let now = new Date("2026-03-01T00:00:00.000Z");
+  const clock = { now: () => now };
+  const later = (milliseconds: number) => {
+    now = new Date(now.getTime() + milliseconds);
+  };
   const ids = {
     spaceSlug: () => unwrap(parseSpaceSlug("space1xxxxxx")),
     prototypeId: () => PROTOTYPE,
@@ -127,12 +138,46 @@ export async function setup(answer: Answer = () => undefined) {
   asked.length = 0;
 
   const told: Progress[] = [];
+  const waited: number[] = [];
   const cancelling = new AbortController();
   return {
     store,
     asked,
     fetch: browser,
     told,
+    waited,
+    // Has a sweep start removing the contents of these files, which no
+    // version uses, and fail at the storage: the application is
+    // removing them until a sweep ends it.
+    async removing(site: readonly SiteFile[]) {
+      const files = await Promise.all(
+        site.map(async ({ path, bytes }) => ({
+          path,
+          hash: hashOf(await bytes.text()),
+          size: bytes.size,
+        })),
+      );
+      await call(`${VERSIONS}/prepare`, { files });
+      asked.length = 0;
+      for (const content of contentsOf(unwrap(parseManifest(files)))) {
+        store.upload(PROTOTYPE, content);
+      }
+      later(LIMITS.uploadTime + LIMITS.sweepMargin);
+      const failing = sweep({
+        ...store,
+        files: {
+          ...store.files,
+          remove: () => Promise.reject(new Error("storage is down")),
+        },
+        clock,
+      });
+      await failing.execute();
+    },
+    // A sweep that ends the removal, once the first one had its time.
+    async removed() {
+      later(LIMITS.removalTime);
+      await sweep({ ...store, clock }).execute();
+    },
     cancel: () => cancelling.abort(),
     publish: (site: readonly SiteFile[], versions = VERSIONS) =>
       publish(site, {
@@ -140,6 +185,10 @@ export async function setup(answer: Answer = () => undefined) {
         versions,
         signal: cancelling.signal,
         tell: (progress) => told.push(progress),
+        wait: (milliseconds) => {
+          waited.push(milliseconds);
+          return waiting(milliseconds);
+        },
       }),
     async versions() {
       const viewed = await view.execute({

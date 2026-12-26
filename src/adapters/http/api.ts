@@ -8,7 +8,7 @@ import type {
   RevokeAccess,
 } from "../../application/ports/driving.ts";
 import type { Upload } from "../../application/ports/upload.ts";
-import type { ReadCode } from "../../browser/contract.ts";
+import type { ReadCodes } from "../../browser/contract.ts";
 import type { AccessTarget } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
@@ -56,15 +56,17 @@ function done() {
   return new Response(null, { status: 204, headers: HEADERS });
 }
 
-// What preparing or publishing a version may be answered with.
-type VersionCode =
-  ErrorOf<UseCases["prepareVersion" | "publishVersion"]> | "unauthenticated";
+// The codes that the script of the page of a prototype reads of the two
+// calls it makes, which are no codes unless each call may answer with
+// each of them.
+type Read<
+  Codes extends {
+    readonly prepare: ErrorOf<UseCases["prepareVersion"]> | RequestError;
+    readonly publish: ErrorOf<UseCases["publishVersion"]> | RequestError;
+  },
+> = Codes[keyof Codes];
 
-// The codes of an answer. The script of the page of a prototype tells
-// some of them apart: were one of those no longer a code that a version
-// is answered with, there would be no code at all, and nothing here
-// would compile.
-type Code = ReadCode extends VersionCode ? UseCaseError | RequestError : never;
+type Code = UseCaseError | RequestError | Read<ReadCodes>;
 
 // In the format of RFC 9457, where code is a member of our own.
 function problem(status: number, code: Code) {

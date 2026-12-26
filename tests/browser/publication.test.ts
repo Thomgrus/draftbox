@@ -271,9 +271,9 @@ describe("what the application refuses", () => {
 
   test.each([
     [
-      "a refusal nobody can set right",
+      "an error of the application",
       () =>
-        Response.json({ status: 403, code: "cross-origin" }, { status: 403 }),
+        Response.json({ status: 500, code: "internal-error" }, { status: 500 }),
     ],
     [
       "a refusal that names no reason",
@@ -285,7 +285,7 @@ describe("what the application refuses", () => {
     ],
     ["no answer", () => Promise.reject(new TypeError("fetch failed"))],
   ])(
-    "fails on %s at the first question, and knows nothing of the publication on it there, asked three times",
+    "fails on %s at the first question, and knows nothing of the publication on it there, asked three times with a longer wait each time",
     async (_, answer) => {
       const atFirst = await setup((address) =>
         address.endsWith("/prepare") ? answer() : undefined,
@@ -301,6 +301,7 @@ describe("what the application refuses", () => {
 
       expect(outcomes).toEqual([{ kind: "failed" }, { kind: "unknown" }]);
       expect(atFirst.asked).toMatchObject([PREPARE]);
+      expect(atFirst.waited).toEqual([]);
       expect(atLast.asked).toMatchObject([
         PREPARE,
         UPLOAD,
@@ -308,7 +309,29 @@ describe("what the application refuses", () => {
         PUBLISH,
         PUBLISH,
       ]);
-      expect(await atLast.versions()).toEqual([]);
+      expect(atLast.waited).toEqual([1000, 3000]);
+    },
+  );
+
+  test.each([
+    ["cross-origin", 403],
+    ["invalid-request", 400],
+    ["not-found", 404],
+    ["request-too-large", 413],
+    ["invalid-content-hash", 422],
+    ["invalid-file-size", 422],
+  ])(
+    "fails at once on %s at the publication, which the application takes no further: nothing is published, and it is not asked again",
+    async (code, status) => {
+      const { publish, asked, versions } = await setup((address) =>
+        address === VERSIONS
+          ? Response.json({ status, code }, { status })
+          : undefined,
+      );
+
+      expect(await publish([INDEX])).toEqual({ kind: "failed" });
+      expect(asked).toMatchObject([PREPARE, UPLOAD, PUBLISH]);
+      expect(await versions()).toEqual([]);
     },
   );
 });
@@ -491,6 +514,163 @@ describe("a publication whose answer is lost", () => {
       expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
     },
   );
+});
+
+describe("a publication whose answer was lost once", () => {
+  const SITE = [INDEX, STYLE];
+  const missing = () =>
+    Response.json({ status: 409, code: "files-missing" }, { status: 409 });
+
+  // The application publishes and its answer is lost; asked again, it
+  // says that contents are missing, which are then gone. What is asked
+  // from then on is left to each test.
+  const lostThenMissing = async (
+    after: (
+      address: string,
+      init: RequestInit,
+    ) => Promise<Response | undefined> | Response | undefined,
+  ) => {
+    let asks = 0;
+    const browser = await setup(async (address, init, api) => {
+      if (address === VERSIONS) asks += 1;
+      if (address === VERSIONS && asks === 1) {
+        await api(address, init);
+        throw new TypeError("Failed to fetch");
+      }
+      if (address === VERSIONS && asks === 2) {
+        await browser.store.files.removeAll(PROTOTYPE);
+        return missing();
+      }
+      return asks < 2 ? undefined : after(address, init);
+    });
+    return browser;
+  };
+  const PUBLISHED = [{ number: 1, files: 2, size: 32 }];
+
+  test("is unknown, and not cancelled, when cancelling ends what comes after", async () => {
+    const { publish, cancel, versions } = await lostThenMissing(
+      (address, init) => {
+        if (address.startsWith("/api/")) return undefined;
+        cancel();
+        return untilGivenUp(init);
+      },
+    );
+
+    expect(await publish(SITE)).toEqual({ kind: "unknown" });
+    expect(await versions()).toEqual(PUBLISHED);
+  });
+
+  test("is unknown, and not unsent, when the storage then takes no content", async () => {
+    const { publish, versions } = await lostThenMissing((address) =>
+      address.startsWith("/api/")
+        ? undefined
+        : new Response(null, { status: 403 }),
+    );
+
+    expect(await publish(SITE)).toEqual({ kind: "unknown" });
+    expect(await versions()).toEqual(PUBLISHED);
+  });
+
+  test("is unknown, and not failed, when the application then gives no answer", async () => {
+    const { publish, versions } = await lostThenMissing((address) => {
+      if (address.endsWith("/prepare")) throw new TypeError("Failed to fetch");
+      return undefined;
+    });
+
+    expect(await publish(SITE)).toEqual({ kind: "unknown" });
+    expect(await versions()).toEqual(PUBLISHED);
+  });
+
+  test("is unknown, and no refusal, when the session is then over", async () => {
+    let asks = 0;
+    const { publish, versions } = await setup(async (address, init, api) => {
+      if (address !== VERSIONS) return undefined;
+      asks += 1;
+      if (asks > 1) {
+        return Response.json(
+          { status: 401, code: "unauthenticated" },
+          { status: 401 },
+        );
+      }
+      await api(address, init);
+      throw new TypeError("Failed to fetch");
+    });
+
+    expect(await publish(SITE)).toEqual({ kind: "unknown" });
+    expect(await versions()).toEqual(PUBLISHED);
+  });
+
+  test("is published when what comes after publishes", async () => {
+    const { publish, versions, asked } = await lostThenMissing(() => undefined);
+
+    expect(await publish(SITE)).toEqual({ kind: "published" });
+    expect(asked).toMatchObject([
+      PREPARE,
+      UPLOAD,
+      UPLOAD,
+      PUBLISH,
+      PUBLISH,
+      PREPARE,
+      UPLOAD,
+      UPLOAD,
+      PUBLISH,
+    ]);
+    expect(await versions()).toEqual(PUBLISHED);
+  });
+});
+
+describe("an application that is removing a content the version needs", () => {
+  test("is waited for, and says so, then asked again: the version is published once the removal is over", async () => {
+    const browser = await setup(undefined, async (milliseconds) => {
+      if (milliseconds === 2000) await browser.removed();
+    });
+    const { publish, versions, asked, waited, told } = browser;
+    await browser.removing([INDEX]);
+
+    const outcome = await publish([INDEX, STYLE]);
+
+    expect(outcome).toEqual({ kind: "published" });
+    expect(waited).toEqual([1000, 2000]);
+    expect(asked).toMatchObject([
+      PREPARE,
+      PREPARE,
+      PREPARE,
+      UPLOAD,
+      UPLOAD,
+      PUBLISH,
+    ]);
+    expect(told.slice(3, 6)).toEqual([
+      { phase: "waiting" },
+      { phase: "waiting" },
+      { phase: "sending", done: 0, total: 2 },
+    ]);
+    expect(await versions()).toEqual([{ number: 1, files: 2, size: 32 }]);
+  });
+
+  test("is not waited for for ever: a quarter of a minute, a longer wait each time, then the publication ends as one to try again later, with nothing published", async () => {
+    const browser = await setup();
+    const { publish, versions, asked, waited } = browser;
+    await browser.removing([INDEX]);
+
+    const outcome = await publish([INDEX]);
+
+    expect(outcome).toEqual({ kind: "removing" });
+    expect(waited).toEqual([1000, 2000, 4000, 8000]);
+    expect(asked).toMatchObject([PREPARE, PREPARE, PREPARE, PREPARE, PREPARE]);
+    expect(await versions()).toEqual([]);
+  });
+
+  test("is not waited for once the publication is cancelled", async () => {
+    const browser = await setup(undefined, () => new Promise(() => {}));
+    const { publish, cancel, asked, waited } = browser;
+    await browser.removing([INDEX]);
+    const waiting = publish([INDEX]);
+    await expect.poll(() => waited).toEqual([1000]);
+    cancel();
+
+    expect(await waiting).toEqual({ kind: "cancelled" });
+    expect(asked).toMatchObject([PREPARE]);
+  });
 });
 
 describe("what cannot go on", () => {
@@ -689,6 +869,7 @@ describe("the text that tells of an outcome", () => {
       { kind: "unreadable" },
       { kind: "unsent" },
       { kind: "unknown" },
+      { kind: "removing" },
       { kind: "failed" },
       ...REFUSALS.map((why) => ({ kind: "refused", why }) as const),
     ];
@@ -699,6 +880,7 @@ describe("the text that tells of an outcome", () => {
       "unreadable",
       "unsent",
       "unknown",
+      "removing",
       "failed",
       "too-many-files",
       "file-too-large",

@@ -515,8 +515,18 @@ export const filesUnreadable = {
 } satisfies Message;
 
 export const publicationUnknown = {
-  en: "The application gave no answer about the publication: the version may be published or not. The list of the versions tells.",
-  fr: "L’application n’a pas répondu au sujet de la publication : la version est peut-être publiée. La liste des versions le dit.",
+  en: "The application did not say whether the version is published: it may be, or not. The list of the versions tells.",
+  fr: "L’application n’a pas dit si la version est publiée : elle l’est peut-être. La liste des versions le dit.",
+} satisfies Message;
+
+export const waitingForRemoval = {
+  en: "The application is removing files that this version needs. Waiting to ask it again…",
+  fr: "L’application supprime des fichiers dont cette version a besoin. En attente avant de lui redemander…",
+} satisfies Message;
+
+export const removalUnderWay = {
+  en: "The application is still removing files that this version needs, and the version is not published. Try again in a few minutes.",
+  fr: "L’application est encore en train de supprimer des fichiers dont cette version a besoin, et la version n’est pas publiée. Réessayez dans quelques minutes.",
 } satisfies Message;
 
 export const noFolderGiven = {

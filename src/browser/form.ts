@@ -57,6 +57,8 @@ export type Page<Place> = {
     ): void;
   };
   readonly fetch: typeof fetch;
+  // Resolves that many milliseconds later.
+  readonly wait: (milliseconds: number) => Promise<unknown>;
   // The address of the versions of the prototype in the API, and the path
   // of its page.
   readonly versions: string;
@@ -167,6 +169,7 @@ export function publishingForm<Place>(page: Page<Place>) {
       versions: page.versions,
       signal: running.signal,
       tell: show,
+      wait: page.wait,
     });
     page.window.removeEventListener("beforeunload", warn);
     if (outcome.kind === "published" || outcome.kind === "unknown") {

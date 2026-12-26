@@ -24,6 +24,7 @@ import {
   publishingVersion,
   publishTitle,
   readingFiles,
+  removalUnderWay,
   sendingFiles,
   signedOut,
   siteFolder,
@@ -31,6 +32,7 @@ import {
   tooManyFiles,
   versionIsPublished,
   versionTooLarge,
+  waitingForRemoval,
 } from "../messages.ts";
 import { assetPath, versionsApiPath } from "../routes.ts";
 import type { Frame } from "./layout.tsx";
@@ -42,6 +44,7 @@ import { sizeOf } from "./parts.tsx";
 function texts(fileSize: string, versionSize: string) {
   return {
     reading: readingFiles,
+    waiting: waitingForRemoval,
     sending: sendingFiles,
     publishing: publishingVersion,
     published: versionIsPublished,
@@ -49,6 +52,7 @@ function texts(fileSize: string, versionSize: string) {
     unreadable: filesUnreadable,
     unsent: filesUnsent,
     unknown: publicationUnknown,
+    removing: removalUnderWay,
     failed: publicationFailed,
     "no-folder": noFolderGiven,
     "too-many-files": tooManyFiles(LIMITS.filesPerVersion),

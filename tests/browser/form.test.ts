@@ -60,6 +60,8 @@ function pageOf(
     at: "field",
   };
   const line = (textContent: string | null) => ({ textContent });
+  // Every wait is over at once, unless a test has it otherwise.
+  const instant: { wait: Page<string>["wait"] } = { wait: async () => {} };
   const page = {
     folder: {
       disabled: true,
@@ -107,6 +109,7 @@ function pageOf(
       },
     },
     fetch,
+    ...instant,
     versions: VERSIONS,
     path: PATH,
     anchor: "publish",
@@ -252,6 +255,28 @@ describe("the form that publishes a version", () => {
     expect(page.problem.textContent).toBe("");
     expect(shown.went).toEqual([`replace ${THERE}`, "reload"]);
     expect(page.folder.disabled).toBe(true);
+  });
+
+  test("says that it waits while the application removes a content, with a bar that has no end, then that it is to be tried again later, without a word against the folder", async () => {
+    const browser = await setup();
+    await browser.removing([{ path: "index.html", bytes: new Blob([INDEX]) }]);
+    const { page, shown } = pageOf(browser.fetch, LANDING);
+    const said: (string | null)[] = [];
+    const waits: number[] = [];
+    page.wait = async (milliseconds) => {
+      waits.push(milliseconds);
+      said.push(page.status.textContent);
+    };
+
+    await publishingForm(page).submit();
+
+    expect(waits).toEqual([1000, 2000, 4000, 8000]);
+    expect(new Set(said)).toEqual(new Set(["<data-waiting>"]));
+    expect(shown.endless).toBe(4);
+    expect(page.problem.textContent).toBe("<data-removing>");
+    expect(shown.invalid).toBeUndefined();
+    expect(page.status.textContent).toBe("");
+    expect(shown.went).toEqual([]);
   });
 
   test("says of the field that a file can no longer be read", async () => {
