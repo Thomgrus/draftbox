@@ -6,6 +6,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.11",
+    "@opentelemetry/context-async-hooks": "3.2.0",
     "@opentelemetry/sdk-trace": "3.2.0",
     "@playwright/test": "1.66.1",
     "@stryker-mutator/core": "10.2.0",

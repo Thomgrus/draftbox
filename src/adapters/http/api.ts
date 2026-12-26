@@ -16,6 +16,7 @@ import { parseSpaceSlug, type Space } from "../../domain/space.ts";
 import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 import { prototypeTarget, WHOLE_SPACE } from "./access-targets.ts";
 import { PrototypeInput, SpaceInput } from "./inputs.ts";
+import { type Routed, telling } from "./routed.ts";
 import { mayChange } from "./same-origin.ts";
 import { applicationHeaders } from "./secure-headers.ts";
 import { signedIn, signOut } from "./session-cookie.ts";
@@ -113,9 +114,11 @@ export function httpApi(
     readonly origin: string;
     // Told each error that a request ends on without an answer of its own.
     readonly report: (error: unknown) => void;
+    readonly routed?: Routed | undefined;
   },
 ): (request: Request) => Promise<Response> {
   const app = new Hono<{ Variables: { actor: Email } }>().basePath("/api");
+  app.use(telling(deps.routed));
 
   app.onError((error) => {
     deps.report(error);

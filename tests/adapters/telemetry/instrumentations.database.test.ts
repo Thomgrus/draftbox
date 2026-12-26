@@ -2,7 +2,8 @@ import { once } from "node:events";
 import type * as Http from "node:http";
 import { createRequire } from "node:module";
 import { inspect } from "node:util";
-import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
+import { context, SpanKind, SpanStatusCode } from "@opentelemetry/api";
+import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
 import {
   InMemorySpanExporter,
@@ -23,8 +24,12 @@ import {
   instrumentations,
   views,
 } from "../../../src/adapters/telemetry/instrumentations.ts";
+import { nameRoute } from "../../../src/adapters/telemetry/route.ts";
 import { freePort } from "../../run-resources.ts";
 
+// As the SDK keeps it, for a request to have its own context.
+const contexts = new AsyncLocalStorageContextManager().enable();
+context.setGlobalContextManager(contexts);
 const exporter = new InMemorySpanExporter();
 const provider = new TracerProvider({
   spanProcessors: [new SimpleSpanProcessor({ exporter })],
@@ -51,6 +56,7 @@ afterAll(async () => {
   for (const each of instrumented) each.disable();
   await provider.shutdown();
   await meters.shutdown();
+  context.disable();
 });
 
 // The attributes of each point of each metric measured so far.
@@ -136,10 +142,11 @@ describe("the instrumentation of Postgres", () => {
   });
 });
 
-// The port of a server that answers every request with nothing, and
-// fails a request for /fails.
+// The port of a server that answers every request with nothing, by the
+// route /*, and fails a request for /fails.
 async function serve() {
   const server = http.createServer((request, response) => {
+    nameRoute("/*");
     response.statusCode = request.url === "/fails" ? 500 : 200;
     response.end();
   });
@@ -152,7 +159,7 @@ async function serve() {
 }
 
 describe("the instrumentation of the requests the application answers", () => {
-  test("records the path of a request, and neither its query nor a list of headers", async () => {
+  test("records neither the path nor the query of a request, nor a list of headers", async () => {
     const port = await serve();
     const query = new URLSearchParams({
       email: EMAIL,
@@ -160,7 +167,7 @@ describe("the instrumentation of the requests the application answers", () => {
       ticket: "secret-of-the-ticket",
     });
 
-    await fetch(`http://127.0.0.1:${port}/sign-in/callback?${query}`, {
+    await fetch(`http://127.0.0.1:${port}/visitor-path/callback?${query}`, {
       headers: {
         cookie: "__Host-session=secret-of-the-cookie",
         authorization: "Bearer secret-of-the-authorization",
@@ -169,14 +176,52 @@ describe("the instrumentation of the requests the application answers", () => {
 
     const served = spans().filter((span) => span.kind === SpanKind.SERVER);
     expect(served).toHaveLength(1);
-    expect(served[0]?.attributes).toMatchObject({
-      "url.path": "/sign-in/callback",
-    });
+    expect(served[0]?.attributes).not.toHaveProperty("url.path");
     expect(served[0]?.attributes).not.toHaveProperty("url.query");
-    for (const value of ["secret-of-", EMAIL, "someone%40example.com"]) {
+    for (const value of [
+      "visitor-path",
+      "secret-of-",
+      EMAIL,
+      "someone%40example.com",
+    ]) {
       expect(whole(served)).not.toContain(value);
     }
     expect(headers()).toEqual([]);
+  });
+});
+
+describe("the route of a request", () => {
+  test("names its span and its metrics, in place of its path", async () => {
+    const server = http.createServer((_, response) => {
+      nameRoute("/people/:email");
+      response.end();
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    onTestFinished(() => void server.close());
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error();
+
+    await fetch(`http://127.0.0.1:${address.port}/people/${EMAIL}`);
+
+    const served = spans().filter((span) => span.kind === SpanKind.SERVER);
+    expect(served).toMatchObject([
+      {
+        name: "GET /people/:email",
+        attributes: { "http.route": "/people/:email" },
+      },
+    ]);
+    expect(served[0]?.attributes).not.toHaveProperty("url.path");
+    expect(whole(served)).not.toContain(EMAIL);
+    expect(await measured()).toContainEqual({
+      name: "http.server.request.duration",
+      attributes: expect.objectContaining({ "http.route": "/people/:email" }),
+    });
+  });
+
+  test("is named in vain outside a request", () => {
+    expect(() => nameRoute("/people/:email")).not.toThrow();
+    expect(spans()).toEqual([]);
   });
 });
 
@@ -209,6 +254,7 @@ describe("who sends a request", () => {
       "198.51.100.9",
       "visitor-host.example",
       VISITOR.proxied,
+      VISITOR.host,
       VISITOR.agent,
     ]) {
       expect(whole(served)).not.toContain(value);
@@ -251,6 +297,7 @@ describe("the metrics", () => {
       "error.type",
       "http.request.method",
       "http.response.status_code",
+      "http.route",
       "network.protocol.version",
       "server.address",
       "server.port",

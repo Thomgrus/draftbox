@@ -38,7 +38,10 @@ async function json(response: Promise<Response>) {
   return JSON.parse(await (await response).text());
 }
 
-function setup(ready: () => Promise<boolean> = async () => true) {
+function setup(
+  ready: () => Promise<boolean> = async () => true,
+  routed?: (route: string) => void,
+) {
   const store = inMemoryStore();
   const identity = inMemoryIdentityProvider();
   const reported: unknown[] = [];
@@ -65,6 +68,7 @@ function setup(ready: () => Promise<boolean> = async () => true) {
       assets: new Map(),
       report: (error) => reported.push(error),
       ready,
+      routed,
     },
   );
   const session = signIn(store, systemClock);
@@ -380,6 +384,52 @@ describe("draftbox", () => {
     );
 
     expect(response.status).toBe(405);
+  });
+});
+
+describe("the route of each request", () => {
+  test.each([
+    [
+      "GET",
+      `${APP}/api/spaces/landing/prototypes`,
+      "/api/spaces/:slug/prototypes",
+    ],
+    ["DELETE", `${APP}/api/session`, "/api/session"],
+    [
+      "GET",
+      `${APP}/spaces/landing/prototypes/p1aaaaaaaaaa`,
+      "/spaces/:slug/prototypes/:id",
+    ],
+    ["GET", `${APP}/assets/v1/styles.css`, "/assets/:version/:name"],
+    ["GET", `${APP}/sign-in`, "/sign-in"],
+    ["GET", `${APP}/livez`, "/livez"],
+    [
+      "GET",
+      `https://p1aaaaaaaaaa.${PROTOTYPES}/someone@example.org.html`,
+      "/*",
+    ],
+    ["POST", `https://www.other.example/someone@example.org`, "/*"],
+  ])("of %s %s is told as %s", async (method, url, route) => {
+    const told: string[] = [];
+    const { call } = setup(undefined, (each) => told.push(each));
+
+    await call(owner, method, url);
+
+    expect(told).toEqual([route]);
+  });
+
+  test.each([
+    ["GET", `${APP}/api/someone@example.org`],
+    ["GET", `${APP}/someone@example.org`],
+    ["POST", `${APP}/sign-in`],
+  ])("is told of no %s %s, which no route answers", async (method, url) => {
+    const told: string[] = [];
+    const { call } = setup(undefined, (each) => told.push(each));
+
+    const response = await call(owner, method, url);
+
+    expect(response.status).toBe(404);
+    expect(told).toEqual([]);
   });
 });
 
