@@ -1,4 +1,6 @@
 import { AwsClient } from "aws4fetch";
+import { XMLParser } from "fast-xml-parser";
+import { z } from "zod";
 import type { PrototypeFileStore } from "../../application/ports/driven.ts";
 import { LIMITS } from "../../domain/limits.ts";
 import type { PrototypeId } from "../../domain/prototype.ts";
@@ -30,6 +32,26 @@ const CHECKSUM = "x-amz-checksum-sha256";
 function checksumOf(hash: ContentHash): string {
   return Uint8Array.fromHex(hash).toBase64();
 }
+
+// What the storage lists of a bucket, as far as this adapter reads it: a
+// list whose keys are not spelled as asked is not read at all.
+const Listing = z.object({
+  ListBucketResult: z.object({
+    EncodingType: z.literal("url"),
+    Contents: z.array(z.object({ Key: z.string() })).default([]),
+  }),
+});
+
+// A list of one object is a list.
+const xml = new XMLParser({ isArray: (name) => name === "Contents" });
+
+// The storage lists an object that this adapter cannot ask it to remove,
+// or that it was asked to remove and still lists.
+export class UnremovableObjectError extends Error {}
+
+// A URL reads these segments as steps to another folder, however they are
+// spelled, so no address can name an object whose key has one.
+const DOT_SEGMENT = /^\.{1,2}$/;
 
 // The answers of ask about each item, in order, with a few asked at once.
 async function inBatches<T, A>(
@@ -67,6 +89,8 @@ export function s3FileStore(
     address.pathname = `${directory}/${settings.bucket}/${prototypeId}/${content.hash}`;
     return address;
   }
+  const bucket = new URL(endpoint);
+  bucket.pathname = `${directory}/${settings.bucket}`;
 
   async function ask(
     address: URL,
@@ -137,6 +161,46 @@ export function s3FileStore(
         },
       });
       return { url: signed.url, method: "PUT", headers };
+    },
+    async removeAll(prototypeId) {
+      const listing = new URL(bucket);
+      listing.searchParams.set("list-type", "2");
+      listing.searchParams.set("prefix", `${prototypeId}/`);
+      // Keys come spelled as a form spells them, whatever their characters:
+      // none is lost to the reading of the list, were it a space at the end.
+      listing.searchParams.set("encoding-type", "url");
+      // The storage lists so many at a time: asked again until it lists
+      // none, it has none left.
+      let removed: ReadonlySet<string> = new Set();
+      for (;;) {
+        const listed = await ask(listing);
+        if (!listed.ok) return refused(listed);
+        const { Contents } = Listing.parse(
+          xml.parse(await listed.text()),
+        ).ListBucketResult;
+        if (Contents.length === 0) return;
+        const keys = Contents.map(({ Key }) => Key);
+        // Every address is made before any is asked: a list with an object
+        // that cannot be removed has none of its objects removed.
+        const objects = keys.map((key) => {
+          // The list spells a space as a plus sign, as a form does.
+          const segments = key
+            .split("/")
+            .map((segment) => decodeURIComponent(segment.replaceAll("+", " ")));
+          if (removed.has(key) || segments.some((s) => DOT_SEGMENT.test(s))) {
+            throw new UnremovableObjectError(key);
+          }
+          const object = new URL(bucket);
+          object.pathname += `/${segments.map(encodeURIComponent).join("/")}`;
+          return object;
+        });
+        await inBatches(objects, async (object) => {
+          const answer = await ask(object, { method: "DELETE" });
+          if (!answer.ok) await refused(answer);
+          await answer.body?.cancel();
+        });
+        removed = new Set(keys);
+      }
     },
     async read(prototypeId, content) {
       const response = await ask(addressOf(prototypeId, content));

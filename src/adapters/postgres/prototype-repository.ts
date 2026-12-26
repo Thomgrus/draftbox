@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq, lte } from "drizzle-orm";
 import type { PrototypeRepository } from "../../application/ports/driven.ts";
 import {
   type Prototype,
@@ -109,6 +109,33 @@ export function postgresPrototypeRepository(
         await transaction.insert(deletedPrototypes).values({ id, deletedAt });
         return true;
       }, LOCK_THEN_READ);
+    },
+    async sweep(deletedBy, remove) {
+      // One transaction for each: what is done stays done when a later one
+      // fails. The row is held meanwhile, and a sweep skips what another
+      // holds.
+      const next = () =>
+        database.transaction(async (transaction) => {
+          const [due] = await transaction
+            .select()
+            .from(deletedPrototypes)
+            .where(lte(deletedPrototypes.deletedAt, deletedBy))
+            .orderBy(
+              asc(deletedPrototypes.deletedAt),
+              asc(deletedPrototypes.id),
+            )
+            .limit(1)
+            .for("update", { skipLocked: true });
+          if (due === undefined) return false;
+          await remove(stored(parsePrototypeId(due.id)));
+          await transaction
+            .delete(deletedPrototypes)
+            .where(eq(deletedPrototypes.id, due.id));
+          return true;
+        }, LOCK_THEN_READ);
+      let swept = 0;
+      while (await next()) swept += 1;
+      return swept;
     },
     async findById(id) {
       const [found] = await database

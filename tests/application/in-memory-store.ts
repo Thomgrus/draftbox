@@ -157,6 +157,16 @@ export function inMemoryStore(
       findById: async (id) => prototypes.find((p) => p.id === id),
       findBySpace: async (space) =>
         prototypes.filter((p) => p.spaceId === space),
+      async sweep(deletedBy, remove) {
+        const due = [...deleted]
+          .filter(([, at]) => at <= deletedBy)
+          .sort(([, a], [, b]) => a.getTime() - b.getTime());
+        for (const [id] of due) {
+          await remove(id);
+          deleted.delete(id);
+        }
+        return due.length;
+      },
       async delete(id, now) {
         const prototype = prototypes.find((p) => p.id === id);
         if (prototype === undefined) return false;
@@ -185,6 +195,11 @@ export function inMemoryStore(
         method: "PUT",
         headers: {},
       }),
+      async removeAll(prototypeId) {
+        for (const key of uploaded.keys()) {
+          if (key.startsWith(`${prototypeId}/`)) uploaded.delete(key);
+        }
+      },
       async read(prototypeId, content) {
         const bytes = uploaded.get(keyOf(prototypeId, content));
         if (bytes === undefined) throw new Error("content not held");

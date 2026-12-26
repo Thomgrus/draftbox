@@ -42,12 +42,20 @@ export default {
       to: { path: "node_modules/pg/" },
     },
     {
-      name: "only-the-http-adapter-imports-hono-and-zod",
+      name: "only-the-http-adapter-imports-hono",
       comment:
-        "Only src/adapters/http may import hono or zod. Fix the root cause: a use case takes values the domain has parsed, and the HTTP adapter is where a request is routed and its body is given a shape.",
+        "Only src/adapters/http may import hono. Fix the root cause: the HTTP adapter is where a request is routed, and a use case knows nothing of requests.",
       severity: "error",
       from: { pathNot: "^src/adapters/http/" },
-      to: { path: "node_modules/(hono|zod)/" },
+      to: { path: "node_modules/hono/" },
+    },
+    {
+      name: "only-adapters-import-zod",
+      comment:
+        "Only src/adapters may import zod. Fix the root cause: an adapter gives a shape to what comes from outside, a request body or the answer of a storage, and a use case takes values the domain has parsed.",
+      severity: "error",
+      from: { pathNot: "^src/adapters/" },
+      to: { path: "node_modules/zod/" },
     },
     {
       name: "views-import-no-use-case",
