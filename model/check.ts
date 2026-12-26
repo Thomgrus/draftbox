@@ -168,7 +168,9 @@ if (!existsSync(archive) && first !== undefined) {
   const folder = dirname(archive);
   mkdirSync(folder, { recursive: true });
   for (const other of readdirSync(folder)) {
-    if (!other.startsWith(basename(archive))) rmSync(join(folder, other));
+    if (!other.startsWith(basename(archive))) {
+      rmSync(join(folder, other), { force: true });
+    }
   }
   // Another check may be writing the same file: each writes one of its
   // own, and the name changes once it is whole. A Java that could not

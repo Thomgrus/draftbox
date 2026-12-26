@@ -123,7 +123,7 @@ choice than a constant says changes the constant first, in
 | Approve | `CheckSession`, `AskEachTime` | not built yet: the consent page and the check before it | `interactions.policy`: a `Check` added to the `login` prompt that reads the session of the application, and the `consent` prompt. `loadExistingGrant` returning the grant of `ctx.oidc.result.consent` and no other. The page saves the `Grant` and shows the host of the client and the host the answer goes to |
 | Approve with the gesture for deleting | `StepUp` | not built yet: the step-up consent | a scope of its own in `getResourceServerInfo`, left out of the grant unless that consent gave it |
 | PresentCode | `Pkce`, `CodeOnce` | not built yet: the storage of the provider in `src/adapters/postgres` | the `authorization_code` grant with `pkce`: it checks the verifier, then reads `consumed`, and revokes on a second use. Adapter `find` |
-| FinishCode | `ConsumeOnce` | the same storage, not built yet | Adapter `consume`, written here so that it fails when the row is already consumed, and `upsert` |
+| FinishCode | `ConsumeOnce`, `CodeOnce`, `Revokes` | the same storage, not built yet | Adapter `consume`, written here so that it fails when the row is already consumed, and `upsert` |
 | PresentRefresh | `Refresh` | the same storage, not built yet | the `refresh_token` grant with `rotateRefreshToken: true` and `issueRefreshToken`: a consumed token revokes the grant |
 | FinishRefresh | `Refresh`, `ConsumeOnce` | the same storage, not built yet | Adapter `consume`, as for a code, and `upsert` |
 | Forget | `KeepUsed` | not built yet: what removes rows past their time | `ttl.RefreshToken` no shorter than what is left of `ttl.Grant`, and nothing removed before its time |
