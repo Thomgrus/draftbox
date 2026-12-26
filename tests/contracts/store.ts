@@ -39,6 +39,9 @@ export type Store = {
   readonly sessions: SessionRepository;
   readonly prototypeSessions: PrototypeSessionRepository;
   readonly passes: PassRepository;
+  // Makes that many milliseconds go by, on the clock of the storage, for
+  // what sweeps say they are removing.
+  readonly age: (milliseconds: number) => void | Promise<void>;
 };
 
 // Hands over a storage that holds nothing.

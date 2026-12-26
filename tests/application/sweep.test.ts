@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import type { PrototypeFileStore } from "../../src/application/ports/driven.ts";
 import { sweep } from "../../src/application/sweep.ts";
 import { foundSpaceAccess } from "../../src/domain/access.ts";
 import { parseEmail } from "../../src/domain/email.ts";
@@ -46,6 +47,9 @@ const ago = (milliseconds: number) => new Date(now.getTime() - milliseconds);
 // How long after its deletion the files of a prototype are removed.
 const WAIT = LIMITS.uploadTime + LIMITS.sweepMargin;
 const always = () => true;
+type Store = ReturnType<typeof inMemoryStore>;
+// A stopwatch that no time goes by on.
+const stopwatch = { elapsed: () => 0 };
 const sessionId = (letter: string) => unwrap(parseSessionId(letter.repeat(64)));
 
 function setup() {
@@ -56,7 +60,7 @@ function setup() {
   for (const prototype of [hero, pricing, kept]) {
     store.upload(prototype.id, page);
   }
-  const useCase = sweep({ ...store, clock: { now: () => now } });
+  const useCase = sweep({ ...store, clock: { now: () => now }, stopwatch });
   return { store, useCase };
 }
 
@@ -98,6 +102,7 @@ describe("Sweep", () => {
         },
       },
       clock: { now: () => now },
+      stopwatch,
     });
 
     const swept = await useCase.execute();
@@ -161,6 +166,7 @@ describe("Sweep", () => {
         },
       },
       clock: { now: () => now },
+      stopwatch,
     });
 
     const swept = await failing.execute();
@@ -178,66 +184,104 @@ describe("Sweep", () => {
     });
   });
 
-  test("counts the removal time of a content from when it began removing it, not from when it started: another sweep then takes nothing over", async () => {
+  // A sweep of a deleted prototype and then of a content of hero, with a
+  // stopwatch that reads what the test sets.
+  async function timed(over: (store: Store) => Partial<PrototypeFileStore>) {
     const { store } = setup();
     await store.prototypes.delete(kept.id, () => ago(WAIT));
     await store.versions.claim(hero.id, [page.hash], ago(WAIT));
-    let elapsed = 0;
-    const clock = { now: () => new Date(now.getTime() + elapsed) };
-    const handed: unknown[] = [];
-    const other = sweep({
-      ...store,
-      files: {
-        ...store.files,
-        remove: async (id) => void handed.push(["other", id]),
-      },
-      clock,
-    });
-    const slow = sweep({
-      ...store,
-      files: {
-        ...store.files,
-        // What comes before the contents lasts longer than a removal may.
-        async removeAll() {
-          elapsed += LIMITS.removalTime + 1;
-        },
-        async remove(id) {
-          handed.push(["slow", id]);
-          await other.execute();
-        },
-      },
-      clock,
-    });
-
-    const swept = await slow.execute();
-
-    expect(swept).toEqual({ prototypes: 1, contents: 1, failures: [] });
-    expect(handed).toEqual([["slow", hero.id]]);
-  });
-
-  test("lets the storage be asked to remove a content until the send time is over, counted from when it began removing it", async () => {
-    const { store } = setup();
-    await store.prototypes.delete(kept.id, () => ago(WAIT));
-    await store.versions.claim(hero.id, [page.hash], ago(WAIT));
-    let elapsed = 0;
-    const clock = { now: () => new Date(now.getTime() + elapsed) };
-    const could: unknown[] = [];
+    const read = { elapsed: 5000 };
     const useCase = sweep({
       ...store,
-      files: {
-        ...store.files,
-        async removeAll() {
-          elapsed += 1000;
-        },
-        async remove(_, __, maySend) {
-          elapsed += LIMITS.removalSendTime - 1;
-          could.push(maySend());
-          elapsed += 1;
-          could.push(maySend());
+      files: { ...store.files, ...over(store) },
+      clock: { now: () => now },
+      stopwatch: { elapsed: () => read.elapsed },
+    });
+    return { read, useCase };
+  }
+
+  test("lets the storage be asked to remove a content until the send time is over, counted from when it began on its prototype and not from its start", async () => {
+    const could: unknown[] = [];
+    const { read, useCase } = await timed(() => ({
+      // What comes before the contents lasts longer than they may be sent
+      // for.
+      async removeAll() {
+        read.elapsed += LIMITS.removalSendTime;
+      },
+      async remove(_, __, maySend) {
+        read.elapsed += LIMITS.removalSendTime - 1;
+        could.push(await maySend());
+        read.elapsed += 1;
+        could.push(await maySend());
+      },
+    }));
+
+    await useCase.execute();
+
+    expect(could).toEqual([true, false]);
+  });
+
+  test("never lets the storage be asked again once it said the send time was over, whatever the stopwatch then reads", async () => {
+    const could: unknown[] = [];
+    const { read, useCase } = await timed(() => ({
+      async remove(_, __, maySend) {
+        read.elapsed += LIMITS.removalSendTime;
+        could.push(await maySend());
+        read.elapsed = 0;
+        could.push(await maySend());
+      },
+    }));
+
+    await useCase.execute();
+
+    expect(could).toEqual([false, false]);
+  });
+
+  test("never lets the storage be asked again once it could not be told whether the contents were still its own", async () => {
+    const { store } = setup();
+    const could: unknown[] = [];
+    let asked = 0;
+    // Fails the first time, and would say yes after.
+    const held = async () => {
+      asked += 1;
+      if (asked === 1) throw new Error("database is down");
+      return true;
+    };
+    const useCase = sweep({
+      ...store,
+      versions: {
+        async sweep(_, removal) {
+          const remove = await removal();
+          await remove(hero.id, [page.hash], held);
+          return { removed: 1, failures: [] };
         },
       },
-      clock,
+      files: {
+        ...store.files,
+        async remove(_, __, maySend) {
+          could.push(await maySend().catch(() => "failed"));
+          could.push(await maySend());
+        },
+      },
+      clock: { now: () => now },
+      stopwatch,
     });
+
+    await useCase.execute();
+
+    expect(could).toEqual(["failed", false]);
+  });
+
+  test("lets the storage be asked no more once the store says the send time is over, while its stopwatch stood still", async () => {
+    const could: unknown[] = [];
+    const { useCase } = await timed((store) => ({
+      async remove(_, __, maySend) {
+        store.age(LIMITS.removalSendTime - 1);
+        could.push(await maySend());
+        store.age(1);
+        could.push(await maySend());
+      },
+    }));
 
     await useCase.execute();
 
@@ -245,23 +289,24 @@ describe("Sweep", () => {
   });
 
   test("takes over the contents a sweep was removing once its removal time is over, and no sooner", async () => {
-    const { store } = setup();
+    const { store, useCase } = setup();
     await store.versions.claim(hero.id, [page.hash], ago(WAIT));
-    const failure = new Error("storage is down");
-    const at = (instant: Date, files = store.files) =>
-      sweep({ ...store, files, clock: { now: () => instant } }).execute();
-    await at(now, {
-      ...store.files,
-      remove: async () => {
-        throw failure;
+    const failing = sweep({
+      ...store,
+      files: {
+        ...store.files,
+        remove: () => Promise.reject(new Error("storage is down")),
       },
+      clock: { now: () => now },
+      stopwatch,
     });
-    const after = (milliseconds: number) =>
-      new Date(now.getTime() + milliseconds);
+    await failing.execute();
 
-    const early = await at(after(LIMITS.removalTime - 1));
+    store.age(LIMITS.removalTime - 1);
+    const early = await useCase.execute();
     const held = await store.files.missing(hero.id, [page]);
-    const due = await at(after(LIMITS.removalTime));
+    store.age(1);
+    const due = await useCase.execute();
 
     expect(early).toEqual({ prototypes: 0, contents: 0, failures: [] });
     expect(held).toEqual([]);

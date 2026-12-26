@@ -32,17 +32,29 @@ export const LIMITS = {
   // after the instant it wrote down, and for an upload that began just
   // before its target stopped working, which the storage lets finish.
   sweepMargin: 5 * 60 * 1000,
-  // In milliseconds, both counted from the instant a sweep wrote down
-  // that it was removing contents. Until the send time is over, it may ask
-  // the storage to remove one of them, and never after. Once the removal
-  // time is over, another sweep takes them over and a version may come to
-  // use one of them again: by then, what the first asked is done or never
-  // will be. The six minutes between the two are for the request that left
-  // last to reach the storage, which takes no longer than the storage is
-  // given to start its answer, seconds; for the storage to do what it
-  // received; and for the clocks of two machines that sweep at once to
-  // differ. The send time is far more than as many contents as a sweep
-  // takes at once need.
+  // In milliseconds. A sweep that removes contents asks the storage to
+  // remove them a lot at a time. Before each lot it asks the database
+  // whether they are still its own to remove and have been for less than
+  // the send time, by the clock of the database, and it sends nothing more
+  // once the answer is no. Another sweep takes them over once the removal
+  // time is over by that same clock, and a version may then come to use
+  // one of them again: after that the first is told no, whatever its own
+  // machine did meanwhile, were it suspended. The sweep also counts the
+  // send time on a stopwatch of its own, which can only make it stop
+  // sooner. By the time contents are taken over, what was asked of the
+  // storage has to be done, or never to be. The six minutes between the
+  // two times are for what is still assumed:
+  // - the sweep is not held up for minutes between the answer of the
+  //   database and the requests of that one lot leaving;
+  // - a request reaches the storage or is given up within what the
+  //   storage is given to start its answer, seconds;
+  // - the storage does what it received within minutes, or never;
+  // - the clock of the database is not set forward by minutes, by a
+  //   correction or by another database taking its place, while the
+  //   requests of one lot are on their way: the six minutes are counted
+  //   on it.
+  // The send time is far more than as many contents as a sweep takes at
+  // once need.
   removalSendTime: 4 * 60 * 1000,
   removalTime: 10 * 60 * 1000,
   // In milliseconds. How long someone has to prove who they are once a
