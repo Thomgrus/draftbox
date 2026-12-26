@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, sum } from "drizzle-orm";
 import type { PrototypeVersionRepository } from "../../application/ports/driven.ts";
 import type { PrototypeId } from "../../domain/prototype.ts";
 import { manifestOf, type PrototypeVersion } from "../../domain/version.ts";
@@ -33,6 +33,27 @@ export function postgresPrototypeVersionRepository(
 ): PrototypeVersionRepository {
   return {
     latest: (prototypeId) => latestOf(database, prototypeId),
+    recent: (prototypeId, most) =>
+      database
+        .select({
+          number: prototypeVersions.number,
+          createdAt: prototypeVersions.createdAt,
+          files: count(),
+          size: sum(versionFiles.size).mapWith(Number),
+        })
+        .from(prototypeVersions)
+        // A version has files: at least its entry page.
+        .innerJoin(
+          versionFiles,
+          and(
+            eq(versionFiles.prototypeId, prototypeVersions.prototypeId),
+            eq(versionFiles.number, prototypeVersions.number),
+          ),
+        )
+        .where(eq(prototypeVersions.prototypeId, prototypeId))
+        .groupBy(prototypeVersions.prototypeId, prototypeVersions.number)
+        .orderBy(desc(prototypeVersions.number))
+        .limit(most),
     publish: (prototypeId, next) =>
       database.transaction(async (transaction) => {
         // Holds the prototype until the transaction ends, so that another

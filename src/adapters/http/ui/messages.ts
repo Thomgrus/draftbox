@@ -222,10 +222,7 @@ export const deletePrototype = {
   fr: "Supprimer le prototype",
 } satisfies Message;
 
-export const keepPrototype = {
-  en: "Cancel",
-  fr: "Annuler",
-} satisfies Message;
+export const cancel = { en: "Cancel", fr: "Annuler" } satisfies Message;
 
 export const backToSpace = (space: string) =>
   ({
@@ -328,3 +325,44 @@ export const renameSpaceTitle = {
 } satisfies Message;
 
 export const renameSpace = { en: "Rename", fr: "Renommer" } satisfies Message;
+
+export const deleteSpace = {
+  en: "Delete the space",
+  fr: "Supprimer l’espace",
+} satisfies Message;
+
+export const deleteSpaceTitle = (space: string) =>
+  ({
+    en: `Delete the space ${space}?`,
+    fr: `Supprimer l’espace ${space} ?`,
+  }) satisfies Message;
+
+// count is how many prototypes the space holds.
+export const spaceDeletionLoses = (count: number) => {
+  if (count === 0) {
+    return {
+      en: "The space holds no prototype.",
+      fr: "L’espace ne contient aucun prototype.",
+    } satisfies Message;
+  }
+  if (count === 1) {
+    return {
+      en: "Its only prototype is deleted with it, and its address stops answering, for you and for everyone it is shared with.",
+      fr: "Son seul prototype est supprimé avec lui, et son adresse ne répond plus, pour vous comme pour les personnes avec qui il est partagé.",
+    } satisfies Message;
+  }
+  return {
+    en: `Its ${count} prototypes are deleted with it, and their addresses stop answering, for you and for everyone they are shared with.`,
+    fr: `Ses ${count} prototypes sont supprimés avec lui, et leurs adresses ne répondent plus, pour vous comme pour les personnes avec qui ils sont partagés.`,
+  } satisfies Message;
+};
+
+export const spaceDeletionLocks = {
+  en: "Everyone you let into the space loses access to it.",
+  fr: "Les personnes à qui vous avez ouvert l’espace perdent leur accès.",
+} satisfies Message;
+
+export const backToSettings = {
+  en: "Back to the settings",
+  fr: "Retour aux réglages",
+} satisfies Message;

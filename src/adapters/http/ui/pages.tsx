@@ -11,6 +11,7 @@ import type {
   CreatePrototype,
   CreateSpace,
   DeletePrototype,
+  DeleteSpace,
   GrantAccess,
   ListMySpaces,
   ListSpaceAccess,
@@ -65,16 +66,18 @@ import {
   SPACE,
   SPACE_ACCESS,
   SPACE_ACCESS_REMOVAL,
+  SPACE_DELETION,
   SPACE_PROTOTYPES,
   SPACE_SETTINGS,
   SPACES,
   signInFor,
   spaceAccessPath,
+  spaceDeletionPath,
   spacePath,
   spaceSettingsPath,
 } from "./routes.ts";
 import { AccessPage, type AccessRefusal } from "./views/access.tsx";
-import { DeletionPage } from "./views/deletion.tsx";
+import { PrototypeDeletionPage, SpaceDeletionPage } from "./views/deletion.tsx";
 import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
 import type { Refused } from "./views/parts.tsx";
@@ -137,6 +140,7 @@ export function pages(deps: {
   readonly viewSpace: ViewSpace;
   readonly createPrototype: CreatePrototype;
   readonly deletePrototype: DeletePrototype;
+  readonly deleteSpace: DeleteSpace;
   readonly listSpaceAccess: ListSpaceAccess;
   readonly grantAccess: GrantAccess;
   readonly revokeAccess: RevokeAccess;
@@ -412,7 +416,7 @@ export function pages(deps: {
     const found = await owned(set.actor, slug, id);
     if (found === undefined) return c.notFound();
     return c.html(
-      <DeletionPage
+      <PrototypeDeletionPage
         frame={set}
         space={found.space}
         prototype={found.prototype}
@@ -531,6 +535,40 @@ export function pages(deps: {
       sent: name,
       why: renamed.error,
     });
+  });
+
+  app.get(SPACE_DELETION, async (c) => {
+    const set = await frame(c);
+    const slug = parseSpaceSlug(c.req.param("slug"));
+    if (!slug.ok) return c.notFound();
+    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
+    const viewed = await deps.viewSpace.execute({
+      actor: set.actor,
+      space: slug.value,
+    });
+    if (!viewed.ok || !viewed.value.owned) return c.notFound();
+    return c.html(
+      <SpaceDeletionPage
+        frame={set}
+        space={viewed.value.space}
+        prototypes={viewed.value.prototypes.length}
+      />,
+    );
+  });
+
+  app.post(SPACE_DELETION, async (c) => {
+    const set = await frame(c);
+    const slug = parseSpaceSlug(c.req.param("slug"));
+    if (!slug.ok) return c.notFound();
+    // Back to the page that asks, once signed in.
+    if (set.actor === undefined) {
+      return c.redirect(signInFor(spaceDeletionPath(slug.value)), 303);
+    }
+    const deleted = await deps.deleteSpace.execute({
+      actor: set.actor,
+      space: slug.value,
+    });
+    return deleted.ok ? c.redirect(HOME, 303) : c.notFound();
   });
 
   app.post(PREFERENCES, async (c) => {

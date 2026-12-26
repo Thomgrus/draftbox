@@ -11,6 +11,7 @@ import {
   landing,
   type OpenStore,
   owner,
+  portal,
   pricing,
   type Store,
 } from "./store.ts";
@@ -39,8 +40,53 @@ function version(
   };
 }
 
+// A storage where a space holds two prototypes.
+async function withPrototypes(open: OpenStore) {
+  const store = await open();
+  await store.spaces.insert(landing, owner, always);
+  await store.prototypes.insert(hero, always);
+  await store.prototypes.insert(pricing, always);
+  return store;
+}
+
 export function prototypeVersionRepositoryContract(open: OpenStore): void {
   describe("PrototypeVersionRepository", () => {
+    test("lists the latest versions of a prototype, the newest first, each with how many files it has and how much they take", async () => {
+      const store = await withPrototypes(open);
+      await store.versions.publish(hero.id, () => version(hero, 1));
+      await store.versions.publish(hero.id, () => version(hero, 2, redesign));
+      await store.versions.publish(hero.id, () => version(hero, 3));
+      await store.versions.publish(pricing.id, () => version(pricing, 1));
+
+      const all = await store.versions.recent(hero.id, 3);
+      const some = await store.versions.recent(hero.id, 2);
+
+      expect(all).toEqual([
+        {
+          number: 3,
+          createdAt: version(hero, 3).createdAt,
+          files: 3,
+          size: 4_194_424,
+        },
+        { number: 2, createdAt: version(hero, 2).createdAt, files: 1, size: 7 },
+        {
+          number: 1,
+          createdAt: version(hero, 1).createdAt,
+          files: 3,
+          size: 4_194_424,
+        },
+      ]);
+      expect(some).toEqual(all.slice(0, 2));
+    });
+
+    test("lists no version of a prototype that has none, or that is not stored", async () => {
+      const store = await withPrototypes(open);
+      await store.versions.publish(hero.id, () => version(hero, 1));
+
+      expect(await store.versions.recent(pricing.id, 10)).toEqual([]);
+      expect(await store.versions.recent(portal.id, 10)).toEqual([]);
+    });
+
     test("has no latest version for a prototype with no version", async () => {
       const store = await open();
       await store.spaces.insert(landing, owner, always);

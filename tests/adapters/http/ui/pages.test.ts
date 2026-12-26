@@ -4,6 +4,7 @@ import { canCreateSpace } from "../../../../src/application/can-create-space.ts"
 import { createPrototype } from "../../../../src/application/create-prototype.ts";
 import { createSpace } from "../../../../src/application/create-space.ts";
 import { deletePrototype } from "../../../../src/application/delete-prototype.ts";
+import { deleteSpace } from "../../../../src/application/delete-space.ts";
 import { grantAccess } from "../../../../src/application/grant-access.ts";
 import { listMySpaces } from "../../../../src/application/list-my-spaces.ts";
 import { listSpaceAccess } from "../../../../src/application/list-space-access.ts";
@@ -76,6 +77,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     viewSpace: viewSpace(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
     deletePrototype: deletePrototype({ ...store, clock }),
+    deleteSpace: deleteSpace({ ...store, clock }),
     listSpaceAccess: listSpaceAccess(store),
     grantAccess: grantAccess(store),
     revokeAccess: revokeAccess(store),
@@ -1160,7 +1162,7 @@ describe("the settings of a space", () => {
     as = owner,
   ) => ask(SETTINGS, { method: "POST", as, form: { name } });
 
-  test("show its owner the name of the space, to change", async () => {
+  test("show its owner the name of the space, to change, and the way to delete it", async () => {
     const { ask } = await withSpace();
 
     const english = await ask(SETTINGS, { as: owner });
@@ -1171,13 +1173,13 @@ describe("the settings of a space", () => {
       "<title>Settings · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="/">All spaces</a><h1>Clients</h1>${SETTINGS_TABS.en}<section><h2>Rename the space</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Name</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Rename</button></form></section></main>`,
+      `<main id="main"><a class="back" href="/">All spaces</a><h1>Clients</h1>${SETTINGS_TABS.en}<section><h2>Rename the space</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Name</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Rename</button></form></section><section><h2>Delete the space</h2><a class="button danger" href="${SPACE}/deletion">Delete the space</a></section></main>`,
     );
     expect(french.body).toContain(
       "<title>Réglages · Clients · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<h1>Clients</h1>${SETTINGS_TABS.fr}<section><h2>Renommer l’espace</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Nom</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Renommer</button></form></section></main>`,
+      `<h1>Clients</h1>${SETTINGS_TABS.fr}<section><h2>Renommer l’espace</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Nom</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Renommer</button></form></section><section><h2>Supprimer l’espace</h2><a class="button danger" href="${SPACE}/deletion">Supprimer l’espace</a></section></main>`,
     );
   });
 
@@ -1302,6 +1304,200 @@ describe("the settings of a space", () => {
     expect(asked.status).toBe(400);
     expect(asked.body).toBe("");
     expect(after.body).toContain("<h1>Clients</h1>");
+  });
+});
+
+const SPACE_DELETION = `${SPACE}/deletion`;
+
+describe("the deletion of a space", () => {
+  // The paragraphs of the question in each language, after what goes with
+  // the space, which loses tells.
+  const QUESTION = {
+    en: (loses: string) =>
+      `<main id="main"><a class="back" href="${SETTINGS}">Back to the settings</a><h1>Delete the space Clients &amp; &lt;more&gt;?</h1><p>${loses}</p><p>Everyone you let into the space loses access to it.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><button class="button danger" type="submit">Delete the space</button><a class="button" href="${SETTINGS}">Cancel</a></form></main>`,
+    fr: (loses: string) =>
+      `<main id="main"><a class="back" href="${SETTINGS}">Retour aux réglages</a><h1>Supprimer l’espace Clients &amp; &lt;more&gt; ?</h1><p>${loses}</p><p>Les personnes à qui vous avez ouvert l’espace perdent leur accès.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><button class="button danger" type="submit">Supprimer l’espace</button><a class="button" href="${SETTINGS}">Annuler</a></form></main>`,
+  };
+
+  // A setup where the space is named Clients & <more>, holds as many
+  // prototypes as asked and is shared with the outsider.
+  async function withPrototypes(
+    count: number,
+    overrides: Parameters<typeof setup>[0] = {},
+  ) {
+    const made = await withSpace(overrides);
+    await made.ask(SETTINGS, {
+      method: "POST",
+      as: owner,
+      form: { name: "Clients & <more>" },
+    });
+    for (let added = 1; added <= count; added += 1) {
+      await made.add(`Prototype ${added}`);
+    }
+    await made.share();
+    return made;
+  }
+
+  test.each([
+    [
+      0,
+      "The space holds no prototype.",
+      "L’espace ne contient aucun prototype.",
+    ],
+    [
+      1,
+      "Its only prototype is deleted with it, and its address stops answering, for you and for everyone it is shared with.",
+      "Son seul prototype est supprimé avec lui, et son adresse ne répond plus, pour vous comme pour les personnes avec qui il est partagé.",
+    ],
+    [
+      3,
+      "Its 3 prototypes are deleted with it, and their addresses stop answering, for you and for everyone they are shared with.",
+      "Ses 3 prototypes sont supprimés avec lui, et leurs adresses ne répondent plus, pour vous comme pour les personnes avec qui ils sont partagés.",
+    ],
+  ])(
+    "is asked of the owner first, with what goes when the space holds %i prototypes and the way back, and deletes nothing yet",
+    async (count, en, fr) => {
+      const { ask } = await withPrototypes(count);
+
+      const english = await ask(SPACE_DELETION, { as: owner });
+      const french = await ask(SPACE_DELETION, { as: owner, ...FRENCH });
+      const after = await ask(SPACE, { as: outsider });
+
+      expect(english.status).toBe(200);
+      expect(english.body).toContain(
+        "<title>Delete the space Clients &amp; &lt;more&gt;? · draftbox</title>",
+      );
+      expect(english.body).toContain(QUESTION.en(en));
+      expect(english.body).toContain(
+        `<input type="hidden" name="return" value="${SPACE_DELETION}"/>`,
+      );
+      expect(french.status).toBe(200);
+      expect(french.body).toContain(
+        "<title>Supprimer l’espace Clients &amp; &lt;more&gt; ? · draftbox</title>",
+      );
+      expect(french.body).toContain(QUESTION.fr(fr));
+      expect(after.status).toBe(200);
+    },
+  );
+
+  test("takes the space out of the list of its owner for good, with its pages, and leaves the others", async () => {
+    const { ask, add } = await withPrototypes(2);
+    await ask("/spaces", { method: "POST", as: owner, form: { name: "Two" } });
+    const other = "/spaces/space2xxxxxx";
+
+    const deleted = await ask(SPACE_DELETION, { method: "POST", as: owner });
+    const listed = await ask("/", { as: owner });
+    const gone = [
+      await ask(SPACE, { as: owner }),
+      await ask(SPACE, { as: outsider }),
+      await ask(SETTINGS, { as: owner }),
+      await ask(SPACE_DELETION, { as: owner }),
+      await ask(SPACE_DELETION, { method: "POST", as: owner }),
+      await add("Again"),
+    ];
+    const kept = await ask(other, { as: owner });
+
+    expect(deleted.status).toBe(303);
+    expect(deleted.headers).toMatchObject({ location: "/" });
+    expect(deleted.body).toBe("");
+    expect(listed.body).not.toContain("Clients");
+    expect(listed.body).toContain(`<a href="${other}">Two</a>`);
+    for (const answer of gone) {
+      expect(answer.status).toBe(404);
+      expect(answer.body).toContain("<h1>Page not found</h1>");
+    }
+    expect(kept.status).toBe(200);
+    expect(kept.body).toContain("<h1>Two</h1>");
+  });
+
+  test("is not found by anyone but the owner, who deletes nothing, nor at an address that is no space of theirs", async () => {
+    const { ask } = await withPrototypes(1);
+
+    const answers = [
+      await ask(SPACE_DELETION, { as: outsider }),
+      await ask(SPACE_DELETION, { method: "POST", as: outsider }),
+      await ask("/spaces/space9xxxxxx/deletion", { as: owner }),
+      await ask("/spaces/space9xxxxxx/deletion", {
+        method: "POST",
+        as: owner,
+      }),
+      await ask("/spaces/Clients/deletion", { as: owner }),
+      await ask("/spaces/Clients/deletion", { method: "POST", as: owner }),
+      // Whoever asks, signed in or not.
+      await ask("/spaces/Clients/deletion"),
+      await ask("/spaces/Clients/deletion", { method: "POST" }),
+    ];
+    const owned = await ask(SPACE, { as: owner });
+    const shared = await ask(SPACE, { as: outsider });
+
+    for (const answer of answers) {
+      expect(answer.status).toBe(404);
+      expect(answer.body).toContain("<h1>Page not found</h1>");
+    }
+    expect(owned.body).toContain("<h1>Clients &amp; &lt;more&gt;</h1>");
+    expect(shared.status).toBe(200);
+  });
+
+  test("is not found at an address that is not one of a space, whatever is asked of the spaces", async () => {
+    const { store } = await withPrototypes(1);
+    const slug = unwrap(parseSpaceSlug("space1xxxxxx"));
+    const views = viewSpace(store);
+    const deletes = deleteSpace({ ...store, clock: { now: () => new Date() } });
+    // Reads and deletes the one space, whatever the space it is asked.
+    const { ask: lax } = await withPrototypes(1, {
+      viewSpace: {
+        execute: ({ actor }) => views.execute({ actor, space: slug }),
+      },
+      deleteSpace: {
+        execute: ({ actor }) => deletes.execute({ actor, space: slug }),
+      },
+    });
+
+    const asked = await lax("/spaces/Clients/deletion", { as: owner });
+    const sent = await lax("/spaces/Clients/deletion", {
+      method: "POST",
+      as: owner,
+    });
+    const left = await views.execute({
+      actor: unwrap(parseEmail(owner)),
+      space: slug,
+    });
+
+    expect(asked.status).toBe(404);
+    expect(sent.status).toBe(404);
+    expect(left.ok).toBe(true);
+  });
+
+  test("sends who is not signed in to sign in and come back to the question, and deletes nothing for them", async () => {
+    const { ask } = await withPrototypes(1);
+
+    const read = await ask(`${SPACE_DELETION}?from=1`);
+    const sent = await ask(SPACE_DELETION, { method: "POST" });
+    const after = await ask(SPACE, { as: owner });
+
+    expect(read.status).toBe(303);
+    expect(read.headers).toMatchObject({
+      location:
+        "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Fdeletion%3Ffrom%3D1",
+    });
+    expect(sent.status).toBe(303);
+    expect(sent.headers).toMatchObject({
+      location: "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Fdeletion",
+    });
+    expect(after.status).toBe(200);
+  });
+
+  test("is not found when the space is gone by the time it is deleted", async () => {
+    const { ask } = await withPrototypes(1, {
+      deleteSpace: {
+        execute: async () => ({ ok: false, error: "space-not-found" }),
+      },
+    });
+
+    const gone = await ask(SPACE_DELETION, { method: "POST", as: owner });
+
+    expect(gone.status).toBe(404);
+    expect(gone.body).toContain("<h1>Page not found</h1>");
   });
 });
 

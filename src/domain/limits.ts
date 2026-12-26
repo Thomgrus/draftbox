@@ -16,6 +16,9 @@ export const LIMITS = {
   grantsPerSpace: 500,
   spacesPerOwner: 50,
   prototypesPerSpace: 100,
+  // A prototype keeps every version it had. Its owner is shown the latest
+  // ones.
+  versionsListed: 50,
   // In milliseconds. A session ends this long after it was opened, however
   // much it is used, and sooner when it goes unused for the idle time.
   sessionAge: 7 * 24 * 60 * 60 * 1000,

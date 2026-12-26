@@ -2,6 +2,7 @@ import { LIMITS } from "../../../../domain/limits.ts";
 import type { Space } from "../../../../domain/space.ts";
 import {
   allSpaces,
+  deleteSpace,
   errorIn,
   invalidSpaceName,
   type Message,
@@ -10,7 +11,7 @@ import {
   settingsOf,
   spaceName,
 } from "../messages.ts";
-import { HOME, spaceSettingsPath } from "../routes.ts";
+import { HOME, spaceDeletionPath, spaceSettingsPath } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 import {
   FieldForm,
@@ -27,7 +28,7 @@ const REFUSALS = {
 } satisfies Record<RenameRefusal, Message>;
 
 // What the owner of a space finds at the address of its settings: its
-// name, to change.
+// name, to change, and the way to delete it.
 export function SettingsPage(props: {
   readonly frame: Frame;
   readonly space: Space;
@@ -65,6 +66,12 @@ export function SettingsPage(props: {
         held={space.name}
         refused={refused && { sent: refused.sent, invalid: true }}
       />
+      <section>
+        <h2>{deleteSpace[language]}</h2>
+        <a class="button danger" href={spaceDeletionPath(space.slug)}>
+          {deleteSpace[language]}
+        </a>
+      </section>
     </Layout>
   );
 }

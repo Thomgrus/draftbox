@@ -18,7 +18,11 @@ import type {
   SessionToken,
 } from "../../domain/session.ts";
 import type { Space, SpaceName, SpaceSlug } from "../../domain/space.ts";
-import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
+import type {
+  PrototypeVersion,
+  VersionFile,
+  VersionSummary,
+} from "../../domain/version.ts";
 import type { SignInStart, SignInTransaction } from "./sign-in.ts";
 import type { UploadTarget } from "./upload.ts";
 
@@ -150,6 +154,12 @@ export interface PrototypeFileStore {
 export interface PrototypeVersionRepository {
   // undefined while the prototype has no version.
   latest(prototypeId: PrototypeId): Promise<PrototypeVersion | undefined>;
+  // The latest versions of the prototype, the newest first, most of them
+  // at most. None while the prototype has no version, or is not stored.
+  recent(
+    prototypeId: PrototypeId,
+    most: number,
+  ): Promise<readonly VersionSummary[]>;
   // Asks next which version follows the prototype's latest, and resolves to
   // its answer. next answers either with a version numbered one above the
   // latest, 1 for a first version, which is then stored, or with a version
