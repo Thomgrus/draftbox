@@ -32,22 +32,17 @@ test("an owner finds the address, the versions and the shares of a prototype on 
     page.getByRole("link", { name: "Open the prototype" }),
   ).toHaveAttribute("href", selected);
 
-  // Only the API publishes and shares a single prototype: setup. Its
-  // address is the one of the page, under /api.
+  // Only the API publishes: setup. Its address is the one of the page,
+  // under /api.
   const { pathname } = new URL(page.url());
   const id = pathname.slice(pathname.lastIndexOf("/") + 1);
   const index = fileOf("index.html", "<!doctype html><h1>Landing</h1>");
   const style = fileOf("style.css", "h1 { color: teal; }\n".repeat(100));
   const hero = fileOf("hero.svg", `<svg>${" ".repeat(1_500_000)}</svg>`);
-  // Fewer files at each version: no row has its number as its count.
+  // The oldest has three files and the newest one: neither row has its
+  // number as its count.
   for (const files of [[index, style, hero], [index, style], [index]]) {
     await publishVersion(page.context(), APP, { id }, files);
-  }
-  for (const email of ["reviewer@example.com", "a.long.address@example.org"]) {
-    const shared = await page.request.put(`/api${pathname}/viewers/${email}`, {
-      headers: { origin: APP },
-    });
-    expect(shared.status()).toBe(204);
   }
   await page.reload();
 
@@ -58,13 +53,39 @@ test("an owner finds the address, the versions and the shares of a prototype on 
   await expect(rows.nth(1)).toContainText("31 bytes");
   await expect(rows.nth(3).getByRole("rowheader")).toHaveText("1");
   await expect(rows.nth(3)).toContainText("1.5 MB");
-  await expect(page.getByText("a.long.address@example.org")).toBeVisible();
+
+  // The owner's own address is none to share with.
+  const field = page.getByLabel("E-mail address");
+  await field.fill("owner@example.com");
+  await page.getByRole("button", { name: "Give access" }).click();
+  await expect(page.getByRole("region")).toBeFocused();
+  await expect(field).toHaveValue("owner@example.com");
+  await capture(page, "prototype-share-refused");
+
+  for (const email of ["reviewer@example.com", "a.long.address@example.org"]) {
+    await field.fill(email);
+    await page.getByRole("button", { name: "Give access" }).click();
+    await expect(
+      page.getByRole("button", { name: `Remove ${email} from Landing page` }),
+    ).toBeVisible();
+  }
   await capture(page, "prototype");
 
-  await page.getByRole("link", { name: "Manage access" }).click();
-  await expect(
-    page.getByRole("button", {
+  await page
+    .getByRole("button", {
       name: "Remove reviewer@example.com from Landing page",
-    }),
-  ).toBeVisible();
+    })
+    .click();
+  await expect(page.getByText("reviewer@example.com")).toHaveCount(0);
+
+  // A second view of what was stored: the access of the space, whose
+  // share leads back here.
+  await page.getByRole("link", { name: "Manage access" }).click();
+  await expect(page.getByText("a.long.address@example.org")).toBeVisible();
+  await expect(page.getByText("reviewer@example.com")).toHaveCount(0);
+  await capture(page, "space-access-shares");
+  await page.getByRole("link", { name: "Landing page" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Landing page",
+  );
 });
