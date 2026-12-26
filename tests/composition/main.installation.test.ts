@@ -14,7 +14,7 @@ import {
 } from "vitest";
 import { certificate, startProvider } from "../adapters/oidc/provider.ts";
 import { freePort, temporaryDirectory } from "../run-resources.ts";
-import { APP, environment } from "./installation.ts";
+import { APP, environment, recordsOf } from "./installation.ts";
 
 let world: Awaited<ReturnType<typeof startProvider>>;
 let directory: string;
@@ -106,7 +106,10 @@ describe("main", () => {
     expect(stopping).toBe(503);
     expect(after).toBe(401);
     expect(await ended).toEqual({ code: 0, signal: null });
-    expect(said).toEqual({ out: `draftbox answers at ${APP}\n`, error: "" });
+    expect(said.error).toBe("");
+    expect(recordsOf(said.out)).toMatchObject([
+      { level: "info", msg: "draftbox answers", origin: APP },
+    ]);
   });
 
   test("stops once when two signals tell it to stop", async () => {
@@ -139,27 +142,36 @@ describe("main", () => {
     expect(await ended).toEqual({ code: null, signal: "SIGTERM" });
   });
 
-  test.each([
-    ["DATABASE_URL", "missing-database-url"],
-    ["PORT", "missing-port"],
-  ])("does not start without %s, and tells why", async (name, error) => {
-    const { said, ended } = await run({ [name]: undefined });
-
-    expect(await ended).toEqual({ code: 1, signal: null });
-    expect(said).toEqual({
-      out: "",
-      error: `draftbox cannot start: ${error}\n`,
+  test("writes nothing less severe than the level it is given", async () => {
+    const { child, said, ended, ask } = await run({
+      DRAFTBOX_LOG_LEVEL: "warn",
     });
+    // Nothing tells when it answers: it is asked until it does.
+    for (;;) {
+      const status = await ask("/readyz").catch(() => undefined);
+      if (status === 200) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    child.kill("SIGTERM");
+
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(said).toEqual({ out: "", error: "" });
   });
 
-  test("does not start with a drain that is no number of seconds, and tells why", async () => {
-    const { said, ended } = await run({ DRAFTBOX_DRAIN_SECONDS: "5s" });
+  test.each([
+    [{ DATABASE_URL: undefined }, "missing-database-url"],
+    [{ PORT: undefined }, "missing-port"],
+    [{ DRAFTBOX_DRAIN_SECONDS: "5s" }, "invalid-drain"],
+    [{ DRAFTBOX_LOG_LEVEL: "loud" }, "invalid-log-level"],
+  ])("does not start with %o, and tells why", async (different, error) => {
+    const { said, ended } = await run(different);
 
     expect(await ended).toEqual({ code: 1, signal: null });
-    expect(said).toEqual({
-      out: "",
-      error: "draftbox cannot start: invalid-drain\n",
-    });
+    expect(said.error).toBe("");
+    expect(recordsOf(said.out)).toMatchObject([
+      { level: "fatal", msg: "draftbox cannot start", err: error },
+    ]);
   });
 
   test("does not start at a port that is taken, and tells why", async () => {
@@ -169,7 +181,14 @@ describe("main", () => {
     const { said, ended } = await run({ PORT: first.port });
 
     expect(await ended).toEqual({ code: 1, signal: null });
-    expect(said.error).toMatch(/^draftbox cannot start: .*EADDRINUSE/s);
+    expect(said.error).toBe("");
+    expect(recordsOf(said.out)).toMatchObject([
+      {
+        level: "fatal",
+        msg: "draftbox cannot start",
+        err: { code: "EADDRINUSE" },
+      },
+    ]);
     first.child.kill("SIGTERM");
     await first.ended;
   });
@@ -179,7 +198,13 @@ describe("main", () => {
     const { said, ended } = await run({ DRAFTBOX_OIDC_ISSUER: nowhere });
 
     expect(await ended).toEqual({ code: 1, signal: null });
-    expect(said.out).toBe("");
-    expect(said.error).toMatch(/^draftbox cannot start: .*ECONNREFUSED/s);
+    expect(said.error).toBe("");
+    expect(recordsOf(said.out)).toMatchObject([
+      {
+        level: "fatal",
+        msg: "draftbox cannot start",
+        err: { cause: { code: "ECONNREFUSED" } },
+      },
+    ]);
   });
 });

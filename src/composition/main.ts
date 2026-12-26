@@ -1,3 +1,5 @@
+import { openLogger } from "../adapters/log/logger.ts";
+import { DEFAULT_LOG_LEVEL, parseLogLevel } from "../adapters/log/settings.ts";
 import { parseListenSettings } from "../adapters/node/settings.ts";
 import { run } from "./assembly.ts";
 import { parseConfig, parseDrain } from "./config.ts";
@@ -6,17 +8,21 @@ import { parseConfig, parseDrain } from "./config.ts";
 // more, in milliseconds.
 const GRACE = 10_000;
 
+const level = parseLogLevel(process.env);
+const log = openLogger(level.ok ? level.value : DEFAULT_LOG_LEVEL);
+
 function report(error: unknown): void {
-  console.error(error);
+  log.error({ err: error }, "draftbox reports an error");
 }
 
 // Ends the process with what stops it from starting, which .env.example
 // tells how to set right.
 function refuse(error: unknown): never {
-  console.error("draftbox cannot start:", error);
+  log.fatal({ err: error }, "draftbox cannot start");
   process.exit(1);
 }
 
+if (!level.ok) refuse(level.error);
 const config = parseConfig(process.env);
 if (!config.ok) refuse(config.error);
 const settings = parseListenSettings(process.env);
@@ -35,4 +41,4 @@ const application = await run(config.value, settings.value, {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, application.stop);
 }
-console.log(`draftbox answers at ${config.value.origin}`);
+log.info({ origin: config.value.origin }, "draftbox answers");

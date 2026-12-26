@@ -90,6 +90,22 @@ export default {
       to: { path: "node_modules/@hono/node-server/" },
     },
     {
+      name: "domain-and-application-import-no-telemetry",
+      comment:
+        "src/domain and src/application may import no logger or telemetry package, pino or @opentelemetry/*: what goes wrong leaves them as an error that is thrown, or as what a port answers, and the edge tells of it. Fix the root cause: throw the error or return it, and let the adapter or src/composition, which builds the report function, write it.",
+      severity: "error",
+      from: { path: "^src/(domain|application)/" },
+      to: { path: "node_modules/(pino|@opentelemetry/[^/]+)/" },
+    },
+    {
+      name: "only-the-log-adapter-imports-pino",
+      comment:
+        "Only src/adapters/log may import pino. Fix the root cause: take the report function that src/composition builds with the logger of src/adapters/log, and let that adapter decide what a record holds and what it leaves out.",
+      severity: "error",
+      from: { pathNot: "^src/adapters/log/" },
+      to: { path: "node_modules/pino/" },
+    },
+    {
       name: "only-the-oidc-adapter-imports-openid-client",
       comment:
         "Only src/adapters/oidc may import openid-client. Fix the root cause: ask for what you need of the identity provider through the IdentityProvider port in src/application/ports and implement it in src/adapters/oidc.",

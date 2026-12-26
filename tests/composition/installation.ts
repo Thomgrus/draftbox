@@ -33,3 +33,12 @@ export async function environment(issuer: string) {
     DRAFTBOX_OIDC_CLIENT_SECRET: CLIENT.secret,
   };
 }
+
+// The records of what a process wrote on its standard output, a JSON line
+// for each.
+export function recordsOf(out: string): unknown[] {
+  return out
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line));
+}
