@@ -1,5 +1,6 @@
 import { openLogger } from "../adapters/log/logger.ts";
 import { DEFAULT_LOG_LEVEL, parseLogLevel } from "../adapters/log/settings.ts";
+import { parseTelemetrySettings } from "../adapters/telemetry/settings.ts";
 import { sweepOnce } from "./assembly.ts";
 import { parseSweepConfig } from "./config.ts";
 
@@ -23,10 +24,13 @@ function fail(error: unknown): void {
 }
 
 const config = parseSweepConfig(process.env);
+const telemetry = parseTelemetrySettings(process.env, process.argv[1]);
 if (!level.ok) {
   fail(level.error);
 } else if (!config.ok) {
   fail(config.error);
+} else if (!telemetry.ok) {
+  fail(telemetry.error);
 } else {
   try {
     const swept = await sweepOnce(config.value, (error) =>

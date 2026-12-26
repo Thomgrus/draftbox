@@ -32,25 +32,33 @@ export class PostgresRefusal extends Error {
 }
 
 // The connection to Postgres failed, or pg did before Postgres answered.
-// Of what was thrown, only the message, the code, the system call and the
-// address and port it was at are kept: pg sets the client on the error of
-// a connection that breaks while it waits, with its password and the key
-// that cancels its queries. pg spells no value of a query in its own
-// messages, and the system only the address of the database, which is the
-// installation's and no secret.
+// Of what was thrown, only the code, the system call and the address and
+// port it was at are kept, and the message its maker passes on: pg sets the
+// client on the error of a connection that breaks while it waits, with its
+// password and the key that cancels its queries. The system names only the
+// address of the database, which is the installation's and no secret.
 export class ConnectionFailure extends Error {
   readonly code: string | undefined;
   readonly syscall: string | undefined;
   readonly address: string | undefined;
   readonly port: number | undefined;
+  // The same of the failure at each address, for a host that has several:
+  // Node then tells the code alone of the whole.
+  readonly errors: readonly ConnectionFailure[] | undefined;
 
-  constructor(failure: unknown) {
-    super(textOf(failure, "message"));
+  constructor(failure: unknown, message: string | undefined) {
+    super(message);
     this.code = textOf(failure, "code");
     this.syscall = textOf(failure, "syscall");
     this.address = textOf(failure, "address");
     const port = fieldOf(failure, "port");
     this.port = port === undefined ? undefined : Number(port);
+    this.errors =
+      failure instanceof AggregateError
+        ? failure.errors.map(
+            (each: unknown) => new ConnectionFailure(each, systemMessage(each)),
+          )
+        : undefined;
   }
 }
 
@@ -63,6 +71,44 @@ function textOf(failure: unknown, key: string): string | undefined {
   return value === undefined ? undefined : String(value);
 }
 
+// The message of a failure of a system call, which Node spells with the
+// call, the code, the address and the port, and nothing else: none of
+// another failure, which pg may spell with a value it was given.
+function systemMessage(failure: unknown): string | undefined {
+  return fieldOf(failure, "syscall") === undefined
+    ? undefined
+    : textOf(failure, "message");
+}
+
+// What pg and its pool tell, word for word, of a connection or a query
+// that failed on their side: none spells a value. Of the other messages of
+// pg, some do, and the rest only tell of a misuse or of a server that
+// breaks the protocol.
+const PG_MESSAGES = new Set<string | undefined>([
+  "timeout exceeded when trying to connect",
+  "Connection terminated due to connection timeout",
+  "Cannot use a pool after calling end on the pool",
+  "Connection terminated unexpectedly",
+  "Connection terminated",
+  "timeout expired",
+  "Query read timeout",
+  "Client has encountered a connection error and is not queryable",
+  "Client was closed and is not queryable",
+  "Password must be a string",
+  "The server does not support SSL connections",
+  "There was an error establishing an SSL connection",
+  "SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string",
+  "SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a non-empty string",
+  "SASL: Mechanism SCRAM-SHA-256-PLUS requires a certificate",
+  "SASL: SCRAM-SERVER-FINAL-MESSAGE: server signature does not match",
+]);
+
+// The message of a failure of a system call, or one of those of pg.
+function causeMessage(failure: unknown): string | undefined {
+  const message = textOf(failure, "message");
+  return PG_MESSAGES.has(message) ? message : systemMessage(failure);
+}
+
 // A query failed before Postgres answered it, for the cause: the
 // connection, most often. Drizzle spells the values of the query in its
 // own message, so its error is not kept.
@@ -71,7 +117,9 @@ export class QueryFailure extends Error {
   readonly query: string;
 
   constructor(query: string, cause: unknown) {
-    super(undefined, { cause: new ConnectionFailure(cause) });
+    super(undefined, {
+      cause: new ConnectionFailure(cause, causeMessage(cause)),
+    });
     this.query = query;
   }
 }
@@ -103,10 +151,11 @@ export function withoutValues(error: unknown): unknown {
 }
 
 // What pg threw outside a query of Drizzle, as it leaves this adapter: a
-// refusal of Postgres, or else a failure of the connection.
+// refusal of Postgres, or else a failure of the connection, whose message
+// pg spelled with no value of a query, as it was given none.
 export function pgFailure(error: unknown): Error {
   const refusal = [...held(error)].find(isRefusal);
   return refusal === undefined
-    ? new ConnectionFailure(error)
+    ? new ConnectionFailure(error, textOf(error, "message"))
     : new PostgresRefusal(refusal, undefined);
 }
