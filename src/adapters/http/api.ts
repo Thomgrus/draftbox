@@ -264,6 +264,25 @@ export function httpApi(
     ),
   );
 
+  app.get("/prototypes/:id", async (c) => {
+    const prototypeId = parsePrototypeId(c.req.param("id"));
+    if (!prototypeId.ok) return failure("prototype-not-found");
+    const viewed = await deps.viewPrototype.execute({
+      actor: c.var.actor,
+      prototypeId: prototypeId.value,
+    });
+    if (!viewed.ok) return failure(viewed.error);
+    const { prototype, viewers, versions } = viewed.value;
+    return answer(200, {
+      ...prototypeBody(prototype),
+      viewers,
+      versions: versions.map((version) => ({
+        ...version,
+        createdAt: version.createdAt.toISOString(),
+      })),
+    });
+  });
+
   app.delete("/prototypes/:id", async (c) => {
     const prototypeId = parsePrototypeId(c.req.param("id"));
     if (!prototypeId.ok) return failure("prototype-not-found");

@@ -13,7 +13,11 @@ import type {
   SessionToken,
 } from "../../domain/session.ts";
 import type { Space, SpaceSlug } from "../../domain/space.ts";
-import type { ManifestError, PrototypeVersion } from "../../domain/version.ts";
+import type {
+  ManifestError,
+  PrototypeVersion,
+  VersionSummary,
+} from "../../domain/version.ts";
 import type { SignInStart, SignInTransaction } from "./sign-in.ts";
 import type { Upload } from "./upload.ts";
 
@@ -88,6 +92,26 @@ export interface CreatePrototype {
       | "prototype-id-taken"
     >
   >;
+}
+
+// What the owner of a space is shown of one of its prototypes.
+type PrototypeView = {
+  readonly space: Space;
+  readonly prototype: Prototype;
+  // Who the prototype is shared with on its own, in the order of their
+  // characters. Those who view the whole space are not listed.
+  readonly viewers: readonly Email[];
+  // Its latest versions, the newest first, as many as the limits list.
+  readonly versions: readonly VersionSummary[];
+};
+
+// For the owner of the prototype's space. A missing prototype and an actor
+// who does not own its space both read as prototype-not-found.
+export interface ViewPrototype {
+  execute(query: {
+    readonly actor: Email;
+    readonly prototypeId: PrototypeId;
+  }): Promise<Result<PrototypeView, "prototype-not-found">>;
 }
 
 // The actor, the owner of the prototype's space, deletes the prototype for
