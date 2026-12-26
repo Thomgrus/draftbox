@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { connect } from "node:net";
 import { inspect } from "node:util";
-import { sql } from "drizzle-orm";
+import { DrizzleQueryError, sql } from "drizzle-orm";
 import { Pool } from "pg";
 import { afterAll, describe, expect, inject, test } from "vitest";
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
@@ -172,6 +172,45 @@ describe("withoutValues", () => {
       query: "select $1",
       cause: { message: "", code: undefined, syscall: undefined },
     });
+    expect(whole(clean)).not.toContain(EMAIL);
+  });
+
+  test.each([
+    "timeout exceeded when trying to connect",
+    "Connection terminated due to connection timeout",
+    "Cannot use a pool after calling end on the pool",
+    "Connection terminated unexpectedly",
+    "Connection terminated",
+    "timeout expired",
+    "Query read timeout",
+    "Client has encountered a connection error and is not queryable",
+    "Client was closed and is not queryable",
+    "Password must be a string",
+    "The server does not support SSL connections",
+    "There was an error establishing an SSL connection",
+    "SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string",
+    "SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a non-empty string",
+    "SASL: Mechanism SCRAM-SHA-256-PLUS requires a certificate",
+    "SASL: SCRAM-SERVER-FINAL-MESSAGE: server signature does not match",
+  ])("keeps what pg tells of a query that failed on its side: %s", (text) => {
+    const error = new DrizzleQueryError("select 1", [], new Error(text));
+
+    expect(withoutValues(error)).toMatchObject({
+      query: "select 1",
+      cause: { message: text },
+    });
+  });
+
+  test("keeps no other message of a query that failed on the side of pg", () => {
+    const error = new DrizzleQueryError(
+      "select $1",
+      [EMAIL],
+      new Error(`Connection terminated ${EMAIL}`),
+    );
+
+    const clean = withoutValues(error);
+
+    expect(clean).toMatchObject({ cause: { message: "" } });
     expect(whole(clean)).not.toContain(EMAIL);
   });
 

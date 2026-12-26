@@ -80,6 +80,35 @@ function systemMessage(failure: unknown): string | undefined {
     : textOf(failure, "message");
 }
 
+// What pg and its pool tell, word for word, of a connection or a query
+// that failed on their side: none spells a value. Of the other messages of
+// pg, some do, and the rest only tell of a misuse or of a server that
+// breaks the protocol.
+const PG_MESSAGES = new Set<string | undefined>([
+  "timeout exceeded when trying to connect",
+  "Connection terminated due to connection timeout",
+  "Cannot use a pool after calling end on the pool",
+  "Connection terminated unexpectedly",
+  "Connection terminated",
+  "timeout expired",
+  "Query read timeout",
+  "Client has encountered a connection error and is not queryable",
+  "Client was closed and is not queryable",
+  "Password must be a string",
+  "The server does not support SSL connections",
+  "There was an error establishing an SSL connection",
+  "SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string",
+  "SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a non-empty string",
+  "SASL: Mechanism SCRAM-SHA-256-PLUS requires a certificate",
+  "SASL: SCRAM-SERVER-FINAL-MESSAGE: server signature does not match",
+]);
+
+// The message of a failure of a system call, or one of those of pg.
+function causeMessage(failure: unknown): string | undefined {
+  const message = textOf(failure, "message");
+  return PG_MESSAGES.has(message) ? message : systemMessage(failure);
+}
+
 // A query failed before Postgres answered it, for the cause: the
 // connection, most often. Drizzle spells the values of the query in its
 // own message, so its error is not kept.
@@ -89,7 +118,7 @@ export class QueryFailure extends Error {
 
   constructor(query: string, cause: unknown) {
     super(undefined, {
-      cause: new ConnectionFailure(cause, systemMessage(cause)),
+      cause: new ConnectionFailure(cause, causeMessage(cause)),
     });
     this.query = query;
   }

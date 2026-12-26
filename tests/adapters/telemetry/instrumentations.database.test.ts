@@ -4,6 +4,11 @@ import { createRequire } from "node:module";
 import { inspect } from "node:util";
 import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import {
+  createAllowListAttributesProcessor,
+  MeterProvider,
+  MetricReader,
+} from "@opentelemetry/sdk-metrics";
+import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
   TracerProvider,
@@ -18,15 +23,39 @@ import {
   onTestFinished,
   test,
 } from "vitest";
-import { instrumentations } from "../../../src/adapters/telemetry/instrumentations.ts";
+import {
+  instrumentations,
+  METRIC_ATTRIBUTES,
+} from "../../../src/adapters/telemetry/instrumentations.ts";
 import { freePort } from "../../run-resources.ts";
 
 const exporter = new InMemorySpanExporter();
 const provider = new TracerProvider({
   spanProcessors: [new SimpleSpanProcessor({ exporter })],
 });
+// Gives what was measured when asked.
+class Reader extends MetricReader {
+  protected override async onForceFlush() {}
+  protected override async onShutdown() {}
+}
+const reader = new Reader();
+// With the view the preload gives.
+const meters = new MeterProvider({
+  readers: [reader],
+  views: [
+    {
+      instrumentName: "*",
+      attributesProcessors: [
+        createAllowListAttributesProcessor(METRIC_ATTRIBUTES),
+      ],
+    },
+  ],
+});
 const instrumented = instrumentations();
-for (const each of instrumented) each.setTracerProvider(provider);
+for (const each of instrumented) {
+  each.setTracerProvider(provider);
+  each.setMeterProvider(meters);
+}
 // Required once instrumented, as an installation imports them once its
 // preload has instrumented them.
 const require = createRequire(import.meta.url);
@@ -36,7 +65,21 @@ const pg: typeof Pg = require("pg");
 afterAll(async () => {
   for (const each of instrumented) each.disable();
   await provider.shutdown();
+  await meters.shutdown();
 });
+
+// The attributes of each point of each metric measured so far.
+async function measured() {
+  const { resourceMetrics } = await reader.collect();
+  return resourceMetrics.scopeMetrics.flatMap(({ metrics }) =>
+    metrics.flatMap(({ descriptor, dataPoints }) =>
+      dataPoints.map(({ attributes }) => ({
+        name: descriptor.name,
+        attributes,
+      })),
+    ),
+  );
+}
 
 beforeEach(() => exporter.reset());
 
@@ -54,6 +97,14 @@ function spans() {
 
 const whole = (thrown: unknown) =>
   inspect(thrown, { depth: Infinity, showHidden: true });
+
+// The attributes of the spans that hold a header, as their names tell.
+const headers = () =>
+  spans().flatMap(({ attributes }) =>
+    Object.keys(attributes).filter((key) =>
+      /^http\.(request|response)\.header\./.test(key),
+    ),
+  );
 
 const EMAIL = "someone@example.com";
 
@@ -100,18 +151,23 @@ describe("the instrumentation of Postgres", () => {
   });
 });
 
-describe("the instrumentation of the requests the application answers", () => {
-  async function serve() {
-    const server = http.createServer((_, response) => response.end());
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    onTestFinished(() => void server.close());
-    const address = server.address();
-    if (address === null || typeof address === "string") throw new Error();
-    return address.port;
-  }
+// The port of a server that answers every request with nothing, and
+// fails a request for /fails.
+async function serve() {
+  const server = http.createServer((request, response) => {
+    response.statusCode = request.url === "/fails" ? 500 : 200;
+    response.end();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => void server.close());
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error();
+  return address.port;
+}
 
-  test("spells as REDACTED the parameters that hold a secret, and records no header", async () => {
+describe("the instrumentation of the requests the application answers", () => {
+  test("spells as REDACTED the parameters that hold a secret, and records no list of headers", async () => {
     const port = await serve();
     const secrets = [
       "sig",
@@ -147,12 +203,74 @@ describe("the instrumentation of the requests the application answers", () => {
       ].join("&"),
     });
     expect(whole(served)).not.toContain("secret-of-");
+    expect(headers()).toEqual([]);
+  });
+});
+
+describe("who sends a request", () => {
+  // Who sent a request, as a proxy forwards it or as the browser tells.
+  const VISITOR = {
+    forwarded: "for=198.51.100.9;proto=https",
+    proxied: "203.0.113.7",
+    agent: "Mozilla/5.0 (visitor-of-the-application)",
+  };
+
+  test("is recorded nowhere", async () => {
+    const port = await serve();
+
+    await fetch(`http://127.0.0.1:${port}/`, {
+      headers: { forwarded: VISITOR.forwarded, "user-agent": VISITOR.agent },
+    });
+    await fetch(`http://127.0.0.1:${port}/`, {
+      headers: { "x-forwarded-for": VISITOR.proxied },
+    });
+
+    const served = spans().filter((span) => span.kind === SpanKind.SERVER);
+    expect(served).toHaveLength(2);
+    for (const value of ["198.51.100.9", VISITOR.proxied, VISITOR.agent]) {
+      expect(whole(served)).not.toContain(value);
+      expect(whole(await measured())).not.toContain(value);
+    }
+    for (const span of served) {
+      expect(Object.keys(span.attributes)).not.toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/^(client|network\.peer|user_agent)\./),
+        ]),
+      );
+    }
+  });
+});
+
+describe("the metrics", () => {
+  test("keep what was asked, of which server and how it went, and nothing else", async () => {
+    const port = await serve();
+    const pool = new pg.Pool({ connectionString: inject("databaseUrl") });
+    onTestFinished(() => pool.end());
+
+    await fetch(`http://127.0.0.1:${port}/`);
+    await fetch(`http://127.0.0.1:${port}/fails`);
+    await pool.query("select 1");
+    await pool.query("select $1::integer", [EMAIL]).catch(() => {});
+    meters
+      .getMeter("elsewhere")
+      .createCounter("visits")
+      .add(1, { "client.address": "203.0.113.7", "url.scheme": "https" });
+
+    const points = await measured();
+    const kept = new Set(
+      points.flatMap((each) => Object.keys(each.attributes)),
+    );
+    expect([...kept].sort()).toEqual([...METRIC_ATTRIBUTES].sort());
+    expect(points).toContainEqual({
+      name: "visits",
+      attributes: { "url.scheme": "https" },
+    });
   });
 });
 
 describe("the instrumentation of fetch", () => {
-  test("spells as REDACTED the signature of a signed address, and records no header", async () => {
-    const port = await freePort();
+  test("spells as REDACTED the signature of a signed address, and records no list of headers", async () => {
+    const port = await serve();
     const signed = new URLSearchParams({
       "X-Amz-Credential": "secret-of-the-credential",
       "X-Amz-Signature": "secret-of-the-signature",
@@ -162,7 +280,7 @@ describe("the instrumentation of fetch", () => {
 
     await fetch(`http://127.0.0.1:${port}/bucket/key?${signed}`, {
       headers: { authorization: "AWS4-HMAC-SHA256 secret-of-the-header" },
-    }).catch(() => {});
+    });
 
     expect(spans()).toContainEqual(
       expect.objectContaining({
@@ -174,5 +292,6 @@ describe("the instrumentation of fetch", () => {
       }),
     );
     expect(whole(spans())).not.toContain("secret-of-");
+    expect(headers()).toEqual([]);
   });
 });

@@ -134,6 +134,7 @@ describe("sweep", () => {
   test.each([
     [{ DATABASE_URL: undefined }, "missing-database-url"],
     [{ DRAFTBOX_LOG_LEVEL: "loud" }, "invalid-log-level"],
+    [{ OTEL_CONFIG_FILE: "/etc/otel.yaml" }, "unsupported-otel-config-file"],
   ])("fails with %o, and tells why", async (different, error) => {
     const ended = await run({ ...(await kept()), ...different });
 

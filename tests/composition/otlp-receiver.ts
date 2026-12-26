@@ -42,6 +42,10 @@ const Traces = z.object({
   ),
 });
 
+const Points = z.object({
+  dataPoints: z.array(z.object({ attributes: Attributes })),
+});
+
 const Metrics = z.object({
   resourceMetrics: z.array(
     z.object({
@@ -49,7 +53,15 @@ const Metrics = z.object({
       scopeMetrics: z.array(
         z.object({
           scope: Scope,
-          metrics: z.array(z.object({ name: z.string() })),
+          metrics: z.array(
+            z.object({
+              name: z.string(),
+              // Under what the metric is.
+              histogram: Points.optional(),
+              sum: Points.optional(),
+              gauge: Points.optional(),
+            }),
+          ),
         }),
       ),
     }),
@@ -94,6 +106,7 @@ export async function otlpReceiver() {
           scopeSpans.flatMap(({ scope, spans }) =>
             spans.map((span) => ({
               service: resource.attributes["service.name"],
+              resource: resource.attributes,
               scope: scope.name,
               ...span,
             })),
@@ -111,6 +124,19 @@ export async function otlpReceiver() {
             })),
           ),
         ),
+    // The attributes of each point of each metric, with its name.
+    points: () =>
+      at("/v1/metrics")
+        .flatMap((body) => Metrics.parse(body).resourceMetrics)
+        .flatMap(({ scopeMetrics }) => scopeMetrics)
+        .flatMap(({ metrics }) => metrics)
+        .flatMap(({ name, histogram, sum, gauge }) => {
+          const points = histogram ?? sum ?? gauge;
+          return (points?.dataPoints ?? []).map(({ attributes }) => ({
+            name,
+            attributes,
+          }));
+        }),
   };
 }
 

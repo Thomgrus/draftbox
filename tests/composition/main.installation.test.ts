@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFile, rm, writeFile } from "node:fs/promises";
-import { request } from "node:http";
+import { type IncomingMessage, request } from "node:http";
 import { connect } from "node:net";
 import { join } from "node:path";
 import {
@@ -19,6 +19,7 @@ import {
   APP,
   environment,
   LOADED,
+  OWNER,
   PRELOAD,
   recordsOf,
   UNHANDLED,
@@ -91,21 +92,25 @@ async function run(different: Record<string, string | undefined>) {
         throw new Error(`ended before it answered: ${said.out}${said.error}`);
       }),
     ]);
-  // The status it answers with to a request for a path of the application.
-  const ask = (path: string, headers: Record<string, string> = {}) =>
-    new Promise<number | undefined>((resolve, reject) => {
+  // What it answers to a request for a path of the application: its
+  // status and its headers.
+  const exchange = (path: string, headers: Record<string, string> = {}) =>
+    new Promise<IncomingMessage>((resolve, reject) => {
       request(
         { port, path, headers: { host: new URL(APP).host, ...headers } },
         (response) => {
           response.resume();
-          resolve(response.statusCode);
+          resolve(response);
         },
       )
         .on("error", reject)
         .end();
     });
+  // The status it answers with to a request for a path of the application.
+  const ask = async (path: string, headers: Record<string, string> = {}) =>
+    (await exchange(path, headers)).statusCode;
   onTestFinished(() => void child.kill("SIGKILL"));
-  return { child, port: String(port), said, ended, answers, ask };
+  return { child, port: String(port), said, ended, answers, ask, exchange };
 }
 
 describe("main", () => {
@@ -206,6 +211,7 @@ describe("main", () => {
     [{ PORT: undefined }, "missing-port"],
     [{ DRAFTBOX_DRAIN_SECONDS: "5s" }, "invalid-drain"],
     [{ DRAFTBOX_LOG_LEVEL: "loud" }, "invalid-log-level"],
+    [{ OTEL_CONFIG_FILE: "/etc/otel.yaml" }, "unsupported-otel-config-file"],
   ])("does not start with %o, and tells why", async (different, error) => {
     const { said, ended } = await run(different);
 
@@ -252,7 +258,7 @@ describe("main", () => {
 });
 
 describe("main, with telemetry", () => {
-  test("sends a trace of each request it answers, with its queries and none of their values, and its metrics, once it stops", async () => {
+  test("sends a trace of each request it answers, with its queries and none of their values nor who sent it, and its metrics, once it stops", async () => {
     const receiver = await otlpReceiver();
     const { child, said, ended, answers, ask } = await run(sendingTo(receiver));
     // A session that the application looks for, by what it stores of it.
@@ -263,9 +269,12 @@ describe("main, with telemetry", () => {
     const session = await ask("/api/session", {
       cookie: `__Host-session=${token}`,
       authorization: "Bearer secret-of-the-authorization",
+      forwarded: "for=198.51.100.9;proto=https",
+      "user-agent": "Mozilla/5.0 (visitor-of-the-application)",
     });
     const callback = await ask(
       "/sign-in/callback?code=secret-of-the-code&state=secret-of-the-state",
+      { "x-forwarded-for": "203.0.113.7" },
     );
     child.kill("SIGTERM");
 
@@ -303,9 +312,32 @@ describe("main, with telemetry", () => {
       service: "draftbox",
       name: "http.server.request.duration",
     });
-    for (const secret of [token, stored, "secret-of-"]) {
+    for (const secret of [
+      token,
+      stored,
+      "secret-of-",
+      "198.51.100.9",
+      "203.0.113.7",
+      "visitor-of-the-application",
+    ]) {
       expect(receiver.text()).not.toContain(secret);
     }
+    expect(Object.keys(answered?.resource ?? {}).sort()).toEqual([
+      "process.runtime.name",
+      "process.runtime.version",
+      "service.instance.id",
+      "service.name",
+      "telemetry.sdk.language",
+      "telemetry.sdk.name",
+      "telemetry.sdk.version",
+    ]);
+    // pg names its pool in its metrics, which keep no such attribute.
+    expect(receiver.points()).toContainEqual(
+      expect.objectContaining({ name: "db.client.connection.count" }),
+    );
+    expect(
+      receiver.points().flatMap((point) => Object.keys(point.attributes)),
+    ).not.toContain("db.client.connection.pool.name");
   });
 
   test("loads nothing of OpenTelemetry unless told where to send, and writes JSON lines alone when it cannot send", async () => {
@@ -330,15 +362,145 @@ describe("main, with telemetry", () => {
     }
 
     const nowhere = `http://127.0.0.1:${await freePort()}`;
+    const receiver = await otlpReceiver();
     const told = await stopped(sendingTo({ endpoint: nowhere }));
     const untold = await stopped({
       OTEL_SERVICE_NAME: "elsewhere",
       OTEL_TRACES_EXPORTER: "console",
+      OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `${receiver.endpoint}/v1/traces`,
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: `${receiver.endpoint}/v1/metrics`,
     });
 
     expect(told.openTelemetry).not.toEqual([]);
     expect(told.records).toMatchObject([{ msg: "draftbox answers" }]);
     expect(untold.openTelemetry).toEqual([]);
     expect(untold.records).toMatchObject([{ msg: "draftbox answers" }]);
+    expect(receiver.text()).toBe("");
+  });
+
+  test("sends each signal where its own endpoint says, and none that is turned off", async () => {
+    const everything = await otlpReceiver();
+    const traces = await otlpReceiver();
+    const { child, ended, answers, ask } = await run({
+      ...sendingTo(everything),
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `${traces.endpoint}/v1/traces`,
+      OTEL_METRICS_EXPORTER: "none",
+    });
+    await answers();
+
+    await ask("/api/session");
+    child.kill("SIGTERM");
+
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(traces.spans()).toContainEqual(
+      expect.objectContaining({
+        attributes: expect.objectContaining({ "url.path": "/api/session" }),
+      }),
+    );
+    expect(traces.metrics()).toEqual([]);
+    expect(everything.text()).toBe("");
+  });
+
+  // Signs in, from a request to /sign-in to the one the provider sends
+  // back to, each with the headers given, and gives what was sent of it.
+  async function signIn(
+    different: Record<string, string>,
+    first: Record<string, string>,
+    back: Record<string, string>,
+  ) {
+    const receiver = await otlpReceiver();
+    const { child, ended, answers, exchange } = await run({
+      ...sendingTo(receiver),
+      ...different,
+    });
+    await answers();
+    const before = world.redeeming().length;
+
+    const sent = await exchange("/sign-in", first);
+    const cookie = (sent.headers["set-cookie"] ?? [])
+      .map((each) => each.split(";", 1).join(""))
+      .filter((pair) => pair.startsWith("__Host-sign-in="));
+    const location = new URL(sent.headers.location ?? "", APP).href;
+    const answer = await world.prove(location, { email: OWNER });
+    const returned = await exchange(`/sign-in/callback?${answer}`, {
+      ...back,
+      cookie: cookie.join("; "),
+    });
+    child.kill("SIGTERM");
+
+    expect(returned.statusCode).toBe(303);
+    expect(await ended).toEqual({ code: 0, signal: null });
+    const spans = receiver.spans();
+    const served = (path: string) =>
+      spans.find((span) => span.attributes["url.path"] === path);
+    return {
+      spans,
+      first: served("/sign-in"),
+      back: served("/sign-in/callback"),
+      redeeming: world.redeeming().slice(before),
+    };
+  }
+
+  const CALLER = {
+    trace: "4bf92f3577b34da6a3ce929d0e0e4736",
+    span: "00f067aa0ba902b7",
+  };
+  const BAGGAGE = "secret-of-the-caller=1";
+
+  test("traces every request with a trace of its own, whatever the caller says, and passes no trace on", async () => {
+    const signedIn = await signIn(
+      {},
+      {
+        traceparent: `00-${CALLER.trace}-${CALLER.span}-00`,
+        baggage: BAGGAGE,
+      },
+      {
+        traceparent: `00-${CALLER.trace}-${CALLER.span}-01`,
+        baggage: BAGGAGE,
+      },
+    );
+
+    expect(signedIn.first).toBeDefined();
+    expect(signedIn.back).toBeDefined();
+    for (const span of [signedIn.first, signedIn.back]) {
+      expect(span?.traceId).not.toBe(CALLER.trace);
+      expect(span?.parentSpanId ?? "").toBe("");
+    }
+    expect(signedIn.spans).toContainEqual(
+      expect.objectContaining({
+        scope: "@opentelemetry/instrumentation-undici",
+        traceId: signedIn.back?.traceId,
+      }),
+    );
+    expect(signedIn.redeeming).toHaveLength(1);
+    expect(Object.keys(signedIn.redeeming[0] ?? {})).not.toContain(
+      "traceparent",
+    );
+    expect(Object.keys(signedIn.redeeming[0] ?? {})).not.toContain("baggage");
+  });
+
+  test("goes on with the trace of a caller and passes it on as OTEL_PROPAGATORS says", async () => {
+    const said = {
+      traceparent: `00-${CALLER.trace}-${CALLER.span}-01`,
+      baggage: BAGGAGE,
+    };
+
+    const signedIn = await signIn(
+      { OTEL_PROPAGATORS: "tracecontext,baggage" },
+      said,
+      said,
+    );
+
+    expect(signedIn.back).toMatchObject({
+      traceId: CALLER.trace,
+      parentSpanId: CALLER.span,
+    });
+    expect(signedIn.redeeming).toMatchObject([
+      {
+        traceparent: expect.stringContaining(CALLER.trace),
+        baggage: BAGGAGE,
+      },
+    ]);
   });
 });

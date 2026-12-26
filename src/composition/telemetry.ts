@@ -1,19 +1,27 @@
-import { telemetrySettings } from "../adapters/telemetry/settings.ts";
+import { parseTelemetrySettings } from "../adapters/telemetry/settings.ts";
 
 // Loaded before the application or the sweep, with node --import, so that
 // its hooks are in place before they import what is instrumented. Loads
-// nothing more unless telemetry is to be sent.
-const settings = telemetrySettings(process.env, process.argv[1]);
+// nothing more unless telemetry is to be sent. Settings it refuses, the
+// application and the sweep refuse to start with, and tell why.
+const parsed = parseTelemetrySettings(process.env, process.argv[1]);
+const settings = parsed.ok ? parsed.value : undefined;
 
 if (settings !== undefined) {
   const { diag } = await import("@opentelemetry/api");
   const { getStringFromEnv } = await import("@opentelemetry/core");
-  const { defaultResource, resourceFromAttributes } = await import(
-    "@opentelemetry/resources"
+  const {
+    defaultResource,
+    resourceFromAttributes,
+    serviceInstanceIdDetector,
+    serviceNameEnvDetector,
+  } = await import("@opentelemetry/resources");
+  const { createAllowListAttributesProcessor } = await import(
+    "@opentelemetry/sdk-metrics"
   );
   const { startNodeSdk } = await import("@opentelemetry/sdk-node");
   const { register } = await import("import-in-the-middle/register-hooks.mjs");
-  const { instrumentations } = await import(
+  const { instrumentations, METRIC_ATTRIBUTES } = await import(
     "../adapters/telemetry/instrumentations.ts"
   );
 
@@ -29,10 +37,26 @@ if (settings !== undefined) {
     // output, which holds JSON lines alone.
     logLevel: getStringFromEnv("OTEL_LOG_LEVEL") ?? "warn",
     instrumentations: instrumented,
-    // Under what OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES tell.
+    // None but those OTEL_PROPAGATORS names, which OpenTelemetry reads.
+    ...(settings.propagation ? {} : { propagators: [] }),
+    // Under what OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES tell, and of
+    // the process its runtime alone: not its user, its command or its host.
+    resourceDetectors: [serviceInstanceIdDetector, serviceNameEnvDetector],
     baseResource: defaultResource().merge(
-      resourceFromAttributes({ "service.name": settings.serviceName }),
+      resourceFromAttributes({
+        "service.name": settings.serviceName,
+        "process.runtime.name": "nodejs",
+        "process.runtime.version": process.versions.node,
+      }),
     ),
+    views: [
+      {
+        instrumentName: "*",
+        attributesProcessors: [
+          createAllowListAttributesProcessor(METRIC_ATTRIBUTES),
+        ],
+      },
+    ],
   });
   // Once the process has nothing left to do: the application once it has
   // stopped, the sweep once it has swept. Not when it calls process.exit.

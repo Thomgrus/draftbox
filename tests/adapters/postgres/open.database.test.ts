@@ -137,6 +137,66 @@ describe("openPostgres", () => {
     expect(performance.now() - before).toBeLessThan(PATIENCE + 2_000);
   });
 
+  test("fails a repository, when the database takes too long to answer, with what the pool tells", async () => {
+    const silent = createServer(() => {});
+    silent.listen(0, "127.0.0.1");
+    await once(silent, "listening");
+    onTestFinished(() => void silent.close());
+    const address = silent.address();
+    if (address === null || typeof address === "string") throw new Error();
+    const there = `postgres://postgres:postgres@127.0.0.1:${address.port}/postgres`;
+    const { store } = open(unwrap(parseDatabaseUrl(there))).postgres;
+
+    const error = await store.spaces
+      .findBySlugs([landing.slug])
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(QueryFailure);
+    expect(error).toMatchObject({
+      cause: { message: "Connection terminated due to connection timeout" },
+    });
+    expect(whole(error)).not.toContain(landing.slug);
+  });
+
+  test("fails a repository whose connection is cut during the query with what pg tells", async () => {
+    // Stands between the pool and the database, and ends the connection
+    // that sends a query once told to.
+    const database = new URL(url);
+    let cutting = false;
+    const proxy = createServer((socket) => {
+      const upstream = connect(Number(database.port), database.hostname);
+      socket.on("error", () => {});
+      upstream.on("error", () => {});
+      socket.on("close", () => upstream.destroy());
+      socket.on("data", (data) => {
+        if (cutting) socket.destroy();
+        else upstream.write(data);
+      });
+      upstream.pipe(socket);
+    });
+    proxy.listen(0, "127.0.0.1");
+    await once(proxy, "listening");
+    onTestFinished(() => void proxy.close());
+    const address = proxy.address();
+    if (address === null || typeof address === "string") throw new Error();
+    const there = new URL(url);
+    there.hostname = "127.0.0.1";
+    there.port = String(address.port);
+    const { postgres } = open(unwrap(parseDatabaseUrl(there.href)));
+    await postgres.ask();
+    cutting = true;
+
+    const error = await postgres.store.spaces
+      .findBySlugs([landing.slug])
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(QueryFailure);
+    expect(error).toMatchObject({
+      cause: { message: "Connection terminated unexpectedly" },
+    });
+    expect(whole(error)).not.toContain(landing.slug);
+  });
+
   test("tells of a connection that breaks while it waits to be used", async () => {
     const { postgres, reported } = open();
     await postgres.ask();
