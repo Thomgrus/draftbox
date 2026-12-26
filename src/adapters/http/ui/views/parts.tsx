@@ -21,13 +21,19 @@ function dayOf(date: Date, language: Language) {
 }
 
 // Some things of one kind, each a link under its name, with the day it was
-// created.
+// created, and a link to what can be done to it, if anything.
 export function Listing(props: {
   readonly language: Language;
   readonly items: readonly {
     readonly href: string;
     readonly name: string;
     readonly createdAt: Date;
+    // text is what the link shows, and name what a screen reader calls it.
+    readonly action?: {
+      readonly href: string;
+      readonly text: Message;
+      readonly name: Message;
+    };
   }[];
 }) {
   return (
@@ -38,6 +44,15 @@ export function Listing(props: {
           <time datetime={item.createdAt.toISOString()}>
             {createdOn(dayOf(item.createdAt, props.language))[props.language]}
           </time>
+          {item.action === undefined ? null : (
+            <a
+              class="button"
+              href={item.action.href}
+              aria-label={item.action.name[props.language]}
+            >
+              {item.action.text[props.language]}
+            </a>
+          )}
         </li>
       ))}
     </ul>

@@ -1,20 +1,24 @@
 # The prototypes of a space
 
 The page of a space lists the prototypes someone can view in it, each a
-link to its site, and lets its owner add one.
+link to its site, and lets its owner add one or delete one.
 
 ## Sub-features
 
 - `prototypes-empty` says the space has no prototype yet.
 - `prototypes-add` adds a prototype under a label.
 - `prototypes-refused` says what to enter when the label is not one.
-- `prototypes-guest` shows a guest the list, with no form and no tabs.
+- `prototypes-guest` shows a guest the list, with no form, no tabs and no
+  way to delete.
+- `prototypes-delete` asks the owner before it deletes a prototype for good.
 
 ## How to get to it (user POV)
 
 - A link of the list of spaces at `/`.
 - The `Prototypes` tab of the other pages of a space.
 - `/spaces/<slug>` directly, signing in on the way.
+- The `Delete` link of a prototype in the list, shown to the owner alone,
+  which leads to `/spaces/<slug>/prototypes/<id>/deletion`.
 
 ## Driving it with Playwright
 
@@ -22,13 +26,22 @@ Preconditions: signed in as `OWNER`, on the page of a space they created.
 
 - Add: `getByLabel("Label").fill("Landing page")`, then
   `getByRole("button", { name: "Add the prototype" })`. A link named
-  `Landing page` leads to `https://<id>.prototypes.localhost:9543/`.
+  exactly `Landing page` leads to `https://<id>.prototypes.localhost:9543/`.
 - Refused: a label of spaces. Same proof as a refused space, on the field
   `Label`.
 - Guest: signed in as someone the space is shared with, the page has the
-  list, no `Label` field and no `Sections of the space` navigation.
+  list, no `Label` field, no `Sections of the space` navigation and no
+  `Delete` link.
+- Delete: `getByRole("link", { name: "Delete Landing page" })` leads to a
+  page headed `Delete Landing page?` that names the address of the site.
+  `Cancel` goes back to the space with the prototype still listed.
+  `getByRole("button", { name: "Delete the prototype" })` goes back to the
+  space without it, and the address of its deletion answers
+  `Page not found`.
 
 ## Gotchas
 
+- The files of a deleted prototype stay in the storage until
+  `mise run sweep` runs; nobody reads them meanwhile.
 - A prototype just added has no version: its site answers not found until
   one is published, which only the API does today.

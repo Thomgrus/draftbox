@@ -3,6 +3,7 @@ import { pages } from "../../../../src/adapters/http/ui/pages.tsx";
 import { canCreateSpace } from "../../../../src/application/can-create-space.ts";
 import { createPrototype } from "../../../../src/application/create-prototype.ts";
 import { createSpace } from "../../../../src/application/create-space.ts";
+import { deletePrototype } from "../../../../src/application/delete-prototype.ts";
 import { grantAccess } from "../../../../src/application/grant-access.ts";
 import { listMySpaces } from "../../../../src/application/list-my-spaces.ts";
 import { listSpaceAccess } from "../../../../src/application/list-space-access.ts";
@@ -74,6 +75,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     listSpacesSharedWithMe: listSpacesSharedWithMe(store),
     viewSpace: viewSpace(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
+    deletePrototype: deletePrototype({ ...store, clock }),
     listSpaceAccess: listSpaceAccess(store),
     grantAccess: grantAccess(store),
     revokeAccess: revokeAccess(store),
@@ -481,7 +483,7 @@ describe("the page of a space", () => {
     );
   });
 
-  test("lists the prototypes its owner adds, the newest first, each a link to its site", async () => {
+  test("lists the prototypes its owner adds, the newest first, each a link to its site, with the way to delete it", async () => {
     const { ask, add } = await withSpace();
 
     const first = await add("  Hero & <more>  ");
@@ -493,11 +495,11 @@ describe("the page of a space", () => {
     expect(first.headers).toMatchObject({ location: SPACE });
     expect(first.body).toBe("");
     expect(english.body).toContain(
-      `<section><h2>Prototypes</h2><ul class="list"><li><a href="https://proto2xxxxxx.prototypes.example/">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Created on March 7, 2026</time></li><li><a href="https://proto1xxxxxx.prototypes.example/">Hero &amp; &lt;more&gt;</a><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time></li></ul></section>${ADD.en}`,
+      `<section><h2>Prototypes</h2><ul class="list"><li><a href="https://proto2xxxxxx.prototypes.example/">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Created on March 7, 2026</time><a class="button" href="${SPACE}/prototypes/proto2xxxxxx/deletion" aria-label="Delete Pricing">Delete</a></li><li><a href="https://proto1xxxxxx.prototypes.example/">Hero &amp; &lt;more&gt;</a><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time><a class="button" href="${SPACE}/prototypes/proto1xxxxxx/deletion" aria-label="Delete Hero &amp; &lt;more&gt;">Delete</a></li></ul></section>${ADD.en}`,
     );
     expect(english.body).not.toContain("This space has no prototype yet.");
     expect(french.body).toContain(
-      '<a href="https://proto2xxxxxx.prototypes.example/">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Créé le 7 mars 2026</time>',
+      `<a href="https://proto2xxxxxx.prototypes.example/">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Créé le 7 mars 2026</time><a class="button" href="${SPACE}/prototypes/proto2xxxxxx/deletion" aria-label="Supprimer Pricing">Supprimer</a></li>`,
     );
   });
 
@@ -660,6 +662,128 @@ describe("the page of a space", () => {
     expect(asked.status).toBe(400);
     expect(asked.body).toBe("");
     expect(after.body).toContain("This space has no prototype yet.");
+  });
+});
+
+const DELETION = `${SPACE}/prototypes/proto1xxxxxx/deletion`;
+
+describe("the deletion of a prototype", () => {
+  // A setup where the space has two prototypes, Hero & <more> at DELETION
+  // and Pricing, and is shared with the outsider.
+  async function withPrototypes() {
+    const made = await withSpace();
+    await made.add("Hero & <more>");
+    await made.add("Pricing");
+    await made.share();
+    return made;
+  }
+
+  test("is asked of the owner of the space first, with what goes and the way back", async () => {
+    const { ask } = await withPrototypes();
+
+    const english = await ask(DELETION, { as: owner });
+    const french = await ask(DELETION, { as: owner, ...FRENCH });
+    const after = await ask(SPACE, { as: owner });
+
+    expect(english.status).toBe(200);
+    expect(english.body).toContain(
+      "<title>Delete Hero &amp; &lt;more&gt;? · draftbox</title>",
+    );
+    expect(english.body).toContain(
+      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><h1>Delete Hero &amp; &lt;more&gt;?</h1><p>Its versions and its files are deleted, and https://proto1xxxxxx.prototypes.example/ stops answering, for you and for everyone it is shared with.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Delete the prototype</button><a class="button" href="${SPACE}">Cancel</a></form></main>`,
+    );
+    expect(english.body).toContain(
+      `<input type="hidden" name="return" value="${DELETION}"/>`,
+    );
+    expect(french.body).toContain(
+      "<title>Supprimer Hero &amp; &lt;more&gt; ? · draftbox</title>",
+    );
+    expect(french.body).toContain(
+      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><h1>Supprimer Hero &amp; &lt;more&gt; ?</h1><p>Ses versions et ses fichiers sont supprimés, et https://proto1xxxxxx.prototypes.example/ ne répond plus, pour vous comme pour les personnes avec qui il est partagé.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Supprimer le prototype</button><a class="button" href="${SPACE}">Annuler</a></form></main>`,
+    );
+    // Asking deletes nothing.
+    expect(after.body).toContain("Hero &amp; &lt;more&gt;</a>");
+  });
+
+  test("takes the prototype out of the space for good, and leaves the others", async () => {
+    const { ask } = await withPrototypes();
+
+    const deleted = await ask(DELETION, { method: "POST", as: owner });
+    const after = await ask(SPACE, { as: owner });
+    const again = await ask(DELETION, { as: owner });
+    const twice = await ask(DELETION, { method: "POST", as: owner });
+
+    expect(deleted.status).toBe(303);
+    expect(deleted.headers).toMatchObject({ location: SPACE });
+    expect(deleted.body).toBe("");
+    expect(after.body).not.toContain("Hero");
+    expect(after.body).toContain(
+      '<a href="https://proto2xxxxxx.prototypes.example/">Pricing</a>',
+    );
+    expect(again.status).toBe(404);
+    expect(twice.status).toBe(404);
+  });
+
+  test("is not found by anyone but the owner, who deletes nothing, nor at an address that names no prototype of the space", async () => {
+    const { ask } = await withPrototypes();
+    await ask("/spaces", { method: "POST", as: owner, form: { name: "Two" } });
+    const elsewhere = "/spaces/space2xxxxxx/prototypes/proto1xxxxxx/deletion";
+
+    const answers = [
+      await ask(DELETION, { as: outsider }),
+      await ask(DELETION, { method: "POST", as: outsider }),
+      await ask(elsewhere, { as: owner }),
+      await ask(elsewhere, { method: "POST", as: owner }),
+      await ask(`${SPACE}/prototypes/proto9xxxxxx/deletion`, { as: owner }),
+      await ask(`${SPACE}/prototypes/Hero/deletion`, { as: owner }),
+      await ask(`${SPACE}/prototypes/Hero/deletion`, {
+        method: "POST",
+        as: owner,
+      }),
+      await ask("/spaces/Clients/prototypes/proto1xxxxxx/deletion", {
+        as: owner,
+      }),
+      await ask("/spaces/Clients/prototypes/proto1xxxxxx/deletion", {
+        method: "POST",
+        as: owner,
+      }),
+    ];
+    const after = await ask(SPACE, { as: owner });
+
+    for (const answer of answers) {
+      expect(answer.status).toBe(404);
+      expect(answer.body).toContain("<h1>Page not found</h1>");
+    }
+    expect(after.body).toContain("Hero &amp; &lt;more&gt;</a>");
+  });
+
+  test("sends who is not signed in to sign in and come back to the question, and deletes nothing for them", async () => {
+    const { ask } = await withPrototypes();
+    const back = `/sign-in?return=${encodeURIComponent(DELETION)}`;
+
+    const read = await ask(DELETION);
+    const sent = await ask(DELETION, { method: "POST" });
+    const after = await ask(SPACE, { as: owner });
+
+    expect(read.status).toBe(303);
+    expect(read.headers).toMatchObject({ location: back });
+    expect(sent.status).toBe(303);
+    expect(sent.headers).toMatchObject({ location: back });
+    expect(after.body).toContain("Hero &amp; &lt;more&gt;</a>");
+  });
+
+  test("is not found when the prototype is gone by the time it is deleted", async () => {
+    const { ask, add } = await withSpace({
+      deletePrototype: {
+        execute: async () => ({ ok: false, error: "prototype-not-found" }),
+      },
+    });
+    await add("Hero");
+
+    const gone = await ask(DELETION, { method: "POST", as: owner });
+
+    expect(gone.status).toBe(404);
+    expect(gone.body).toContain("<h1>Page not found</h1>");
   });
 });
 

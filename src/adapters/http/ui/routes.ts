@@ -1,5 +1,6 @@
 // The addresses of the pages, and of what they send their forms to. A page
 // links to nothing that is not spelled here.
+import type { PrototypeId } from "../../../domain/prototype.ts";
 import type { SpaceSlug } from "../../../domain/space.ts";
 
 export { SIGN_IN, signInFor } from "../sign-in-addresses.ts";
@@ -8,6 +9,7 @@ export const HOME = "/";
 export const SPACES = "/spaces";
 export const SPACE = "/spaces/:slug";
 export const SPACE_PROTOTYPES = "/spaces/:slug/prototypes";
+export const PROTOTYPE_DELETION = "/spaces/:slug/prototypes/:id/deletion";
 export const SPACE_ACCESS = "/spaces/:slug/access";
 export const SPACE_ACCESS_REMOVAL = "/spaces/:slug/access/removal";
 export const SPACE_SETTINGS = "/spaces/:slug/settings";
@@ -28,6 +30,15 @@ export function spacePath(slug: SpaceSlug): string {
 // Where the form that adds a prototype to a space is sent.
 export function spacePrototypesPath(slug: SpaceSlug): string {
   return `/spaces/${slug}/prototypes`;
+}
+
+// Where the page that asks whether to delete a prototype of a space is,
+// and where its form is sent.
+export function prototypeDeletionPath(
+  slug: SpaceSlug,
+  id: PrototypeId,
+): string {
+  return `/spaces/${slug}/prototypes/${id}/deletion`;
 }
 
 // Where the page of who was let into a space is, and where the form that
