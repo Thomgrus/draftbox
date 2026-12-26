@@ -153,6 +153,33 @@ for (const colorScheme of ["light", "dark"] as const) {
           "Customers",
         );
         await expectAccessible(page);
+
+        // The page that asks before the space is deleted, which leaves the
+        // owner one space fewer for the next walks.
+        await page
+          .getByRole("link", {
+            name: /^(Delete the space|Supprimer l’espace)$/,
+          })
+          .click();
+
+        await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}\/deletion$/);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          /^(Delete the space Customers\?|Supprimer l’espace Customers \?)$/,
+        );
+        await expectAccessible(page);
+        // A walk that failed may have left a space of the same name: this
+        // one is told by its address.
+        const deleted = new URL(page.url()).pathname.replace(/\/deletion$/, "");
+
+        await page
+          .getByRole("button", {
+            name: /^(Delete the space|Supprimer l’espace)$/,
+          })
+          .click();
+
+        await expect(page).toHaveURL(`${APP}/`);
+        await expect(page.locator(`a[href="${deleted}"]`)).toHaveCount(0);
+        await expectAccessible(page);
         // A form that is refused is told of at the address it was sent to,
         // for the status of its answer, and nothing else is.
         const refused =
