@@ -68,6 +68,29 @@ const Metrics = z.object({
   ),
 });
 
+const Logs = z.object({
+  resourceLogs: z.array(
+    z.object({
+      resource: Resource,
+      scopeLogs: z.array(
+        z.object({
+          scope: Scope,
+          logRecords: z.array(
+            z.object({
+              severityNumber: z.number(),
+              severityText: z.string(),
+              body: z.object({ stringValue: z.string() }),
+              attributes: Attributes,
+              traceId: z.string().optional(),
+              spanId: z.string().optional(),
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
+});
+
 // Takes what OpenTelemetry sends over OTLP/HTTP in JSON, until the test
 // ends, and answers that it took it.
 export async function otlpReceiver() {
@@ -137,6 +160,21 @@ export async function otlpReceiver() {
             attributes,
           }));
         }),
+    // Each record of log, its message as its body, with the service that
+    // sent it and the instrumentation that made it.
+    logs: () =>
+      at("/v1/logs")
+        .flatMap((body) => Logs.parse(body).resourceLogs)
+        .flatMap(({ resource, scopeLogs }) =>
+          scopeLogs.flatMap(({ scope, logRecords }) =>
+            logRecords.map(({ body, ...record }) => ({
+              service: resource.attributes["service.name"],
+              scope: scope.name,
+              body: body.stringValue,
+              ...record,
+            })),
+          ),
+        ),
   };
 }
 
@@ -146,3 +184,18 @@ export const sendingTo = (receiver: { readonly endpoint: string }) => ({
   OTEL_EXPORTER_OTLP_ENDPOINT: receiver.endpoint,
   OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
 });
+
+// How long the application or the sweep waits for its telemetry to be sent
+// before it ends, in milliseconds, and what a test allows on top of it for
+// the rest of its end on a busy machine.
+export const PATIENCE = 5_000;
+export const MARGIN = 4_000;
+
+// What has OpenTelemetry wait a minute for each sending, retries included,
+// unless the process ends first: far longer than a test.
+export const UNANSWERED_FOR_A_MINUTE = {
+  OTEL_EXPORTER_OTLP_TIMEOUT: "60000",
+  OTEL_BSP_EXPORT_TIMEOUT: "60000",
+  OTEL_BLRP_EXPORT_TIMEOUT: "60000",
+  OTEL_METRIC_EXPORT_TIMEOUT: "60000",
+};

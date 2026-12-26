@@ -1,7 +1,9 @@
 import { openLogger } from "../adapters/log/logger.ts";
 import { DEFAULT_LOG_LEVEL, parseLogLevel } from "../adapters/log/settings.ts";
+import { end, exit } from "../adapters/node/exit.ts";
 import { parseListenSettings } from "../adapters/node/settings.ts";
 import { parseTelemetrySettings } from "../adapters/telemetry/settings.ts";
+import type { Result } from "../domain/result.ts";
 import { run } from "./assembly.ts";
 import { parseConfig, parseDrain } from "./config.ts";
 
@@ -17,7 +19,7 @@ const log = openLogger(level.ok ? level.value : DEFAULT_LOG_LEVEL);
 // rejection that nothing handles as such an exception.
 process.on("uncaughtException", (error) => {
   log.fatal({ err: error }, "draftbox fails");
-  process.exit(1);
+  void exit(1);
 });
 
 function report(error: unknown): void {
@@ -26,35 +28,45 @@ function report(error: unknown): void {
 
 // Ends the process with what stops it from starting, which .env.example
 // tells how to set right.
-function refuse(error: unknown): never {
+function refuse(error: unknown): Promise<never> {
   log.fatal({ err: error }, "draftbox cannot start");
-  process.exit(1);
+  return exit(1);
 }
 
-if (!level.ok) refuse(level.error);
-const config = parseConfig(process.env);
-if (!config.ok) refuse(config.error);
-const settings = parseListenSettings(process.env);
-if (!settings.ok) refuse(settings.error);
-const drain = parseDrain(process.env);
-if (!drain.ok) refuse(drain.error);
-const telemetry = parseTelemetrySettings(process.env, process.argv[1]);
-if (!telemetry.ok) refuse(telemetry.error);
+// What a setting holds, unless it stops the process from starting.
+async function accepted<T>(setting: Result<T, string>): Promise<T> {
+  return setting.ok ? setting.value : refuse(setting.error);
+}
 
-const application = await run(config.value, settings.value, {
-  drain: drain.value,
+await accepted(level);
+const config = await accepted(parseConfig(process.env));
+const settings = await accepted(parseListenSettings(process.env));
+const drain = await accepted(parseDrain(process.env));
+const telemetry = await accepted(
+  parseTelemetrySettings(process.env, process.argv[1]),
+);
+
+// Loaded only when telemetry is sent, as the preload loads OpenTelemetry.
+const routed =
+  telemetry === undefined
+    ? undefined
+    : (await import("../adapters/telemetry/route.ts")).nameRoute;
+
+const application = await run(config, settings, {
+  drain,
   grace: GRACE,
   report,
+  routed,
 }).catch(refuse);
 // Before it says that it answers: a signal that comes first would end the
 // process at once. The same signal sent again ends the process at once,
 // for a stop that takes too long.
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
-    application.stop().catch((error: unknown) => {
+    application.stop().then(end, (error: unknown) => {
       log.fatal({ err: error }, "draftbox cannot stop");
-      process.exit(1);
+      return exit(1);
     });
   });
 }
-log.info({ origin: config.value.origin }, "draftbox answers");
+log.info({ origin: config.origin }, "draftbox answers");

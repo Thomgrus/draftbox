@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { type Routed, telling } from "./routed.ts";
 import { applicationHeaders } from "./secure-headers.ts";
 
 // By the names Kubernetes gives the probes of its own servers.
@@ -16,8 +17,10 @@ const HEADERS = { "cache-control": "no-store" };
 export function probes(deps: {
   // Never rejects.
   readonly ready: () => Promise<boolean>;
+  readonly routed?: Routed | undefined;
 }): (request: Request) => Promise<Response> {
   const app = new Hono();
+  app.use(telling(deps.routed));
 
   app.use(applicationHeaders());
   // Asks nothing else: an orchestrator restarts an instance that says no,

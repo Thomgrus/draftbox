@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
+import type { Routed } from "../adapters/http/routed.ts";
 import { readAssets } from "../adapters/node/assets.ts";
 import { listen } from "../adapters/node/server.ts";
 import type { ListenSettings } from "../adapters/node/settings.ts";
@@ -37,6 +38,8 @@ export async function assemble(
   config: Config,
   // Told of what goes wrong once the application answers. Never throws.
   report: (error: unknown) => void,
+  // Told the route of each request, for its telemetry.
+  routed?: Routed,
 ): Promise<{
   readonly answer: (request: Request) => Promise<Response>;
   // From then on, the application says that it cannot serve, so that what
@@ -81,6 +84,7 @@ export async function assemble(
       assets,
       report,
       ready,
+      routed,
     }),
     withdraw() {
       withdrawn = true;
@@ -122,6 +126,7 @@ export async function run(
     // in milliseconds.
     readonly grace: number;
     readonly report: (error: unknown) => void;
+    readonly routed?: Routed | undefined;
   },
 ): Promise<{
   // Says that it cannot serve, takes no more request once the drain is
@@ -129,7 +134,7 @@ export async function run(
   // Asked again, waits for the same end.
   readonly stop: () => Promise<void>;
 }> {
-  const application = await assemble(config, options.report);
+  const application = await assemble(config, options.report, options.routed);
   const server = await listen(application.answer, settings, options).catch(
     async (error: unknown) => {
       // What stopped it from listening is what fails, whatever closing

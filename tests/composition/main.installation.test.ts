@@ -3,13 +3,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { type IncomingMessage, request } from "node:http";
-import { connect } from "node:net";
+import { connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import {
   afterAll,
   beforeAll,
   describe,
   expect,
+  inject,
   onTestFinished,
   test,
 } from "vitest";
@@ -23,9 +24,19 @@ import {
   PRELOAD,
   PROTOTYPES,
   recordsOf,
+  relay,
   UNHANDLED,
 } from "./installation.ts";
-import { otlpReceiver, sendingTo } from "./otlp-receiver.ts";
+import {
+  MARGIN,
+  otlpReceiver,
+  PATIENCE,
+  sendingTo,
+  UNANSWERED_FOR_A_MINUTE,
+} from "./otlp-receiver.ts";
+
+// The kind of a span that answers a request, as OTLP numbers it.
+const SERVER = 2;
 
 let world: Awaited<ReturnType<typeof startProvider>>;
 let directory: string;
@@ -259,7 +270,7 @@ describe("main", () => {
 });
 
 describe("main, with telemetry", () => {
-  test("sends a trace of each request it answers, with its queries and none of their values nor who sent it, and its metrics, once it stops", async () => {
+  test("sends a trace of each request it answers, by its route, with its queries and none of their values nor who sent it, and its metrics, once it stops", async () => {
     const receiver = await otlpReceiver();
     const { child, said, ended, answers, ask } = await run(sendingTo(receiver));
     // A session that the application looks for, by what it stores of it.
@@ -279,18 +290,22 @@ describe("main, with telemetry", () => {
     );
     // What a form of a prototype sends, at the address of a prototype.
     const filled = await ask(
-      "/contact.html?email=visitor%40example.org&name=Visitor+of+a+prototype",
+      "/visitor-of-a-prototype/contact.html?email=visitor%40example.org&name=Visitor+of+a+prototype",
       { host: `landing.${PROTOTYPES}` },
     );
+    const page = await ask("/spaces/landing");
+    const listed = await ask("/api/spaces/landing/prototypes");
+    const nowhere = await ask("/nowhere-of-a-visitor");
     child.kill("SIGTERM");
 
-    expect([session, callback]).toEqual([401, 400]);
-    expect(filled).toBeDefined();
+    expect([session, callback, filled, page, listed, nowhere]).toEqual([
+      401, 400, 404, 404, 401, 404,
+    ]);
     expect(await ended).toEqual({ code: 0, signal: null });
     expect(said.error).toBe("");
     const spans = receiver.spans();
     const answered = spans.find(
-      (span) => span.attributes["url.path"] === "/api/session",
+      (span) => span.attributes["http.route"] === "/api/session",
     );
     expect(answered).toMatchObject({
       service: "draftbox",
@@ -307,15 +322,50 @@ describe("main, with telemetry", () => {
         }),
       }),
     );
-    for (const path of ["/sign-in/callback", "/contact.html"]) {
-      const served = spans.find((span) => span.attributes["url.path"] === path);
-      expect(served).toBeDefined();
-      expect(served?.attributes).not.toHaveProperty("url.query");
+    // A request that no route answers is named by its method alone.
+    const served = spans.filter((span) => span.kind === SERVER);
+    expect(
+      served.map(({ name, attributes }) => [
+        name,
+        attributes["http.route"],
+        attributes["http.response.status_code"],
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["GET /api/session", "/api/session", 401],
+        ["GET /sign-in/callback", "/sign-in/callback", 400],
+        ["GET /*", "/*", 404],
+        ["GET /spaces/:slug", "/spaces/:slug", 404],
+        [
+          "GET /api/spaces/:slug/prototypes",
+          "/api/spaces/:slug/prototypes",
+          401,
+        ],
+        ["GET", undefined, 404],
+      ]),
+    );
+    expect(served).toHaveLength(6);
+    for (const span of served) {
+      expect(span.attributes).not.toHaveProperty("url.path");
+      expect(span.attributes).not.toHaveProperty("url.query");
     }
-    expect(receiver.metrics()).toContainEqual({
-      service: "draftbox",
-      name: "http.server.request.duration",
-    });
+    expect(
+      new Set(
+        receiver
+          .points()
+          .filter((point) => point.name === "http.server.request.duration")
+          .map((point) => point.attributes["http.route"]),
+      ),
+    ).toEqual(
+      new Set([
+        "/*",
+        "/api/session",
+        "/api/spaces/:slug/prototypes",
+        "/sign-in/callback",
+        "/spaces/:slug",
+        undefined,
+      ]),
+    );
     for (const secret of [
       token,
       stored,
@@ -326,6 +376,8 @@ describe("main, with telemetry", () => {
       "visitor%40example.org",
       "visitor@example.org",
       "Visitor+of+a+prototype",
+      "visitor-of-a-prototype",
+      "nowhere-of-a-visitor",
       PROTOTYPES,
     ]) {
       expect(receiver.text()).not.toContain(secret);
@@ -348,7 +400,215 @@ describe("main, with telemetry", () => {
     ).not.toContain("db.client.connection.pool.name");
   });
 
-  test("loads nothing of OpenTelemetry unless told where to send, and writes JSON lines alone when it cannot send", async () => {
+  test("sends each record it writes, with the trace of the request it is written for, and nothing of who sent that request", async () => {
+    const receiver = await otlpReceiver();
+    const database = await relay(new URL(inject("databaseUrl")));
+    const { child, said, ended, answers, ask } = await run({
+      ...sendingTo(receiver),
+      DATABASE_URL: database.url,
+    });
+    const token = randomBytes(32).toString("base64url");
+    await answers();
+
+    database.close();
+    const status = await ask(
+      "/spaces/space-of-a-visitor?email=visitor%40example.org",
+      {
+        cookie: `__Host-session=${token}`,
+        forwarded: "for=198.51.100.9;proto=https",
+        "x-forwarded-for": "203.0.113.7",
+        "user-agent": "Mozilla/5.0 (visitor-of-the-application)",
+      },
+    );
+    child.kill("SIGTERM");
+
+    expect(status).toBe(500);
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(said.error).toBe("");
+    const served = receiver.spans().filter((span) => span.kind === SERVER);
+    expect(served).toMatchObject([{ name: "GET /spaces/:slug" }]);
+    const [{ traceId = "", spanId = "" } = {}] = served;
+    expect(recordsOf(said.out)).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        msg: "draftbox reports an error",
+        trace_id: traceId,
+        span_id: spanId,
+        trace_flags: "01",
+        err: expect.objectContaining({ type: "QueryFailure" }),
+      }),
+    );
+    expect(receiver.logs()).toContainEqual(
+      expect.objectContaining({
+        service: "draftbox",
+        scope: "@opentelemetry/instrumentation-pino",
+        severityNumber: 17,
+        severityText: "error",
+        body: "draftbox reports an error",
+        traceId,
+        spanId,
+        attributes: expect.objectContaining({
+          "exception.type": "QueryFailure",
+        }),
+      }),
+    );
+    expect(receiver.logs()).toContainEqual(
+      expect.objectContaining({
+        severityNumber: 9,
+        severityText: "info",
+        body: "draftbox answers",
+        attributes: { origin: APP },
+      }),
+    );
+    for (const secret of [
+      token,
+      "198.51.100.9",
+      "203.0.113.7",
+      "visitor-of-the-application",
+      "visitor%40example.org",
+      "visitor@example.org",
+      "space-of-a-visitor",
+    ]) {
+      expect(receiver.text()).not.toContain(secret);
+      expect(said.out).not.toContain(secret);
+    }
+  });
+
+  test("writes what OpenTelemetry tells of itself as JSON lines alone, once for each failure to send, when it cannot send", async () => {
+    const nowhere = `http://127.0.0.1:${await freePort()}`;
+    const { child, said, ended, answers, ask } = await run({
+      ...sendingTo({ endpoint: nowhere }),
+      // It sends at once, and gives up soon.
+      OTEL_BLRP_SCHEDULE_DELAY: "100",
+      OTEL_BSP_SCHEDULE_DELAY: "100",
+      OTEL_EXPORTER_OTLP_TIMEOUT: "500",
+    });
+    const written = () => said.out.split("\n").length;
+    const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    await answers();
+
+    await ask("/api/session");
+    await pause(1_500);
+    const soon = written();
+    await pause(3_000);
+    const later = written();
+    child.kill("SIGTERM");
+
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(said.error).toBe("");
+    // Its record that it answers and, of what it failed to send, at least
+    // that record and the span of the request.
+    expect(soon).toBeGreaterThanOrEqual(3);
+    expect(later).toBe(soon);
+    const records = recordsOf(said.out);
+    const answered = expect.objectContaining({ msg: "draftbox answers" });
+    expect(records).toContainEqual(answered);
+    const told = records.filter((record) => !answered.asymmetricMatch(record));
+    expect(told).toContainEqual(
+      expect.objectContaining({ msg: expect.stringContaining("ECONNREFUSED") }),
+    );
+    for (const record of told) {
+      expect(record).toMatchObject({ level: "error", args: [] });
+    }
+  });
+
+  test("writes what OpenTelemetry tells of itself at the level OTEL_LOG_LEVEL says, as JSON lines alone, and sends none of it", async () => {
+    const receiver = await otlpReceiver();
+    const { child, said, ended, answers } = await run({
+      ...sendingTo(receiver),
+      OTEL_LOG_LEVEL: "debug",
+    });
+    await answers();
+
+    child.kill("SIGTERM");
+
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(said.error).toBe("");
+    expect(recordsOf(said.out)).toContainEqual(
+      expect.objectContaining({ level: "debug", args: expect.any(Array) }),
+    );
+    expect(receiver.logs().map((record) => record.body)).toEqual([
+      "draftbox answers",
+    ]);
+  });
+
+  test("sends what it holds before it ends on what is thrown and caught nowhere", async () => {
+    const receiver = await otlpReceiver();
+    const { child, said, ended, answers } = await run({
+      ...sendingTo(receiver),
+      NODE_OPTIONS: `--import=${UNHANDLED}`,
+    });
+    await answers();
+
+    child.kill("SIGUSR2");
+
+    expect(await ended).toEqual({ code: 1, signal: null });
+    expect(said.error).toBe("");
+    expect(recordsOf(said.out)).toMatchObject([
+      { msg: "draftbox answers" },
+      { level: "fatal", msg: "draftbox fails" },
+    ]);
+    expect(receiver.logs()).toContainEqual(
+      expect.objectContaining({ severityNumber: 21, body: "draftbox fails" }),
+    );
+    expect(receiver.metrics()).not.toEqual([]);
+  });
+
+  test("sends what it holds before it ends on what stops it from starting", async () => {
+    const receiver = await otlpReceiver();
+    const nowhere = `https://127.0.0.1:${await freePort()}`;
+    const { said, ended } = await run({
+      ...sendingTo(receiver),
+      DRAFTBOX_OIDC_ISSUER: nowhere,
+    });
+
+    expect(await ended).toEqual({ code: 1, signal: null });
+    expect(said.error).toBe("");
+    expect(recordsOf(said.out)).toMatchObject([
+      { level: "fatal", msg: "draftbox cannot start" },
+    ]);
+    expect(receiver.logs()).toContainEqual(
+      expect.objectContaining({
+        severityNumber: 21,
+        body: "draftbox cannot start",
+      }),
+    );
+    expect(receiver.spans()).toContainEqual(
+      expect.objectContaining({
+        scope: "@opentelemetry/instrumentation-undici",
+        status: expect.objectContaining({ code: 2 }),
+      }),
+    );
+  });
+
+  test("stops within its patience when the collector takes what it sends and never answers", async () => {
+    const held = new Set<Socket>();
+    const collector = createServer((socket) => void held.add(socket));
+    collector.listen(0, "127.0.0.1");
+    await once(collector, "listening");
+    onTestFinished(() => {
+      for (const socket of held) socket.destroy();
+      collector.close();
+    });
+    const address = collector.address();
+    if (address === null || typeof address === "string") throw new Error();
+    const { child, said, ended, answers, ask } = await run({
+      ...sendingTo({ endpoint: `http://127.0.0.1:${address.port}` }),
+      ...UNANSWERED_FOR_A_MINUTE,
+    });
+    await answers();
+    await ask("/api/session");
+
+    const stopping = performance.now();
+    child.kill("SIGTERM");
+
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(performance.now() - stopping).toBeLessThan(PATIENCE + MARGIN);
+    expect(held.size).toBeGreaterThan(0);
+    expect(said.error).toBe("");
+  });
+
+  test("loads nothing of OpenTelemetry unless told where to send", async () => {
     // What it loaded of OpenTelemetry and what it wrote, once it stopped.
     async function stopped(different: Record<string, string>) {
       const loaded = join(directory, `${randomBytes(8).toString("hex")}.txt`);
@@ -369,9 +629,8 @@ describe("main, with telemetry", () => {
       };
     }
 
-    const nowhere = `http://127.0.0.1:${await freePort()}`;
     const receiver = await otlpReceiver();
-    const told = await stopped(sendingTo({ endpoint: nowhere }));
+    const told = await stopped(sendingTo(await otlpReceiver()));
     const untold = await stopped({
       OTEL_SERVICE_NAME: "elsewhere",
       OTEL_TRACES_EXPORTER: "console",
@@ -394,6 +653,7 @@ describe("main, with telemetry", () => {
       ...sendingTo(everything),
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `${traces.endpoint}/v1/traces`,
       OTEL_METRICS_EXPORTER: "none",
+      OTEL_LOGS_EXPORTER: "none",
     });
     await answers();
 
@@ -403,7 +663,7 @@ describe("main, with telemetry", () => {
     expect(await ended).toEqual({ code: 0, signal: null });
     expect(traces.spans()).toContainEqual(
       expect.objectContaining({
-        attributes: expect.objectContaining({ "url.path": "/api/session" }),
+        attributes: expect.objectContaining({ "http.route": "/api/session" }),
       }),
     );
     expect(traces.metrics()).toEqual([]);
@@ -441,7 +701,7 @@ describe("main, with telemetry", () => {
     expect(await ended).toEqual({ code: 0, signal: null });
     const spans = receiver.spans();
     const served = (path: string) =>
-      spans.find((span) => span.attributes["url.path"] === path);
+      spans.find((span) => span.attributes["http.route"] === path);
     return {
       spans,
       first: served("/sign-in"),

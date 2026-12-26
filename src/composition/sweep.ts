@@ -1,5 +1,6 @@
 import { openLogger } from "../adapters/log/logger.ts";
 import { DEFAULT_LOG_LEVEL, parseLogLevel } from "../adapters/log/settings.ts";
+import { end, exit } from "../adapters/node/exit.ts";
 import { parseTelemetrySettings } from "../adapters/telemetry/settings.ts";
 import { sweepOnce } from "./assembly.ts";
 import { parseSweepConfig } from "./config.ts";
@@ -15,7 +16,7 @@ const log = openLogger(level.ok ? level.value : DEFAULT_LOG_LEVEL);
 // rejection that nothing handles as such an exception.
 process.on("uncaughtException", (error) => {
   log.fatal({ err: error }, "draftbox fails");
-  process.exit(1);
+  void exit(1);
 });
 
 function fail(error: unknown): void {
@@ -48,3 +49,4 @@ if (!level.ok) {
     fail(error);
   }
 }
+await end();
