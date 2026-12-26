@@ -5,7 +5,7 @@
   "packageManager": "pnpm@12.29.0",
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@commitlint/types": "21.3.0",
@@ -23,8 +23,8 @@
     "drizzle-kit": "0.31.11",
     "embedded-postgres": "17.12.0-beta.19",
     "fast-check": "5.0.1",
-    "knip": "6.57.0",
-    "oidc-provider": "9.16.2",
+    "knip": "6.58.0",
+    "oidc-provider": "9.16.3",
     "selfsigned": "5.5.0",
     "typescript": "7.1.2",
     "vitest": "5.1.2"
@@ -43,7 +43,7 @@
     "aws4fetch": "1.0.20",
     "drizzle-orm": "0.45.4",
     "fast-xml-parser": "5.12.2",
-    "hono": "5.0.3",
+    "hono": "5.0.5",
     "import-in-the-middle": "3.7.2",
     "openid-client": "6.9.1",
     "pg": "8.23.1",
