@@ -92,6 +92,25 @@ describe("openPostgres", () => {
     }
   });
 
+  test("fails a repository that asks for a transaction, when the database does not answer, as a failure of the connection", async () => {
+    const port = await freePort();
+    const nowhere = `postgres://postgres:postgres@127.0.0.1:${port}/postgres`;
+    const { store } = open(unwrap(parseDatabaseUrl(nowhere))).postgres;
+
+    const error = await store.prototypes
+      .delete(hero.id, () => new Date())
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ConnectionFailure);
+    expect(error).toMatchObject({
+      message: `connect ECONNREFUSED 127.0.0.1:${port}`,
+      code: "ECONNREFUSED",
+      syscall: "connect",
+      address: "127.0.0.1",
+      port,
+    });
+  });
+
   test("gives up on a database that takes too long to answer", async () => {
     const silent = createServer(() => {});
     silent.listen(0, "127.0.0.1");

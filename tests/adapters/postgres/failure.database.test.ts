@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { connect } from "node:net";
 import { inspect } from "node:util";
 import { sql } from "drizzle-orm";
 import { Pool } from "pg";
@@ -6,6 +8,7 @@ import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import {
   ConnectionFailure,
   PostgresRefusal,
+  pgFailure,
   QueryFailure,
   withoutValues,
 } from "../../../src/adapters/postgres/failure.ts";
@@ -155,6 +158,23 @@ describe("withoutValues", () => {
     expect(whole(clean)).not.toContain(EMAIL);
   });
 
+  test("keeps none of a value that pg spells in its own message, as it fails to send it", async () => {
+    // pg asks a value how to send it, and fails on one that answers itself,
+    // with the value as it spells itself.
+    const itself = { toPostgres: () => itself, toString: () => EMAIL };
+    const error = await thrown(database.execute(sql`select ${itself}`));
+
+    const clean = withoutValues(error);
+
+    expect(whole(error)).toContain(EMAIL);
+    expect(clean).toBeInstanceOf(QueryFailure);
+    expect(clean).toMatchObject({
+      query: "select $1",
+      cause: { message: "", code: undefined, syscall: undefined },
+    });
+    expect(whole(clean)).not.toContain(EMAIL);
+  });
+
   test.each([
     ["an error", new Error("other")],
     ["what is no error", "other"],
@@ -168,5 +188,70 @@ describe("withoutValues", () => {
     first.cause = second;
 
     expect(withoutValues(first)).toBe(first);
+  });
+});
+
+describe("pgFailure", () => {
+  // What Node fails with when no address answers of a host that has one of
+  // each family, as localhost often has: the failure at each, and of the
+  // whole only the code of the first.
+  async function eachFamilyRefused() {
+    const port = await freePort();
+    const socket = connect(port, "127.0.0.1");
+    const [inFour] = await once(socket, "error");
+    // What the allow-list keeps nothing of.
+    inFour.kept = "secret-of-the-failure";
+    const inSix = Object.assign(
+      new Error(`connect ECONNREFUSED ::1:${port}`),
+      { errno: inFour.errno, code: "ECONNREFUSED", syscall: "connect" },
+      { address: "::1", port },
+    );
+    const aggregate = Object.assign(new AggregateError([inSix, inFour]), {
+      code: "ECONNREFUSED",
+    });
+    return { aggregate, port };
+  }
+
+  test("keeps what Node tells of the connection at each address of a host", async () => {
+    const { aggregate, port } = await eachFamilyRefused();
+
+    const failure = pgFailure(aggregate);
+
+    expect(failure).toBeInstanceOf(ConnectionFailure);
+    expect(failure).toMatchObject({
+      message: "",
+      code: "ECONNREFUSED",
+      address: undefined,
+      errors: [
+        {
+          message: `connect ECONNREFUSED ::1:${port}`,
+          code: "ECONNREFUSED",
+          syscall: "connect",
+          address: "::1",
+          port,
+        },
+        {
+          message: `connect ECONNREFUSED 127.0.0.1:${port}`,
+          code: "ECONNREFUSED",
+          syscall: "connect",
+          address: "127.0.0.1",
+          port,
+        },
+      ],
+    });
+    expect(Reflect.get(failure, "errors")).toEqual([
+      expect.any(ConnectionFailure),
+      expect.any(ConnectionFailure),
+    ]);
+    expect(whole(aggregate)).toContain("secret-of-the-failure");
+    expect(whole(failure)).not.toContain("secret-of-the-failure");
+  });
+
+  test("keeps the failure at no address of a connection that failed once", async () => {
+    const port = await freePort();
+    const socket = connect(port, "127.0.0.1");
+    const [refused] = await once(socket, "error");
+
+    expect(pgFailure(refused)).toMatchObject({ errors: undefined });
   });
 });
