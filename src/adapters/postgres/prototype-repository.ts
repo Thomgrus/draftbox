@@ -7,16 +7,9 @@ import {
 } from "../../domain/prototype.ts";
 import { parseSpaceSlug } from "../../domain/space.ts";
 import { type Database, LOCK_THEN_READ } from "./database.ts";
+import { removePrototypes } from "./prototype-removal.ts";
 import { stored } from "./row.ts";
-import {
-  deletedPrototypes,
-  prototypeSessions,
-  prototypes,
-  prototypeVersions,
-  prototypeViewers,
-  spaces,
-  versionFiles,
-} from "./schema.ts";
+import { deletedPrototypes, prototypes, spaces } from "./schema.ts";
 
 function prototypeOf(row: typeof prototypes.$inferSelect): Prototype {
   return {
@@ -35,11 +28,12 @@ export function postgresPrototypeRepository(
       return database.transaction(async (transaction) => {
         // The count is of rows that inserts add, which no lock on them can
         // hold still: the lock is on the space they go into.
-        await transaction
+        const [space] = await transaction
           .select()
           .from(spaces)
           .where(eq(spaces.slug, prototype.spaceId))
           .for("no key update");
+        if (space === undefined) return { ok: false, error: "space-not-found" };
         const held = await transaction.$count(
           prototypes,
           eq(prototypes.spaceSlug, prototype.spaceId),
@@ -92,21 +86,11 @@ export function postgresPrototypeRepository(
           .where(eq(prototypes.id, id))
           .for("update");
         if (held === undefined) return false;
-        const deletedAt = now();
-        await transaction
-          .delete(versionFiles)
-          .where(eq(versionFiles.prototypeId, id));
-        await transaction
-          .delete(prototypeVersions)
-          .where(eq(prototypeVersions.prototypeId, id));
-        await transaction
-          .delete(prototypeViewers)
-          .where(eq(prototypeViewers.prototypeId, id));
-        await transaction
-          .delete(prototypeSessions)
-          .where(eq(prototypeSessions.prototypeId, id));
-        await transaction.delete(prototypes).where(eq(prototypes.id, id));
-        await transaction.insert(deletedPrototypes).values({ id, deletedAt });
+        await removePrototypes(
+          transaction,
+          [stored(parsePrototypeId(id))],
+          now(),
+        );
         return true;
       }, LOCK_THEN_READ);
     },
