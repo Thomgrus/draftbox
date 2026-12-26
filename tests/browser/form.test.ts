@@ -6,7 +6,9 @@ import {
 } from "../../src/browser/form.ts";
 import { setup, VERSIONS } from "./owner-browser.ts";
 
+const ORIGIN = "https://draftbox.example";
 const PATH = "/spaces/space1xxxxxx/prototypes/proto1xxxxxx";
+const THERE = `${ORIGIN}${PATH}#publish`;
 const INDEX = "<h1>Hero</h1>";
 
 // A file as a browser gives it from a folder someone chose.
@@ -28,7 +30,8 @@ type Leaving = { preventDefault(): void };
 function pageOf(
   fetch: typeof globalThis.fetch,
   files: Chosen,
-  where: { readonly pathname?: string; readonly search?: string } = {},
+  // Where the page is, from the address of the application.
+  where = PATH,
 ) {
   const hidden = new Set(["send"]);
   const part = (name: string) => ({
@@ -91,8 +94,7 @@ function pageOf(
       body: "body",
     },
     location: {
-      pathname: where.pathname ?? PATH,
-      search: where.search ?? "",
+      href: `${ORIGIN}${where}`,
       replace: (address: string) => shown.went.push(`replace ${address}`),
       reload: () => shown.went.push("reload"),
     },
@@ -105,7 +107,6 @@ function pageOf(
       },
     },
     fetch,
-    wait: async () => {},
     versions: VERSIONS,
     path: PATH,
     anchor: "publish",
@@ -187,7 +188,7 @@ describe("the form that publishes a version", () => {
     // Endless once every content is sent, while the version is published.
     expect(shown.endless).toBe(1);
     expect(page.bar).toMatchObject({ max: 2, value: 2 });
-    expect(shown.went).toEqual([`replace ${PATH}#publish`, "reload"]);
+    expect(shown.went).toEqual([`replace ${THERE}`, "reload"]);
     expect(shown.warnings.size).toBe(0);
     // Nothing more to do while the page leaves.
     expect(page.folder.disabled).toBe(true);
@@ -207,21 +208,66 @@ describe("the form that publishes a version", () => {
     expect(asked).toHaveLength(before);
   });
 
-  test.each([
-    [{ pathname: `${PATH}/access` }],
-    [{ search: "?from=elsewhere" }],
-    [{ pathname: "/", search: PATH }],
-  ])(
-    "on a page that is not at its own address, %o, as when it answers a form: gets the page, and does not read again what would send the form again",
+  test.each([[`${PATH}#publish`], [`${PATH}#versions`]])(
+    "at its own address, whatever the fragment, %s: reads the page again",
     async (where) => {
       const { fetch } = await setup();
       const { page, shown } = pageOf(fetch, LANDING, where);
 
       await publishingForm(page).submit();
 
-      expect(shown.went).toEqual([`replace ${PATH}#publish`]);
+      expect(shown.went).toEqual([`replace ${THERE}`, "reload"]);
     },
   );
+
+  test.each([
+    [`${PATH}/access`],
+    [`${PATH}?from=elsewhere`],
+    [`${PATH}?`],
+    // The same page to the application, and another address to a browser.
+    [PATH.replace("proto1", "%70roto1")],
+    [`/${PATH}`],
+  ])(
+    "at any other address, %s, as when the page answers a form: gets the page, and does not read again what would send the form again",
+    async (where) => {
+      const { fetch } = await setup();
+      const { page, shown } = pageOf(fetch, LANDING, where);
+
+      await publishingForm(page).submit();
+
+      expect(shown.went).toEqual([`replace ${THERE}`]);
+    },
+  );
+
+  test("gets the page again when nothing is known of the publication, and says nothing of the version meanwhile", async () => {
+    const { fetch } = await setup((address) => {
+      if (address === VERSIONS) throw new TypeError("no answer");
+      return undefined;
+    });
+    const { page, shown } = pageOf(fetch, LANDING);
+
+    await publishingForm(page).submit();
+
+    expect(page.status.textContent).toBe("<data-unknown>");
+    expect(page.problem.textContent).toBe("");
+    expect(shown.went).toEqual([`replace ${THERE}`, "reload"]);
+    expect(page.folder.disabled).toBe(true);
+  });
+
+  test("says of the field that a file can no longer be read", async () => {
+    const { fetch } = await setup();
+    const changed = Object.assign(chosen("landing/index.html", INDEX), {
+      arrayBuffer: () => Promise.reject(new Error("NotReadableError")),
+    });
+    const { page, shown } = pageOf(fetch, [changed]);
+
+    await publishingForm(page).submit();
+
+    expect(page.problem.textContent).toBe("<data-unreadable>");
+    expect(shown.invalid).toBe("true");
+    expect(page.folder.disabled).toBe(false);
+    expect(shown.went).toEqual([]);
+  });
 
   test("shows a bar that has something to fill when nothing is to send", async () => {
     const { fetch } = await setup();
@@ -348,16 +394,12 @@ describe("the form that publishes a version", () => {
 
   test.each([
     ["the storage does not take the files", "memory:", "<data-unsent>"],
-    ["the application does not answer", VERSIONS, "<data-failed>"],
-    ["the application goes on removing files", "removing", "<data-busy>"],
+    ["the application does not answer", `${VERSIONS}/`, "<data-failed>"],
   ])(
     "says so when %s, without a word against the folder",
     async (_, silent, text) => {
       const { fetch } = await setup((address) => {
         if (address.startsWith(silent)) throw new TypeError("no answer");
-        if (silent === "removing" && address.endsWith("/prepare")) {
-          return Response.json({ code: "removal-under-way" }, { status: 503 });
-        }
         return undefined;
       });
       const { page, shown } = pageOf(fetch, LANDING);

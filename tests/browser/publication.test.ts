@@ -5,6 +5,7 @@ import { type Outcome, textOf } from "../../src/browser/publication.ts";
 import { LIMITS } from "../../src/domain/limits.ts";
 import { parseManifest } from "../../src/domain/version.ts";
 import {
+  type Api,
   type Asked,
   file,
   hashOf,
@@ -284,7 +285,7 @@ describe("what the application refuses", () => {
     ],
     ["no answer", () => Promise.reject(new TypeError("fetch failed"))],
   ])(
-    "fails on %s, at the first question or at the publication",
+    "fails on %s at the first question, and knows nothing of the publication on it there, asked three times",
     async (_, answer) => {
       const atFirst = await setup((address) =>
         address.endsWith("/prepare") ? answer() : undefined,
@@ -298,8 +299,15 @@ describe("what the application refuses", () => {
         await atLast.publish([INDEX]),
       ];
 
-      expect(outcomes).toEqual([{ kind: "failed" }, { kind: "failed" }]);
+      expect(outcomes).toEqual([{ kind: "failed" }, { kind: "unknown" }]);
       expect(atFirst.asked).toMatchObject([PREPARE]);
+      expect(atLast.asked).toMatchObject([
+        PREPARE,
+        UPLOAD,
+        PUBLISH,
+        PUBLISH,
+        PUBLISH,
+      ]);
       expect(await atLast.versions()).toEqual([]);
     },
   );
@@ -420,73 +428,73 @@ describe("what the storage answers", () => {
   });
 });
 
-describe("an application that is removing a content the version needs", () => {
-  const removing = () =>
-    Response.json({ code: "removal-under-way" }, { status: 503 });
-
-  test("is asked again a little later, and the version is published once it is done", async () => {
-    let left = 2;
-    const { publish, versions, asked, waited } = await setup((address) => {
-      if (!address.endsWith("/prepare") || left === 0) return undefined;
+describe("a publication whose answer is lost", () => {
+  // The application publishes, and its answer never comes, or comes as
+  // what stands before it writes it: so many times.
+  const losing = (times: number, lost: () => Response) => {
+    let left = times;
+    return async (address: string, init: RequestInit, api: Api) => {
+      if (address !== VERSIONS || left === 0) return undefined;
       left -= 1;
-      return removing();
-    });
+      await api(address, init);
+      return lost();
+    };
+  };
+  const dropped = () => {
+    throw new TypeError("Failed to fetch");
+  };
+  const garbled = () => new Response("<h1>Bad Gateway</h1>", { status: 502 });
+  const unnamed = () => Response.json({ status: 500 }, { status: 500 });
+
+  test.each([
+    ["never comes", dropped],
+    ["is no JSON", garbled],
+    ["names nothing the script knows", unnamed],
+  ])(
+    "is asked for again when it %s: the version is published once, and said to be",
+    async (_, lost) => {
+      const { publish, versions, asked } = await setup(losing(2, lost));
+
+      const outcome = await publish([INDEX]);
+
+      expect(outcome).toEqual({ kind: "published" });
+      expect(asked).toMatchObject([PREPARE, UPLOAD, PUBLISH, PUBLISH, PUBLISH]);
+      expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
+    },
+  );
+
+  test("is not asked for for ever: the third time, nothing is known of the publication, and nothing is said of the version, which is published", async () => {
+    const { publish, versions, asked } = await setup(losing(9, dropped));
 
     const outcome = await publish([INDEX]);
 
-    expect(outcome).toEqual({ kind: "published" });
-    expect(waited).toEqual([1000, 2000]);
-    expect(asked).toMatchObject([PREPARE, PREPARE, PREPARE, UPLOAD, PUBLISH]);
+    expect(outcome).toEqual({ kind: "unknown" });
+    expect(asked).toMatchObject([PREPARE, UPLOAD, PUBLISH, PUBLISH, PUBLISH]);
     expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
   });
 
-  test("is not asked for ever: five times, with a longer wait each time, then the publication ends as one to try again later", async () => {
-    const { publish, versions, asked, waited } = await setup((address) =>
-      address.endsWith("/prepare") ? removing() : undefined,
-    );
+  test.each([
+    ["found again", 1, { kind: "published" }],
+    ["lost for good", 9, { kind: "unknown" }],
+  ])(
+    "is never said to be cancelled, when cancelling is asked meanwhile: %s",
+    async (_, times, outcome) => {
+      const { publish, cancel, versions, told } = await setup(
+        losing(times, dropped),
+      );
+      told.push = (progress) => {
+        if (progress.phase === "publishing") cancel();
+        return 0;
+      };
 
-    const outcome = await publish([INDEX]);
-
-    expect(outcome).toEqual({ kind: "busy" });
-    expect(waited).toEqual([1000, 2000, 4000, 8000]);
-    expect(asked).toMatchObject([PREPARE, PREPARE, PREPARE, PREPARE, PREPARE]);
-    expect(await versions()).toEqual([]);
-  });
-
-  test("is asked again only when it says so with the status that goes with it", async () => {
-    const { publish, waited } = await setup((address) =>
-      address.endsWith("/prepare")
-        ? Response.json({ code: "removal-under-way" }, { status: 409 })
-        : undefined,
-    );
-    const other = await setup((address) =>
-      address.endsWith("/prepare")
-        ? Response.json({ code: "unavailable" }, { status: 503 })
-        : undefined,
-    );
-
-    expect(await publish([INDEX])).toEqual({ kind: "busy" });
-    expect(waited).toEqual([]);
-    expect(await other.publish([INDEX])).toEqual({ kind: "failed" });
-    expect(other.waited).toEqual([]);
-  });
-
-  test("is not waited for once the publication is cancelled", async () => {
-    const { publish, cancel, asked, waited } = await setup(
-      (address) => (address.endsWith("/prepare") ? removing() : undefined),
-      () => new Promise(() => {}),
-    );
-    const waiting = publish([INDEX]);
-    await expect.poll(() => waited).toEqual([1000]);
-    cancel();
-
-    expect(await waiting).toEqual({ kind: "cancelled" });
-    expect(asked).toMatchObject([PREPARE]);
-  });
+      expect(await publish([INDEX])).toEqual(outcome);
+      expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
+    },
+  );
 });
 
 describe("what cannot go on", () => {
-  test("a file that cannot be read fails the publication, which tells nothing of the files read after it has ended", async () => {
+  test("a file that cannot be read, as one that changed since it was chosen, ends the publication as such: nothing is asked, and nothing is told of the files read after it has ended", async () => {
     const { publish, asked, told } = await setup();
     const unreadable = Object.assign(new Blob(["gone"]), {
       arrayBuffer: () => Promise.reject(new Error("NotReadableError")),
@@ -500,19 +508,20 @@ describe("what cannot go on", () => {
     const before = [...told];
     await new Promise((resolve) => setTimeout(resolve, 20));
 
-    expect(outcome).toEqual({ kind: "failed" });
+    expect(outcome).toEqual({ kind: "unreadable" });
     expect(before).toEqual([{ phase: "reading", done: 0, total: 3 }]);
     expect(told).toEqual(before);
     expect(asked).toEqual([]);
   });
 
   test("an application that gives no answer fails it", async () => {
-    const { publish } = await setup((address) => {
-      if (address.startsWith(VERSIONS)) throw new TypeError("Failed to fetch");
+    const { publish, versions } = await setup((address) => {
+      if (address.endsWith("/prepare")) throw new TypeError("Failed to fetch");
       return undefined;
     });
 
     expect(await publish([INDEX])).toEqual({ kind: "failed" });
+    expect(await versions()).toEqual([]);
   });
 
   test("a path that cannot be told fails it, and does not reject", async () => {
@@ -677,8 +686,9 @@ describe("the text that tells of an outcome", () => {
     const outcomes: readonly Outcome[] = [
       { kind: "published" },
       { kind: "cancelled" },
+      { kind: "unreadable" },
       { kind: "unsent" },
-      { kind: "busy" },
+      { kind: "unknown" },
       { kind: "failed" },
       ...REFUSALS.map((why) => ({ kind: "refused", why }) as const),
     ];
@@ -686,8 +696,9 @@ describe("the text that tells of an outcome", () => {
     expect(outcomes.map(textOf)).toEqual([
       "published",
       "cancelled",
+      "unreadable",
       "unsent",
-      "busy",
+      "unknown",
       "failed",
       "too-many-files",
       "file-too-large",

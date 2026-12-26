@@ -8,6 +8,7 @@ import type {
   RevokeAccess,
 } from "../../application/ports/driving.ts";
 import type { Upload } from "../../application/ports/upload.ts";
+import type { ReadCode } from "../../browser/contract.ts";
 import type { AccessTarget } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
@@ -20,7 +21,12 @@ import { type Routed, telling } from "./routed.ts";
 import { mayChange } from "./same-origin.ts";
 import { applicationHeaders } from "./secure-headers.ts";
 import { signedIn, signOut } from "./session-cookie.ts";
-import { STATUS, type UseCaseError, type UseCases } from "./statuses.ts";
+import {
+  type ErrorOf,
+  STATUS,
+  type UseCaseError,
+  type UseCases,
+} from "./statuses.ts";
 
 // What the adapter refuses by itself, before any use case.
 type RequestError =
@@ -50,8 +56,18 @@ function done() {
   return new Response(null, { status: 204, headers: HEADERS });
 }
 
+// What preparing or publishing a version may be answered with.
+type VersionCode =
+  ErrorOf<UseCases["prepareVersion" | "publishVersion"]> | "unauthenticated";
+
+// The codes of an answer. The script of the page of a prototype tells
+// some of them apart: were one of those no longer a code that a version
+// is answered with, there would be no code at all, and nothing here
+// would compile.
+type Code = ReadCode extends VersionCode ? UseCaseError | RequestError : never;
+
 // In the format of RFC 9457, where code is a member of our own.
-function problem(status: number, code: UseCaseError | RequestError) {
+function problem(status: number, code: Code) {
   return answer(status, { status, code }, "application/problem+json");
 }
 

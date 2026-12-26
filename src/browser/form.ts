@@ -42,8 +42,7 @@ export type Page<Place> = {
     readonly body: Place;
   };
   readonly location: {
-    readonly pathname: string;
-    readonly search: string;
+    readonly href: string;
     replace(address: string): void;
     reload(): void;
   };
@@ -58,8 +57,6 @@ export type Page<Place> = {
     ): void;
   };
   readonly fetch: typeof fetch;
-  // Resolves that many milliseconds later.
-  readonly wait: (milliseconds: number) => Promise<unknown>;
   // The address of the versions of the prototype in the API, and the path
   // of its page.
   readonly versions: string;
@@ -138,12 +135,16 @@ export function publishingForm<Place>(page: Page<Place>) {
   // its fragment alone is the same page, which a browser does not get
   // again by itself: it is then read again, as it was got. Anywhere
   // else, the page answered a form, and reading it again would send the
-  // form again.
+  // form again. Both addresses are spelled as the browser spells them
+  // to tell whether it gets a page.
   function leave(): void {
-    const { location, path } = page;
-    const there = location.pathname + location.search === path;
-    location.replace(`${path}#${page.anchor}`);
-    if (there) location.reload();
+    const { location } = page;
+    const there = new URL(`${page.path}#${page.anchor}`, location.href);
+    const here = new URL(location.href);
+    location.replace(there.href);
+    there.hash = "";
+    here.hash = "";
+    if (there.href === here.href) location.reload();
   }
 
   const warn = (event: Leaving) => event.preventDefault();
@@ -166,19 +167,23 @@ export function publishingForm<Place>(page: Page<Place>) {
       versions: page.versions,
       signal: running.signal,
       tell: show,
-      wait: page.wait,
     });
     page.window.removeEventListener("beforeunload", warn);
-    if (outcome.kind === "published") {
-      // Still running: nothing is to be sent while the page leaves.
-      status.textContent = say("published");
+    if (outcome.kind === "published" || outcome.kind === "unknown") {
+      // Still running: nothing is to be sent while the page leaves. Of
+      // a publication nothing is known of, the list will tell.
+      status.textContent = say(outcome.kind);
       return leave();
     }
     running = undefined;
     busy(false);
     status.textContent = "";
-    if (outcome.kind === "refused") refuse(outcome.why);
-    else problem.textContent = say(textOf(outcome));
+    // What is wrong with the folder is said of its field.
+    if (outcome.kind === "refused" || outcome.kind === "unreadable") {
+      refuse(textOf(outcome));
+    } else {
+      problem.textContent = say(textOf(outcome));
+    }
   }
 
   between(false);

@@ -1,5 +1,6 @@
 import { parseManifest } from "../domain/version.ts";
 import {
+  FILES_MISSING,
   type Phase,
   type PublicationText,
   REFUSALS,
@@ -7,17 +8,20 @@ import {
 } from "./contract.ts";
 import type { SiteFile } from "./site.ts";
 
-// How a publication ended. unsent: the storage did not take a content, or
-// gave no answer about one. busy: the application was still removing a
-// content the version needs when asked for the last time. failed is
-// whatever else went wrong that whoever publishes can only try again: no
-// answer of the application, or one that is not understood.
+// How a publication ended. unreadable: a file of the site could not be
+// read. unsent: the storage did not take a content, or gave no answer
+// about one. unknown: the application was asked to publish and said
+// nothing that is understood, so the version may be published or not.
+// failed is whatever else went wrong that whoever publishes can only try
+// again, with nothing published: no answer of the application, or one
+// that is not understood.
 export type Outcome =
   | { readonly kind: "published" }
   | { readonly kind: "refused"; readonly why: Refusal }
   | { readonly kind: "cancelled" }
+  | { readonly kind: "unreadable" }
   | { readonly kind: "unsent" }
-  | { readonly kind: "busy" }
+  | { readonly kind: "unknown" }
   | { readonly kind: "failed" };
 
 // Where a publication is: the phase, and how much of it is done when it
@@ -44,18 +48,20 @@ export function textOf(outcome: Outcome): PublicationText {
   return outcome.kind === "refused" ? outcome.why : outcome.kind;
 }
 
-// What the application answers while it removes a content that the files
-// name, which takes it seconds as a rule, with the status 503.
-const REMOVING = "removal-under-way";
+// How many times the application is asked to publish when it says nothing
+// that is understood: asking again is safe, as the files the latest
+// version already has make no new version.
+const ASKED = 3;
 
-// How long it is left to it before it is asked again, in milliseconds,
-// each time in turn: asked five times in a quarter of a minute.
-const WAITS = [1000, 2000, 4000, 8000];
-
-function refusal(code: unknown): Outcome {
-  if (code === REMOVING) return { kind: "busy" };
+// The refusal that a code of the API tells of, if it is one.
+function refusalIn(code: unknown): Outcome | undefined {
   const why = REFUSALS.find((one) => one === code);
-  return why === undefined ? { kind: "failed" } : { kind: "refused", why };
+  return why && { kind: "refused", why };
+}
+
+// How a publication ends on a code that says that nothing is published.
+function unpublished(code: unknown): Outcome {
+  return refusalIn(code) ?? { kind: "failed" };
 }
 
 // What ends a publication that cannot go on: an answer that is not
@@ -64,6 +70,9 @@ class Stopped extends Error {}
 
 // What ends a publication whose content the storage did not take.
 class Unsent extends Error {}
+
+// What ends a publication one of whose files could not be read.
+class Unreadable extends Error {}
 
 // A hash as the API spells one, in lowercase hexadecimal.
 function hex(digest: ArrayBuffer): string {
@@ -128,8 +137,6 @@ export async function publish(
     // publication already asked for, which goes to its end.
     readonly signal: AbortSignal;
     readonly tell: (progress: Progress) => void;
-    // Resolves that many milliseconds later.
-    readonly wait: (milliseconds: number) => Promise<unknown>;
   },
 ): Promise<Outcome> {
   // Aborted when the publication is cancelled, and when it ends.
@@ -140,12 +147,6 @@ export async function publish(
   const tell = (progress: Progress) => {
     if (!until.aborted) deps.tell(progress);
   };
-  // Rejects then, for what waits to wait no longer.
-  const over = new Promise<never>((_, reject) => {
-    until.addEventListener("abort", reject);
-  });
-  over.catch(() => {});
-
   // What the API answers to the files sent at an address. given, once
   // aborted, has the answer given up.
   async function ask(
@@ -162,16 +163,26 @@ export async function publish(
     return { status: response.status, body: await response.json() };
   }
 
-  // What it answers when asked which contents are missing, asked again
-  // after each of these waits for as long as it is removing one.
-  async function prepare(files: unknown, waits: readonly number[]) {
-    const answer = await ask(`${deps.versions}/prepare`, files, until);
-    const [wait, ...longer] = waits;
-    const removing =
-      answer.status === 503 && fields(answer.body)["code"] === REMOVING;
-    if (!removing || wait === undefined) return answer;
-    await Promise.race([deps.wait(wait), over]);
-    return prepare(files, longer);
+  // What the application says of the publication it is asked for: that
+  // the version is published, that contents are missing, or why it
+  // refuses. Asked again, tries times in all, for as long as it says
+  // nothing of the kind: then nothing is known. Never given up once
+  // asked, and never rejects: cancelled, the publication would be said to
+  // have published nothing whatever the application did.
+  async function publication(
+    files: unknown,
+    tries: number,
+  ): Promise<Outcome | typeof FILES_MISSING> {
+    if (tries === 0) return { kind: "unknown" };
+    const said = await ask(deps.versions, files, null).then(
+      ({ status, body }): Outcome | typeof FILES_MISSING | undefined => {
+        if (status === 200) return { kind: "published" };
+        const { code } = fields(body);
+        return code === FILES_MISSING ? FILES_MISSING : refusalIn(code);
+      },
+      () => undefined,
+    );
+    return said ?? publication(files, tries - 1);
   }
 
   async function run(): Promise<Outcome> {
@@ -182,15 +193,16 @@ export async function publish(
         size: bytes.size,
       })),
     );
-    if (!shape.ok) return refusal(shape.error);
+    if (!shape.ok) return unpublished(shape.error);
     let read = 0;
     tell({ phase: "reading", done: read, total: site.length });
     const contents = await inBatches(site, async ({ path, bytes }) => {
       until.throwIfAborted();
-      const digest = await crypto.subtle.digest(
-        "SHA-256",
-        await bytes.arrayBuffer(),
-      );
+      // A browser reads no file that changed since it was chosen.
+      const content = await bytes.arrayBuffer().catch(() => {
+        throw new Unreadable();
+      });
+      const digest = await crypto.subtle.digest("SHA-256", content);
       read += 1;
       tell({ phase: "reading", done: read, total: site.length });
       return { path, hash: hex(digest), bytes };
@@ -204,10 +216,10 @@ export async function publish(
       contents.map(({ hash, bytes }) => [hash, bytes]),
     );
     for (let round = 0; round < ROUNDS; round += 1) {
-      const prepared = await prepare(files, WAITS);
+      const prepared = await ask(`${deps.versions}/prepare`, files, until);
       if (prepared.status !== 200) {
         const { code } = fields(prepared.body);
-        return refusal(code);
+        return unpublished(code);
       }
       const missing = uploadsIn(prepared.body);
       let sent = 0;
@@ -235,12 +247,8 @@ export async function publish(
       });
       until.throwIfAborted();
       tell({ phase: "publishing" });
-      // Not given up once sent: cancelled, it would be said to have
-      // published nothing whatever the application did.
-      const published = await ask(deps.versions, files, null);
-      if (published.status === 200) return { kind: "published" };
-      const { code } = fields(published.body);
-      if (code !== "files-missing") return refusal(code);
+      const said = await publication(files, ASKED);
+      if (said !== FILES_MISSING) return said;
     }
     return { kind: "failed" };
   }
@@ -249,6 +257,7 @@ export async function publish(
     return await run();
   } catch (error) {
     if (deps.signal.aborted) return { kind: "cancelled" };
+    if (error instanceof Unreadable) return { kind: "unreadable" };
     return { kind: error instanceof Unsent ? "unsent" : "failed" };
   } finally {
     // The first content that is not taken ends the publication while

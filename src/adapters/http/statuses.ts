@@ -28,7 +28,7 @@ export type UseCases = {
   readonly publishVersion: PublishVersion;
 };
 
-type ErrorOf<Port> = Port extends {
+export type ErrorOf<Port> = Port extends {
   execute(input: never): Promise<Result<unknown, infer E>>;
 }
   ? E

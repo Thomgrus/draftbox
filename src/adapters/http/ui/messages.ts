@@ -509,9 +509,14 @@ export const filesUnsent = {
   fr: "Le stockage n’a pas accepté les fichiers, et la version n’est pas publiée. Réessayez ; si cela échoue encore, c’est à la personne qui administre cette application de vérifier son stockage.",
 } satisfies Message;
 
-export const removalUnderWay = {
-  en: "The application is still removing files that this version needs, and the version is not published. Try again in a few minutes.",
-  fr: "L’application est encore en train de supprimer des fichiers dont cette version a besoin, et la version n’est pas publiée. Réessayez dans quelques minutes.",
+export const filesUnreadable = {
+  en: "A file of the folder changed since you chose it, or cannot be read. Choose the folder again.",
+  fr: "Un fichier du dossier a changé depuis que vous l’avez choisi, ou ne peut pas être lu. Choisissez de nouveau le dossier.",
+} satisfies Message;
+
+export const publicationUnknown = {
+  en: "The application gave no answer about the publication: the version may be published or not. The list of the versions tells.",
+  fr: "L’application n’a pas répondu au sujet de la publication : la version est peut-être publiée. La liste des versions le dit.",
 } satisfies Message;
 
 export const noFolderGiven = {

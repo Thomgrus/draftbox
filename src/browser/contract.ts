@@ -4,7 +4,8 @@
 // the form.
 
 // What keeps a version from being published and that whoever publishes
-// can set right, as the API names it.
+// can set right, as the API names it: api.ts compiles only as long as
+// it answers with each of these codes.
 export const REFUSALS = [
   "too-many-files",
   "file-too-large",
@@ -18,6 +19,13 @@ export const REFUSALS = [
 
 export type Refusal = (typeof REFUSALS)[number];
 
+// What the API answers a publication with when a content is not there,
+// which the script sends before it asks again.
+export const FILES_MISSING = "files-missing";
+
+// The codes of the API that the script tells apart.
+export type ReadCode = Refusal | typeof FILES_MISSING;
+
 // What a publication is doing, in the order it does it.
 export type Phase = "reading" | "sending" | "publishing";
 
@@ -26,8 +34,9 @@ export type PublicationText =
   | Phase
   | "published"
   | "cancelled"
+  | "unreadable"
   | "unsent"
-  | "busy"
+  | "unknown"
   | "failed"
   | "no-folder"
   | Refusal;

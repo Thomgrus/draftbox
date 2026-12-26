@@ -44,22 +44,23 @@ export type Asked = {
   readonly credentials: string | undefined;
 };
 
+// What the application answers a request of the browser of owner.
+export type Api = (address: string, init: RequestInit) => Promise<Response>;
+
 // What a browser does of a request, but for the ones a test answers
-// itself: undefined leaves the request to the browser.
+// itself, with the application at hand: undefined leaves the request to
+// the browser.
 type Answer = (
   address: string,
   init: RequestInit,
+  api: Api,
 ) => Promise<Response | undefined> | Response | undefined;
 
 // The API of the application on a store in memory, with one prototype of
 // owner, and what stands for the browser of owner: its fetch sends the
 // session to the API as a page of the application does, and sends the
 // rest to the storage of the store.
-export async function setup(
-  answer: Answer = () => undefined,
-  // What a wait of that long is: over at once, unless a test holds it.
-  waiting: (milliseconds: number) => Promise<unknown> = async () => {},
-) {
+export async function setup(answer: Answer = () => undefined) {
   const store = inMemoryStore();
   const clock = { now: () => new Date("2026-03-01T00:00:00.000Z") };
   const ids = {
@@ -91,6 +92,13 @@ export async function setup(
     publishVersion: publishVersion({ ...store, clock }),
   });
   const cookie = await session.cookie(owner);
+  const application: Api = async (address, init) =>
+    api(
+      new Request(`${ORIGIN}${address}`, {
+        ...init,
+        headers: { ...init.headers, cookie, origin: ORIGIN },
+      }),
+    );
   const asked: Asked[] = [];
   const browser: typeof fetch = async (input, init = {}) => {
     const address = String(input);
@@ -102,16 +110,9 @@ export async function setup(
     });
     // A request that is given up fails, as a browser has it.
     init.signal?.throwIfAborted();
-    const answered = await answer(address, init);
+    const answered = await answer(address, init, application);
     if (answered !== undefined) return answered;
-    if (address.startsWith("/api/")) {
-      return api(
-        new Request(`${ORIGIN}${address}`, {
-          ...init,
-          headers: { ...init.headers, cookie, origin: ORIGIN },
-        }),
-      );
-    }
+    if (address.startsWith("/api/")) return application(address, init);
     const bytes = await new Response(init.body).bytes();
     const taken = await store.send(
       { url: address, method: "PUT", headers: {} },
@@ -126,14 +127,12 @@ export async function setup(
   asked.length = 0;
 
   const told: Progress[] = [];
-  const waited: number[] = [];
   const cancelling = new AbortController();
   return {
     store,
     asked,
     fetch: browser,
     told,
-    waited,
     cancel: () => cancelling.abort(),
     publish: (site: readonly SiteFile[], versions = VERSIONS) =>
       publish(site, {
@@ -141,10 +140,6 @@ export async function setup(
         versions,
         signal: cancelling.signal,
         tell: (progress) => told.push(progress),
-        wait: (milliseconds) => {
-          waited.push(milliseconds);
-          return waiting(milliseconds);
-        },
       }),
     async versions() {
       const viewed = await view.execute({
