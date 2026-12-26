@@ -473,7 +473,8 @@ describe("Postgres store", () => {
       unwrap(parseSessionId(digit.repeat(64))),
     );
     if (one === undefined || two === undefined) throw new Error("no session");
-    for (const session of [one, two]) {
+    // Stored against the order of their ids.
+    for (const session of [two, one]) {
       await store.sessions.insert(session, {
         email: viewer,
         openedAt: first.createdAt,
@@ -497,7 +498,7 @@ describe("Postgres store", () => {
       });
     }
     const dead = { openedAt: first.createdAt, lastSeenAt: first.createdAt };
-    return { dead, firstStored: "c".repeat(64) };
+    return { dead, firstStored: "c".repeat(64), lowest: one };
   }
 
   test.each([
@@ -530,6 +531,31 @@ describe("Postgres store", () => {
 
       expect((await pool.query("SELECT FROM sessions")).rows).toEqual([]);
       expect((await pool.query(`SELECT FROM ${table}`)).rows).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["the deletion first", true],
+    ["the end of the sessions first", false],
+  ])(
+    "has the end of the sessions that are over and the deletion of a prototype they came to hold the sessions in one order, %s",
+    async (_, deletionFirst) => {
+      const store = await open();
+      const { dead, lowest } = await overWithDependents(store);
+      const writes = [
+        () => store.prototypes.delete(hero.id, () => first.createdAt),
+        () => store.sessions.deleteDead(dead),
+      ];
+
+      // Whichever holds the other session first would have the two wait
+      // for each other once this one is let go.
+      await crossing<unknown>(
+        `SELECT FROM sessions WHERE id = '${lowest}' FOR UPDATE`,
+        deletionFirst ? writes : writes.toReversed(),
+      );
+
+      expect((await pool.query("SELECT FROM sessions")).rows).toEqual([]);
+      expect(await store.prototypes.findById(hero.id)).toBeUndefined();
     },
   );
 

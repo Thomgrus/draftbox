@@ -1,6 +1,6 @@
 import { asc, inArray, type SQL } from "drizzle-orm";
 import type { PgSelect } from "drizzle-orm/pg-core";
-import type { Transaction } from "./database.ts";
+import type { Database } from "./database.ts";
 import { sessions } from "./schema.ts";
 
 // A session takes what depends on it along when it is deleted, in the
@@ -8,14 +8,15 @@ import { sessions } from "./schema.ts";
 // meets them in another order, and the two would wait for each other. So
 // both hold the sessions first, in the order of their ids: the one that
 // comes second waits there, before it holds anything the other needs.
+// Each does so in the statement that deletes, which then deletes only what
+// it holds, however many rows that is.
 
-// Holds in place the sessions whose ids a query lists, for a transaction
-// that deletes what depends on them.
-export async function holdSessions(
-  transaction: Transaction,
-  ids: PgSelect,
-): Promise<void> {
-  await transaction
+type Reader = Pick<Database, "select">;
+
+// The ids of the sessions that a query lists, each held in place for the
+// statement that deletes what depends on them.
+export function sessionsHeld(reader: Reader, ids: PgSelect) {
+  return reader
     .select({ id: sessions.id })
     .from(sessions)
     .where(inArray(sessions.id, ids))
@@ -23,17 +24,13 @@ export async function holdSessions(
     .for("key share");
 }
 
-// Holds the sessions a condition tells, for a transaction that deletes
-// them, and gives their ids.
-export async function holdSessionsToDelete(
-  transaction: Transaction,
-  condition: SQL | undefined,
-): Promise<string[]> {
-  const held = await transaction
+// The ids of the sessions that a condition tells, each held for the
+// statement that deletes them.
+export function sessionsToDelete(reader: Reader, condition: SQL) {
+  return reader
     .select({ id: sessions.id })
     .from(sessions)
     .where(condition)
     .orderBy(asc(sessions.id))
     .for("update");
-  return held.map(({ id }) => id);
 }
