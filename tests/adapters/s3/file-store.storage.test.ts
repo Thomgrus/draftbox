@@ -195,7 +195,7 @@ describe("S3 file store", () => {
     });
 
     await expect(
-      files.remove(hero.id, [page.hash], () => true),
+      files.remove(hero.id, [page.hash], async () => true),
     ).rejects.toEqual(new StorageError(503));
     expect(asked).toEqual([`DELETE /bucket/${hero.id}/${page.hash}`]);
   });
@@ -208,9 +208,32 @@ describe("S3 file store", () => {
     });
 
     await expect(
-      files.remove(hero.id, [page.hash], () => false),
+      files.remove(hero.id, [page.hash], async () => false),
     ).rejects.toBeInstanceOf(RemovalOutOfTimeError);
     expect(asked).toEqual([]);
+  });
+
+  test("asks whether it may send when it comes to each lot of contents, not ahead: nothing is asked of storage past the lot under way", async () => {
+    const asked: unknown[] = [];
+    const { files } = await standIn((request, response) => {
+      asked.push(request.method);
+      response.writeHead(204).end();
+    });
+    // One more than it asks storage about at once.
+    const hashes = Array.from(
+      { length: 17 },
+      (_, index) => contentOf(new TextEncoder().encode(`file ${index}`)).hash,
+    );
+
+    // No more, once storage has been asked for anything.
+    const removal = files.remove(
+      hero.id,
+      hashes,
+      async () => asked.length === 0,
+    );
+
+    await expect(removal).rejects.toBeInstanceOf(RemovalOutOfTimeError);
+    expect(asked).toEqual(Array.from({ length: 16 }, () => "DELETE"));
   });
 
   // A storage that lists these pages one after the other, then nothing,

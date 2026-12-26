@@ -9,8 +9,32 @@ import type {
   PrototypeRepository,
   PrototypeVersionRepository,
   SessionRepository,
+  Stopwatch,
 } from "./ports/driven.ts";
 import type { Sweep } from "./ports/driving.ts";
+
+// Whether fewer than that many milliseconds have gone by since it was
+// made.
+function within(stopwatch: Stopwatch, time: number): () => boolean {
+  const from = stopwatch.elapsed();
+  return () => stopwatch.elapsed() - from < time;
+}
+
+// Says yes while both do, and no ever after one said no or could not
+// answer, whatever they would then say.
+function sticky(
+  soon: () => boolean,
+  held: () => Promise<boolean>,
+): () => Promise<boolean> {
+  let may = true;
+  return async () => {
+    if (!may) return false;
+    // No, unless this very answer comes and is yes.
+    may = false;
+    may = soon() && (await held());
+    return may;
+  };
+}
 
 export function sweep(deps: {
   readonly prototypes: Pick<PrototypeRepository, "sweep">;
@@ -19,6 +43,7 @@ export function sweep(deps: {
   readonly sessions: Pick<SessionRepository, "deleteDead">;
   readonly passes: Pick<PassRepository, "deleteIssuedBy">;
   readonly clock: Clock;
+  readonly stopwatch: Stopwatch;
 }): Sweep {
   return {
     async execute() {
@@ -34,24 +59,14 @@ export function sweep(deps: {
       const loose = await deps.versions.sweep(
         {
           claimedBy: since,
-          // Read anew for each prototype: what came before may have lasted
-          // long, and the time a removal has is counted from here.
-          at() {
-            const at = deps.clock.now();
-            return {
-              now: at,
-              abandonedBy: new Date(at.getTime() - LIMITS.removalTime),
-            };
-          },
+          sendTime: LIMITS.removalSendTime,
+          removalTime: LIMITS.removalTime,
         },
-        (id, hashes, markedAt) =>
-          deps.files.remove(
-            id,
-            hashes,
-            () =>
-              deps.clock.now().getTime() - markedAt.getTime() <
-              LIMITS.removalSendTime,
-          ),
+        async () => {
+          const soon = within(deps.stopwatch, LIMITS.removalSendTime);
+          return (id, hashes, held) =>
+            deps.files.remove(id, hashes, sticky(soon, held));
+        },
       );
       return {
         prototypes: deleted.swept,

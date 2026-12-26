@@ -8,6 +8,7 @@ import { oidcIdentityProvider } from "../adapters/oidc/identity-provider.ts";
 import { openPostgres } from "../adapters/postgres/store.ts";
 import { s3FileStore } from "../adapters/s3/file-store.ts";
 import { systemClock } from "../adapters/system/clock.ts";
+import { systemStopwatch } from "../adapters/system/stopwatch.ts";
 import type { Sweep } from "../application/ports/driving.ts";
 import { sweep } from "../application/sweep.ts";
 import type { Config, SweepConfig } from "./config.ts";
@@ -106,6 +107,7 @@ export async function sweepOnce(
       ...postgres.store,
       files: s3FileStore(config.storage, STORAGE_PATIENCE),
       clock: systemClock,
+      stopwatch: systemStopwatch,
     }).execute();
   } finally {
     await postgres.close();
