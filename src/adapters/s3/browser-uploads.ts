@@ -70,6 +70,8 @@ export async function allowUploadsFrom(
   }).catch((cause: unknown) => {
     throw new StorageUnreachableError(cause);
   });
-  await answer.body?.cancel();
+  // Read to its end, which lets go of the connection: it says nothing
+  // more than the status does.
+  await answer.arrayBuffer();
   if (!answer.ok) throw new StorageError(answer.status);
 }
