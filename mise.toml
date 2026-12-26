@@ -35,6 +35,18 @@ run = [
   'test -z "$(git ls-files --others --exclude-standard db/drizzle)"',
 ]
 
+[tasks."lint:commit"]
+description = "Check a commit message with commitlint, by the rules of commitlint.config.ts, as the commit-msg hook of hk.pkl does: the file git hands the hook, its comments left out."
+depends = ["install"]
+usage = 'arg "<file>"'
+run = 'pnpm exec commitlint --edit "$usage_file"'
+
+[tasks."lint:title"]
+description = "Check the title of a pull request with commitlint, by the rules of commitlint.config.ts: squashing the pull request makes it the subject of its commit on main."
+depends = ["install"]
+usage = 'arg "<title>" env="TITLE"'
+run = 'printf "%s\n" "$usage_title" | pnpm exec commitlint'
+
 [tasks.typecheck]
 description = "Typecheck the sources, the tests and the development tooling with tsc, then what the pages run in a browser, with the types of a browser and none of Node."
 depends = ["install"]
