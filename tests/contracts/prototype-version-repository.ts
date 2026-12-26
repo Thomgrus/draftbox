@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { parseClientId } from "../../src/domain/agent.ts";
 import type { Prototype } from "../../src/domain/prototype.ts";
 import {
   type PrototypeVersion,
@@ -67,6 +68,7 @@ function version(
     number,
     files,
     createdAt: new Date(`2026-03-0${number}T08:30:00.789Z`),
+    client: undefined,
   };
 }
 
@@ -122,6 +124,22 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
       expect(await store.versions.recent(pricing.id, 10)).toEqual([]);
       expect(await store.versions.recent(portal.id, 10)).toEqual([]);
+    });
+
+    test("keeps the client a version was published through, and none for a version a person published", async () => {
+      const store = await withPrototypes(open);
+      const client = unwrap(parseClientId("https://agent.example/client"));
+      const through = { ...version(hero, 2, redesign), client };
+      await publishIn(store, hero.id, () => version(hero, 1));
+      const direct = await store.versions.latest(hero.id);
+
+      await publishIn(store, hero.id, () => through);
+
+      expect(direct).toStrictEqual(version(hero, 1));
+      expect(await store.versions.latest(hero.id)).toStrictEqual(through);
+      expect(
+        (await store.versions.recent(hero.id, 2)).map((each) => each.client),
+      ).toEqual([client, undefined]);
     });
 
     test("has no latest version for a prototype with no version", async () => {

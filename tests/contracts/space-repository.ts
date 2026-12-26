@@ -150,6 +150,7 @@ export function spaceRepositoryContract(open: OpenStore): void {
         number: 1,
         files,
         createdAt: deletedAt,
+        client: undefined,
       }));
       await store.access.update(clients.slug, (access) =>
         grant(access, owner, viewer, { scope: "space" }),

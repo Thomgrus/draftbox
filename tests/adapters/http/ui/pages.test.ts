@@ -699,6 +699,7 @@ async function withPrototype() {
         number: index + 1,
         files,
         createdAt: new Date(Date.UTC(2026, 3, index + 1, 12)),
+        client: undefined,
       }));
     }
   };

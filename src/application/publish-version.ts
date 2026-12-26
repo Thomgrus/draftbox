@@ -1,3 +1,4 @@
+import { clientOf } from "../domain/agent.ts";
 import { LIMITS } from "../domain/limits.ts";
 import { contentsOf, versionAfter } from "../domain/version.ts";
 import { ownerManifest } from "./owner-manifest.ts";
@@ -39,6 +40,7 @@ export function publishVersion(deps: {
         prototypeId: command.prototypeId,
         files: manifest.value,
         createdAt: deps.clock.now(),
+        client: clientOf(command.actor),
       };
       return deps.versions.publish(
         command.prototypeId,

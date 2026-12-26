@@ -126,6 +126,7 @@ export async function inUse(open: OpenStore) {
       number: 1,
       files,
       createdAt: deletedAt,
+      client: undefined,
     }));
     await store.versions.claim(prototype.id, [hash], deletedAt);
     await store.prototypeSessions.insert(session, {

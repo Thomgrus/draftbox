@@ -137,6 +137,7 @@ const first = {
   number: 1,
   files: site,
   createdAt: new Date("2026-03-01T08:30:00Z"),
+  client: undefined,
 };
 
 const notFound = { ok: false, error: "prototype-not-found" };

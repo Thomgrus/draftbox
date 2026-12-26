@@ -85,6 +85,7 @@ async function setup(published = 2) {
         number,
         files,
         createdAt: at(number),
+        client: undefined,
       }),
       LIMITS.versionsPerPrototype + 1,
     );

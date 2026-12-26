@@ -3,6 +3,7 @@ import {
   canViewPrototype,
   isMember,
 } from "../domain/access.ts";
+import { personBehind } from "../domain/agent.ts";
 import { newestFirst } from "../domain/prototype.ts";
 import type {
   PrototypeRepository,
@@ -20,19 +21,20 @@ export function viewSpace(deps: {
 }): ViewSpace {
   return {
     async execute({ actor, space: slug }) {
+      const person = personBehind(actor);
       const [space] = await deps.spaces.findBySlugs([slug]);
       const access = await deps.access.find(slug);
       if (space === undefined || access === undefined) return NOT_FOUND;
       const prototypes = await deps.prototypes.findBySpace(slug);
       const visible = prototypes.filter((prototype) =>
-        canViewPrototype(access, prototype.id, actor),
+        canViewPrototype(access, prototype.id, person),
       );
-      if (visible.length === 0 && !isMember(access, actor)) return NOT_FOUND;
+      if (visible.length === 0 && !isMember(access, person)) return NOT_FOUND;
       return {
         ok: true,
         value: {
           space,
-          owned: canManageSpace(access, actor),
+          owned: canManageSpace(access, person),
           prototypes: newestFirst(visible),
         },
       };

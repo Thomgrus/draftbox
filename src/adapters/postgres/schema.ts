@@ -115,11 +115,14 @@ export const prototypeVersions = pgTable(
       .references(() => prototypes.id),
     number: integer().notNull(),
     createdAt: createdAt(),
+    // Of the agent that published it. Null when a person did.
+    client: text(),
   },
   (table) => [
     // Two publications of one prototype never store the same number.
     primaryKey({ columns: [table.prototypeId, table.number] }),
     check("prototype_versions_number_positive", sql`${table.number} >= 1`),
+    check("prototype_versions_client_present", sql`${table.client} <> ''`),
   ],
 );
 
