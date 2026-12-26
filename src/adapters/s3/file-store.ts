@@ -49,6 +49,10 @@ const xml = new XMLParser({ isArray: (name) => name === "Contents" });
 // or that it was asked to remove and still lists.
 export class UnremovableObjectError extends Error {}
 
+// A removal was not to ask the storage for anything more, with contents
+// still to remove.
+export class RemovalOutOfTimeError extends Error {}
+
 // A URL reads these segments as steps to another folder, however they are
 // spelled, so no address can name an object whose key has one.
 const DOT_SEGMENT = /^\.{1,2}$/;
@@ -205,8 +209,11 @@ export function s3FileStore(
         removed = new Set(keys);
       }
     },
-    async remove(prototypeId, hashes) {
-      await inBatches(hashes, (hash) => discard(addressOf(prototypeId, hash)));
+    async remove(prototypeId, hashes, maySend) {
+      await inBatches(hashes, async (hash) => {
+        if (!maySend()) throw new RemovalOutOfTimeError();
+        await discard(addressOf(prototypeId, hash));
+      });
     },
     async read(prototypeId, content) {
       const response = await ask(addressOf(prototypeId, content.hash));

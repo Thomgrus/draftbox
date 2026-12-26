@@ -146,10 +146,14 @@ export interface PrototypeFileStore {
   // Removes the contents with these hashes that the prototype holds,
   // whatever their size, and nothing else. Removing what is not there is
   // no failure, so it can be asked again. Rejects, with some of them left
-  // in place, when the storage fails.
+  // in place, when the storage fails. maySend is asked before the storage
+  // is asked to remove each: once it says no, the storage is asked for
+  // nothing more and this rejects. What was asked before may still take
+  // effect a moment after it rejects, and not later.
   remove(
     prototypeId: PrototypeId,
     hashes: readonly ContentHash[],
+    maySend: () => boolean,
   ): Promise<void>;
   // The bytes of a content. The caller has checked that a version of the
   // prototype has a file with this content.
@@ -184,9 +188,10 @@ export interface PrototypeVersionRepository {
   ): Promise<Result<void, "prototype-not-found" | "removal-under-way">>;
   // What tells apart the removals that sweep has finished for the
   // prototype: it changes with each, to a value that no prototype ever
-  // had. What the storage held when it was read is still there for as
-  // long as it has not changed and sweep is not removing it. undefined
-  // when no prototype has this id.
+  // had. It may change with no removal too, which only refuses a
+  // publication that could have been stored. What the storage held when
+  // it was read is still there for as long as it has not changed and
+  // sweep is not removing it. undefined when no prototype has this id.
   removal(prototypeId: PrototypeId): Promise<bigint | undefined>;
   // Asks next which version follows the prototype's latest, and resolves to
   // its answer. next answers either with a version numbered one above the
@@ -219,23 +224,28 @@ export interface PrototypeVersionRepository {
   // Looks at the contents written down for an instant at or before
   // claimedBy, a prototype at a time: forgets those that a version of the
   // prototype uses, and writes down that it is removing the others since
-  // now. It then hands them to remove, with nothing of the database held
-  // meanwhile, and forgets them, as one more removal of the prototype,
-  // once remove is done. It takes over the same way the contents that a
-  // sweep said it was removing at or before abandonedBy, an instant
-  // before now. When remove rejects, keeps those contents as being
-  // removed and goes on with the other prototypes. Resolves to how many
-  // contents remove was handed and did not reject, and to what remove
-  // rejected with.
+  // now. It then hands them to remove with that instant, with nothing of
+  // the database held meanwhile, and forgets them, as one more removal of
+  // the prototype, once remove is done. It takes over the same way the
+  // contents that a sweep said it was removing at or before abandonedBy,
+  // an instant before now. at is asked for both instants before each
+  // prototype, so that now is never from before what the sweep did until
+  // then. When remove rejects, keeps those contents as being removed and
+  // goes on with the other prototypes. Resolves to how many contents
+  // remove was handed and did not reject, and to what remove rejected
+  // with.
   sweep(
     instants: {
       readonly claimedBy: Date;
-      readonly now: Date;
-      readonly abandonedBy: Date;
+      readonly at: () => {
+        readonly now: Date;
+        readonly abandonedBy: Date;
+      };
     },
     remove: (
       prototypeId: PrototypeId,
       hashes: readonly ContentHash[],
+      now: Date,
     ) => Promise<void>,
   ): Promise<{
     readonly removed: number;

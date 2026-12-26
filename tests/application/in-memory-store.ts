@@ -282,12 +282,11 @@ export function inMemoryStore(
           if (key.startsWith(`${prototypeId}/`)) uploaded.delete(key);
         }
       },
-      async remove(prototypeId, hashes) {
-        for (const key of uploaded.keys()) {
-          if (
-            hashes.some((hash) => key.startsWith(`${prototypeId}/${hash}/`))
-          ) {
-            uploaded.delete(key);
+      async remove(prototypeId, hashes, maySend) {
+        for (const hash of hashes) {
+          if (!maySend()) throw new Error("out of time");
+          for (const key of uploaded.keys()) {
+            if (key.startsWith(`${prototypeId}/${hash}/`)) uploaded.delete(key);
           }
         }
       },
@@ -345,10 +344,11 @@ export function inMemoryStore(
         );
         return { ok: true, value: version };
       },
-      async sweep({ claimedBy, now, abandonedBy }, remove) {
+      async sweep({ claimedBy, at }, remove) {
         let removed = 0;
         const failures: unknown[] = [];
         for (const [prototypeId, known] of [...loose]) {
+          const { now, abandonedBy } = at();
           const used = new Set(
             (versions.get(prototypeId) ?? []).flatMap((version) =>
               [...version.files.values()].map(({ hash }) => hash),
@@ -362,13 +362,14 @@ export function inMemoryStore(
             )
             .map(([hash]) => hash);
           const unused = due.filter((hash) => !used.has(hash));
-          for (const hash of due) known.delete(hash);
-          for (const hash of unused) {
-            known.set(hash, { since: claimedBy, removingSince: now });
+          for (const hash of due) {
+            const written = known.get(hash);
+            if (written === undefined || used.has(hash)) known.delete(hash);
+            else known.set(hash, { ...written, removingSince: now });
           }
           if (unused.length === 0) continue;
           try {
-            await remove(prototypeId, unused);
+            await remove(prototypeId, unused, now);
           } catch (failure) {
             failures.push(failure);
             continue;

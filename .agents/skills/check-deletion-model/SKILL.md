@@ -63,10 +63,16 @@ the model breaks without each:
   removing. Without it (`ClaimMarked.cfg`), the removal takes what the
   browser has just sent.
 - `RemoveOnlyMarked`: the one thing the design asks of time for a version
-  to keep its files. What a sweep asked the storage to remove is removed,
-  or never will be, by the time another sweep takes its work over
-  (`LIMITS.removalTime`). Without it (`LateRemoval.cfg`), a removal lands
-  after the content was uploaded and published again.
+  to keep its files. The code holds most of it: a mark carries the instant
+  it was written at, read from the clock just before; the sweep asks the
+  storage for nothing once `LIMITS.removalSendTime` has passed since, on
+  the same clock; another sweep takes the mark over only after
+  `LIMITS.removalTime`. What is left to assume is that the storage does
+  what it received within the time between the two, less the seconds it
+  is given to start its answer, or never does, and that the clocks of two
+  machines that sweep at once differ by less. Without it
+  (`LateRemoval.cfg`), a removal lands after the content was uploaded and
+  published again.
 
 ## Does a change touch it
 
@@ -82,8 +88,8 @@ It does when it changes what a step of the model stands for:
 | Publish, Refuse | `PrototypeVersionRepository.publish`: one transaction holds the row of the prototype, refuses when `removal` changed or a content of the version is being removed, stores the version, drops those past `LIMITS.versionsPerPrototype` and writes their contents in `loose_contents`. It stores nothing for a prototype that is gone |
 | Delete | `src/application/delete-prototype.ts`, `PrototypeRepository.delete`: one transaction removes the rows, those of `loose_contents` too, and writes the row of `deleted_prototypes`, with an instant asked for once the prototype is held. `src/application/delete-space.ts`, `SpaceRepository.delete`: the same step for every prototype of a space at once, in one transaction with the rows of the space, through `removePrototypes` in `src/adapters/postgres/prototype-removal.ts`, which both deletions share |
 | SweepDeleted | `src/application/sweep.ts`, `PrototypeRepository.sweep`, `PrototypeFileStore.removeAll`, `sweptSince` and `LIMITS.sweepMargin`: one transaction for each deletion holds its row while the files go, then removes the row. The one place where a transaction stays open around the storage: the row it holds is what keeps another sweep away |
-| Mark | `src/application/sweep.ts`, `PrototypeVersionRepository.sweep`, `sweptSince`, `LIMITS.removalTime`: one transaction holds the row of a prototype, reads the rows of `loose_contents` that are due and whether a version uses each, removes the rows of those a version uses and writes `removing_since` on the others. It takes over the same way what another sweep wrote there longer ago than the removal time |
-| Remove | `PrototypeFileStore.remove`, with no transaction open |
+| Mark | `src/application/sweep.ts`, `PrototypeVersionRepository.sweep`, `sweptSince`, `LIMITS.removalTime`: one transaction chooses a prototype, holds its row, reads the rows of `loose_contents` that are due and whether a version uses each, removes the rows of those a version uses and writes `removing_since` on the others, with the instant the clock gave just before, not the start of the run. It takes over the same way what another sweep wrote there longer ago than the removal time |
+| Remove | `PrototypeFileStore.remove`, with no transaction open, and `LIMITS.removalSendTime`: no request leaves once that long has passed since the mark |
 | Forget | `PrototypeVersionRepository.sweep`: one transaction changes `prototypes.removal` and removes the rows this sweep marked. Nothing but the two sweeps removes files. `src/composition/sweep.ts` is the command that runs them |
 
 Each step of the model is one indivisible step. A change that splits one, for
@@ -91,8 +97,8 @@ instance a deletion that removes the rows and writes the row of files to
 delete in two transactions, or that joins two, for instance a transaction
 kept open while the storage is asked, is a change to the model first.
 
-Last confirmed when the storage stopped being asked inside a transaction for
-the versions a prototype keeps, on top of commit `bb1c2c2`. Move
+Last confirmed when a removal got its send time, counted from its own mark,
+on top of commit `6c2d693`. Move
 this forward only after reading the steps above against the code at the new
 commit.
 
@@ -131,7 +137,8 @@ the TypeScript to the model but this skill and review. The model has no
 clock. Three things rest on time: the sweep waits the upload time and
 `LIMITS.sweepMargin`, for clocks that differ, for the end of the
 transaction of a deletion, and for an upload that began just in time; a
-sweep takes over the removals of another after `LIMITS.removalTime`; a
+sweep takes over the removals of another after `LIMITS.removalTime`, as
+`RemoveOnlyMarked` tells above; a
 content a browser was told not to send stays for the upload time. An upload
 that takes longer than the margin to finish still lands after the sweep,
 and nothing finds it. It says nothing of reading a file while its prototype

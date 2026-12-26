@@ -209,24 +209,23 @@ export function postgresPrototypeVersionRepository(
           );
         return { ok: true, value: version };
       }, LOCK_THEN_READ),
-    async sweep({ claimedBy, now, abandonedBy }, remove) {
-      // What the sweep is due to look at: what was claimed long enough
-      // ago, and what a sweep that did not end was removing. What this
-      // one says it is removing is neither.
-      const due = or(
-        and(
-          isNull(looseContents.removingSince),
-          lte(looseContents.since, claimedBy),
-        ),
-        lte(looseContents.removingSince, abandonedBy),
-      );
+    async sweep({ claimedBy, at }, remove) {
       // The contents of one prototype that are to be removed from the
       // storage, written down as being removed since now. undefined once
       // there is no prototype left to look at.
-      const mark = () =>
+      const mark = (now: Date, abandonedBy: Date) =>
         database.transaction(async (transaction) => {
-          const [prototype] = await transaction
-            .select()
+          // What the sweep is due to look at: what was claimed long enough
+          // ago, and what a sweep that did not end was removing.
+          const due = or(
+            and(
+              isNull(looseContents.removingSince),
+              lte(looseContents.since, claimedBy),
+            ),
+            lte(looseContents.removingSince, abandonedBy),
+          );
+          const [found] = await transaction
+            .select({ id: prototypes.id })
             .from(prototypes)
             .where(
               exists(
@@ -239,10 +238,14 @@ export function postgresPrototypeVersionRepository(
               ),
             )
             .orderBy(asc(prototypes.id))
-            .limit(1)
-            .for("no key update");
-          if (prototype === undefined) return undefined;
-          const prototypeId = stored(parsePrototypeId(prototype.id));
+            .limit(1);
+          if (found === undefined) return undefined;
+          const prototypeId = stored(parsePrototypeId(found.id));
+          // Held in a statement of its own: one that both chose and held
+          // would find no prototype at all when this one is deleted while
+          // it waits, with others still to look at. Deleted, it has no
+          // content left to find below.
+          await hold(transaction, prototypeId);
           const ofPrototype = eq(looseContents.prototypeId, prototypeId);
           // Read once the prototype is held: no version comes to use one
           // of them between this and what is written down.
@@ -285,9 +288,13 @@ export function postgresPrototypeVersionRepository(
             ),
           };
         }, LOCK_THEN_READ);
-      // Forgets what this sweep said it was removing, unless another took
-      // it over since, as one more removal of the prototype.
-      const forget = (prototypeId: PrototypeId, hashes: readonly string[]) =>
+      // Forgets what this sweep said it was removing at an instant, unless
+      // another took it over since, as one more removal of the prototype.
+      const forget = (
+        prototypeId: PrototypeId,
+        hashes: readonly string[],
+        now: Date,
+      ) =>
         database.transaction(async (transaction) => {
           await transaction
             .update(prototypes)
@@ -305,18 +312,20 @@ export function postgresPrototypeVersionRepository(
       let removed = 0;
       const failures: unknown[] = [];
       for (;;) {
-        const marked = await mark();
+        const { now, abandonedBy } = at();
+        const marked = await mark(now, abandonedBy);
         if (marked === undefined) return { removed, failures };
         const { prototypeId, hashes } = marked;
         if (hashes.length === 0) continue;
         try {
-          await remove(prototypeId, hashes);
+          await remove(prototypeId, hashes, now);
         } catch (failure) {
-          // Marked as they are, they are not due again in this run.
+          // Marked as they are, they are not due again before they are
+          // abandoned.
           failures.push(failure);
           continue;
         }
-        await forget(prototypeId, hashes);
+        await forget(prototypeId, hashes, now);
         removed += hashes.length;
       }
     },

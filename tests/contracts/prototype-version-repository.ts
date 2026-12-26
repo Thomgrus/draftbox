@@ -47,7 +47,7 @@ const later = new Date("2026-04-02T11:00:00.500Z");
 
 // A sweep of what was claimed by an instant, which takes over nothing.
 function instants(claimedBy: Date) {
-  return { claimedBy, now: sweptAt, abandonedBy: new Date(0) };
+  return { claimedBy, at: () => ({ now: sweptAt, abandonedBy: new Date(0) }) };
 }
 
 function version(
@@ -626,13 +626,55 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
       });
     }
 
+    test("writes down each prototype's contents as being removed since the instant it is told just before, which it hands on", async () => {
+      const store = await withPrototypes(open);
+      await store.versions.claim(hero.id, [A], claimedAt);
+      await store.versions.claim(pricing.id, [B], claimedAt);
+      const told = [sweptAt, later];
+      const began: unknown[] = [];
+      await store.versions.sweep(
+        {
+          claimedBy: claimedAt,
+          at() {
+            const now = told.shift() ?? later;
+            return { now, abandonedBy: new Date(0) };
+          },
+        },
+        async (id, _, now) => {
+          began.push([id, now]);
+          throw new Error("storage is down");
+        },
+      );
+      const handed: unknown[] = [];
+
+      await store.versions.sweep(
+        {
+          claimedBy: claimedAt,
+          at: () => ({
+            now: new Date(later.getTime() + 1),
+            abandonedBy: sweptAt,
+          }),
+        },
+        async (id, hashes) => {
+          handed.push([id, hashes]);
+        },
+      );
+
+      expect(began).toEqual([
+        [hero.id, sweptAt],
+        [pricing.id, later],
+      ]);
+      // Only what was being removed by then is taken over.
+      expect(handed).toEqual([[hero.id, [A]]]);
+    });
+
     test("takes over what a sweep was removing at or before an instant, and no sooner", async () => {
       const store = await withPrototypes(open);
       await abandoned(store);
       const handed: unknown[] = [];
       const taking = (abandonedBy: Date) =>
         store.versions.sweep(
-          { claimedBy: claimedAt, now: later, abandonedBy },
+          { claimedBy: claimedAt, at: () => ({ now: later, abandonedBy }) },
           async (id, hashes) => {
             handed.push([id, hashes]);
           },
@@ -656,7 +698,10 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
       const slow = await store.versions.sweep(instants(claimedAt), async () => {
         await store.versions.sweep(
-          { claimedBy: claimedAt, now: later, abandonedBy: sweptAt },
+          {
+            claimedBy: claimedAt,
+            at: () => ({ now: later, abandonedBy: sweptAt }),
+          },
           async () => {},
         );
         await store.versions.claim(hero.id, [A], sweptAt);

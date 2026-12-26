@@ -8,7 +8,7 @@ import {
   type VersionFile,
 } from "../../src/domain/version.ts";
 import { unwrap } from "../unwrap.ts";
-import { hero, pricing } from "./store.ts";
+import { always, hero, pricing } from "./store.ts";
 
 // A file storage that holds nothing, and what a browser does with a target:
 // send it bytes. sent tells whether the storage took them.
@@ -247,6 +247,7 @@ export function prototypeFileStoreContract(
       await files.remove(
         hero.id,
         gone.map(({ hash }) => hash),
+        always,
       );
 
       expect(await files.missing(hero.id, [...gone, style])).toEqual(gone);
@@ -257,7 +258,7 @@ export function prototypeFileStoreContract(
       const { files, send } = await open();
       await send(await files.uploadTarget(hero.id, page, new Date()), PAGE);
 
-      await files.remove(hero.id, [page.hash]);
+      await files.remove(hero.id, [page.hash], always);
       const anew = await send(
         await files.uploadTarget(hero.id, page, new Date()),
         PAGE,
@@ -271,10 +272,50 @@ export function prototypeFileStoreContract(
       const { files, send } = await open();
       await send(await files.uploadTarget(hero.id, style, new Date()), STYLE);
 
-      await files.remove(hero.id, [page.hash]);
-      await files.remove(hero.id, []);
+      await files.remove(hero.id, [page.hash], always);
+      await files.remove(hero.id, [], always);
 
       expect(await files.missing(hero.id, [style])).toEqual([]);
+    });
+
+    test("removes nothing and rejects when it may send nothing", async () => {
+      const { files, send } = await open();
+      await send(await files.uploadTarget(hero.id, page, new Date()), PAGE);
+
+      const removal = files.remove(hero.id, [page.hash], () => false);
+
+      await expect(removal).rejects.toThrow();
+      expect(await files.missing(hero.id, [page])).toEqual([]);
+    });
+
+    test("removes what it asked for while it could send, leaves the rest and rejects", async () => {
+      const { files, send } = await open();
+      // More than it asks storage about at once.
+      const contents = Array.from({ length: 17 }, (_, index) =>
+        contentOf(bytesOf(`file ${index}`)),
+      );
+      for (const [index, content] of contents.entries()) {
+        await send(
+          await files.uploadTarget(hero.id, content, new Date()),
+          bytesOf(`file ${index}`),
+        );
+      }
+      let asked = 0;
+
+      const removal = files.remove(
+        hero.id,
+        contents.map(({ hash }) => hash),
+        () => {
+          asked += 1;
+          return asked < contents.length;
+        },
+      );
+
+      await expect(removal).rejects.toThrow();
+      expect(asked).toBe(contents.length);
+      expect(await files.missing(hero.id, contents)).toEqual(
+        contents.slice(0, -1),
+      );
     });
   });
 }

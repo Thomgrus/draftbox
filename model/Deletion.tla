@@ -39,8 +39,12 @@ CONSTANTS
     \* Nothing is prepared with a content the sweep is removing.
     RefuseMarked,
     \* The storage removes a content only while the database says the
-    \* sweep is removing it: what a sweep asked of the storage is done,
-    \* or never will be, by the time another takes its work over.
+    \* sweep is removing it. A sweep asks the storage for nothing once
+    \* its send time is over, and another takes its work over only when
+    \* its removal time is, both counted from the instant it wrote down.
+    \* What is left to assume: the storage does what it received within
+    \* the time between the two, or never, and the clocks of two sweeps
+    \* differ by less.
     RemoveOnlyMarked
 
 VARIABLES

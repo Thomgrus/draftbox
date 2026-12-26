@@ -139,8 +139,7 @@ async function loose() {
 // A sweep of what was claimed by the instant of first, at later.
 const sweepOf = {
   claimedBy: first.createdAt,
-  now: later,
-  abandonedBy: first.createdAt,
+  at: () => ({ now: later, abandonedBy: first.createdAt }),
 };
 
 // A store on one connection: what holds it while something else is asked
@@ -375,6 +374,27 @@ describe("Postgres store", () => {
     ]);
     expect(removed).toEqual([[A]]);
     expect(await loose()).toEqual([]);
+  });
+
+  test("goes on with the other prototypes when the one a sweep waits for is deleted meanwhile", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    await store.prototypes.insert(pricing, always);
+    await store.versions.claim(hero.id, [A], first.createdAt);
+    await store.versions.claim(pricing.id, [A], first.createdAt);
+    const removed: unknown[] = [];
+
+    const ended = await crossing<unknown>(writesTo("deleted_prototypes"), [
+      () => store.prototypes.delete(hero.id, () => first.createdAt),
+      () =>
+        store.versions.sweep(sweepOf, async (id, hashes) => {
+          removed.push([id, hashes]);
+        }),
+    ]);
+
+    expect(ended).toEqual([true, { removed: 1, failures: [] }]);
+    expect(removed).toEqual([[pricing.id, [A]]]);
   });
 
   test("ends a sweep and a claim that cross, the claim first: the sweep leaves the content claimed anew", async () => {

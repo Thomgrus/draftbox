@@ -32,11 +32,18 @@ export const LIMITS = {
   // after the instant it wrote down, and for an upload that began just
   // before its target stopped working, which the storage lets finish.
   sweepMargin: 5 * 60 * 1000,
-  // In milliseconds. How long a sweep has to remove from the storage the
-  // contents it said it was removing. Past it, another sweep takes them
-  // over: by then, what the first asked of the storage is done or never
-  // will be. Far more than the storage is given to answer for as many
-  // contents as a sweep takes at once.
+  // In milliseconds, both counted from the instant a sweep wrote down
+  // that it was removing contents. Until the send time is over, it may ask
+  // the storage to remove one of them, and never after. Once the removal
+  // time is over, another sweep takes them over and a version may come to
+  // use one of them again: by then, what the first asked is done or never
+  // will be. The six minutes between the two are for the request that left
+  // last to reach the storage, which takes no longer than the storage is
+  // given to start its answer, seconds; for the storage to do what it
+  // received; and for the clocks of two machines that sweep at once to
+  // differ. The send time is far more than as many contents as a sweep
+  // takes at once need.
+  removalSendTime: 4 * 60 * 1000,
   removalTime: 10 * 60 * 1000,
   // In milliseconds. How long someone has to prove who they are once a
   // sign-in has begun.

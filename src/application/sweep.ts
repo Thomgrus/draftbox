@@ -34,10 +34,24 @@ export function sweep(deps: {
       const loose = await deps.versions.sweep(
         {
           claimedBy: since,
-          now,
-          abandonedBy: new Date(now.getTime() - LIMITS.removalTime),
+          // Read anew for each prototype: what came before may have lasted
+          // long, and the time a removal has is counted from here.
+          at() {
+            const at = deps.clock.now();
+            return {
+              now: at,
+              abandonedBy: new Date(at.getTime() - LIMITS.removalTime),
+            };
+          },
         },
-        (id, hashes) => deps.files.remove(id, hashes),
+        (id, hashes, markedAt) =>
+          deps.files.remove(
+            id,
+            hashes,
+            () =>
+              deps.clock.now().getTime() - markedAt.getTime() <
+              LIMITS.removalSendTime,
+          ),
       );
       return {
         prototypes: deleted.swept,
