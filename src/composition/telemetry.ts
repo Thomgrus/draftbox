@@ -68,11 +68,11 @@ if (settings !== undefined) {
     suppressOverrideMessage: true,
   });
   sendLogs();
-  // Once the process has nothing left to do: the application once it has
-  // stopped, the sweep once it has swept. Not when it calls process.exit.
-  process.once("beforeExit", () => {
+  // Last, however the process ends.
+  const { lastly } = await import("../adapters/node/exit.ts");
+  lastly(() =>
     sdk.shutdown().catch((error: unknown) => {
       diag.error("OpenTelemetry did not shut down", error);
-    });
-  });
+    }),
+  );
 }
