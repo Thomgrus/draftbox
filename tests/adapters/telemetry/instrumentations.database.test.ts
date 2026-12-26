@@ -3,11 +3,7 @@ import type * as Http from "node:http";
 import { createRequire } from "node:module";
 import { inspect } from "node:util";
 import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
-import {
-  createAllowListAttributesProcessor,
-  MeterProvider,
-  MetricReader,
-} from "@opentelemetry/sdk-metrics";
+import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
 import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
@@ -25,7 +21,7 @@ import {
 } from "vitest";
 import {
   instrumentations,
-  METRIC_ATTRIBUTES,
+  views,
 } from "../../../src/adapters/telemetry/instrumentations.ts";
 import { freePort } from "../../run-resources.ts";
 
@@ -39,18 +35,7 @@ class Reader extends MetricReader {
   protected override async onShutdown() {}
 }
 const reader = new Reader();
-// With the view the preload gives.
-const meters = new MeterProvider({
-  readers: [reader],
-  views: [
-    {
-      instrumentName: "*",
-      attributesProcessors: [
-        createAllowListAttributesProcessor(METRIC_ATTRIBUTES),
-      ],
-    },
-  ],
-});
+const meters = new MeterProvider({ readers: [reader], views: views() });
 const instrumented = instrumentations();
 for (const each of instrumented) {
   each.setTracerProvider(provider);
@@ -167,24 +152,13 @@ async function serve() {
 }
 
 describe("the instrumentation of the requests the application answers", () => {
-  test("spells as REDACTED the parameters that hold a secret, and records no list of headers", async () => {
+  test("records the path of a request, and neither its query nor a list of headers", async () => {
     const port = await serve();
-    const secrets = [
-      "sig",
-      "Signature",
-      "AWSAccessKeyId",
-      "X-Goog-Signature",
-      "X-Amz-Signature",
-      "X-Amz-Credential",
-      "X-Amz-Security-Token",
-      "code",
-      "state",
-      "ticket",
-    ];
-    const query = new URLSearchParams([
-      ...secrets.map((name) => [name, `secret-of-${name}`]),
-      ["return", "/spaces"],
-    ]);
+    const query = new URLSearchParams({
+      email: EMAIL,
+      code: "secret-of-the-code",
+      ticket: "secret-of-the-ticket",
+    });
 
     await fetch(`http://127.0.0.1:${port}/sign-in/callback?${query}`, {
       headers: {
@@ -197,21 +171,22 @@ describe("the instrumentation of the requests the application answers", () => {
     expect(served).toHaveLength(1);
     expect(served[0]?.attributes).toMatchObject({
       "url.path": "/sign-in/callback",
-      "url.query": [
-        ...secrets.map((name) => `${name}=REDACTED`),
-        "return=%2Fspaces",
-      ].join("&"),
     });
-    expect(whole(served)).not.toContain("secret-of-");
+    expect(served[0]?.attributes).not.toHaveProperty("url.query");
+    for (const value of ["secret-of-", EMAIL, "someone%40example.com"]) {
+      expect(whole(served)).not.toContain(value);
+    }
     expect(headers()).toEqual([]);
   });
 });
 
 describe("who sends a request", () => {
-  // Who sent a request, as a proxy forwards it or as the browser tells.
+  // Who sent a request, as a proxy forwards it or as the browser tells, and
+  // the host it names.
   const VISITOR = {
-    forwarded: "for=198.51.100.9;proto=https",
+    forwarded: "for=198.51.100.9;host=visitor-host.example;proto=https",
     proxied: "203.0.113.7",
+    host: "other-visitor-host.example",
     agent: "Mozilla/5.0 (visitor-of-the-application)",
   };
 
@@ -222,19 +197,27 @@ describe("who sends a request", () => {
       headers: { forwarded: VISITOR.forwarded, "user-agent": VISITOR.agent },
     });
     await fetch(`http://127.0.0.1:${port}/`, {
-      headers: { "x-forwarded-for": VISITOR.proxied },
+      headers: {
+        "x-forwarded-for": VISITOR.proxied,
+        "x-forwarded-host": VISITOR.host,
+      },
     });
 
     const served = spans().filter((span) => span.kind === SpanKind.SERVER);
     expect(served).toHaveLength(2);
-    for (const value of ["198.51.100.9", VISITOR.proxied, VISITOR.agent]) {
+    for (const value of [
+      "198.51.100.9",
+      "visitor-host.example",
+      VISITOR.proxied,
+      VISITOR.agent,
+    ]) {
       expect(whole(served)).not.toContain(value);
       expect(whole(await measured())).not.toContain(value);
     }
     for (const span of served) {
       expect(Object.keys(span.attributes)).not.toEqual(
         expect.arrayContaining([
-          expect.stringMatching(/^(client|network\.peer|user_agent)\./),
+          expect.stringMatching(/^(client|network\.peer|user_agent|server)\./),
         ]),
       );
     }
@@ -260,7 +243,19 @@ describe("the metrics", () => {
     const kept = new Set(
       points.flatMap((each) => Object.keys(each.attributes)),
     );
-    expect([...kept].sort()).toEqual([...METRIC_ATTRIBUTES].sort());
+    expect([...kept].sort()).toEqual([
+      "db.client.connection.state",
+      "db.namespace",
+      "db.operation.name",
+      "db.system.name",
+      "error.type",
+      "http.request.method",
+      "http.response.status_code",
+      "network.protocol.version",
+      "server.address",
+      "server.port",
+      "url.scheme",
+    ]);
     expect(points).toContainEqual({
       name: "visits",
       attributes: { "url.scheme": "https" },

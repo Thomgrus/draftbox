@@ -2,38 +2,31 @@ import type { Span } from "@opentelemetry/api";
 import { HttpInstrumentation } from "@opentelemetry/instrumentation-http";
 import { PgInstrumentation } from "@opentelemetry/instrumentation-pg";
 import { UndiciInstrumentation } from "@opentelemetry/instrumentation-undici";
+import {
+  createAllowListAttributesProcessor,
+  type ViewOptions,
+} from "@opentelemetry/sdk-metrics";
 
-// The parameters of a request to the application whose values a span
-// spells as REDACTED: those the instrumentation hides by default, which
-// this list replaces, then the code and the state that the identity
-// provider sends back, and the ticket of a pass.
-const SECRET_PARAMETERS = [
-  "sig",
-  "Signature",
-  "AWSAccessKeyId",
-  "X-Goog-Signature",
-  "X-Amz-Signature",
-  "X-Amz-Credential",
-  "X-Amz-Security-Token",
-  "code",
-  "state",
-  "ticket",
-];
-
-// What a request tells of who sent it: the address it came from, directly
-// or as a proxy forwards it, and the user agent. The instrumentation lets
-// what this hook gives override what it reads, and a span keeps no
-// attribute that is undefined.
-const VISITOR = {
+// What a request tells of who sent it, or holds as its sender wrote it
+// beyond its path and its method: the address it came from, directly or as
+// a proxy forwards it, its user agent, the host and port it names, and its
+// query, which a form of a prototype fills with what a visitor types. Node
+// answers only a method of a list it knows. The instrumentation lets what
+// this hook gives override what it reads, and a span keeps no attribute
+// that is undefined.
+const SENDER = {
   "client.address": undefined,
   "network.peer.address": undefined,
   "network.peer.port": undefined,
   "user_agent.original": undefined,
+  "server.address": undefined,
+  "server.port": undefined,
+  "url.query": undefined,
 };
 
 // The attributes a metric keeps, every other dropped: what was asked, of
 // which server and how it went, never who asked.
-export const METRIC_ATTRIBUTES = [
+const METRIC_ATTRIBUTES = [
   "http.request.method",
   "http.response.status_code",
   "url.scheme",
@@ -47,6 +40,18 @@ export const METRIC_ATTRIBUTES = [
   "db.client.connection.state",
 ];
 
+// How every metric is kept: with the attributes above alone.
+export function views(): ViewOptions[] {
+  return [
+    {
+      instrumentName: "*",
+      attributesProcessors: [
+        createAllowListAttributesProcessor(METRIC_ATTRIBUTES),
+      ],
+    },
+  ];
+}
+
 // pg spells values of a query in the message of some failures, and the
 // instrumentation copies that message into the status of the span: the
 // status keeps its code alone. The exception it records names the code.
@@ -58,14 +63,11 @@ function withoutStatusMessage(span: Span): void {
 // What is traced and measured: the requests the application answers, its
 // queries to Postgres, and what it asks with fetch, of the storage and of
 // the identity provider. None records a cookie, an authorization or any
-// other header by name, who sent a request, a value given to Postgres or a
-// secret in an address.
+// other header by name, who sent a request or what it wrote beyond its path
+// and its method, a value given to Postgres or a secret in an address.
 export function instrumentations() {
   return [
-    new HttpInstrumentation({
-      redactedQueryParamsServer: SECRET_PARAMETERS,
-      startIncomingSpanHook: () => VISITOR,
-    }),
+    new HttpInstrumentation({ startIncomingSpanHook: () => SENDER }),
     new PgInstrumentation({
       enhancedDatabaseReporting: false,
       requestHook: withoutStatusMessage,

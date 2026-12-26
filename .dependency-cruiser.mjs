@@ -121,7 +121,19 @@ export default {
       from: { pathNot: "^src/composition/telemetry\\.ts$" },
       to: {
         path: "node_modules/(@opentelemetry/(sdk-[^/]+|exporter-[^/]+|resources|core)|import-in-the-middle)/",
+        pathNot: "node_modules/@opentelemetry/sdk-metrics/",
       },
+    },
+    {
+      name: "only-telemetry-keeps-metric-attributes",
+      comment:
+        "Only the preload and src/adapters/telemetry/instrumentations.ts may import the metrics SDK of OpenTelemetry: the instrumentations tell which attributes a metric keeps, with a view of that SDK, and the preload starts it. Fix the root cause: a metric is kept as views() in src/adapters/telemetry/instrumentations.ts says.",
+      severity: "error",
+      from: {
+        pathNot:
+          "^src/(composition/telemetry|adapters/telemetry/instrumentations)\\.ts$",
+      },
+      to: { path: "node_modules/@opentelemetry/sdk-metrics/" },
     },
     {
       name: "telemetry-settings-import-no-package",

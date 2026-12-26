@@ -10,7 +10,7 @@ describe("telemetry", () => {
   test("is sent once OTEL_EXPORTER_OTLP_ENDPOINT says where", () => {
     expect(parseTelemetrySettings(SENT, APPLICATION)).toEqual({
       ok: true,
-      value: { serviceName: "draftbox", propagation: false },
+      value: { serviceName: "draftbox" },
     });
   });
 
@@ -55,17 +55,6 @@ describe("telemetry", () => {
       ok: true,
       value: { serviceName },
     });
-  });
-
-  test.each([
-    [undefined, false],
-    [" ", false],
-    ["none", true],
-    ["tracecontext", true],
-  ])("with OTEL_PROPAGATORS %o, propagates as it says: %o", (given, said) => {
-    expect(
-      parseTelemetrySettings({ ...SENT, OTEL_PROPAGATORS: given }, APPLICATION),
-    ).toMatchObject({ ok: true, value: { propagation: said } });
   });
 
   test.each([{}, SENT])("refuses a file of OpenTelemetry, with %o", (env) => {

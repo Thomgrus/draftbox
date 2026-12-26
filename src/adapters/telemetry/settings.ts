@@ -5,7 +5,6 @@ import type { Result } from "../../domain/result.ts";
 type Environment = {
   readonly OTEL_EXPORTER_OTLP_ENDPOINT?: string | undefined;
   readonly OTEL_SDK_DISABLED?: string | undefined;
-  readonly OTEL_PROPAGATORS?: string | undefined;
   readonly OTEL_CONFIG_FILE?: string | undefined;
 };
 
@@ -13,11 +12,6 @@ export type TelemetrySettings = {
   // What the service is called unless OTEL_SERVICE_NAME, which
   // OpenTelemetry reads itself, says otherwise.
   readonly serviceName: string;
-  // Whether a trace goes on from a request the application answers, and on
-  // to what it asks: only as OTEL_PROPAGATORS tells, which OpenTelemetry
-  // reads itself. Whoever sends a request could otherwise choose its trace
-  // or have it go untraced, and pass what it likes on.
-  readonly propagation: boolean;
 };
 
 // OpenTelemetry takes a value of blanks for no value, and true in any case.
@@ -41,9 +35,6 @@ export function parseTelemetrySettings(
   const sweep = entry !== undefined && basename(entry, ".js") === "sweep";
   return {
     ok: true,
-    value: {
-      serviceName: sweep ? "draftbox-sweep" : "draftbox",
-      propagation: given(env.OTEL_PROPAGATORS) !== undefined,
-    },
+    value: { serviceName: sweep ? "draftbox-sweep" : "draftbox" },
   };
 }

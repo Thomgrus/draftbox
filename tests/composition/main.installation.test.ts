@@ -21,6 +21,7 @@ import {
   LOADED,
   OWNER,
   PRELOAD,
+  PROTOTYPES,
   recordsOf,
   UNHANDLED,
 } from "./installation.ts";
@@ -273,12 +274,18 @@ describe("main, with telemetry", () => {
       "user-agent": "Mozilla/5.0 (visitor-of-the-application)",
     });
     const callback = await ask(
-      "/sign-in/callback?code=secret-of-the-code&state=secret-of-the-state",
+      "/sign-in/callback?code=secret-of-the-code&state=secret-of-the-state&email=visitor%40example.org",
       { "x-forwarded-for": "203.0.113.7" },
+    );
+    // What a form of a prototype sends, at the address of a prototype.
+    const filled = await ask(
+      "/contact.html?email=visitor%40example.org&name=Visitor+of+a+prototype",
+      { host: `landing.${PROTOTYPES}` },
     );
     child.kill("SIGTERM");
 
     expect([session, callback]).toEqual([401, 400]);
+    expect(filled).toBeDefined();
     expect(await ended).toEqual({ code: 0, signal: null });
     expect(said.error).toBe("");
     const spans = receiver.spans();
@@ -300,14 +307,11 @@ describe("main, with telemetry", () => {
         }),
       }),
     );
-    expect(spans).toContainEqual(
-      expect.objectContaining({
-        attributes: expect.objectContaining({
-          "url.path": "/sign-in/callback",
-          "url.query": "code=REDACTED&state=REDACTED",
-        }),
-      }),
-    );
+    for (const path of ["/sign-in/callback", "/contact.html"]) {
+      const served = spans.find((span) => span.attributes["url.path"] === path);
+      expect(served).toBeDefined();
+      expect(served?.attributes).not.toHaveProperty("url.query");
+    }
     expect(receiver.metrics()).toContainEqual({
       service: "draftbox",
       name: "http.server.request.duration",
@@ -319,6 +323,10 @@ describe("main, with telemetry", () => {
       "198.51.100.9",
       "203.0.113.7",
       "visitor-of-the-application",
+      "visitor%40example.org",
+      "visitor@example.org",
+      "Visitor+of+a+prototype",
+      PROTOTYPES,
     ]) {
       expect(receiver.text()).not.toContain(secret);
     }
@@ -448,37 +456,40 @@ describe("main, with telemetry", () => {
   };
   const BAGGAGE = "secret-of-the-caller=1";
 
-  test("traces every request with a trace of its own, whatever the caller says, and passes no trace on", async () => {
-    const signedIn = await signIn(
-      {},
-      {
-        traceparent: `00-${CALLER.trace}-${CALLER.span}-00`,
-        baggage: BAGGAGE,
-      },
-      {
-        traceparent: `00-${CALLER.trace}-${CALLER.span}-01`,
-        baggage: BAGGAGE,
-      },
-    );
+  test.each([{}, { OTEL_PROPAGATORS: "," }])(
+    "traces every request with a trace of its own, whatever the caller says, and passes no trace on, with %o",
+    async (different) => {
+      const signedIn = await signIn(
+        different,
+        {
+          traceparent: `00-${CALLER.trace}-${CALLER.span}-00`,
+          baggage: BAGGAGE,
+        },
+        {
+          traceparent: `00-${CALLER.trace}-${CALLER.span}-01`,
+          baggage: BAGGAGE,
+        },
+      );
 
-    expect(signedIn.first).toBeDefined();
-    expect(signedIn.back).toBeDefined();
-    for (const span of [signedIn.first, signedIn.back]) {
-      expect(span?.traceId).not.toBe(CALLER.trace);
-      expect(span?.parentSpanId ?? "").toBe("");
-    }
-    expect(signedIn.spans).toContainEqual(
-      expect.objectContaining({
-        scope: "@opentelemetry/instrumentation-undici",
-        traceId: signedIn.back?.traceId,
-      }),
-    );
-    expect(signedIn.redeeming).toHaveLength(1);
-    expect(Object.keys(signedIn.redeeming[0] ?? {})).not.toContain(
-      "traceparent",
-    );
-    expect(Object.keys(signedIn.redeeming[0] ?? {})).not.toContain("baggage");
-  });
+      expect(signedIn.first).toBeDefined();
+      expect(signedIn.back).toBeDefined();
+      for (const span of [signedIn.first, signedIn.back]) {
+        expect(span?.traceId).not.toBe(CALLER.trace);
+        expect(span?.parentSpanId ?? "").toBe("");
+      }
+      expect(signedIn.spans).toContainEqual(
+        expect.objectContaining({
+          scope: "@opentelemetry/instrumentation-undici",
+          traceId: signedIn.back?.traceId,
+        }),
+      );
+      expect(signedIn.redeeming).toHaveLength(1);
+      expect(Object.keys(signedIn.redeeming[0] ?? {})).not.toContain(
+        "traceparent",
+      );
+      expect(Object.keys(signedIn.redeeming[0] ?? {})).not.toContain("baggage");
+    },
+  );
 
   test("goes on with the trace of a caller and passes it on as OTEL_PROPAGATORS says", async () => {
     const said = {

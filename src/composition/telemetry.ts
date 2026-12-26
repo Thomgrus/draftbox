@@ -9,19 +9,18 @@ const settings = parsed.ok ? parsed.value : undefined;
 
 if (settings !== undefined) {
   const { diag } = await import("@opentelemetry/api");
-  const { getStringFromEnv } = await import("@opentelemetry/core");
+  const { getStringFromEnv, getStringListFromEnv } = await import(
+    "@opentelemetry/core"
+  );
   const {
     defaultResource,
     resourceFromAttributes,
     serviceInstanceIdDetector,
     serviceNameEnvDetector,
   } = await import("@opentelemetry/resources");
-  const { createAllowListAttributesProcessor } = await import(
-    "@opentelemetry/sdk-metrics"
-  );
   const { startNodeSdk } = await import("@opentelemetry/sdk-node");
   const { register } = await import("import-in-the-middle/register-hooks.mjs");
-  const { instrumentations, METRIC_ATTRIBUTES } = await import(
+  const { instrumentations, views } = await import(
     "../adapters/telemetry/instrumentations.ts"
   );
 
@@ -37,8 +36,14 @@ if (settings !== undefined) {
     // output, which holds JSON lines alone.
     logLevel: getStringFromEnv("OTEL_LOG_LEVEL") ?? "warn",
     instrumentations: instrumented,
-    // None but those OTEL_PROPAGATORS names, which OpenTelemetry reads.
-    ...(settings.propagation ? {} : { propagators: [] }),
+    // None but those OTEL_PROPAGATORS names, read as OpenTelemetry reads
+    // it: whoever sends a request could otherwise choose its trace, have it
+    // go untraced, and have what it likes passed on.
+    ...(getStringListFromEnv("OTEL_PROPAGATORS")?.length
+      ? {}
+      : { propagators: [] }),
+    // Nothing writes records of OpenTelemetry yet.
+    logRecordProcessors: [],
     // Under what OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES tell, and of
     // the process its runtime alone: not its user, its command or its host.
     resourceDetectors: [serviceInstanceIdDetector, serviceNameEnvDetector],
@@ -49,14 +54,7 @@ if (settings !== undefined) {
         "process.runtime.version": process.versions.node,
       }),
     ),
-    views: [
-      {
-        instrumentName: "*",
-        attributesProcessors: [
-          createAllowListAttributesProcessor(METRIC_ATTRIBUTES),
-        ],
-      },
-    ],
+    views: views(),
   });
   // Once the process has nothing left to do: the application once it has
   // stopped, the sweep once it has swept. Not when it calls process.exit.
