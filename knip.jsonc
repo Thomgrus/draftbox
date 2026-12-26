@@ -4,12 +4,14 @@
   "ignoreDependencies": ["@swc/core"],
   // dev/run.ts starts dev/stack.ts as a process of its own, an
   // installation starts what mise run build compiles of main.ts and
-  // sweep.ts, and tests of an installation load unhandled.ts first, through
-  // NODE_OPTIONS.
+  // sweep.ts after telemetry.ts, and tests of an installation load
+  // unhandled.ts and loaded.ts first, through NODE_OPTIONS.
   "entry": [
     "dev/stack.ts",
     "src/composition/main.ts",
     "src/composition/sweep.ts",
+    "src/composition/telemetry.ts",
+    "tests/composition/loaded.ts",
     "tests/composition/unhandled.ts"
   ],
   // mise installs them, as mise.toml says: they are no npm packages.

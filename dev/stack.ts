@@ -153,29 +153,34 @@ try {
   unlessTold();
 
   // Nothing of the environment of this process but where its programs
-  // are: what the application reads is all here.
-  application = spawn(process.execPath, ["dist/composition/main.js"], {
-    env: {
-      PATH,
-      NODE_EXTRA_CA_CERTS: files.authority,
-      DRAFTBOX_ORIGIN: ORIGIN,
-      DRAFTBOX_PROTOTYPES_DOMAIN: PROTOTYPES,
-      DRAFTBOX_CREATORS: "owner@example.com",
-      DATABASE_URL: postgres.url,
-      DRAFTBOX_STORAGE_ENDPOINT: storage.endpoint,
-      DRAFTBOX_STORAGE_REGION: STORAGE.region,
-      DRAFTBOX_STORAGE_BUCKET: BUCKET,
-      DRAFTBOX_STORAGE_ACCESS_KEY_ID: STORAGE.accessKeyId,
-      DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: STORAGE.secretAccessKey,
-      DRAFTBOX_OIDC_ISSUER: provider.issuer,
-      DRAFTBOX_OIDC_CLIENT_ID: CLIENT.id,
-      DRAFTBOX_OIDC_CLIENT_SECRET: CLIENT.secret,
-      PORT: String(PORTS.app),
-      DRAFTBOX_TLS_CERT: files.cert,
-      DRAFTBOX_TLS_KEY: files.key,
+  // are: what the application reads is all here, and nothing tells its
+  // telemetry where to go.
+  application = spawn(
+    process.execPath,
+    ["--import", "./dist/composition/telemetry.js", "dist/composition/main.js"],
+    {
+      env: {
+        PATH,
+        NODE_EXTRA_CA_CERTS: files.authority,
+        DRAFTBOX_ORIGIN: ORIGIN,
+        DRAFTBOX_PROTOTYPES_DOMAIN: PROTOTYPES,
+        DRAFTBOX_CREATORS: "owner@example.com",
+        DATABASE_URL: postgres.url,
+        DRAFTBOX_STORAGE_ENDPOINT: storage.endpoint,
+        DRAFTBOX_STORAGE_REGION: STORAGE.region,
+        DRAFTBOX_STORAGE_BUCKET: BUCKET,
+        DRAFTBOX_STORAGE_ACCESS_KEY_ID: STORAGE.accessKeyId,
+        DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: STORAGE.secretAccessKey,
+        DRAFTBOX_OIDC_ISSUER: provider.issuer,
+        DRAFTBOX_OIDC_CLIENT_ID: CLIENT.id,
+        DRAFTBOX_OIDC_CLIENT_SECRET: CLIENT.secret,
+        PORT: String(PORTS.app),
+        DRAFTBOX_TLS_CERT: files.cert,
+        DRAFTBOX_TLS_KEY: files.key,
+      },
+      stdio: "inherit",
     },
-    stdio: "inherit",
-  });
+  );
   const [code] = await once(application, "exit");
   process.exitCode = code === 0 ? 0 : 1;
 } catch (error) {

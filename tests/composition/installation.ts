@@ -44,6 +44,14 @@ export function recordsOf(out: string): unknown[] {
     .map((line) => JSON.parse(line));
 }
 
+// What an installation gives node before the command of the application
+// or of the sweep: the preload of their telemetry.
+export const PRELOAD = ["--import", "./dist/composition/telemetry.js"];
+
+// A module that a process loads first, through NODE_OPTIONS, to write down
+// each module it loads.
+export const LOADED = fileURLToPath(new URL("loaded.ts", import.meta.url));
+
 // A module that a process loads first, through NODE_OPTIONS, to reject a
 // promise that nothing awaits.
 export const UNHANDLED = fileURLToPath(
