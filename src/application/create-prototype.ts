@@ -20,8 +20,8 @@ export function createPrototype(deps: {
 }): CreatePrototype {
   return {
     async execute({ actor, space, label }) {
-      // Nothing changes the owner or removes a space, so this check still
-      // holds when the prototype is stored.
+      // Nothing changes the owner of a space, but the space may be deleted
+      // right after: storing the prototype then finds none.
       const access = await deps.access.find(space);
       if (access === undefined || !canManageSpace(access, actor)) {
         return { ok: false, error: "space-not-found" };

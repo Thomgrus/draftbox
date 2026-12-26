@@ -2,6 +2,7 @@ import type {
   CreatePrototype,
   CreateSpace,
   DeletePrototype,
+  DeleteSpace,
   GrantAccess,
   ListMySpaces,
   PrepareVersion,
@@ -14,6 +15,7 @@ import type { Result } from "../../domain/result.ts";
 // The use cases whose refusals are answered over HTTP.
 export type UseCases = {
   readonly createSpace: CreateSpace;
+  readonly deleteSpace: DeleteSpace;
   readonly listMySpaces: ListMySpaces;
   readonly createPrototype: CreatePrototype;
   readonly deletePrototype: DeletePrototype;

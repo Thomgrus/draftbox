@@ -44,6 +44,16 @@ export interface RenameSpace {
   }): Promise<Result<void, "space-not-found" | "invalid-space-name">>;
 }
 
+// The actor, the owner of space, deletes it for good, with who views it and
+// every prototype it holds, each as DeletePrototype does. A missing space
+// and an actor who does not own the space both read as space-not-found.
+export interface DeleteSpace {
+  execute(command: {
+    readonly actor: Email;
+    readonly space: SpaceSlug;
+  }): Promise<Result<void, "space-not-found">>;
+}
+
 // Whether the actor may create spaces at all, however many they own.
 export interface CanCreateSpace {
   execute(query: { readonly actor: Email }): boolean;

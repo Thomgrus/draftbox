@@ -12,6 +12,7 @@ import { closeSession } from "../application/close-session.ts";
 import { createPrototype } from "../application/create-prototype.ts";
 import { createSpace } from "../application/create-space.ts";
 import { deletePrototype } from "../application/delete-prototype.ts";
+import { deleteSpace } from "../application/delete-space.ts";
 import { grantAccess } from "../application/grant-access.ts";
 import { listMySpaces } from "../application/list-my-spaces.ts";
 import { listSpaceAccess } from "../application/list-space-access.ts";
@@ -92,6 +93,7 @@ export function draftbox(
     listSpacesSharedWithMe: listSpacesSharedWithMe(deps),
     createPrototype: createPrototype(deps),
     deletePrototype: deletePrototype(deps),
+    deleteSpace: deleteSpace(deps),
     viewSpace: viewSpace(deps),
     renameSpace: renameSpace(deps),
     listSpaceAccess: listSpaceAccess(deps),

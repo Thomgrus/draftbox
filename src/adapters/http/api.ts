@@ -182,6 +182,16 @@ export function httpApi(
     return answer(200, { spaces: spaces.map(spaceBody) });
   });
 
+  app.delete("/spaces/:slug", async (c) => {
+    const space = parseSpaceSlug(c.req.param("slug"));
+    if (!space.ok) return failure("space-not-found");
+    const deleted = await deps.deleteSpace.execute({
+      actor: c.var.actor,
+      space: space.value,
+    });
+    return deleted.ok ? done() : failure(deleted.error);
+  });
+
   app.post("/spaces/:slug/prototypes", async (c) => {
     const space = parseSpaceSlug(c.req.param("slug"));
     if (!space.ok) return failure("space-not-found");

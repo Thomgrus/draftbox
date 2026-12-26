@@ -1,9 +1,11 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import type { SpaceRepository } from "../../application/ports/driven.ts";
+import { parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSpaceName, parseSpaceSlug } from "../../domain/space.ts";
 import { type Database, LOCK_THEN_READ } from "./database.ts";
+import { removePrototypes } from "./prototype-removal.ts";
 import { stored } from "./row.ts";
-import { spaces } from "./schema.ts";
+import { prototypes, spaces, spaceViewers } from "./schema.ts";
 
 export function postgresSpaceRepository(database: Database): SpaceRepository {
   return {
@@ -35,6 +37,34 @@ export function postgresSpaceRepository(database: Database): SpaceRepository {
         .where(eq(spaces.slug, slug))
         .returning({ slug: spaces.slug });
       return renamed.length > 0;
+    },
+    delete(slug, now) {
+      return database.transaction(async (transaction) => {
+        // The space first, as everything that changes what it holds does,
+        // and for itself: what adds to it waits, then finds none. Then its
+        // prototypes, so that a publication under way ends first.
+        const [held] = await transaction
+          .select()
+          .from(spaces)
+          .where(eq(spaces.slug, slug))
+          .for("update");
+        if (held === undefined) return false;
+        const ids = await transaction
+          .select({ id: prototypes.id })
+          .from(prototypes)
+          .where(eq(prototypes.spaceSlug, slug))
+          .for("update");
+        await removePrototypes(
+          transaction,
+          ids.map(({ id }) => stored(parsePrototypeId(id))),
+          now(),
+        );
+        await transaction
+          .delete(spaceViewers)
+          .where(eq(spaceViewers.spaceSlug, slug));
+        await transaction.delete(spaces).where(eq(spaces.slug, slug));
+        return true;
+      }, LOCK_THEN_READ);
     },
     async findBySlugs(slugs) {
       const found = await database

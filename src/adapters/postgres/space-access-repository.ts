@@ -4,7 +4,7 @@ import type { SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSpaceSlug, type SpaceSlug } from "../../domain/space.ts";
-import { type Database, LOCK_THEN_READ } from "./database.ts";
+import { type Database, LOCK_THEN_READ, type Transaction } from "./database.ts";
 import { stored } from "./row.ts";
 import {
   prototypes,
@@ -15,7 +15,6 @@ import {
 
 // Either the database or a transaction of it.
 type Reader = Pick<Database, "query">;
-type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 async function accessOf(
   reader: Reader,

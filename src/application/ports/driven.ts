@@ -39,6 +39,14 @@ export interface SpaceRepository {
   // Gives the space another name and changes nothing else of it. False,
   // and nothing stored, when no space has this slug.
   rename(slug: SpaceSlug, name: SpaceName): Promise<boolean>;
+  // Deletes the space with who views it and every prototype it holds, each
+  // as PrototypeRepository.delete does and all left to remove at one
+  // instant, as one step: an addition of a prototype, a change of access
+  // or a publication either ends before it or finds nothing. now is asked
+  // for that instant once the step has waited for whatever was under way.
+  // False, with now not asked and nothing stored, when no space has this
+  // slug.
+  delete(slug: SpaceSlug, now: () => Date): Promise<boolean>;
 }
 
 export interface SpaceAccessRepository {
@@ -67,15 +75,20 @@ export interface SpaceAccessRepository {
 
 export interface PrototypeRepository {
   // Stores nothing when a prototype already has this id, or had it and was
-  // deleted while its files are still to be removed. The caller has
-  // checked that the prototype's space exists. Tells mayAdd how many
-  // prototypes that space holds and stores nothing when it refuses. Counting
-  // and storing are one step that no other insert into the same space
-  // interleaves with.
+  // deleted while its files are still to be removed. space-not-found, with
+  // mayAdd not asked, when the prototype's space is not stored. Tells
+  // mayAdd how many prototypes that space holds and stores nothing when it
+  // refuses. Counting and storing are one step that no other insert into
+  // the same space and no deletion of it interleaves with.
   insert(
     prototype: Prototype,
     mayAdd: (held: number) => boolean,
-  ): Promise<Result<void, "too-many-prototypes" | "prototype-id-taken">>;
+  ): Promise<
+    Result<
+      void,
+      "space-not-found" | "too-many-prototypes" | "prototype-id-taken"
+    >
+  >;
   findById(id: PrototypeId): Promise<Prototype | undefined>;
   // In no particular order. Empty when no space has this slug.
   findBySpace(space: SpaceSlug): Promise<readonly Prototype[]>;
