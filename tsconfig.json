@@ -24,5 +24,6 @@
     "jsx": "react-jsx",
     "jsxImportSource": "hono/jsx"
   },
+  "exclude": ["src/browser/main.ts"],
   "include": ["src", "tests", "dev", "lint", "model", "db", "drizzle.config.ts", "e2e", "playwright.config.ts", ".agents"]
 }

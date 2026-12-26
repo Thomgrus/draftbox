@@ -26,7 +26,6 @@ import {
   versionSize,
   versionsTitle,
 } from "../messages.ts";
-import type { Language } from "../preferences.ts";
 import {
   prototypeAccessPath,
   prototypeAccessRemovalPath,
@@ -35,7 +34,8 @@ import {
   spacePath,
 } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
-import { dayOf, type Refused } from "./parts.tsx";
+import { dayOf, type Refused, sizeOf } from "./parts.tsx";
+import { PublishVersion } from "./publishing.tsx";
 import {
   AccessProblem,
   type AccessRefusal,
@@ -43,36 +43,9 @@ import {
   Viewers,
 } from "./sharing.tsx";
 
-// The units a size of a thousand bytes or more is told in, the largest
-// first.
-const LARGE_UNITS = [
-  { unit: "megabyte", bytes: 1_000_000 },
-  { unit: "kilobyte", bytes: 1_000 },
-] as const;
-
-// A number of bytes, in the largest unit it makes one of, as language
-// writes it. Cut, not rounded: just under a megabyte reads 999 kB, never
-// 1,000 kB.
-function sizeOf(bytes: number, language: Language) {
-  const large = LARGE_UNITS.find((one) => bytes >= one.bytes);
-  const format = (unit: string, unitDisplay: "short" | "long") =>
-    new Intl.NumberFormat(language, {
-      style: "unit",
-      unit,
-      unitDisplay,
-      maximumSignificantDigits: 3,
-      roundingMode: "trunc",
-    });
-  // The short name of a byte is the word itself, without the plural: the
-  // long name has it.
-  return large === undefined
-    ? format("byte", "long").format(bytes)
-    : format(large.unit, "short").format(bytes / large.bytes);
-}
-
 // What the owner of a space finds at the address of one of its prototypes:
-// where its site is, its versions, who it is shared with on its own, how to
-// change that, and the way to delete it.
+// where its site is, how to publish a version of it, its versions, who it
+// is shared with on its own, how to change that, and the way to delete it.
 export function PrototypePage(props: {
   readonly frame: Frame;
   readonly space: Space;
@@ -110,6 +83,7 @@ export function PrototypePage(props: {
           {say(openPrototype)}
         </a>
       </section>
+      <PublishVersion frame={frame} prototype={prototype.id} />
       <section>
         <h2>{say(versionsTitle)}</h2>
         {versions.length === 0 ? (

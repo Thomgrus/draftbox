@@ -20,6 +20,33 @@ export function dayOf(date: Date, language: Language) {
   }).format(date);
 }
 
+// The units a size of a thousand bytes or more is told in, the largest
+// first.
+const LARGE_UNITS = [
+  { unit: "megabyte", bytes: 1_000_000 },
+  { unit: "kilobyte", bytes: 1_000 },
+] as const;
+
+// A number of bytes, in the largest unit it makes one of, as language
+// writes it. Cut, not rounded: just under a megabyte reads 999 kB, never
+// 1,000 kB.
+export function sizeOf(bytes: number, language: Language) {
+  const large = LARGE_UNITS.find((one) => bytes >= one.bytes);
+  const format = (unit: string, unitDisplay: "short" | "long") =>
+    new Intl.NumberFormat(language, {
+      style: "unit",
+      unit,
+      unitDisplay,
+      maximumSignificantDigits: 3,
+      roundingMode: "trunc",
+    });
+  // The short name of a byte is the word itself, without the plural: the
+  // long name has it.
+  return large === undefined
+    ? format("byte", "long").format(bytes)
+    : format(large.unit, "short").format(bytes / large.bytes);
+}
+
 // Some things of one kind, each a link under its name, with the day it was
 // created, and a link to what can be done to it, if anything.
 export function Listing(props: {

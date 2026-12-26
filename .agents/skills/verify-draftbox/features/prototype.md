@@ -1,14 +1,20 @@
 # The page of a prototype
 
 The owner of a space finds, on the page of one of its prototypes, the
-address of its site, its versions, who it is shared with on its own, how
-to share it alone with someone or take that back, and the way to delete
-it.
+address of its site, the form that publishes a version from a folder, its
+versions, who it is shared with on its own, how to share it alone with
+someone or take that back, and the way to delete it.
 
 ## Sub-features
 
 - `prototype-address` shows the address of the site, selected whole by one
   click, and a link that opens it.
+- `prototype-publish` publishes the folder someone chooses as the next
+  version: the page comes back at the form, with the version listed.
+- `prototype-publish-refused` says why a folder is not taken, before
+  anything is sent.
+- `prototype-publish-cancel` shows where a publication is while it runs,
+  and cancels it.
 - `prototype-versions-empty` says no version is published yet.
 - `prototype-versions` lists the versions, the newest first, with the day,
   the number of files and the size of each.
@@ -38,6 +44,19 @@ with a prototype `Landing page`.
   to a page headed `Landing page`, with a link `Back to <space>`.
 - Address: the text `https://<id>.prototypes.localhost:9543/` and a link
   `Open the prototype` to it. One click on the text selects it whole.
+- Publish: `getByLabel("Folder of the site").setInputFiles(<directory>)`,
+  a directory with an `index.html` at its root, then
+  `getByRole("button", { name: "Publish" })`. The page reloads at
+  `#publish` with one more row. `folderOf` of `e2e/publishing.ts` makes
+  the directory.
+- Refused: a directory with no `index.html`. `getByRole("alert")` reads
+  `The folder has no index.html file at its root.`, the field is marked
+  invalid, and no row is added.
+- Cancel: hold the uploads with `page.route` on the address of the
+  storage, as `drives/prototype.spec.ts` does. `getByRole("status")`
+  reads `Sending the files…` beside a progress bar, and
+  `getByRole("button", { name: "Cancel" })` ends on
+  `Publication cancelled: no version was published.`
 - Versions, empty: `No version is published yet.`
 - Versions: after a publication, a table with the columns `Version`,
   `Published`, `Files` and `Size`, and a row per version.
@@ -56,9 +75,10 @@ with a prototype `Landing page`.
 
 ## Gotchas
 
-- Only the API publishes a version today: for `prototype-versions`,
-  publish with `POST /api/prototypes/<id>/versions/prepare`, an upload of
-  each missing file and `POST /api/prototypes/<id>/versions`, with the
-  header `origin` of the application. That is setup, not proof.
+- The form is hidden until the script of the page runs: a page read with
+  no script says what publishing takes instead. Wait for the field to be
+  visible before choosing a folder.
+- Files and folders whose name starts with a dot are left out of what is
+  published, and do not count.
 - Someone the space or the prototype is shared with finds `Page not found`
   here: the page is the owner's.

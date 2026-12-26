@@ -5,8 +5,12 @@ const sources = ["src/**/*.ts", "src/**/*.tsx"];
 // So are the entry points, the application, the sweep and the preload of
 // their telemetry: their tests run them as processes of their own, where no
 // mutant is switched on. What they decide is in modules of their own.
+// So is what the page of a prototype runs first in a browser, which only
+// ties the page to the modules beside it: the tests in a browser run it,
+// in a process of the browser.
 const excluded = [
   "!src/adapters/postgres/schema.ts",
+  "!src/browser/main.ts",
   "!src/composition/main.ts",
   "!src/composition/sweep.ts",
   "!src/composition/telemetry.ts",

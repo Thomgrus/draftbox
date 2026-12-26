@@ -20,11 +20,18 @@ export const SPACE_SETTINGS = "/spaces/:slug/settings";
 export const SPACE_DELETION = "/spaces/:slug/deletion";
 export const PREFERENCES = "/preferences";
 export const SIGN_OUT = "/sign-out";
-export const ASSET = "/assets/:version/:name";
+// A file may sit in a folder: its name is the rest of the address.
+export const ASSET = "/assets/:version/:name{.+}";
 
 // Where a file of the pages is served, for as long as no file changes.
 export function assetPath(version: string, name: string): string {
   return `/assets/${version}/${name}`;
+}
+
+// Where the API takes the versions of a prototype, as api.ts answers: what
+// the script that publishes one asks.
+export function versionsApiPath(id: PrototypeId): string {
+  return `/api/prototypes/${id}/versions`;
 }
 
 // Where the page of a space is.

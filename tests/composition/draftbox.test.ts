@@ -113,6 +113,29 @@ function setup(ready: () => Promise<boolean> = async () => true) {
 }
 
 describe("draftbox", () => {
+  test("the page that publishes may send to the bucket that the installation names for its storage, and to nothing else of that storage", async () => {
+    const { call } = setup();
+    const space = await json(
+      call(owner, "POST", `${APP}/api/spaces`, { name: "Landing" }),
+    );
+    const prototype = await json(
+      call(owner, "POST", `${APP}/api/spaces/${space.slug}/prototypes`, {
+        label: "Hero",
+      }),
+    );
+
+    const page = await call(
+      owner,
+      "GET",
+      `${APP}/spaces/${space.slug}/prototypes/${prototype.id}`,
+    );
+
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-security-policy")).toMatch(
+      /; connect-src 'self' https:\/\/storage\.example\/bucket\/$/,
+    );
+  });
+
   test("an owner creates a space and a prototype, publishes it and shares it; the guest opens it at the prototype's address", async () => {
     const { store, call, view, reported } = setup();
     const before = Date.now();

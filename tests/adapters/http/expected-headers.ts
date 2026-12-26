@@ -33,6 +33,13 @@ export const PAGE_HEADERS = {
   "referrer-policy": "same-origin",
 };
 
+// The page that publishes also runs the scripts of its own host, which ask
+// that host and send to where uploads go, and nowhere else.
+export const publishingPageHeaders = (uploads: string) => ({
+  ...PAGE_HEADERS,
+  "content-security-policy": `${PAGE_HEADERS["content-security-policy"]}; script-src 'self'; connect-src 'self' ${uploads}`,
+});
+
 const DENIED = [
   "accelerometer",
   "all-screens-capture",
