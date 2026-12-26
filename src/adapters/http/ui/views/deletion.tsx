@@ -1,51 +1,102 @@
 import type { Prototype } from "../../../../domain/prototype.ts";
 import type { Space } from "../../../../domain/space.ts";
 import {
+  backToSettings,
   backToSpace,
+  cancel,
   deletePrototype,
   deletePrototypeTitle,
+  deleteSpace,
+  deleteSpaceTitle,
   deletionIsFinal,
   deletionLoses,
-  keepPrototype,
+  type Message,
+  spaceDeletionLocks,
+  spaceDeletionLoses,
 } from "../messages.ts";
-import { prototypeDeletionPath, spacePath } from "../routes.ts";
+import {
+  prototypeDeletionPath,
+  spaceDeletionPath,
+  spacePath,
+  spaceSettingsPath,
+} from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 
-// What the owner of a space finds before a prototype of it is deleted:
-// what goes with it, the button that deletes it and the way back.
-export function DeletionPage(props: {
+// What the owner of a space finds before it, or a prototype of it, is
+// deleted for good: the question, what goes with it, the button that
+// deletes it and the way back.
+function Deletion(props: {
+  readonly frame: Frame;
+  readonly title: Message;
+  readonly back: { readonly href: string; readonly text: Message };
+  readonly loses: readonly Message[];
+  // Where the form that deletes is sent.
+  readonly action: string;
+  readonly button: Message;
+}) {
+  const { frame, title, back } = props;
+  const { language } = frame;
+  return (
+    <Layout frame={frame} title={title}>
+      <a class="back" href={back.href}>
+        {back.text[language]}
+      </a>
+      <h1>{title[language]}</h1>
+      {props.loses.map((lost) => (
+        <p>{lost[language]}</p>
+      ))}
+      <p>
+        <strong>{deletionIsFinal[language]}</strong>
+      </p>
+      <form class="choice" method="post" action={props.action}>
+        <button class="button danger" type="submit">
+          {props.button[language]}
+        </button>
+        <a class="button" href={back.href}>
+          {cancel[language]}
+        </a>
+      </form>
+    </Layout>
+  );
+}
+
+// The question before a prototype of a space is deleted.
+export function PrototypeDeletionPage(props: {
   readonly frame: Frame;
   readonly space: Space;
   readonly prototype: Prototype;
   // Where the site of the prototype is.
   readonly site: string;
 }) {
-  const { frame, space, prototype } = props;
-  const { language } = frame;
-  const title = deletePrototypeTitle(prototype.label);
-  const back = spacePath(space.slug);
+  const { space, prototype } = props;
   return (
-    <Layout frame={frame} title={title}>
-      <a class="back" href={back}>
-        {backToSpace(space.name)[language]}
-      </a>
-      <h1>{title[language]}</h1>
-      <p>{deletionLoses(props.site)[language]}</p>
-      <p>
-        <strong>{deletionIsFinal[language]}</strong>
-      </p>
-      <form
-        class="choice"
-        method="post"
-        action={prototypeDeletionPath(space.slug, prototype.id)}
-      >
-        <button class="button danger" type="submit">
-          {deletePrototype[language]}
-        </button>
-        <a class="button" href={back}>
-          {keepPrototype[language]}
-        </a>
-      </form>
-    </Layout>
+    <Deletion
+      frame={props.frame}
+      title={deletePrototypeTitle(prototype.label)}
+      back={{ href: spacePath(space.slug), text: backToSpace(space.name) }}
+      loses={[deletionLoses(props.site)]}
+      action={prototypeDeletionPath(space.slug, prototype.id)}
+      button={deletePrototype}
+    />
+  );
+}
+
+// The question before a space is deleted, with the prototypes it holds.
+export function SpaceDeletionPage(props: {
+  readonly frame: Frame;
+  readonly space: Space;
+  // How many prototypes go with the space.
+  readonly prototypes: number;
+}) {
+  const { space } = props;
+  return (
+    <Deletion
+      frame={props.frame}
+      title={deleteSpaceTitle(space.name)}
+      back={{ href: spaceSettingsPath(space.slug), text: backToSettings }}
+      loses={[spaceDeletionLoses(props.prototypes), spaceDeletionLocks]}
+      action={spaceDeletionPath(space.slug)}
+      button={deleteSpace}
+    />
   );
 }

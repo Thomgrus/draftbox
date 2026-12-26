@@ -13,6 +13,7 @@ export const PROTOTYPE_DELETION = "/spaces/:slug/prototypes/:id/deletion";
 export const SPACE_ACCESS = "/spaces/:slug/access";
 export const SPACE_ACCESS_REMOVAL = "/spaces/:slug/access/removal";
 export const SPACE_SETTINGS = "/spaces/:slug/settings";
+export const SPACE_DELETION = "/spaces/:slug/deletion";
 export const PREFERENCES = "/preferences";
 export const SIGN_OUT = "/sign-out";
 export const ASSET = "/assets/:version/:name";
@@ -56,4 +57,10 @@ export function spaceAccessRemovalPath(slug: SpaceSlug): string {
 // renames the space is sent.
 export function spaceSettingsPath(slug: SpaceSlug): string {
   return `/spaces/${slug}/settings`;
+}
+
+// Where the page that asks whether to delete a space is, and where its
+// form is sent.
+export function spaceDeletionPath(slug: SpaceSlug): string {
+  return `/spaces/${slug}/deletion`;
 }

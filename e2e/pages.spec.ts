@@ -134,6 +134,22 @@ for (const colorScheme of ["light", "dark"] as const) {
         ).toBeVisible();
         await expectAccessible(page);
 
+        // A form that is refused is told of at the address it was sent to,
+        // for the status of its answer, and nothing else is.
+        const refused = /\/spaces(\/[a-z0-9]{12}\/(prototypes|access))?$/;
+        expect(heard.filter((at) => !refused.test(at))).toEqual([]);
+      });
+
+      test("the settings of a space and the page that asks before deleting it can be used by everyone, also when they tell of what they did not take", async ({
+        page,
+      }) => {
+        const heard = complaints(page);
+        await page.goto("/sign-in");
+        await prove(page, "owner@example.com");
+        await page.getByRole("textbox").fill("Clients");
+        await page.getByRole("textbox").press("Enter");
+        await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
+
         // The settings of the space, where it gets another name.
         await page.getByRole("link", { name: /^(Settings|Réglages)$/ }).click();
         await expect(page).toHaveURL(/\/settings$/);
@@ -153,11 +169,37 @@ for (const colorScheme of ["light", "dark"] as const) {
           "Customers",
         );
         await expectAccessible(page);
-        // A form that is refused is told of at the address it was sent to,
-        // for the status of its answer, and nothing else is.
-        const refused =
-          /\/spaces(\/[a-z0-9]{12}\/(prototypes|access|settings))?$/;
-        expect(heard.filter((at) => !refused.test(at))).toEqual([]);
+
+        // The page that asks before the space is deleted. Deleting it keeps
+        // the owner below the most spaces one may own, over a whole run.
+        await page
+          .getByRole("link", {
+            name: /^(Delete the space|Supprimer l’espace)$/,
+          })
+          .click();
+
+        await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}\/deletion$/);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          /^(Delete the space Customers\?|Supprimer l’espace Customers \?)$/,
+        );
+        await expectAccessible(page);
+        // Other spaces may bear the same name: this one is told by its
+        // address.
+        const deleted = new URL(page.url()).pathname.replace(/\/deletion$/, "");
+
+        await page
+          .getByRole("button", {
+            name: /^(Delete the space|Supprimer l’espace)$/,
+          })
+          .click();
+
+        await expect(page).toHaveURL(`${APP}/`);
+        await expect(page.locator(`a[href="${deleted}"]`)).toHaveCount(0);
+        await expectAccessible(page);
+        // The refused name alone is told of.
+        expect(
+          heard.filter((at) => !/\/spaces\/[a-z0-9]{12}\/settings$/.test(at)),
+        ).toEqual([]);
       });
     });
   }
