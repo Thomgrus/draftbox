@@ -1,11 +1,20 @@
-// Has TLC check the model of removing what a prototype no longer needs
-// under each of its configurations. The design holds. Each design it
-// guards against breaks the invariant it is there for, since a check that
-// was never seen to fail shows nothing.
+// Has TLC check one model, the one of removing what a prototype no longer
+// needs or the one of what an agent may do through /mcp, under each of
+// its configurations. The design holds. Each design it guards against breaks
+// the invariant it is there for, since a check that was never seen to
+// fail shows nothing.
 import { execFile } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 const HOLDS = "Model checking completed. No error has been found.";
 
@@ -13,7 +22,7 @@ function breaks(invariant: string): string {
   return `Invariant ${invariant} is violated.`;
 }
 
-// What TLC is to say of the model under each configuration.
+// What TLC is to say of the model of removal under each configuration.
 const EXPECTED = {
   Deletion: HOLDS,
   // What ends up removed, with fewer versions kept: TLC takes much longer
@@ -32,11 +41,70 @@ const EXPECTED = {
   LateRemoval: breaks("PublishedFilesKept"),
 };
 
-const [jar] = process.argv.slice(2);
-if (jar === undefined) throw new Error("usage: check.ts <tla2tools.jar>");
+// What it is to say of the model of authorization.
+const AUTHORIZATION = {
+  // One grant, three refresh tokens one after the other, and a rogue that
+  // takes what the agent holds.
+  Authorization: HOLDS,
+  // Two grants side by side, one refresh token each, nothing taken.
+  TwoGrants: HOLDS,
+  NoPkce: breaks("CodeToStarter"),
+  CodeReusable: breaks("CodeUsedOnce"),
+  CodeRaced: breaks("CodeUsedOnce"),
+  RefreshKept: breaks("TakenAnswersNothing"),
+  ReuseUndetected: breaks("TakenAnswersNothing"),
+  ConsumeRaced: breaks("TakenAnswersNothing"),
+  UsedForgotten: breaks("TakenAnswersNothing"),
+  AudienceUnchecked: breaks("ForMcpOnly"),
+  RightsAtGrant: breaks("WithinRights"),
+  ProviderSessionTrusted: breaks("MadeSignedIn"),
+  ConsentRemembered: breaks("Approved"),
+  GrantRowOnly: breaks("RevokedAnswersNothing"),
+  AccessTokensOnly: breaks("RevokedAnswersNothing"),
+  DeleteWithoutStepUp: breaks("DeleteSteppedUp"),
+  CookieOnMcp: breaks("TokenOnly"),
+  TokenOnBrowserRoutes: breaks("NeverShares"),
+  // No fault of the design: the trace is an agent that goes on working
+  // once the session of the person is over, which the design means to
+  // allow.
+  AgentWorksSignedOut: breaks("IdleSignedOut"),
+  // The other choice, where the end of a session ends the grants: no
+  // agent works past it.
+  SignOutEndsGrants: HOLDS,
+};
 
-// What TLC says of the model under one configuration.
-function tlc(tools: string, configuration: string): Promise<string> {
+const MODELS = { Deletion: EXPECTED, Authorization: AUTHORIZATION };
+
+function known(name: string | undefined): name is keyof typeof MODELS {
+  return name !== undefined && Object.hasOwn(MODELS, name);
+}
+
+const [jar, name] = process.argv.slice(2);
+if (jar === undefined || !known(name))
+  throw new Error(
+    `usage: check.ts <tla2tools.jar> <${Object.keys(MODELS).join(" | ")}>`,
+  );
+
+// Most of a run is Java loading the classes of TLC. A first run writes
+// them down as Java lays them out, and the others start from that file.
+// It is good for one TLC and one Java: others get a file of their own.
+const { JAVA_HOME } = process.env;
+const archive = join(
+  import.meta.dirname,
+  "../.dev/model",
+  `tlc-${createHash("sha256")
+    .update(`${jar}\n${JAVA_HOME}`)
+    .digest("hex")
+    .slice(0, 16)}.jsa`,
+);
+
+// What TLC says of a model under one configuration.
+function tlc(
+  tools: string,
+  module: string,
+  configuration: string,
+  classes: string,
+): Promise<string> {
   const { promise, resolve, reject } = Promise.withResolvers<string>();
   execFile(
     "java",
@@ -45,6 +113,7 @@ function tlc(tools: string, configuration: string): Promise<string> {
       // sooner than one that ends up running fast.
       "-XX:+UseSerialGC",
       "-XX:TieredStopAtLevel=1",
+      classes,
       "-cp",
       tools,
       "tlc2.TLC",
@@ -54,7 +123,7 @@ function tlc(tools: string, configuration: string): Promise<string> {
       mkdtempSync(join(tmpdir(), "tlc-")),
       "-config",
       `${configuration}.cfg`,
-      "Deletion.tla",
+      `${module}.tla`,
     ],
     { cwd: import.meta.dirname, encoding: "utf8" },
     (error, stdout) => {
@@ -67,25 +136,55 @@ function tlc(tools: string, configuration: string): Promise<string> {
   return promise;
 }
 
-const waiting = Object.entries(EXPECTED);
+const tools = jar;
+const model = name;
+const waiting = Object.entries(MODELS[model]);
 let failed = false;
 
-// One configuration after another, for as long as one waits.
-async function worker(tools: string): Promise<void> {
-  for (let next = waiting.shift(); next; next = waiting.shift()) {
-    const [configuration, expected] = next;
-    const said = await tlc(tools, configuration);
-    if (said.includes(expected)) {
-      console.log(`${configuration}: ${expected}`);
-    } else {
-      failed = true;
-      console.error(`${configuration}: expected "${expected}", TLC said:`);
-      console.error(said);
-    }
+// Whether TLC says of one configuration what it is to say.
+async function check(
+  [configuration, expected]: [string, string],
+  classes: string,
+): Promise<void> {
+  const said = await tlc(tools, model, configuration, classes);
+  if (said.includes(expected)) {
+    console.log(`${configuration}: ${expected}`);
+  } else {
+    failed = true;
+    console.error(`${configuration}: expected "${expected}", TLC said:`);
+    console.error(said);
   }
 }
 
+// One configuration after another, for as long as one waits.
+async function worker(classes: string): Promise<void> {
+  for (let next = waiting.shift(); next; next = waiting.shift()) {
+    await check(next, classes);
+  }
+}
+
+const first = waiting.shift();
+if (!existsSync(archive) && first !== undefined) {
+  const folder = dirname(archive);
+  mkdirSync(folder, { recursive: true });
+  for (const other of readdirSync(folder)) {
+    if (!other.startsWith(basename(archive))) {
+      rmSync(join(folder, other), { force: true });
+    }
+  }
+  // Another check may be writing the same file: each writes one of its
+  // own, and the name changes once it is whole. A Java that could not
+  // write it leaves the next run to try again.
+  const mine = `${archive}.${process.pid}`;
+  await check(first, `-XX:ArchiveClassesAtExit=${mine}`);
+  if (existsSync(mine)) renameSync(mine, archive);
+} else if (first !== undefined) {
+  waiting.unshift(first);
+}
+// Java says so and goes on without a file it cannot read.
 await Promise.all(
-  Array.from({ length: availableParallelism() }, () => worker(jar)),
+  Array.from({ length: availableParallelism() }, () =>
+    worker(`-XX:SharedArchiveFile=${archive}`),
+  ),
 );
 process.exitCode = failed ? 1 : 0;

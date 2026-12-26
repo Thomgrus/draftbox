@@ -28,6 +28,8 @@ import { unwrap } from "../unwrap.ts";
 
 const ORIGIN = "https://draftbox.example";
 const owner = unwrap(parseEmail("owner@example.com"));
+// A stopwatch that no time goes by on.
+const stopwatch = { elapsed: () => 0 };
 export const PROTOTYPE = unwrap(parsePrototypeId("proto1xxxxxx"));
 export const VERSIONS = versionsApiPath(PROTOTYPE);
 
@@ -170,13 +172,14 @@ export async function setup(
           remove: () => Promise.reject(new Error("storage is down")),
         },
         clock,
+        stopwatch,
       });
       await failing.execute();
     },
     // A sweep that ends the removal, once the first one had its time.
     async removed() {
-      later(LIMITS.removalTime);
-      await sweep({ ...store, clock }).execute();
+      store.age(LIMITS.removalTime);
+      await sweep({ ...store, clock, stopwatch }).execute();
     },
     cancel: () => cancelling.abort(),
     publish: (site: readonly SiteFile[], versions = VERSIONS) =>

@@ -14,6 +14,8 @@ const page = { path: "index.html", hash: "a".repeat(64), size: 120 };
 const style = { path: "css/site.css", hash: "b".repeat(64), size: 40 };
 const script = { path: "site.js", hash: "c".repeat(64), size: 7 };
 const start = new Date("2026-03-01T00:00:00Z");
+// A stopwatch that no time goes by on.
+const stopwatch = { elapsed: () => 0 };
 // How long after a content was last claimed the sweep looks at it.
 const WAIT = LIMITS.uploadTime + LIMITS.sweepMargin;
 
@@ -64,7 +66,7 @@ function setup() {
       prepare.execute(command(files)),
     publish: (...files: readonly (typeof page)[]) =>
       publish.execute(command(files)),
-    sweep: () => sweep({ ...store, clock }).execute(),
+    sweep: () => sweep({ ...store, clock, stopwatch }).execute(),
     versions: async () =>
       unwrap(
         await view.execute({ actor: owner, prototypeId: hero.id }),
@@ -201,7 +203,7 @@ describe("a content that a prepared version names", () => {
       files: {
         ...store.files,
         async missing(...asked) {
-          await sweep({ ...store, clock }).execute();
+          await sweep({ ...store, clock, stopwatch }).execute();
           return store.files.missing(...asked);
         },
       },
@@ -233,15 +235,13 @@ describe("a content that the sweep is removing", () => {
         remove: () => Promise.reject(new Error("storage is down")),
       },
       clock,
+      stopwatch,
     });
     await failing.execute();
 
     const refused = await prepare(page, style);
-    at(after(start, WAIT + LIMITS.removalTime));
-    await sweep({
-      ...store,
-      clock: { now: () => after(start, WAIT + LIMITS.removalTime) },
-    }).execute();
+    store.age(LIMITS.removalTime);
+    await sweep({ ...store, clock, stopwatch }).execute();
     const prepared = unwrap(await prepare(page, style));
 
     expect(refused).toEqual({ ok: false, error: "removal-under-way" });
@@ -265,7 +265,7 @@ describe("a content that the sweep is removing", () => {
         ...store.files,
         async missing(...asked) {
           const missing = await store.files.missing(...asked);
-          if (!swept) await sweep({ ...store, clock }).execute();
+          if (!swept) await sweep({ ...store, clock, stopwatch }).execute();
           swept = true;
           return missing;
         },
