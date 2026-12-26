@@ -23,21 +23,43 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-      - run: gitleaks git --redact --no-banner
+      - run: mise run secrets
       - run: mise run check
 
-  mutate:
+  mutate-shard:
     # A pull request merges only when it is up to date with main, so a push
     # to main carries a tree that its pull request already mutated.
     if: github.event_name == 'pull_request'
+    strategy:
+      # Every shard runs to its end, so that one run shows every surviving
+      # mutant.
+      fail-fast: false
+      matrix:
+        # Only names: each runner takes its shard from its place in the
+        # matrix and their number, which stryker.config.mjs checks.
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-      - run: mise run mutate
+      - run: >-
+          mise run mutate:shard
+          ${{ strategy.job-index }} ${{ strategy.job-total }}
+
+  mutate:
+    # The check that the ruleset requires. A skipped job counts as passed
+    # there, so this one runs whatever the shards became, and passes only
+    # when all of them passed.
+    if: always() && github.event_name == 'pull_request'
+    needs: mutate-shard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - if: needs.mutate-shard.result != 'success'
+        run: exit 1
 
   e2e:
     # The journeys in the three browsers, on the whole application as
