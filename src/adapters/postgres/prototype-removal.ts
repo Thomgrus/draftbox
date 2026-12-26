@@ -9,6 +9,7 @@ import {
   prototypeViewers,
   versionFiles,
 } from "./schema.ts";
+import { holdSessions } from "./session-locks.ts";
 
 // Removes the prototypes with their versions, what shares them and the
 // prototype sessions at their addresses, and writes down the instant
@@ -30,9 +31,16 @@ export async function removePrototypes(
   await transaction
     .delete(prototypeViewers)
     .where(inArray(prototypeViewers.prototypeId, held));
-  await transaction
-    .delete(prototypeSessions)
-    .where(inArray(prototypeSessions.prototypeId, held));
+  const visited = inArray(prototypeSessions.prototypeId, held);
+  await holdSessions(
+    transaction,
+    transaction
+      .select({ id: prototypeSessions.sessionId })
+      .from(prototypeSessions)
+      .where(visited)
+      .$dynamic(),
+  );
+  await transaction.delete(prototypeSessions).where(visited);
   await transaction.delete(prototypes).where(inArray(prototypes.id, held));
   await transaction
     .insert(deletedPrototypes)

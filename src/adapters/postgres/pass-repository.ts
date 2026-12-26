@@ -6,6 +6,7 @@ import { parseSessionId } from "../../domain/session.ts";
 import { type Database, LOCK_THEN_READ } from "./database.ts";
 import { stored } from "./row.ts";
 import { passes, sessions } from "./schema.ts";
+import { holdSessions } from "./session-locks.ts";
 
 export function postgresPassRepository(database: Database): PassRepository {
   return {
@@ -37,8 +38,19 @@ export function postgresPassRepository(database: Database): PassRepository {
             issuedAt: row.issuedAt,
           };
     },
-    async deleteIssuedBy(at) {
-      await database.delete(passes).where(lte(passes.issuedAt, at));
+    deleteIssuedBy(at) {
+      return database.transaction(async (transaction) => {
+        const expired = lte(passes.issuedAt, at);
+        await holdSessions(
+          transaction,
+          transaction
+            .select({ id: passes.sessionId })
+            .from(passes)
+            .where(expired)
+            .$dynamic(),
+        );
+        await transaction.delete(passes).where(expired);
+      }, LOCK_THEN_READ);
     },
   };
 }
