@@ -1,12 +1,20 @@
-// Has TLC check the model of removing what a prototype no longer needs,
-// and the one of what an agent may do through /mcp, under each of their
-// configurations. The design holds. Each design it guards against breaks
+// Has TLC check one model, the one of removing what a prototype no longer
+// needs or the one of what an agent may do through /mcp, under each of
+// its configurations. The design holds. Each design it guards against breaks
 // the invariant it is there for, since a check that was never seen to
 // fail shows nothing.
 import { execFile } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 const HOLDS = "Model checking completed. No error has been found.";
 
@@ -42,6 +50,7 @@ const AUTHORIZATION = {
   TwoGrants: HOLDS,
   NoPkce: breaks("CodeToStarter"),
   CodeReusable: breaks("CodeUsedOnce"),
+  CodeRaced: breaks("CodeUsedOnce"),
   RefreshKept: breaks("TakenAnswersNothing"),
   ReuseUndetected: breaks("TakenAnswersNothing"),
   ConsumeRaced: breaks("TakenAnswersNothing"),
@@ -64,14 +73,37 @@ const AUTHORIZATION = {
   SignOutEndsGrants: HOLDS,
 };
 
-const [jar] = process.argv.slice(2);
-if (jar === undefined) throw new Error("usage: check.ts <tla2tools.jar>");
+const MODELS = { Deletion: EXPECTED, Authorization: AUTHORIZATION };
+
+function known(name: string | undefined): name is keyof typeof MODELS {
+  return name !== undefined && Object.hasOwn(MODELS, name);
+}
+
+const [jar, name] = process.argv.slice(2);
+if (jar === undefined || !known(name))
+  throw new Error(
+    `usage: check.ts <tla2tools.jar> <${Object.keys(MODELS).join(" | ")}>`,
+  );
+
+// Most of a run is Java loading the classes of TLC. A first run writes
+// them down as Java lays them out, and the others start from that file.
+// It is good for one TLC and one Java: others get a file of their own.
+const { JAVA_HOME } = process.env;
+const archive = join(
+  import.meta.dirname,
+  "../.dev/model",
+  `tlc-${createHash("sha256")
+    .update(`${jar}\n${JAVA_HOME}`)
+    .digest("hex")
+    .slice(0, 16)}.jsa`,
+);
 
 // What TLC says of a model under one configuration.
 function tlc(
   tools: string,
-  model: string,
+  module: string,
   configuration: string,
+  classes: string,
 ): Promise<string> {
   const { promise, resolve, reject } = Promise.withResolvers<string>();
   execFile(
@@ -81,6 +113,7 @@ function tlc(
       // sooner than one that ends up running fast.
       "-XX:+UseSerialGC",
       "-XX:TieredStopAtLevel=1",
+      classes,
       "-cp",
       tools,
       "tlc2.TLC",
@@ -90,7 +123,7 @@ function tlc(
       mkdtempSync(join(tmpdir(), "tlc-")),
       "-config",
       `${configuration}.cfg`,
-      `${model}.tla`,
+      `${module}.tla`,
     ],
     { cwd: import.meta.dirname, encoding: "utf8" },
     (error, stdout) => {
@@ -103,30 +136,53 @@ function tlc(
   return promise;
 }
 
-const waiting = [
-  ...Object.entries(EXPECTED).map((entry) => ["Deletion", ...entry] as const),
-  ...Object.entries(AUTHORIZATION).map(
-    (entry) => ["Authorization", ...entry] as const,
-  ),
-];
+const tools = jar;
+const model = name;
+const waiting = Object.entries(MODELS[model]);
 let failed = false;
 
-// One configuration after another, for as long as one waits.
-async function worker(tools: string): Promise<void> {
-  for (let next = waiting.shift(); next; next = waiting.shift()) {
-    const [model, configuration, expected] = next;
-    const said = await tlc(tools, model, configuration);
-    if (said.includes(expected)) {
-      console.log(`${configuration}: ${expected}`);
-    } else {
-      failed = true;
-      console.error(`${configuration}: expected "${expected}", TLC said:`);
-      console.error(said);
-    }
+// Whether TLC says of one configuration what it is to say.
+async function check(
+  [configuration, expected]: [string, string],
+  classes: string,
+): Promise<void> {
+  const said = await tlc(tools, model, configuration, classes);
+  if (said.includes(expected)) {
+    console.log(`${configuration}: ${expected}`);
+  } else {
+    failed = true;
+    console.error(`${configuration}: expected "${expected}", TLC said:`);
+    console.error(said);
   }
 }
 
+// One configuration after another, for as long as one waits.
+async function worker(classes: string): Promise<void> {
+  for (let next = waiting.shift(); next; next = waiting.shift()) {
+    await check(next, classes);
+  }
+}
+
+const first = waiting.shift();
+if (!existsSync(archive) && first !== undefined) {
+  const folder = dirname(archive);
+  mkdirSync(folder, { recursive: true });
+  for (const other of readdirSync(folder)) {
+    if (!other.startsWith(basename(archive))) rmSync(join(folder, other));
+  }
+  // Another check may be writing the same file: each writes one of its
+  // own, and the name changes once it is whole. A Java that could not
+  // write it leaves the next run to try again.
+  const mine = `${archive}.${process.pid}`;
+  await check(first, `-XX:ArchiveClassesAtExit=${mine}`);
+  if (existsSync(mine)) renameSync(mine, archive);
+} else if (first !== undefined) {
+  waiting.unshift(first);
+}
+// Java says so and goes on without a file it cannot read.
 await Promise.all(
-  Array.from({ length: availableParallelism() }, () => worker(jar)),
+  Array.from({ length: availableParallelism() }, () =>
+    worker(`-XX:SharedArchiveFile=${archive}`),
+  ),
 );
 process.exitCode = failed ? 1 : 0;

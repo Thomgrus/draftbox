@@ -15,6 +15,9 @@ CONSTANTS
     \* grant gives one after the other before it has to be asked again.
     MaxGrants,
     MaxGen,
+    \* How many requests of one party read the same code before any of
+    \* them uses it up.
+    MaxReads,
     \* Whether the rogue gets at what the agent holds, and the agent at
     \* what the rogue hands it.
     Theft,
@@ -76,12 +79,15 @@ VARIABLES
                 \* presented: one of them took it from the other
     access,     \* the access tokens the database has: grant and holder
     knows,      \* the codes (0) and refresh tokens (1 and up) a party has
+    reading,    \* how many requests of each party to the token endpoint
+                \* read the code of each grant, found it good, and have
+                \* not used it up yet
     flight      \* the refresh token of a request to the token endpoint
                 \* that was read and found good, and not yet used up
 
 vars ==
     <<session, rights, grant, state, over, code, uses,
-      took, refresh, first, split, access, knows, flight>>
+      took, refresh, first, split, access, knows, reading, flight>>
 
 Parties == {"agent", "rogue"}
 \* "use" stands for reading and publishing.
@@ -112,6 +118,7 @@ Init ==
     /\ split = {}
     /\ access = {}
     /\ knows = [p \in Parties |-> {}]
+    /\ reading = [g \in Grants |-> [p \in Parties |-> 0]]
     /\ flight = [p \in Parties |-> Idle]
 
 Free == {g \in Grants : state[g] = "none"}
@@ -131,7 +138,7 @@ SignIn ==
     /\ session' = TRUE
     /\ UNCHANGED
         <<rights, grant, state, over, code, uses, took, refresh, first,
-          split, access, knows, flight>>
+          split, access, knows, reading, flight>>
 
 \* The person signs out, or the session reaches its end.
 SignOut ==
@@ -141,7 +148,8 @@ SignOut ==
         THEN Wipe({g \in Grants : state[g] = "live"})
         ELSE UNCHANGED <<state, code, refresh, access>>
     /\ UNCHANGED
-        <<rights, grant, over, uses, took, first, split, knows, flight>>
+        <<rights, grant, over, uses, took, first, split, knows, reading,
+          flight>>
 
 \* The space is deleted, or the person is no longer among those who may
 \* create: nothing is left of what they could do there.
@@ -150,7 +158,7 @@ Lose ==
     /\ rights' = {}
     /\ UNCHANGED
         <<session, grant, state, over, code, uses, took, refresh, first,
-          split, access, knows, flight>>
+          split, access, knows, reading, flight>>
 
 \* A request a party sends the browser of the person to the
 \* authorization endpoint with. A client proves nothing of who it is: the
@@ -181,7 +189,7 @@ Issue(p, c, s, r, approved, stepped) ==
         /\ knows' = [knows EXCEPT ![p] = @ \union {<<g, 0>>}]
     /\ UNCHANGED
         <<session, rights, over, uses, took, refresh, first, split,
-          access, flight>>
+          access, reading, flight>>
 
 \* Whoever is at the browser approves a request. The person approves
 \* what they began with their agent, and a client that shows its own
@@ -232,7 +240,7 @@ Revoke(g) ==
             /\ UNCHANGED <<state, code, refresh>>
     /\ UNCHANGED
         <<session, rights, grant, uses, took, first, split, knows,
-          flight>>
+          reading, flight>>
 
 \* The rogue reads a code on its way to the agent, or a refresh token
 \* where the agent keeps it, once.
@@ -243,7 +251,7 @@ Leak(g, n) ==
     /\ knows' = [knows EXCEPT !["rogue"] = @ \union {<<g, n>>}]
     /\ UNCHANGED
         <<session, rights, grant, state, over, code, uses, took,
-          refresh, first, split, access, flight>>
+          refresh, first, split, access, reading, flight>>
 
 \* The rogue has the agent take a code that answers a request of the
 \* rogue.
@@ -253,7 +261,7 @@ Plant(g) ==
     /\ knows' = [knows EXCEPT !["agent"] = @ \union {<<g, 0>>}]
     /\ UNCHANGED
         <<session, rights, grant, state, over, code, uses, took,
-          refresh, first, split, access, flight>>
+          refresh, first, split, access, reading, flight>>
 
 \* A party presents a refresh token, whatever the answer.
 Presented(p, g, n) ==
@@ -262,27 +270,43 @@ Presented(p, g, n) ==
     /\ split' =
         IF first[g][n] \in Parties \ {p} THEN split \union {g} ELSE split
 
-\* The token endpoint takes the code a party sends, uses it up and
-\* stores the tokens.
-Exchange(p, g) ==
+\* The token endpoint reads the code a party sends.
+PresentCode(p, g) ==
+    /\ reading[g][p] < MaxReads
     /\ <<g, 0>> \in knows[p]
     /\ state[g] = "live"
     /\ Pkce => p = grant[g].by
     /\ \/ /\ code[g] = "fresh" \/ (code[g] = "used" /\ ~CodeOnce)
-          /\ code' = [code EXCEPT ![g] = "used"]
-          /\ uses' = [uses EXCEPT ![g] = IF @ = 2 THEN 2 ELSE @ + 1]
-          /\ took' = [took EXCEPT ![g] = @ \union {p}]
-          /\ refresh' =
-            [refresh EXCEPT ![g][1] = IF @ = "none" THEN "live" ELSE @]
-          /\ access' = access \union {<<g, p>>}
-          /\ knows' = [knows EXCEPT ![p] = @ \union {<<g, 1>>}]
-          /\ UNCHANGED state
+          /\ reading' = [reading EXCEPT ![g][p] = @ + 1]
+          /\ UNCHANGED <<state, code, refresh, access>>
        \/ /\ code[g] = "used"
           /\ CodeOnce
           /\ Wipe({g})
-          /\ UNCHANGED <<uses, took, knows>>
+          /\ UNCHANGED reading
     /\ UNCHANGED
-        <<session, rights, grant, over, first, split, flight>>
+        <<session, rights, grant, over, uses, took, first, split, knows,
+          flight>>
+
+\* The token endpoint uses the code up and stores the tokens.
+FinishCode(p, g) ==
+    /\ reading[g][p] > 0
+    /\ reading' = [reading EXCEPT ![g][p] = @ - 1]
+    /\ IF Revokes = "all" /\ state[g] # "live"
+        THEN UNCHANGED <<state, code, refresh, access, uses, took, knows>>
+        ELSE IF ConsumeOnce /\ CodeOnce /\ code[g] # "fresh"
+        THEN
+            /\ Wipe({g})
+            /\ UNCHANGED <<uses, took, knows>>
+        ELSE
+            /\ code' = [code EXCEPT ![g] = "used"]
+            /\ uses' = [uses EXCEPT ![g] = IF @ = 2 THEN 2 ELSE @ + 1]
+            /\ took' = [took EXCEPT ![g] = @ \union {p}]
+            /\ refresh' =
+                [refresh EXCEPT ![g][1] = IF @ = "none" THEN "live" ELSE @]
+            /\ access' = access \union {<<g, p>>}
+            /\ knows' = [knows EXCEPT ![p] = @ \union {<<g, 1>>}]
+            /\ UNCHANGED state
+    /\ UNCHANGED <<session, rights, grant, over, first, split, flight>>
 
 \* The token endpoint reads the refresh token a party sends.
 PresentRefresh(p, g, n) ==
@@ -301,7 +325,8 @@ PresentRefresh(p, g, n) ==
           /\ refresh[g][n] # "live"
           /\ Presented(p, g, n)
           /\ UNCHANGED <<state, code, refresh, access, flight>>
-    /\ UNCHANGED <<session, rights, grant, over, uses, took, knows>>
+    /\ UNCHANGED
+        <<session, rights, grant, over, uses, took, knows, reading>>
 
 \* The token endpoint uses the refresh token up and stores the tokens.
 \* Two requests that each replace the same refresh token leave two that
@@ -342,7 +367,7 @@ FinishRefresh(p) ==
                                         THEN @ \union {<<g, n + 1>>}
                                         ELSE @]
                     /\ UNCHANGED <<state, code>>
-    /\ UNCHANGED <<session, rights, grant, over, uses, took>>
+    /\ UNCHANGED <<session, rights, grant, over, uses, took, reading>>
 
 \* The database forgets a refresh token that was used.
 Forget(g, n) ==
@@ -351,7 +376,7 @@ Forget(g, n) ==
     /\ refresh' = [refresh EXCEPT ![g][n] = "none"]
     /\ UNCHANGED
         <<session, rights, grant, state, over, code, uses, took, first,
-          split, access, knows, flight>>
+          split, access, knows, reading, flight>>
 
 Next ==
     \/ SignIn
@@ -363,7 +388,8 @@ Next ==
     \/ \E p \in Parties :
         \/ FinishRefresh(p)
         \/ \E g \in Grants :
-            \/ Exchange(p, g)
+            \/ PresentCode(p, g)
+            \/ FinishCode(p, g)
             \/ \E n \in Gens : PresentRefresh(p, g, n)
     \/ \E g \in Grants :
         \/ Revoke(g)
@@ -392,6 +418,7 @@ TypeOK ==
     /\ split \subseteq Grants
     /\ access \subseteq Grants \X Parties
     /\ knows \in [Parties -> SUBSET (Grants \X (0..MaxGen))]
+    /\ reading \in [Grants -> [Parties -> 0..MaxReads]]
     /\ flight \in [Parties -> (Grants \X Gens) \union {Idle}]
 
 \* /mcp would answer this party doing this with a token of this grant.
