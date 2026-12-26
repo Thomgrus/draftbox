@@ -11,45 +11,45 @@ specifiers = ["1.8.0"]
 asset_pattern = "tla2tools.jar"
 
 [tools."github:tlaplus/tlaplus"."platforms.linux-arm64"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.linux-arm64-musl"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.linux-x64"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.linux-x64-musl"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.macos-arm64"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.macos-x64"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [tools."github:tlaplus/tlaplus"."platforms.windows-x64"]
-checksum = "sha256:9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+checksum = "sha256:cb415ca1d408c5201e7c039921969700e7829451ebc53605b3e500b866e7b04d"
 checksum_source = "mise-versions"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
-url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/936560269"
+url_api = "https://api.github.com/repos/tlaplus/tlaplus/releases/assets/948880769"
 
 [[tools."github:versity/versitygw"]]
 version = "1.12.0"
