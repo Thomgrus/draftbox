@@ -39,6 +39,7 @@ import {
 import { revokeAccess } from "../application/revoke-access.ts";
 import { servePrototypeFile } from "../application/serve-prototype-file.ts";
 import { beginSignIn, completeSignIn } from "../application/sign-in.ts";
+import { viewPrototype } from "../application/view-prototype.ts";
 import { viewSpace } from "../application/view-space.ts";
 import type { Email } from "../domain/email.ts";
 import type { Config } from "./config.ts";
@@ -95,6 +96,7 @@ export function draftbox(
     deletePrototype: deletePrototype(deps),
     deleteSpace: deleteSpace(deps),
     viewSpace: viewSpace(deps),
+    viewPrototype: viewPrototype(deps),
     renameSpace: renameSpace(deps),
     listSpaceAccess: listSpaceAccess(deps),
     grantAccess: grantAccess(deps),

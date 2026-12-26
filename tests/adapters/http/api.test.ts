@@ -9,6 +9,7 @@ import { listMySpaces } from "../../../src/application/list-my-spaces.ts";
 import { prepareVersion } from "../../../src/application/prepare-version.ts";
 import { publishVersion } from "../../../src/application/publish-version.ts";
 import { revokeAccess } from "../../../src/application/revoke-access.ts";
+import { viewPrototype } from "../../../src/application/view-prototype.ts";
 import { viewSpace } from "../../../src/application/view-space.ts";
 import { parsePrototypeId } from "../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../src/domain/space.ts";
@@ -67,6 +68,7 @@ function setup(overrides: Overrides = {}) {
     deletePrototype: deletePrototype({ ...store, clock }),
     deleteSpace: deleteSpace({ ...store, clock }),
     viewSpace: viewSpace(store),
+    viewPrototype: viewPrototype(store),
     grantAccess: grantAccess(store),
     revokeAccess: revokeAccess(store),
     prepareVersion: prepareVersion({ ...store, clock }),
@@ -423,6 +425,11 @@ describe("every route", () => {
 // Use cases that would accept anything: what is refused is refused before
 // them.
 const accepting: Overrides = {
+  viewPrototype: {
+    execute: async () => {
+      throw new Error("asked");
+    },
+  },
   deleteSpace: {
     execute: async () => {
       throw new Error("asked");
@@ -719,6 +726,50 @@ describe("access", () => {
         as: path.includes("Not") ? owner : viewer,
       }),
     ).toEqual(refusal(404, "space-not-found"));
+  });
+});
+
+describe("a prototype", () => {
+  const prototype = `/api/prototypes/${prototypeId}`;
+
+  test("is told to the owner of its space, with who it is shared with and its versions", async () => {
+    const { call, seeded, upload } = setup();
+    await seeded();
+    const share = `/api/spaces/${slug}/prototypes/${prototypeId}/viewers/${encodeURIComponent(viewer)}`;
+    await call("PUT", share);
+    upload(unwrap(parsePrototypeId(prototypeId)), page);
+    await call("POST", `${prototype}/versions`, { body: { files: [page] } });
+
+    expect(await call("GET", prototype)).toEqual({
+      status: 200,
+      type: "application/json",
+      cache: "no-store",
+      body: {
+        id: prototypeId,
+        space: slug,
+        label: "Hero v2",
+        createdAt: now,
+        viewers: [viewer],
+        versions: [{ number: 1, createdAt: now, files: 1, size: 120 }],
+      },
+    });
+  });
+
+  test("answers a use case refusal with its status", async () => {
+    const { call, seeded } = setup();
+    await seeded();
+
+    expect(await call("GET", prototype, { as: viewer })).toEqual(
+      refusal(404, "prototype-not-found"),
+    );
+  });
+
+  test("answers an id no prototype can have as a missing prototype, without asking the use case", async () => {
+    const { call } = setup(accepting);
+
+    expect(await call("GET", "/api/prototypes/Not-An-Id")).toEqual(
+      refusal(404, "prototype-not-found"),
+    );
   });
 });
 

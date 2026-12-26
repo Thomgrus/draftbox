@@ -8,6 +8,7 @@ import type {
   PrepareVersion,
   PublishVersion,
   RevokeAccess,
+  ViewPrototype,
   ViewSpace,
 } from "../../application/ports/driving.ts";
 import type { Result } from "../../domain/result.ts";
@@ -20,6 +21,7 @@ export type UseCases = {
   readonly createPrototype: CreatePrototype;
   readonly deletePrototype: DeletePrototype;
   readonly viewSpace: ViewSpace;
+  readonly viewPrototype: ViewPrototype;
   readonly grantAccess: GrantAccess;
   readonly revokeAccess: RevokeAccess;
   readonly prepareVersion: PrepareVersion;

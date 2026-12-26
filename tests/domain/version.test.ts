@@ -5,6 +5,7 @@ import {
   manifestOf,
   parseContentHash,
   parseManifest,
+  summaryOf,
   versionAfter,
 } from "../../src/domain/version.ts";
 import { unwrap } from "../unwrap.ts";
@@ -202,5 +203,26 @@ describe("versionAfter", () => {
     expect(
       versionAfter(first, publication(sameFilesInAnotherOrder, february)),
     ).toBe(first);
+  });
+});
+
+describe("summaryOf", () => {
+  test("tells how many files a version has and how many bytes they take together", () => {
+    const createdAt = new Date("2026-03-01T00:00:00Z");
+    const files = unwrap(
+      parseManifest([
+        file("index.html", 120),
+        file("css/site.css", 0, hashB),
+        file("img/hero.png", 3 * megabyte, hashB),
+      ]),
+    );
+    const prototypeId = unwrap(parsePrototypeId("p1aaaaaaaaaa"));
+
+    expect(summaryOf({ prototypeId, number: 7, files, createdAt })).toEqual({
+      number: 7,
+      createdAt,
+      files: 3,
+      size: 3 * megabyte + 120,
+    });
   });
 });

@@ -25,7 +25,7 @@ import type {
   SessionId,
 } from "../../src/domain/session.ts";
 import type { Space, SpaceSlug } from "../../src/domain/space.ts";
-import type { PrototypeVersion } from "../../src/domain/version.ts";
+import { type PrototypeVersion, summaryOf } from "../../src/domain/version.ts";
 
 type StoredContent = { readonly hash: string; readonly size: number };
 
@@ -66,7 +66,8 @@ export function inMemoryStore(
   const uploaded = new Map<string, Uint8Array<ArrayBuffer>>();
   const keyOf = (prototypeId: PrototypeId, { hash, size }: StoredContent) =>
     `${prototypeId}/${hash}/${size}`;
-  const latestVersions = new Map<PrototypeId, PrototypeVersion>();
+  // The versions of each prototype, the latest last.
+  const versions = new Map<PrototypeId, PrototypeVersion[]>();
   const sessions = new Map<SessionId, Session>();
   const prototypeSessions = new Map<PrototypeSessionId, PrototypeSession>();
   const passes = new Map<PassId, Pass>();
@@ -90,7 +91,7 @@ export function inMemoryStore(
       shares.delete(id);
       entry.access = { ...entry.access, prototypeViewers: shares };
     }
-    latestVersions.delete(id);
+    versions.delete(id);
     for (const [held, session] of prototypeSessions) {
       if (session.prototypeId === id) prototypeSessions.delete(held);
     }
@@ -224,13 +225,19 @@ export function inMemoryStore(
       },
     },
     versions: {
-      latest: async (prototypeId) => latestVersions.get(prototypeId),
+      latest: async (prototypeId) => versions.get(prototypeId)?.at(-1),
+      recent: async (prototypeId, most) =>
+        (versions.get(prototypeId) ?? [])
+          .toReversed()
+          .slice(0, most)
+          .map(summaryOf),
       async publish(prototypeId, next) {
         if (!prototypes.some((p) => p.id === prototypeId)) return undefined;
-        const latest = latestVersions.get(prototypeId);
+        const held = versions.get(prototypeId) ?? [];
+        const latest = held.at(-1);
         const version = next(latest);
         if (version.number !== latest?.number) {
-          latestVersions.set(prototypeId, version);
+          versions.set(prototypeId, [...held, version]);
         }
         return version;
       },
