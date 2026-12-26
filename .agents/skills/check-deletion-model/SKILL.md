@@ -33,18 +33,19 @@ It does when it changes what a step of the model stands for:
 
 | Step | Code |
 | --- | --- |
-| Create | `src/application/create-prototype.ts`, `PrototypeRepository.insert`, which refuses the id of a row of `deleted_prototypes` |
+| Create | `src/application/create-prototype.ts`, `PrototypeRepository.insert`, which refuses the id of a row of `deleted_prototypes`, and a space that is gone |
 | Prepare, Expire | `src/application/prepare-version.ts`, `PrototypeFileStore.uploadTarget`, `LIMITS.uploadTime`. The time of a target is counted from an instant read before the prototype is looked for, so a target made late stops working no later |
 | Upload | the storage itself, which asks the database nothing |
 | Publish | `src/application/publish-version.ts`, `PrototypeVersionRepository.publish`, which stores nothing for a prototype that is gone |
-| Delete | `src/application/delete-prototype.ts`, `PrototypeRepository.delete`: one transaction removes the rows and writes the row of `deleted_prototypes`, with an instant asked for once the prototype is held |
+| Delete | `src/application/delete-prototype.ts`, `PrototypeRepository.delete`: one transaction removes the rows and writes the row of `deleted_prototypes`, with an instant asked for once the prototype is held. `src/application/delete-space.ts`, `SpaceRepository.delete`: the same step for every prototype of a space at once, in one transaction with the rows of the space, through `removePrototypes` in `src/adapters/postgres/prototype-removal.ts`, which both deletions share |
 | Sweep | `src/application/sweep.ts`, `PrototypeRepository.sweep`, `PrototypeFileStore.removeAll`, `sweptSince` and `LIMITS.sweepMargin`: one transaction for each deletion holds its row while the files go, then removes the row. Nothing else removes files. `src/composition/sweep.ts` is the command that runs it |
 
 Each step of the model is one indivisible step. A change that splits one, for
 instance a deletion that removes the rows and writes the row of files to
 delete in two transactions, is a change to the model first.
 
-Last confirmed when the sweep was written, on top of commit `026ae8c`. Move
+Last confirmed when the deletion of a space was written, on top of commit
+`1c55d49`. Move
 this forward only after reading the steps above against the code at the new
 commit.
 

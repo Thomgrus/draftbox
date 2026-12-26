@@ -3,6 +3,7 @@ import { afterAll, describe, expect, inject, test, vi } from "vitest";
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import { StoredDataError } from "../../../src/adapters/postgres/row.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
+import { parsePassChallenge, parsePassId } from "../../../src/domain/pass.ts";
 import {
   parsePrototypeSessionId,
   parseSessionId,
@@ -295,6 +296,268 @@ describe("Postgres store", () => {
       (await pool.query("SELECT id, deleted_at FROM deleted_prototypes")).rows,
     ).toEqual([{ id: hero.id, deleted_at: first.createdAt }]);
   });
+
+  // What holds the rows of the spaces, as a deletion of one does.
+  const SPACES = "SELECT FROM spaces FOR UPDATE";
+
+  test.each([
+    [
+      "the deletion first, and stores none",
+      true,
+      [true, { ok: false, error: "space-not-found" }],
+    ],
+    [
+      "the addition first, and deletes it with the space",
+      false,
+      [{ ok: true, value: undefined }, true],
+    ],
+  ])(
+    "ends the deletion of a space and an addition to it that cross, %s",
+    async (_, deletionFirst, expected) => {
+      const store = await open();
+      await store.spaces.insert(landing, owner, always);
+      const writes = [
+        () => store.spaces.delete(landing.slug, () => first.createdAt),
+        () => store.prototypes.insert(hero, always),
+      ];
+
+      const ended = await crossing<unknown>(
+        SPACES,
+        deletionFirst ? writes : writes.toReversed(),
+      );
+
+      expect(ended).toEqual(expected);
+      expect(await store.prototypes.findById(hero.id)).toBeUndefined();
+      expect(
+        (await pool.query("SELECT id FROM deleted_prototypes")).rows,
+      ).toEqual(deletionFirst ? [] : [{ id: hero.id }]);
+    },
+  );
+
+  test("ends the deletion of a space and a change of its access that cross, with nobody left to view it", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+
+    const ended = await crossing<unknown>(SPACES, [
+      () => store.spaces.delete(landing.slug, () => first.createdAt),
+      () =>
+        store.access.update(landing.slug, (current) => ({
+          ok: true,
+          value: { ...current, viewers: new Set([viewer]) },
+        })),
+    ]);
+
+    expect(ended).toEqual([true, { ok: false, error: "space-not-found" }]);
+    expect((await pool.query("SELECT FROM space_viewers")).rows).toEqual([]);
+  });
+
+  test("ends the deletion of a space and another name given to it that cross, with no space left", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+
+    const ended = await crossing<unknown>(SPACES, [
+      () => store.spaces.delete(landing.slug, () => first.createdAt),
+      () => store.spaces.rename(landing.slug, clients.name),
+    ]);
+
+    expect(ended).toEqual([true, false]);
+    expect(await store.spaces.findBySlugs([landing.slug])).toEqual([]);
+  });
+
+  test.each([
+    ["the space first", true, [true, false]],
+    ["the prototype first", false, [true, true]],
+  ])(
+    "ends the deletion of a space and of one of its prototypes that cross, %s, with the files left to remove once",
+    async (_, spaceFirst, expected) => {
+      const store = await open();
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
+      await store.prototypes.insert(pricing, always);
+      const writes = [
+        () => store.spaces.delete(landing.slug, () => first.createdAt),
+        () => store.prototypes.delete(hero.id, () => first.createdAt),
+      ];
+
+      const ended = await crossing<unknown>(
+        SPACES,
+        spaceFirst ? writes : writes.toReversed(),
+      );
+
+      expect(ended).toEqual(expected);
+      expect(
+        (await pool.query("SELECT id FROM deleted_prototypes ORDER BY id"))
+          .rows,
+      ).toEqual([{ id: hero.id }, { id: pricing.id }]);
+    },
+  );
+
+  test("ends the deletion of a space and a publication in it that cross, with no version left", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+
+    const [deleted, published] = await crossing<unknown>(
+      writesTo("version_files"),
+      [
+        () => store.spaces.delete(landing.slug, () => first.createdAt),
+        () => store.versions.publish(hero.id, () => first),
+      ],
+    );
+
+    expect(deleted).toBe(true);
+    expect([first, undefined]).toContainEqual(published);
+    expect(await store.versions.latest(hero.id)).toBeUndefined();
+    expect((await pool.query("SELECT FROM prototype_versions")).rows).toEqual(
+      [],
+    );
+  });
+
+  test("opens no prototype session at a prototype of a space whose deletion is under way", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    const visit = unwrap(parseSessionId("a".repeat(64)));
+    const arrival = unwrap(parsePrototypeSessionId("b".repeat(64)));
+    await store.sessions.insert(visit, {
+      email: viewer,
+      openedAt: first.createdAt,
+      lastSeenAt: first.createdAt,
+    });
+
+    const ended = await crossing<unknown>(writesTo("deleted_prototypes"), [
+      () => store.spaces.delete(landing.slug, () => first.createdAt),
+      () =>
+        store.prototypeSessions.insert(arrival, {
+          sessionId: visit,
+          prototypeId: hero.id,
+        }),
+    ]);
+
+    expect(ended).toEqual([true, { ok: false, error: "prototype-not-found" }]);
+    expect(await store.prototypeSessions.find(arrival)).toBeUndefined();
+  });
+
+  test("writes down the instant of the deletion of a space, asked for once it holds its prototypes", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    const asked: string[] = [];
+
+    await crossing(
+      "SELECT FROM prototypes FOR UPDATE",
+      [
+        () =>
+          store.spaces.delete(landing.slug, () => {
+            asked.push("after the wait");
+            return first.createdAt;
+          }),
+      ],
+      () => asked.push("while it waits"),
+    );
+
+    expect(asked).toEqual(["while it waits", "after the wait"]);
+    expect(
+      (await pool.query("SELECT id, deleted_at FROM deleted_prototypes")).rows,
+    ).toEqual([{ id: hero.id, deleted_at: first.createdAt }]);
+  });
+
+  // Two sessions that are over, and for each what depends on it: a
+  // prototype session at hero and a pass. What depends on the second is
+  // stored first, so that the two are met in one order from the sessions
+  // and in the other on their own.
+  async function overWithDependents(store: Store) {
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    const [one, two] = ["a", "b"].map((digit) =>
+      unwrap(parseSessionId(digit.repeat(64))),
+    );
+    if (one === undefined || two === undefined) throw new Error("no session");
+    // Stored against the order of their ids.
+    for (const session of [two, one]) {
+      await store.sessions.insert(session, {
+        email: viewer,
+        openedAt: first.createdAt,
+        lastSeenAt: first.createdAt,
+      });
+    }
+    const dependents = [
+      { session: two, digit: "c" },
+      { session: one, digit: "d" },
+    ];
+    for (const { session, digit } of dependents) {
+      await store.prototypeSessions.insert(
+        unwrap(parsePrototypeSessionId(digit.repeat(64))),
+        { sessionId: session, prototypeId: hero.id },
+      );
+      await store.passes.insert(unwrap(parsePassId(digit.repeat(64))), {
+        sessionId: session,
+        prototypeId: hero.id,
+        challenge: unwrap(parsePassChallenge("e".repeat(64))),
+        issuedAt: first.createdAt,
+      });
+    }
+    const dead = { openedAt: first.createdAt, lastSeenAt: first.createdAt };
+    return { dead, firstStored: "c".repeat(64), lowest: one };
+  }
+
+  test.each([
+    [
+      "the deletion of a prototype they came to",
+      "prototype_sessions",
+      (store: Store) => store.prototypes.delete(hero.id, () => first.createdAt),
+    ],
+    [
+      "the deletion of the space of a prototype they came to",
+      "prototype_sessions",
+      (store: Store) =>
+        store.spaces.delete(landing.slug, () => first.createdAt),
+    ],
+    [
+      "the end of the passes they were issued",
+      "passes",
+      (store: Store) => store.passes.deleteIssuedBy(first.createdAt),
+    ],
+  ])(
+    "ends the end of the sessions that are over and %s that cross, neither waiting for the other for ever",
+    async (_, table, other) => {
+      const store = await open();
+      const { dead, firstStored } = await overWithDependents(store);
+
+      await crossing<unknown>(
+        `SELECT FROM ${table} WHERE id = '${firstStored}' FOR UPDATE`,
+        [() => other(store), () => store.sessions.deleteDead(dead)],
+      );
+
+      expect((await pool.query("SELECT FROM sessions")).rows).toEqual([]);
+      expect((await pool.query(`SELECT FROM ${table}`)).rows).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["the deletion first", true],
+    ["the end of the sessions first", false],
+  ])(
+    "has the end of the sessions that are over and the deletion of a prototype they came to hold the sessions in one order, %s",
+    async (_, deletionFirst) => {
+      const store = await open();
+      const { dead, lowest } = await overWithDependents(store);
+      const writes = [
+        () => store.prototypes.delete(hero.id, () => first.createdAt),
+        () => store.sessions.deleteDead(dead),
+      ];
+
+      // Whichever holds the other session first would have the two wait
+      // for each other once this one is let go.
+      await crossing<unknown>(
+        `SELECT FROM sessions WHERE id = '${lowest}' FOR UPDATE`,
+        deletionFirst ? writes : writes.toReversed(),
+      );
+
+      expect((await pool.query("SELECT FROM sessions")).rows).toEqual([]);
+      expect(await store.prototypes.findById(hero.id)).toBeUndefined();
+    },
+  );
 
   test("commits an access update: other connections read it", async () => {
     const store = await open();

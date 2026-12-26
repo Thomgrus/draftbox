@@ -3,6 +3,7 @@ import { httpApi } from "../../../src/adapters/http/api.ts";
 import { createPrototype } from "../../../src/application/create-prototype.ts";
 import { createSpace } from "../../../src/application/create-space.ts";
 import { deletePrototype } from "../../../src/application/delete-prototype.ts";
+import { deleteSpace } from "../../../src/application/delete-space.ts";
 import { grantAccess } from "../../../src/application/grant-access.ts";
 import { listMySpaces } from "../../../src/application/list-my-spaces.ts";
 import { prepareVersion } from "../../../src/application/prepare-version.ts";
@@ -64,6 +65,7 @@ function setup(overrides: Overrides = {}) {
     listMySpaces: listMySpaces(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
     deletePrototype: deletePrototype({ ...store, clock }),
+    deleteSpace: deleteSpace({ ...store, clock }),
     viewSpace: viewSpace(store),
     grantAccess: grantAccess(store),
     revokeAccess: revokeAccess(store),
@@ -421,6 +423,11 @@ describe("every route", () => {
 // Use cases that would accept anything: what is refused is refused before
 // them.
 const accepting: Overrides = {
+  deleteSpace: {
+    execute: async () => {
+      throw new Error("asked");
+    },
+  },
   deletePrototype: {
     execute: async () => {
       throw new Error("asked");
@@ -752,6 +759,45 @@ describe("deleting a prototype", () => {
 
     expect(await call("DELETE", "/api/prototypes/Not-An-Id")).toEqual(
       refusal(404, "prototype-not-found"),
+    );
+  });
+});
+
+describe("deleting a space", () => {
+  const space = `/api/spaces/${slug}`;
+
+  test("deletes a space, which its owner lists no more", async () => {
+    const { call, seeded } = setup();
+    await seeded();
+
+    const deleted = await call("DELETE", space);
+
+    expect(deleted).toEqual({
+      status: 204,
+      type: null,
+      cache: "no-store",
+      body: undefined,
+    });
+    expect((await call("GET", "/api/spaces")).body).toEqual({ spaces: [] });
+  });
+
+  test("answers a use case refusal with its status, and deletes nothing", async () => {
+    const { call, seeded } = setup();
+    await seeded();
+
+    expect(await call("DELETE", space, { as: viewer })).toEqual(
+      refusal(404, "space-not-found"),
+    );
+    expect((await call("GET", "/api/spaces")).body).toMatchObject({
+      spaces: [{ slug }],
+    });
+  });
+
+  test("answers a slug no space can have as a missing space, without asking the use case", async () => {
+    const { call } = setup(accepting);
+
+    expect(await call("DELETE", "/api/spaces/Not-A-Slug")).toEqual(
+      refusal(404, "space-not-found"),
     );
   });
 });

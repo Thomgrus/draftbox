@@ -80,6 +80,22 @@ export function inMemoryStore(
       if (session.sessionId === sessionId) prototypeSessions.delete(id);
     }
   }
+  // What storage does of a prototype that is deleted at an instant.
+  function remove(prototype: Prototype, at: Date) {
+    const { id } = prototype;
+    prototypes.splice(prototypes.indexOf(prototype), 1);
+    const entry = stored.get(prototype.spaceId);
+    if (entry !== undefined) {
+      const shares = new Map(entry.access.prototypeViewers);
+      shares.delete(id);
+      entry.access = { ...entry.access, prototypeViewers: shares };
+    }
+    latestVersions.delete(id);
+    for (const [held, session] of prototypeSessions) {
+      if (session.prototypeId === id) prototypeSessions.delete(held);
+    }
+    deleted.set(id, at);
+  }
   return {
     spaces: {
       async insert(space, owner, mayFound) {
@@ -99,6 +115,15 @@ export function inMemoryStore(
         const entry = stored.get(slug);
         if (entry === undefined) return false;
         stored.set(slug, { ...entry, space: { ...entry.space, name } });
+        return true;
+      },
+      async delete(slug, now) {
+        if (!stored.has(slug)) return false;
+        const at = now();
+        for (const prototype of prototypes.filter((p) => p.spaceId === slug)) {
+          remove(prototype, at);
+        }
+        stored.delete(slug);
         return true;
       },
     },
@@ -143,6 +168,9 @@ export function inMemoryStore(
     },
     prototypes: {
       async insert(prototype, mayAdd) {
+        if (!stored.has(prototype.spaceId)) {
+          return { ok: false, error: "space-not-found" };
+        }
         const held = prototypes.filter((p) => p.spaceId === prototype.spaceId);
         if (!mayAdd(held.length)) {
           return { ok: false, error: "too-many-prototypes" };
@@ -170,18 +198,7 @@ export function inMemoryStore(
       async delete(id, now) {
         const prototype = prototypes.find((p) => p.id === id);
         if (prototype === undefined) return false;
-        prototypes.splice(prototypes.indexOf(prototype), 1);
-        const entry = stored.get(prototype.spaceId);
-        if (entry !== undefined) {
-          const shares = new Map(entry.access.prototypeViewers);
-          shares.delete(id);
-          entry.access = { ...entry.access, prototypeViewers: shares };
-        }
-        latestVersions.delete(id);
-        for (const [held, session] of prototypeSessions) {
-          if (session.prototypeId === id) prototypeSessions.delete(held);
-        }
-        deleted.set(id, now());
+        remove(prototype, now());
         return true;
       },
     },

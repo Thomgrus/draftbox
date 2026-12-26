@@ -2,12 +2,22 @@ import { describe, expect, test } from "vitest";
 import { grant } from "../../src/domain/access.ts";
 import {
   always,
+  atHero,
+  atPricing,
   clients,
+  deletedAt,
+  files,
+  guest,
+  hero,
+  inUse,
   landing,
   type OpenStore,
   owner,
+  portal,
+  pricing,
   space,
   viewer,
+  visit,
 } from "./store.ts";
 
 export function spaceRepositoryContract(open: OpenStore): void {
@@ -108,6 +118,123 @@ export function spaceRepositoryContract(open: OpenStore): void {
       expect(
         await store.spaces.findBySlugs([landing.slug, clients.slug]),
       ).toEqual([landing]);
+    });
+
+    test("deletes a space with who views it and its prototypes, each with its versions, what shares it and the prototype sessions at its address", async () => {
+      const store = await inUse(open);
+
+      const deleted = await store.spaces.delete(landing.slug, () => deletedAt);
+
+      expect(deleted).toBe(true);
+      expect(await store.spaces.findBySlugs([landing.slug])).toEqual([]);
+      expect(await store.access.find(landing.slug)).toBeUndefined();
+      expect(await store.access.rolesOf(owner)).toEqual(new Map());
+      expect(await store.access.rolesOf(viewer)).toEqual(new Map());
+      expect(await store.access.sharedWith(guest)).toEqual(new Set());
+      expect(await store.prototypes.findBySpace(landing.slug)).toEqual([]);
+      for (const prototype of [hero, pricing]) {
+        expect(await store.prototypes.findById(prototype.id)).toBeUndefined();
+        expect(await store.versions.latest(prototype.id)).toBeUndefined();
+      }
+      expect(await store.prototypeSessions.find(atHero)).toBeUndefined();
+      expect(await store.prototypeSessions.find(atPricing)).toBeUndefined();
+    });
+
+    test("leaves the other spaces as they were, and the session of who was there", async () => {
+      const store = await inUse(open);
+      await store.spaces.insert(clients, owner, always);
+      await store.prototypes.insert(portal, always);
+      await store.versions.publish(portal.id, () => ({
+        prototypeId: portal.id,
+        number: 1,
+        files,
+        createdAt: deletedAt,
+      }));
+      await store.access.update(clients.slug, (access) =>
+        grant(access, owner, viewer, { scope: "space" }),
+      );
+
+      await store.spaces.delete(landing.slug, () => deletedAt);
+
+      expect(
+        await store.spaces.findBySlugs([landing.slug, clients.slug]),
+      ).toEqual([clients]);
+      expect(await store.access.find(clients.slug)).toEqual({
+        owner,
+        viewers: new Set([viewer]),
+        prototypeViewers: new Map(),
+      });
+      expect(await store.prototypes.findBySpace(clients.slug)).toEqual([
+        portal,
+      ]);
+      expect(await store.versions.latest(portal.id)).toMatchObject({ files });
+      expect(await store.sessions.find(visit)).toMatchObject({ email: viewer });
+    });
+
+    test("leaves the files of every prototype of a deleted space to the sweep, at one instant, and their ids taken until then", async () => {
+      const store = await inUse(open);
+      await store.spaces.insert(clients, owner, always);
+      const again = { ...hero, spaceId: clients.slug };
+      let instants = 0;
+
+      await store.spaces.delete(landing.slug, () => {
+        instants += 1;
+        return deletedAt;
+      });
+      const taken = await store.prototypes.insert(again, always);
+      const early: unknown[] = [];
+      const before = await store.prototypes.sweep(
+        new Date(deletedAt.getTime() - 1),
+        async (id) => {
+          early.push(id);
+        },
+      );
+      const removed: unknown[] = [];
+      const swept = await store.prototypes.sweep(deletedAt, async (id) => {
+        removed.push(id);
+      });
+
+      expect(instants).toBe(1);
+      expect(taken).toEqual({ ok: false, error: "prototype-id-taken" });
+      expect([before, early]).toEqual([0, []]);
+      expect(swept).toBe(2);
+      expect(removed).toEqual([hero.id, pricing.id]);
+      expect(await store.prototypes.insert(again, always)).toEqual({
+        ok: true,
+        value: undefined,
+      });
+    });
+
+    test("deletes a space that holds nothing, which its owner owns no more", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner, always);
+      const told: number[] = [];
+
+      expect(await store.spaces.delete(landing.slug, () => deletedAt)).toBe(
+        true,
+      );
+      await store.spaces.insert(clients, owner, (owned) => {
+        told.push(owned);
+        return true;
+      });
+
+      expect(told).toEqual([0]);
+      expect(await store.prototypes.sweep(deletedAt, async () => {})).toBe(0);
+    });
+
+    test("deletes nothing under a slug that is not stored", async () => {
+      const store = await inUse(open);
+      let asked = false;
+
+      const deleted = await store.spaces.delete(clients.slug, () => {
+        asked = true;
+        return deletedAt;
+      });
+
+      expect(deleted).toBe(false);
+      expect(asked).toBe(false);
+      expect(await store.spaces.findBySlugs([landing.slug])).toEqual([landing]);
+      expect(await store.prototypes.findBySpace(landing.slug)).toHaveLength(2);
     });
 
     test("tells mayFound how many spaces the owner owns, leaving out those of others and those the owner views", async () => {
