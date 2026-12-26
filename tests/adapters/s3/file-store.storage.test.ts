@@ -11,9 +11,11 @@ import {
   StorageError,
   StorageUnreachableError,
   s3FileStore,
+  UnremovableObjectError,
 } from "../../../src/adapters/s3/file-store.ts";
 import { parseS3Settings } from "../../../src/adapters/s3/settings.ts";
 import type { UploadTarget } from "../../../src/application/ports/upload.ts";
+import { LIMITS } from "../../../src/domain/limits.ts";
 import {
   contentOf,
   prototypeFileStoreContract,
@@ -108,9 +110,161 @@ const page = contentOf(PAGE);
 describe("S3 file store", () => {
   prototypeFileStoreContract(open);
 
+  test.each([
+    ["takes bytes at a target shortly before its time is up", -60_000, true],
+    ["refuses bytes at a target whose time is up", 60_000, false],
+  ])("%s, counted from the instant given", async (_, late, taken) => {
+    const { files } = await open();
+    const from = new Date(Date.now() - LIMITS.uploadTime - late);
+
+    const sent = await send(
+      await files.uploadTarget(hero.id, page, from),
+      PAGE,
+    );
+
+    expect(sent).toBe(taken);
+    expect(await files.missing(hero.id, [page])).toEqual(taken ? [] : [page]);
+  });
+
+  test("removes what was put at the address of a prototype any other way, whatever its name", async () => {
+    const { bucket, files } = await open();
+    const names = [
+      "a b/ç&<é>.txt",
+      "deep/er/file",
+      "ends with a space ",
+      "plus+and%2Bpercent",
+    ];
+    const addresses = names.map(
+      (name) =>
+        `${storage.endpoint}/${bucket}/${hero.id}/${name
+          .split("/")
+          .map(encodeURIComponent)
+          .join("/")}`,
+    );
+    const beside = `${storage.endpoint}/${bucket}/${hero.id}x/file`;
+    for (const address of [...addresses, beside]) {
+      await root.fetch(address, { method: "PUT", body: "left" });
+    }
+
+    await files.removeAll(hero.id);
+
+    const statuses = await Promise.all(
+      [...addresses, beside].map(
+        async (address) =>
+          (await root.fetch(address, { method: "HEAD" })).status,
+      ),
+    );
+    expect(statuses).toEqual([404, 404, 404, 404, 200]);
+  });
+
+  test.each([
+    ["list", "GET"],
+    ["remove", "DELETE"],
+  ])(
+    "fails with what storage answered when it refuses to %s",
+    async (_, refused) => {
+      const asked: unknown[] = [];
+      const { files } = await standIn((request, response) => {
+        asked.push(`${request.method} ${request.url}`);
+        if (request.method === refused) {
+          response.writeHead(503).end();
+          return;
+        }
+        response
+          .writeHead(200)
+          .end(
+            "<ListBucketResult><EncodingType>url</EncodingType><Contents><Key>k</Key></Contents></ListBucketResult>",
+          );
+      });
+
+      await expect(files.removeAll(hero.id)).rejects.toEqual(
+        new StorageError(503),
+      );
+      expect(asked[0]).toBe(
+        `GET /bucket?list-type=2&prefix=${hero.id}%2F&encoding-type=url`,
+      );
+    },
+  );
+
+  // A storage that lists these pages one after the other, then nothing,
+  // and what it was asked to remove.
+  async function listing(
+    pages: readonly (readonly string[])[],
+    spelling = "<EncodingType>url</EncodingType>",
+  ) {
+    const left = [...pages];
+    const removed: unknown[] = [];
+    const { files } = await standIn((request, response) => {
+      if (request.method === "DELETE") {
+        removed.push(request.url);
+        response.writeHead(204).end();
+        return;
+      }
+      const keys = (left.shift() ?? [])
+        .map((key) => `<Contents><Key>${key}</Key></Contents>`)
+        .join("");
+      response
+        .writeHead(200)
+        .end(`<ListBucketResult>${spelling}${keys}</ListBucketResult>`);
+    });
+    return { files, removed };
+  }
+
+  test("removes nothing from a list whose keys are not spelled as asked", async () => {
+    const { files, removed } = await listing([[`${hero.id}/a+b`]], "");
+
+    await expect(files.removeAll(hero.id)).rejects.toThrow(/EncodingType/);
+    expect(removed).toEqual([]);
+  });
+
+  test("asks for the list again until the storage lists nothing", async () => {
+    const { files, removed } = await listing([
+      [`${hero.id}/one`, `${hero.id}/two+words%2B`],
+      [`${hero.id}/three`],
+    ]);
+
+    await files.removeAll(hero.id);
+
+    // The objects of one list are removed in any order.
+    expect(removed.slice(0, 2)).toEqual(
+      expect.arrayContaining([
+        `/bucket/${hero.id}/one`,
+        `/bucket/${hero.id}/two%20words%2B`,
+      ]),
+    );
+    expect(removed.slice(2)).toEqual([`/bucket/${hero.id}/three`]);
+  });
+
+  test.each([
+    ["it was asked to remove and lists again", [["id/kept"], ["id/kept"]], 1],
+    ["whose key steps out of its folder", [["id/ok", "id/../other/file"]], 0],
+    ["whose key steps out, spelled for a URL", [["id/%2E%2E/file"]], 0],
+    ["whose key has a folder named with one dot", [["id/./file"]], 0],
+  ])(
+    "fails on an object %s, and removes nothing more",
+    async (_, pages, done) => {
+      const { files, removed } = await listing(pages);
+
+      await expect(files.removeAll(hero.id)).rejects.toBeInstanceOf(
+        UnremovableObjectError,
+      );
+      // A removal asked beside the refusal would reach the storage after it.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(removed).toHaveLength(done);
+    },
+  );
+
+  test("removes an object whose key only has dots in a longer name", async () => {
+    const { files, removed } = await listing([[`${hero.id}/..x/a.b/...`]]);
+
+    await files.removeAll(hero.id);
+
+    expect(removed).toEqual([`/bucket/${hero.id}/..x/a.b/...`]);
+  });
+
   test("refuses bytes sent without the checksum the target asks for", async () => {
     const { files } = await open();
-    const { url, method } = await files.uploadTarget(hero.id, page);
+    const { url, method } = await files.uploadTarget(hero.id, page, new Date());
 
     const sent = await send({ url, method, headers: {} }, PAGE);
 
@@ -121,11 +275,19 @@ describe("S3 file store", () => {
   test("refuses bytes sent with the checksum of other bytes", async () => {
     const { files } = await open();
     const other = new TextEncoder().encode("<h1>Zero</h1>");
-    const forged = await files.uploadTarget(hero.id, contentOf(other));
+    const forged = await files.uploadTarget(
+      hero.id,
+      contentOf(other),
+      new Date(),
+    );
 
-    const sent = await send(await files.uploadTarget(hero.id, page), other, {
-      "x-amz-checksum-sha256": forged.headers["x-amz-checksum-sha256"] ?? "",
-    });
+    const sent = await send(
+      await files.uploadTarget(hero.id, page, new Date()),
+      other,
+      {
+        "x-amz-checksum-sha256": forged.headers["x-amz-checksum-sha256"] ?? "",
+      },
+    );
 
     expect(sent).toBe(false);
     expect(await files.missing(hero.id, [page])).toEqual([page]);
@@ -133,8 +295,12 @@ describe("S3 file store", () => {
 
   test("refuses to write over a content when the target is sent without its condition", async () => {
     const { files } = await open();
-    await send(await files.uploadTarget(hero.id, page), PAGE);
-    const { url, method, headers } = await files.uploadTarget(hero.id, page);
+    await send(await files.uploadTarget(hero.id, page, new Date()), PAGE);
+    const { url, method, headers } = await files.uploadTarget(
+      hero.id,
+      page,
+      new Date(),
+    );
 
     const sent = await send(
       { url, method, headers: without(headers, "if-none-match") },
@@ -152,7 +318,7 @@ describe("S3 file store", () => {
     const { files } = await open();
 
     const sent = await send(
-      await files.uploadTarget(hero.id, page),
+      await files.uploadTarget(hero.id, page, new Date()),
       PAGE,
       changed,
     );
@@ -164,7 +330,11 @@ describe("S3 file store", () => {
   test("signs a target for a quarter of an hour, with the size and what the browser has to send", async () => {
     const { files } = await open();
 
-    const { url, headers } = await files.uploadTarget(hero.id, page);
+    const { url, headers } = await files.uploadTarget(
+      hero.id,
+      page,
+      new Date(),
+    );
 
     const signed = new URL(url).searchParams;
     expect(signed.get("X-Amz-Expires")).toBe("900");
@@ -183,7 +353,10 @@ describe("S3 file store", () => {
     const address = `${storage.endpoint}/${bucket}/${hero.id}/${page.hash}`;
     await root.fetch(address, { method: "PUT", body: PAGE });
 
-    const sent = await send(await files.uploadTarget(hero.id, page), PAGE);
+    const sent = await send(
+      await files.uploadTarget(hero.id, page, new Date()),
+      PAGE,
+    );
 
     expect(sent).toBe(false);
     expect(await files.missing(hero.id, [page])).toEqual([page]);
@@ -193,7 +366,10 @@ describe("S3 file store", () => {
     const { bucket } = await open();
     const files = storeAt({ endpoint: `${storage.endpoint}/`, bucket });
 
-    const sent = await send(await files.uploadTarget(hero.id, page), PAGE);
+    const sent = await send(
+      await files.uploadTarget(hero.id, page, new Date()),
+      PAGE,
+    );
 
     expect(sent).toBe(true);
     expect(await files.missing(hero.id, [page])).toEqual([]);
@@ -279,7 +455,7 @@ describe("S3 file store", () => {
     const { files, close } = await standIn(() => {});
     await close();
 
-    const { url } = await files.uploadTarget(hero.id, page);
+    const { url } = await files.uploadTarget(hero.id, page, new Date());
 
     expect(new URL(url).pathname).toBe(`/bucket/${hero.id}/${page.hash}`);
   });
@@ -319,7 +495,7 @@ describe("S3 file store", () => {
 
   test("learns whether a content is held without fetching its bytes", async () => {
     const { bucket, files } = await open();
-    await send(await files.uploadTarget(hero.id, page), PAGE);
+    await send(await files.uploadTarget(hero.id, page, new Date()), PAGE);
 
     await files.missing(hero.id, [page]);
 

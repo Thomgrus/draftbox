@@ -6,7 +6,12 @@ import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSpaceSlug, type SpaceSlug } from "../../domain/space.ts";
 import { type Database, LOCK_THEN_READ } from "./database.ts";
 import { stored } from "./row.ts";
-import { prototypeViewers, spaces, spaceViewers } from "./schema.ts";
+import {
+  prototypes,
+  prototypeViewers,
+  spaces,
+  spaceViewers,
+} from "./schema.ts";
 
 // Either the database or a transaction of it.
 type Reader = Pick<Database, "query">;
@@ -84,6 +89,17 @@ export function postgresSpaceAccessRepository(
         }
         const changed = change(current);
         if (!changed.ok) return changed;
+        // A deletion of one of them holds the space, as this does.
+        const shared = [...changed.value.prototypeViewers].flatMap(
+          ([id, emails]) => (emails.size > 0 ? [id] : []),
+        );
+        const held = await transaction.$count(
+          prototypes,
+          and(eq(prototypes.spaceSlug, space), inArray(prototypes.id, shared)),
+        );
+        if (held < shared.length) {
+          return { ok: false, error: "prototype-not-found" };
+        }
         await replaceViewers(transaction, space, changed.value);
         return { ok: true, value: undefined };
       }, LOCK_THEN_READ),

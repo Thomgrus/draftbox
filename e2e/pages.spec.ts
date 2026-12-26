@@ -85,6 +85,31 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(page.getByRole("region")).toBeFocused();
         await expectAccessible(page);
 
+        // A prototype, and the page that asks before it is deleted.
+        await page.getByRole("textbox").fill("Hero");
+        await page.getByRole("textbox").press("Enter");
+        await page
+          .getByRole("link", { name: /^(Delete|Supprimer) Hero$/ })
+          .click();
+
+        await expect(page).toHaveURL(/\/prototypes\/[a-z0-9]{12}\/deletion$/);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          /^(Delete Hero\?|Supprimer Hero \?)$/,
+        );
+        await expectAccessible(page);
+
+        await page
+          .getByRole("button", {
+            name: /^(Delete the prototype|Supprimer le prototype)$/,
+          })
+          .click();
+
+        await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
+        await expect(
+          page.getByRole("link", { name: "Hero", exact: true }),
+        ).toHaveCount(0);
+        await expectAccessible(page);
+
         // The page of who was let into the space, which a browser lets
         // send an address the application does not take.
         await page.getByRole("link", { name: /^Acc(ess|ès)$/ }).click();
@@ -213,7 +238,9 @@ test("someone signs in from the home page, creates a space, adds a prototype to 
   await page.getByRole("button", { name: "Add the prototype" }).click();
 
   await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
-  await expect(page.getByRole("link", { name: "Hero" })).toHaveAttribute(
+  await expect(
+    page.getByRole("link", { name: "Hero", exact: true }),
+  ).toHaveAttribute(
     "href",
     /^https:\/\/[a-z0-9]{12}\.prototypes\.localhost:\d+\/$/,
   );

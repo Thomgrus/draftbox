@@ -146,6 +146,24 @@
     color: var(--brand-ink);
   }
 
+  .button.danger {
+    background: var(--alert);
+    border-color: var(--alert);
+    color: var(--brand-ink);
+  }
+
+  /* An address is one long word. */
+  main p {
+    overflow-wrap: anywhere;
+  }
+
+  .choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+  }
+
   /* The choice in use is told by more than its colour. */
   button[aria-current="true"] {
     border-color: var(--brand);
@@ -222,6 +240,13 @@
   @media (width < 30rem) {
     .list li {
       flex-direction: column;
+    }
+  }
+
+  /* Beside its name, a date stays with what follows it. */
+  @media (width >= 30rem) {
+    .list time {
+      margin-left: auto;
     }
   }
 

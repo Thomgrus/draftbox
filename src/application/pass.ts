@@ -1,4 +1,4 @@
-import { expiredSince, isFresh } from "../domain/pass.ts";
+import { isFresh } from "../domain/pass.ts";
 import { canViewPrototype } from "./can-view-prototype.ts";
 import type {
   PassRepository,
@@ -27,7 +27,7 @@ export function beginPass(deps: {
 export function issuePass(
   deps: SessionDeps & {
     readonly tokens: Pick<SessionTokens, "idOf">;
-    readonly passes: Pick<PassRepository, "insert" | "deleteIssuedBy">;
+    readonly passes: Pick<PassRepository, "insert">;
     readonly tickets: PassTickets;
   },
 ): IssuePass {
@@ -36,8 +36,6 @@ export function issuePass(
       const sessionId = deps.tokens.idOf(token);
       if ((await seen(deps, sessionId)) === undefined) return undefined;
       const now = deps.clock.now();
-      // A pass that is never brought back is only found out here.
-      await deps.passes.deleteIssuedBy(expiredSince(now));
       const ticket = deps.tickets.draw();
       const issued = await deps.passes.insert(deps.tickets.idOf(ticket), {
         sessionId,
@@ -91,7 +89,11 @@ export function redeemPass(
         deps.prototypeTokens.idOf(token),
         { sessionId: pass.sessionId, prototypeId },
       );
-      return opened.ok ? { ok: true, value: { token, left: kept } } : REFUSED;
+      if (opened.ok) return { ok: true, value: { token, left: kept } };
+      // Deleted since the viewer was known to see it, or the session ended.
+      return opened.error === "prototype-not-found"
+        ? { ok: false, error: opened.error }
+        : REFUSED;
     },
   };
 }

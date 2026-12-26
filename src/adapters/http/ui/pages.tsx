@@ -10,6 +10,7 @@ import type {
   CloseSession,
   CreatePrototype,
   CreateSpace,
+  DeletePrototype,
   GrantAccess,
   ListMySpaces,
   ListSpaceAccess,
@@ -20,7 +21,12 @@ import type {
   ViewSpace,
 } from "../../../application/ports/driving.ts";
 import { type Email, parseEmail } from "../../../domain/email.ts";
-import type { PrototypeId } from "../../../domain/prototype.ts";
+import {
+  type Prototype,
+  type PrototypeId,
+  parsePrototypeId,
+} from "../../../domain/prototype.ts";
+import type { Space } from "../../../domain/space.ts";
 import { parseSpaceSlug, type SpaceSlug } from "../../../domain/space.ts";
 import { prototypeTarget, WHOLE_SPACE } from "../access-targets.ts";
 import { PrototypeInput, SpaceInput } from "../inputs.ts";
@@ -54,6 +60,7 @@ import {
   ASSET,
   HOME,
   PREFERENCES,
+  PROTOTYPE_DELETION,
   SIGN_OUT,
   SPACE,
   SPACE_ACCESS,
@@ -67,6 +74,7 @@ import {
   spaceSettingsPath,
 } from "./routes.ts";
 import { AccessPage, type AccessRefusal } from "./views/access.tsx";
+import { DeletionPage } from "./views/deletion.tsx";
 import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
 import type { Refused } from "./views/parts.tsx";
@@ -128,6 +136,7 @@ export function pages(deps: {
   readonly listSpacesSharedWithMe: ListSpacesSharedWithMe;
   readonly viewSpace: ViewSpace;
   readonly createPrototype: CreatePrototype;
+  readonly deletePrototype: DeletePrototype;
   readonly listSpaceAccess: ListSpaceAccess;
   readonly grantAccess: GrantAccess;
   readonly revokeAccess: RevokeAccess;
@@ -164,6 +173,10 @@ export function pages(deps: {
       version,
     };
   }
+
+  // Where the site of a prototype is.
+  const siteOf = (id: PrototypeId) =>
+    `${originAt(deps.origin, `${id}.${deps.prototypesDomain}`)}/`;
 
   async function problem(
     c: Context<Env>,
@@ -216,13 +229,32 @@ export function pages(deps: {
         space={viewed.value.space}
         owned={viewed.value.owned}
         prototypes={viewed.value.prototypes}
-        site={(id: PrototypeId) =>
-          `${originAt(deps.origin, `${id}.${deps.prototypesDomain}`)}/`
-        }
+        site={siteOf}
         refused={refused}
       />,
       refused === undefined ? 200 : STATUS[refused.why],
     );
+  }
+
+  // The prototype an address names in a space, with the space, for the
+  // owner of the space. Nothing for anyone else, nor when the space does
+  // not hold it.
+  async function owned(
+    actor: Email,
+    slug: string,
+    id: string,
+  ): Promise<
+    { readonly space: Space; readonly prototype: Prototype } | undefined
+  > {
+    const space = parseSpaceSlug(slug);
+    const prototypeId = parsePrototypeId(id);
+    if (!space.ok || !prototypeId.ok) return undefined;
+    const viewed = await deps.viewSpace.execute({ actor, space: space.value });
+    if (!viewed.ok || !viewed.value.owned) return undefined;
+    const prototype = viewed.value.prototypes.find(
+      (one) => one.id === prototypeId.value,
+    );
+    return prototype && { space: viewed.value.space, prototype };
   }
 
   // Who the owner of a space let into it, and what just kept them from
@@ -371,6 +403,40 @@ export function pages(deps: {
       sent: label,
       why: created.error,
     });
+  });
+
+  app.get(PROTOTYPE_DELETION, async (c) => {
+    const set = await frame(c);
+    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
+    const { slug, id } = c.req.param();
+    const found = await owned(set.actor, slug, id);
+    if (found === undefined) return c.notFound();
+    return c.html(
+      <DeletionPage
+        frame={set}
+        space={found.space}
+        prototype={found.prototype}
+        site={siteOf(found.prototype.id)}
+      />,
+    );
+  });
+
+  app.post(PROTOTYPE_DELETION, async (c) => {
+    const set = await frame(c);
+    const { slug, id } = c.req.param();
+    // Back to the page that asks, once signed in.
+    if (set.actor === undefined) {
+      return c.redirect(signInFor(new URL(c.req.url).pathname), 303);
+    }
+    const found = await owned(set.actor, slug, id);
+    if (found === undefined) return c.notFound();
+    const deleted = await deps.deletePrototype.execute({
+      actor: set.actor,
+      prototypeId: found.prototype.id,
+    });
+    return deleted.ok
+      ? c.redirect(spacePath(found.space.slug), 303)
+      : c.notFound();
   });
 
   app.get(SPACE_ACCESS, async (c) => {

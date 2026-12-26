@@ -180,19 +180,6 @@ describe("sessions", () => {
       notings: 1,
     });
   });
-
-  test("opening a session clears away those that are over", async () => {
-    const { store, open, at } = setup();
-    const old = randomSessionTokens.idOf(await open(owner));
-    at(DAY - 1);
-    const recent = randomSessionTokens.idOf(await open(owner));
-
-    at(DAY);
-    await open(guest);
-
-    expect(await store.sessions.find(old)).toBeUndefined();
-    expect(await store.sessions.find(recent)).toBeDefined();
-  });
 });
 
 describe("prototype sessions", () => {

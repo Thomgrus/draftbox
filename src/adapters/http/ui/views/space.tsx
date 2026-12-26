@@ -5,6 +5,8 @@ import {
   addPrototype,
   addPrototypeTitle,
   allSpaces,
+  deleteIt,
+  deletePrototypeNamed,
   errorIn,
   invalidPrototypeLabel,
   type Message,
@@ -15,7 +17,7 @@ import {
   tooManyPrototypes,
   verbatim,
 } from "../messages.ts";
-import { HOME, spacePrototypesPath } from "../routes.ts";
+import { HOME, prototypeDeletionPath, spacePrototypesPath } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 import {
   FieldForm,
@@ -36,8 +38,8 @@ const REFUSALS = {
 } satisfies Record<PrototypeRefusal, Message>;
 
 // What someone finds at the address of a space: the prototypes of it they
-// can view, each a link to its site, and how to add one when the space is
-// theirs.
+// can view, each a link to its site, and how to add or delete one when the
+// space is theirs.
 export function SpacePage(props: {
   readonly frame: Frame;
   readonly space: Space;
@@ -84,6 +86,13 @@ export function SpacePage(props: {
               href: props.site(id),
               name: label,
               createdAt,
+              ...(props.owned && {
+                action: {
+                  href: prototypeDeletionPath(space.slug, id),
+                  text: deleteIt,
+                  name: deletePrototypeNamed(label),
+                },
+              }),
             }))}
           />
         )}

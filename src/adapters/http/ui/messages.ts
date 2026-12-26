@@ -189,6 +189,50 @@ export const prototypeNotAdded = {
   fr: "Le prototype n’a pas pu être ajouté. Réessayez.",
 } satisfies Message;
 
+export const deleteIt = { en: "Delete", fr: "Supprimer" } satisfies Message;
+
+// What a link that leads to deleting a prototype is called by a screen
+// reader, which reads the links apart from their lines.
+export const deletePrototypeNamed = (label: string) =>
+  ({
+    en: `Delete ${label}`,
+    fr: `Supprimer ${label}`,
+  }) satisfies Message;
+
+export const deletePrototypeTitle = (label: string) =>
+  ({
+    en: `Delete ${label}?`,
+    fr: `Supprimer ${label} ?`,
+  }) satisfies Message;
+
+// address is where the site of the prototype is.
+export const deletionLoses = (address: string) =>
+  ({
+    en: `Its versions and its files are deleted, and ${address} stops answering, for you and for everyone it is shared with.`,
+    fr: `Ses versions et ses fichiers sont supprimés, et ${address} ne répond plus, pour vous comme pour les personnes avec qui il est partagé.`,
+  }) satisfies Message;
+
+export const deletionIsFinal = {
+  en: "This cannot be undone.",
+  fr: "Cette action est définitive.",
+} satisfies Message;
+
+export const deletePrototype = {
+  en: "Delete the prototype",
+  fr: "Supprimer le prototype",
+} satisfies Message;
+
+export const keepPrototype = {
+  en: "Cancel",
+  fr: "Annuler",
+} satisfies Message;
+
+export const backToSpace = (space: string) =>
+  ({
+    en: `Back to ${space}`,
+    fr: `Retour à ${space}`,
+  }) satisfies Message;
+
 export const spaceSections = {
   en: "Sections of the space",
   fr: "Sections de l’espace",

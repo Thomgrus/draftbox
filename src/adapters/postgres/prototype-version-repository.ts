@@ -38,11 +38,12 @@ export function postgresPrototypeVersionRepository(
         // Holds the prototype until the transaction ends, so that another
         // publication waits here and then reads the version this one stored:
         // next is asked once, with the latest that stays the latest.
-        await transaction
+        const [held] = await transaction
           .select()
           .from(prototypes)
           .where(eq(prototypes.id, prototypeId))
           .for("no key update");
+        if (held === undefined) return undefined;
         const latest = await latestOf(transaction, prototypeId);
         const version = next(latest);
         if (version.number !== latest?.number) {

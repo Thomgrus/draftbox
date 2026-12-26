@@ -69,6 +69,20 @@ export const prototypes = pgTable(
   ],
 );
 
+// A prototype that was deleted, while the storage may still have its files.
+// The row goes once they are removed. Until then no prototype gets its id,
+// which is where the storage keeps the files of a prototype.
+export const deletedPrototypes = pgTable(
+  "deleted_prototypes",
+  {
+    id: text().primaryKey(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check("deleted_prototypes_id_format", sql`${table.id} ~ '^[a-z0-9]{12}$'`),
+  ],
+);
+
 export const prototypeViewers = pgTable(
   "prototype_viewers",
   {

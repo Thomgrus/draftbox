@@ -1,0 +1,162 @@
+import { describe, expect, test } from "vitest";
+import { sweep } from "../../src/application/sweep.ts";
+import { foundSpaceAccess } from "../../src/domain/access.ts";
+import { parseEmail } from "../../src/domain/email.ts";
+import { LIMITS } from "../../src/domain/limits.ts";
+import { parsePassChallenge, parsePassId } from "../../src/domain/pass.ts";
+import {
+  type Prototype,
+  parsePrototypeId,
+  parsePrototypeLabel,
+} from "../../src/domain/prototype.ts";
+import { parseSessionId } from "../../src/domain/session.ts";
+import {
+  parseSpaceName,
+  parseSpaceSlug,
+  type Space,
+} from "../../src/domain/space.ts";
+import { contentOf } from "../contracts/prototype-file-store.ts";
+import { unwrap } from "../unwrap.ts";
+import { inMemoryStore } from "./in-memory-store.ts";
+
+const owner = unwrap(parseEmail("owner@example.com"));
+const landing: Space = {
+  slug: unwrap(parseSpaceSlug("k3x9q2m7a1b4")),
+  name: unwrap(parseSpaceName("Landing pages")),
+  createdAt: new Date("2026-01-01T00:00:00Z"),
+};
+
+function prototypeOf(id: string): Prototype {
+  return {
+    id: unwrap(parsePrototypeId(id)),
+    spaceId: landing.slug,
+    label: unwrap(parsePrototypeLabel("Hero v2")),
+    createdAt: new Date("2026-01-02T00:00:00Z"),
+  };
+}
+
+const hero = prototypeOf("p1aaaaaaaaaa");
+const pricing = prototypeOf("p2aaaaaaaaaa");
+const kept = prototypeOf("p3aaaaaaaaaa");
+const page = contentOf(new TextEncoder().encode("<h1>Hero</h1>"));
+const now = new Date("2026-03-01T12:00:00Z");
+const ago = (milliseconds: number) => new Date(now.getTime() - milliseconds);
+// How long after its deletion the files of a prototype are removed.
+const WAIT = LIMITS.uploadTime + LIMITS.sweepMargin;
+const always = () => true;
+const sessionId = (letter: string) => unwrap(parseSessionId(letter.repeat(64)));
+
+function setup() {
+  const store = inMemoryStore({
+    spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+    prototypes: [hero, pricing, kept],
+  });
+  for (const prototype of [hero, pricing, kept]) {
+    store.upload(prototype.id, page);
+  }
+  const useCase = sweep({ ...store, clock: { now: () => now } });
+  return { store, useCase };
+}
+
+describe("Sweep", () => {
+  test("removes the files of the prototypes deleted long enough ago, and frees their ids", async () => {
+    const { store, useCase } = setup();
+    await store.prototypes.delete(hero.id, () => ago(WAIT));
+    await store.prototypes.delete(pricing.id, () => ago(WAIT - 1));
+
+    const swept = await useCase.execute();
+
+    expect(swept).toEqual({ prototypes: 1 });
+    expect(await store.files.missing(hero.id, [page])).toEqual([page]);
+    expect(await store.files.missing(pricing.id, [page])).toEqual([]);
+    expect(await store.files.missing(kept.id, [page])).toEqual([]);
+    expect(await store.prototypes.insert(hero, always)).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(await store.prototypes.insert(pricing, always)).toEqual({
+      ok: false,
+      error: "prototype-id-taken",
+    });
+  });
+
+  test("keeps a deletion whose files the storage did not remove, and fails as the storage did", async () => {
+    const { store } = setup();
+    await store.prototypes.delete(hero.id, () => ago(WAIT));
+    const failure = new Error("storage is down");
+    const useCase = sweep({
+      ...store,
+      files: {
+        removeAll: async () => {
+          throw failure;
+        },
+      },
+      clock: { now: () => now },
+    });
+
+    await expect(useCase.execute()).rejects.toBe(failure);
+    expect(await store.prototypes.insert(hero, always)).toEqual({
+      ok: false,
+      error: "prototype-id-taken",
+    });
+  });
+
+  test("removes the sessions that are over and keeps the others", async () => {
+    const { store, useCase } = setup();
+    const old = sessionId("a");
+    const idle = sessionId("b");
+    const live = sessionId("c");
+    const recent = ago(LIMITS.sessionIdleTime - 1);
+    await store.sessions.insert(old, {
+      email: owner,
+      openedAt: ago(LIMITS.sessionAge),
+      lastSeenAt: recent,
+    });
+    await store.sessions.insert(idle, {
+      email: owner,
+      openedAt: recent,
+      lastSeenAt: ago(LIMITS.sessionIdleTime),
+    });
+    await store.sessions.insert(live, {
+      email: owner,
+      openedAt: ago(LIMITS.sessionAge - 1),
+      lastSeenAt: recent,
+    });
+
+    await useCase.execute();
+
+    expect(await store.sessions.find(old)).toBeUndefined();
+    expect(await store.sessions.find(idle)).toBeUndefined();
+    expect(await store.sessions.find(live)).toBeDefined();
+  });
+
+  test("removes the passes that expired and keeps the others", async () => {
+    const { store, useCase } = setup();
+    const visit = sessionId("a");
+    await store.sessions.insert(visit, {
+      email: owner,
+      openedAt: now,
+      lastSeenAt: now,
+    });
+    const expired = unwrap(parsePassId("b".repeat(64)));
+    const fresh = unwrap(parsePassId("c".repeat(64)));
+    const pass = {
+      sessionId: visit,
+      prototypeId: hero.id,
+      challenge: unwrap(parsePassChallenge("d".repeat(64))),
+    };
+    await store.passes.insert(expired, {
+      ...pass,
+      issuedAt: ago(LIMITS.passTime),
+    });
+    await store.passes.insert(fresh, {
+      ...pass,
+      issuedAt: ago(LIMITS.passTime - 1),
+    });
+
+    await useCase.execute();
+
+    expect(await store.passes.take(expired)).toBeUndefined();
+    expect(await store.passes.take(fresh)).toBeDefined();
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseConfig } from "../../src/composition/config.ts";
+import { parseConfig, parseSweepConfig } from "../../src/composition/config.ts";
 
 // A host name of that many characters, in labels of the greatest length.
 function nameOf(length: number): string {
@@ -328,5 +328,35 @@ describe("parseConfig", () => {
     ],
   ])("says %s of a variable that is not set", (error, partial) => {
     expect(parseConfig(partial)).toEqual({ ok: false, error });
+  });
+});
+
+describe("parseSweepConfig", () => {
+  test("reads where things are kept, and needs nothing else", () => {
+    const kept = {
+      DATABASE_URL: env.DATABASE_URL,
+      DRAFTBOX_STORAGE_ENDPOINT: env.DRAFTBOX_STORAGE_ENDPOINT,
+      DRAFTBOX_STORAGE_REGION: env.DRAFTBOX_STORAGE_REGION,
+      DRAFTBOX_STORAGE_BUCKET: env.DRAFTBOX_STORAGE_BUCKET,
+      DRAFTBOX_STORAGE_ACCESS_KEY_ID: env.DRAFTBOX_STORAGE_ACCESS_KEY_ID,
+      DRAFTBOX_STORAGE_SECRET_ACCESS_KEY:
+        env.DRAFTBOX_STORAGE_SECRET_ACCESS_KEY,
+    };
+    const whole = parseConfig(env);
+
+    expect(parseSweepConfig(kept)).toEqual({
+      ok: true,
+      value: {
+        database: whole.ok && whole.value.database,
+        storage: whole.ok && whole.value.storage,
+      },
+    });
+  });
+
+  test.each([
+    ["missing-database-url", { ...env, DATABASE_URL: undefined }],
+    ["missing-storage-bucket", { ...env, DRAFTBOX_STORAGE_BUCKET: undefined }],
+  ])("refuses with %s", (error, changed) => {
+    expect(parseSweepConfig(changed)).toEqual({ ok: false, error });
   });
 });

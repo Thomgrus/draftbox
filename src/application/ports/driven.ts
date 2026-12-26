@@ -47,15 +47,16 @@ export interface SpaceAccessRepository {
   // Reads the space's access, applies change and stores the grants it
   // returns, as one step that no other update of the same space interleaves
   // with. Stores nothing when the space is missing or change fails. change
-  // does no IO, so the step stays short. The caller has checked that the
-  // prototypes the new access shares exist in this space. A prototype that is
-  // left with no viewer may be read back without its empty entry. The owner
-  // stays: a space gets its owner where the owner's spaces are counted, in
-  // SpaceRepository.
+  // does no IO, so the step stays short. prototype-not-found, and nothing
+  // stored, when the grants share a prototype that the space does not hold:
+  // no deletion of a prototype of the space interleaves with the step
+  // either. A prototype that is left with no viewer may be read back without
+  // its empty entry. The owner stays: a space gets its owner where the
+  // owner's spaces are counted, in SpaceRepository.
   update<E extends string>(
     space: SpaceSlug,
     change: (current: SpaceAccess) => Result<SpaceGrants, E>,
-  ): Promise<Result<void, E | "space-not-found">>;
+  ): Promise<Result<void, E | "space-not-found" | "prototype-not-found">>;
   // The role email holds on each space it is a member of. Prototype shares are
   // not listed.
   rolesOf(email: Email): Promise<ReadonlyMap<SpaceSlug, Role>>;
@@ -65,7 +66,8 @@ export interface SpaceAccessRepository {
 }
 
 export interface PrototypeRepository {
-  // Stores nothing when a prototype already has this id. The caller has
+  // Stores nothing when a prototype already has this id, or had it and was
+  // deleted while its files are still to be removed. The caller has
   // checked that the prototype's space exists. Tells mayAdd how many
   // prototypes that space holds and stores nothing when it refuses. Counting
   // and storing are one step that no other insert into the same space
@@ -77,6 +79,23 @@ export interface PrototypeRepository {
   findById(id: PrototypeId): Promise<Prototype | undefined>;
   // In no particular order. Empty when no space has this slug.
   findBySpace(space: SpaceSlug): Promise<readonly Prototype[]>;
+  // Deletes the prototype with its versions, what shares it and the
+  // prototype sessions at its address, and writes down the instant its
+  // files were left to remove, as one step: a publication either ends
+  // before it or finds no prototype. now is asked for that instant once the
+  // step has waited for whatever was under way, so that the instant is not
+  // from before the wait. False, with now not asked and nothing stored,
+  // when no prototype has this id.
+  delete(id: PrototypeId, now: () => Date): Promise<boolean>;
+  // Hands remove the id of each prototype deleted at or before an instant,
+  // one at a time, the earliest first, and forgets the deletion once remove
+  // is done: its id is free again. Resolves to how many it forgot. A
+  // deletion that another sweep holds at that moment is left to it. Rejects
+  // as remove does, and keeps that deletion and those after it.
+  sweep(
+    deletedBy: Date,
+    remove: (id: PrototypeId) => Promise<void>,
+  ): Promise<number>;
 }
 
 export interface PrototypeFileStore {
@@ -92,13 +111,21 @@ export interface PrototypeFileStore {
   ): Promise<readonly VersionFile[]>;
   // Where to send a content so that the prototype holds it. The store takes
   // there only bytes of exactly this size and hash, and never replaces a
-  // content the prototype holds. The target is for use within the upload
-  // time of the limits: it may stop working after that. Making a target
-  // asks the storage nothing, so many can be made at once.
+  // content the prototype holds. The target works for the upload time of
+  // the limits, counted from an instant the caller gives, and no longer:
+  // whenever it is made, it stops working that long after from. Making a
+  // target asks the storage nothing, so many can be made at once.
   uploadTarget(
     prototypeId: PrototypeId,
     content: VersionFile,
+    from: Date,
   ): Promise<UploadTarget>;
+  // Removes everything the storage keeps for the prototype: the contents
+  // it holds and whatever else was put at its address. Removing what is
+  // not there is no failure, so it can be asked again. Rejects, with the
+  // rest left in place, when the storage keeps something that cannot be
+  // removed.
+  removeAll(prototypeId: PrototypeId): Promise<void>;
   // The bytes of a content. The caller has checked that a version of the
   // prototype has a file with this content.
   read(
@@ -116,12 +143,12 @@ export interface PrototypeVersionRepository {
   // that has the latest's number, which means nothing changes and nothing is
   // stored. Two publications of one prototype never store the same number:
   // when another one got in first, next is asked again with the new latest.
-  // next is pure, so asking it again is safe. The caller has checked that the
-  // prototype exists.
+  // next is pure, so asking it again is safe. undefined, with next not asked
+  // and nothing stored, when no prototype has this id.
   publish(
     prototypeId: PrototypeId,
     next: (latest: PrototypeVersion | undefined) => PrototypeVersion,
-  ): Promise<PrototypeVersion>;
+  ): Promise<PrototypeVersion | undefined>;
 }
 
 export interface SessionRepository {
@@ -145,13 +172,13 @@ export interface PrototypeSessionRepository {
   // Takes the place of the prototype session that the same session already
   // had for the same prototype, so that neither holds more than one of the
   // other. session-not-found, and nothing stored, when the session it
-  // depends on is not stored. Rejects when a prototype session of another
-  // session or prototype already has this id, and keeps that one. Rejects
-  // when its prototype is not stored.
+  // depends on is not stored; prototype-not-found, and nothing stored, when
+  // its prototype is not. Rejects when a prototype session of another
+  // session or prototype already has this id, and keeps that one.
   insert(
     id: PrototypeSessionId,
     session: PrototypeSession,
-  ): Promise<Result<void, "session-not-found">>;
+  ): Promise<Result<void, "session-not-found" | "prototype-not-found">>;
   // None once the session it depended on is deleted.
   find(id: PrototypeSessionId): Promise<PrototypeSession | undefined>;
 }

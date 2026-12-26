@@ -15,10 +15,7 @@ export function beginSignIn(deps: {
 
 export function completeSignIn(deps: {
   readonly identity: Pick<IdentityProvider, "finish">;
-  readonly sessions: Pick<
-    SessionRepository,
-    "insert" | "delete" | "deleteDead"
-  >;
+  readonly sessions: Pick<SessionRepository, "insert" | "delete">;
   readonly tokens: SessionTokens;
   readonly clock: Clock;
 }): CompleteSignIn {

@@ -189,25 +189,6 @@ describe("a pass", () => {
     expect(ticket).toBeUndefined();
   });
 
-  test("is deleted when another is issued a minute later or more, and not before", async () => {
-    const { store, left, at } = setup();
-    const first = await left(owner);
-    at(MINUTE - 1);
-    const second = await left(owner);
-    at(MINUTE);
-    await left(owner);
-
-    const ofFirst = await store.passes.take(
-      randomPassTickets.idOf(first.ticket),
-    );
-    const ofSecond = await store.passes.take(
-      randomPassTickets.idOf(second.ticket),
-    );
-
-    expect(ofFirst).toBeUndefined();
-    expect(ofSecond).toBeDefined();
-  });
-
   test("opens a prototype session for who holds its session, at its prototype", async () => {
     const { left, redeem, viewerAt } = setup();
     const browser = await left(owner);
@@ -365,5 +346,25 @@ describe("a pass", () => {
     const browser = await left(owner);
 
     expect(await redeem(browser)).toEqual(REFUSED);
+  });
+
+  test("tells of no prototype when it is deleted while the pass is redeemed", async () => {
+    const real = inMemoryStore({
+      spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+      prototypes: [hero],
+    });
+    const { left, redeem } = setup({
+      ...real,
+      prototypeSessions: {
+        ...real.prototypeSessions,
+        async insert(...session) {
+          await real.prototypes.delete(hero.id, () => new Date());
+          return real.prototypeSessions.insert(...session);
+        },
+      },
+    });
+    const browser = await left(owner);
+
+    expect(await redeem(browser)).toEqual(NOT_FOUND);
   });
 });
