@@ -213,7 +213,7 @@ describe("S3 file store", () => {
   test("removes nothing from a list whose keys are not spelled as asked", async () => {
     const { files, removed } = await listing([[`${hero.id}/a+b`]], "");
 
-    await expect(files.removeAll(hero.id)).rejects.toThrow();
+    await expect(files.removeAll(hero.id)).rejects.toThrow(/EncodingType/);
     expect(removed).toEqual([]);
   });
 
@@ -248,6 +248,8 @@ describe("S3 file store", () => {
       await expect(files.removeAll(hero.id)).rejects.toBeInstanceOf(
         UnremovableObjectError,
       );
+      // A removal asked beside the refusal would reach the storage after it.
+      await new Promise((resolve) => setTimeout(resolve, 200));
       expect(removed).toHaveLength(done);
     },
   );
