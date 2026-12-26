@@ -1,3 +1,4 @@
+import { LIMITS } from "../domain/limits.ts";
 import { expiredSince } from "../domain/pass.ts";
 import { sweptSince } from "../domain/prototype.ts";
 import { deadSince } from "../domain/session.ts";
@@ -27,13 +28,22 @@ export function sweep(deps: {
       await deps.sessions.deleteDead(deadSince(now));
       await deps.passes.deleteIssuedBy(expiredSince(now));
       const since = sweptSince(now);
-      const prototypes = await deps.prototypes.sweep(since, (id) =>
+      const deleted = await deps.prototypes.sweep(since, (id) =>
         deps.files.removeAll(id),
       );
-      const contents = await deps.versions.sweep(since, (id, hashes) =>
-        deps.files.remove(id, hashes),
+      const loose = await deps.versions.sweep(
+        {
+          claimedBy: since,
+          now,
+          abandonedBy: new Date(now.getTime() - LIMITS.removalTime),
+        },
+        (id, hashes) => deps.files.remove(id, hashes),
       );
-      return { prototypes, contents };
+      return {
+        prototypes: deleted.swept,
+        contents: loose.removed,
+        failures: [...deleted.failures, ...loose.failures],
+      };
     },
   };
 }

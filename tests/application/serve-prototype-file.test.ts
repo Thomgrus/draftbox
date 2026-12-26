@@ -13,7 +13,7 @@ import {
   type Space,
 } from "../../src/domain/space.ts";
 import { parseManifest, versionAfter } from "../../src/domain/version.ts";
-import { ALL, held } from "../contracts/store.ts";
+import { publishIn } from "../contracts/store.ts";
 import { unwrap } from "../unwrap.ts";
 import { inMemoryStore } from "./in-memory-store.ts";
 
@@ -55,16 +55,12 @@ async function setup() {
     prototypes: [hero, empty, orphan],
   });
   for (const prototype of [hero, orphan]) {
-    await store.versions.publish(
-      prototype.id,
-      (latest) =>
-        versionAfter(latest, {
-          prototypeId: prototype.id,
-          files: unwrap(parseManifest([home, docs])),
-          createdAt: new Date("2026-03-01T00:00:00Z"),
-        }),
-      held,
-      ALL,
+    await publishIn(store, prototype.id, (latest) =>
+      versionAfter(latest, {
+        prototypeId: prototype.id,
+        files: unwrap(parseManifest([home, docs])),
+        createdAt: new Date("2026-03-01T00:00:00Z"),
+      }),
     );
   }
   const page = new TextEncoder().encode("<h1>Docs</h1>");

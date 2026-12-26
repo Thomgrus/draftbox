@@ -14,7 +14,7 @@ import {
   type Space,
 } from "../../src/domain/space.ts";
 import { parseManifest } from "../../src/domain/version.ts";
-import { held } from "../contracts/store.ts";
+import { publishIn } from "../contracts/store.ts";
 import { unwrap } from "../unwrap.ts";
 import { inMemoryStore } from "./in-memory-store.ts";
 
@@ -77,7 +77,8 @@ async function setup(published = 2) {
     prototypes: [hero, pricing, orphan],
   });
   for (let number = 1; number <= published; number += 1) {
-    await store.versions.publish(
+    await publishIn(
+      store,
       hero.id,
       () => ({
         prototypeId: hero.id,
@@ -85,7 +86,6 @@ async function setup(published = 2) {
         files,
         createdAt: at(number),
       }),
-      held,
       LIMITS.versionsPerPrototype + 1,
     );
   }

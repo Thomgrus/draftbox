@@ -1,5 +1,5 @@
 {
-  "id": "467dc156-e212-44c4-9737-72c7eaaf57d1",
+  "id": "d048923f-b462-4a72-8930-114fb36e7a71",
   "prevId": "09dbf9be-8e7f-4a75-926a-ad1815b7263a",
   "version": "7",
   "dialect": "postgresql",
@@ -55,6 +55,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "removing_since": {
+          "name": "removing_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -438,6 +444,23 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "removal": {
+          "name": "removal",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "prototypes_removal_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
         }
       },
       "indexes": {

@@ -7,15 +7,15 @@ import {
 } from "../../src/domain/version.ts";
 import { unwrap } from "../unwrap.ts";
 import {
-  ALL,
   always,
-  held,
+  deletedAt,
   hero,
   landing,
   type OpenStore,
   owner,
   portal,
   pricing,
+  publishIn,
   type Store,
 } from "./store.ts";
 
@@ -41,6 +41,14 @@ const shared = unwrap(
   ]),
 );
 const claimedAt = new Date("2026-03-05T10:00:00.250Z");
+// When the sweeps of these tests run, and a sweep after them.
+const sweptAt = new Date("2026-04-02T10:00:00.500Z");
+const later = new Date("2026-04-02T11:00:00.500Z");
+
+// A sweep of what was claimed by an instant, which takes over nothing.
+function instants(claimedBy: Date) {
+  return { claimedBy, now: sweptAt, abandonedBy: new Date(0) };
+}
 
 function version(
   prototype: Prototype,
@@ -64,24 +72,21 @@ async function withPrototypes(open: OpenStore) {
   return store;
 }
 
+// What a publication reads of hero before it looks at the storage.
+async function removalOf(store: Store) {
+  const removal = await store.versions.removal(hero.id);
+  if (removal === undefined) throw new Error("no prototype");
+  return removal;
+}
+
 export function prototypeVersionRepositoryContract(open: OpenStore): void {
   describe("PrototypeVersionRepository", () => {
     test("lists the latest versions of a prototype, the newest first, each with how many files it has and how much they take", async () => {
       const store = await withPrototypes(open);
-      await store.versions.publish(hero.id, () => version(hero, 1), held, ALL);
-      await store.versions.publish(
-        hero.id,
-        () => version(hero, 2, redesign),
-        held,
-        ALL,
-      );
-      await store.versions.publish(hero.id, () => version(hero, 3), held, ALL);
-      await store.versions.publish(
-        pricing.id,
-        () => version(pricing, 1),
-        held,
-        ALL,
-      );
+      await publishIn(store, hero.id, () => version(hero, 1));
+      await publishIn(store, hero.id, () => version(hero, 2, redesign));
+      await publishIn(store, hero.id, () => version(hero, 3));
+      await publishIn(store, pricing.id, () => version(pricing, 1));
 
       const all = await store.versions.recent(hero.id, 3);
       const some = await store.versions.recent(hero.id, 2);
@@ -106,7 +111,7 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
     test("lists no version of a prototype that has none, or that is not stored", async () => {
       const store = await withPrototypes(open);
-      await store.versions.publish(hero.id, () => version(hero, 1), held, ALL);
+      await publishIn(store, hero.id, () => version(hero, 1));
 
       expect(await store.versions.recent(pricing.id, 10)).toEqual([]);
       expect(await store.versions.recent(portal.id, 10)).toEqual([]);
@@ -126,15 +131,10 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
       await store.prototypes.insert(hero, always);
       const asked: (PrototypeVersion | undefined)[] = [];
 
-      const published = await store.versions.publish(
-        hero.id,
-        (latest) => {
-          asked.push(latest);
-          return version(hero, 1);
-        },
-        held,
-        ALL,
-      );
+      const published = await publishIn(store, hero.id, (latest) => {
+        asked.push(latest);
+        return version(hero, 1);
+      });
 
       expect(asked).toEqual([undefined]);
       expect(published).toEqual({ ok: true, value: version(hero, 1) });
@@ -145,18 +145,13 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
       const store = await open();
       await store.spaces.insert(landing, owner, always);
       await store.prototypes.insert(hero, always);
-      await store.versions.publish(hero.id, () => version(hero, 1), held, ALL);
+      await publishIn(store, hero.id, () => version(hero, 1));
       const asked: (PrototypeVersion | undefined)[] = [];
 
-      const published = await store.versions.publish(
-        hero.id,
-        (latest) => {
-          asked.push(latest);
-          return version(hero, 2, redesign);
-        },
-        held,
-        ALL,
-      );
+      const published = await publishIn(store, hero.id, (latest) => {
+        asked.push(latest);
+        return version(hero, 2, redesign);
+      });
 
       expect(asked).toEqual([version(hero, 1)]);
       expect(published).toEqual({
@@ -168,56 +163,114 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
       );
     });
 
-    test("stores nothing when next answers with the latest's number, and does not ask whether its contents are held", async () => {
+    test("stores nothing when next answers with the latest's number, whatever was removed since", async () => {
       const store = await open();
       await store.spaces.insert(landing, owner, always);
       await store.prototypes.insert(hero, always);
-      await store.versions.publish(hero.id, () => version(hero, 1), held, ALL);
-      await store.versions.publish(
-        hero.id,
-        () => version(hero, 2, redesign),
-        held,
-        ALL,
-      );
-      const shown: unknown[] = [];
+      await publishIn(store, hero.id, () => version(hero, 1));
+      await publishIn(store, hero.id, () => version(hero, 2, redesign));
 
       const published = await store.versions.publish(
         hero.id,
         () => version(hero, 2, site),
-        async (shownVersion) => {
-          shown.push(shownVersion);
-          return false;
-        },
-        ALL,
+        -1n,
+        9,
       );
 
       expect(published).toEqual({ ok: true, value: version(hero, 2, site) });
-      expect(shown).toEqual([]);
       expect(await store.versions.latest(hero.id)).toEqual(
         version(hero, 2, redesign),
       );
     });
 
-    test("stores nothing of a version whose contents are not held", async () => {
-      const store = await open();
-      await store.spaces.insert(landing, owner, always);
-      await store.prototypes.insert(hero, always);
-      await store.versions.publish(hero.id, () => version(hero, 1), held, ALL);
-      const shown: unknown[] = [];
+    test("tells the removals of a prototype apart: what it answers changes when a sweep has removed contents, and at no other time", async () => {
+      const store = await withPrototypes(open);
+      const first = await store.versions.removal(hero.id);
+      await store.versions.claim(hero.id, [A], claimedAt);
+      await store.versions.claim(pricing.id, [D], claimedAt);
+      await publishIn(store, hero.id, () => version(hero, 1));
+      // Hero uses a: nothing of it is removed.
+      const nothing = await sweeping(store, claimedAt);
+      const unchanged = await store.versions.removal(hero.id);
+      await store.versions.claim(hero.id, [D], claimedAt);
 
-      const published = await store.versions.publish(
-        hero.id,
-        () => version(hero, 2, redesign),
-        async (shownVersion) => {
-          shown.push(shownVersion);
-          return false;
-        },
-        ALL,
-      );
+      const removed = await sweeping(store, claimedAt);
+
+      expect(nothing.handed).toEqual([[pricing.id, [D]]]);
+      expect(unchanged).toBe(first);
+      expect(removed.handed).toEqual([[hero.id, [D]]]);
+      expect(await store.versions.removal(hero.id)).not.toBe(first);
+    });
+
+    test("answers with a removal that no other prototype has, the one that gets the id of a deleted one included", async () => {
+      const store = await withPrototypes(open);
+      const first = await store.versions.removal(hero.id);
+      const other = await store.versions.removal(pricing.id);
+      await store.prototypes.delete(hero.id, () => deletedAt);
+      const gone = await store.versions.removal(hero.id);
+      await store.prototypes.sweep(deletedAt, async () => {});
+      await store.prototypes.insert(hero, always);
+
+      const again = await store.versions.removal(hero.id);
+
+      expect(first).toBeTypeOf("bigint");
+      expect(other).not.toBe(first);
+      expect(gone).toBeUndefined();
+      expect(await store.versions.removal(portal.id)).toBeUndefined();
+      expect(again).toBeTypeOf("bigint");
+      expect(again).not.toBe(first);
+    });
+
+    test("stores nothing of a version when a sweep has removed contents of the prototype since its removal was read", async () => {
+      const store = await withPrototypes(open);
+      await publishIn(store, hero.id, () => version(hero, 1));
+      await store.versions.claim(hero.id, [D], claimedAt);
+      const seen = await removalOf(store);
+      await sweeping(store, claimedAt);
+      const next = () => version(hero, 2, redesign);
+
+      const published = await store.versions.publish(hero.id, next, seen, 9);
 
       expect(published).toEqual({ ok: false, error: "files-missing" });
-      expect(shown).toEqual([version(hero, 2, redesign)]);
       expect(await store.versions.latest(hero.id)).toEqual(version(hero, 1));
+      expect(await publishIn(store, hero.id, next)).toEqual({
+        ok: true,
+        value: version(hero, 2, redesign),
+      });
+    });
+
+    test("holds nothing of the database while the storage removes: meanwhile a version that names a content being removed is not stored, a content being removed is not claimed, and the rest goes on", async () => {
+      const store = await withPrototypes(open);
+      await store.versions.claim(hero.id, [D], claimedAt);
+      const meanwhile: unknown[] = [];
+
+      const swept = await store.versions.sweep(
+        instants(claimedAt),
+        async () => {
+          meanwhile.push(
+            await publishIn(store, hero.id, () => version(hero, 1, redesign)),
+            await store.versions.claim(hero.id, [A, D], sweptAt),
+            await store.versions.claim(hero.id, [A], sweptAt),
+            await publishIn(store, hero.id, () => version(hero, 1)),
+          );
+        },
+      );
+
+      expect(meanwhile).toEqual([
+        { ok: false, error: "files-missing" },
+        { ok: false, error: "removal-under-way" },
+        { ok: true, value: undefined },
+        { ok: true, value: version(hero, 1) },
+      ]);
+      expect(swept).toEqual({ removed: 1, failures: [] });
+      // Once removed, it is claimed and published as any content.
+      expect(await store.versions.claim(hero.id, [D], sweptAt)).toEqual({
+        ok: true,
+        value: undefined,
+      });
+      expect(
+        await publishIn(store, hero.id, () => version(hero, 2, redesign)),
+      ).toMatchObject({ ok: true });
     });
 
     test("keeps the versions of each prototype apart", async () => {
@@ -225,19 +278,14 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
       await store.spaces.insert(landing, owner, always);
       await store.prototypes.insert(hero, always);
       await store.prototypes.insert(pricing, always);
-      await store.versions.publish(hero.id, () => version(hero, 1), held, ALL);
-      await store.versions.publish(hero.id, () => version(hero, 2), held, ALL);
+      await publishIn(store, hero.id, () => version(hero, 1));
+      await publishIn(store, hero.id, () => version(hero, 2));
       const asked: (PrototypeVersion | undefined)[] = [];
 
-      await store.versions.publish(
-        pricing.id,
-        (latest) => {
-          asked.push(latest);
-          return version(pricing, 1, redesign);
-        },
-        held,
-        ALL,
-      );
+      await publishIn(store, pricing.id, (latest) => {
+        asked.push(latest);
+        return version(pricing, 1, redesign);
+      });
 
       expect(asked).toEqual([undefined]);
       expect(await store.versions.latest(hero.id)).toEqual(version(hero, 2));
@@ -253,11 +301,8 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
       const published = await Promise.all(
         Array.from({ length: 9 }, () =>
-          store.versions.publish(
-            hero.id,
-            (latest) => version(hero, (latest?.number ?? 0) + 1),
-            held,
-            ALL,
+          publishIn(store, hero.id, (latest) =>
+            version(hero, (latest?.number ?? 0) + 1),
           ),
         ),
       );
@@ -274,60 +319,58 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
         "was deleted",
         async (store: Store) => {
           await store.prototypes.insert(hero, always);
-          await store.versions.publish(
-            hero.id,
-            () => version(hero, 1),
-            held,
-            ALL,
-          );
+          await publishIn(store, hero.id, () => version(hero, 1));
           await store.prototypes.delete(hero.id, () => new Date());
         },
       ],
     ])(
-      "publishes nothing for a prototype that %s, without asking anything",
+      "publishes nothing for a prototype that %s, without asking next",
       async (_, arrange) => {
         const store = await open();
         await store.spaces.insert(landing, owner, always);
         await arrange(store);
-        const asked: string[] = [];
+        let asked = false;
 
         const published = await store.versions.publish(
           hero.id,
           () => {
-            asked.push("next");
+            asked = true;
             return version(hero, 1);
           },
-          async () => {
-            asked.push("held");
-            return true;
-          },
-          ALL,
+          0n,
+          9,
         );
 
         expect(published).toEqual({ ok: false, error: "prototype-not-found" });
-        expect(asked).toEqual([]);
+        expect(asked).toBe(false);
         expect(await store.versions.latest(hero.id)).toBeUndefined();
       },
     );
 
+    test("publishes nothing for a prototype deleted since its removal was read, nor for the one that then gets its id", async () => {
+      const store = await withPrototypes(open);
+      const seen = await removalOf(store);
+      await store.prototypes.delete(hero.id, () => deletedAt);
+      const next = () => version(hero, 1);
+
+      const gone = await store.versions.publish(hero.id, next, seen, 9);
+      await store.prototypes.sweep(deletedAt, async () => {});
+      await store.prototypes.insert(hero, always);
+      const again = await store.versions.publish(hero.id, next, seen, 9);
+
+      expect(gone).toEqual({ ok: false, error: "prototype-not-found" });
+      expect(again).toEqual({ ok: false, error: "files-missing" });
+      expect(await store.versions.latest(hero.id)).toBeUndefined();
+    });
+
     test("keeps the latest versions of a prototype, as many as it may, and drops the others", async () => {
       const store = await withPrototypes(open);
-      await store.versions.publish(hero.id, () => version(hero, 1), held, 2);
-      await store.versions.publish(
-        pricing.id,
-        () => version(pricing, 1),
-        held,
-        2,
-      );
+      await publishIn(store, hero.id, () => version(hero, 1), 2);
+      await publishIn(store, pricing.id, () => version(pricing, 1), 2);
 
-      await store.versions.publish(hero.id, () => version(hero, 2), held, 2);
+      await publishIn(store, hero.id, () => version(hero, 2), 2);
       const full = await store.versions.recent(hero.id, 9);
-      await store.versions.publish(
-        hero.id,
-        () => version(hero, 3, redesign),
-        held,
-        2,
-      );
+      await publishIn(store, hero.id, () => version(hero, 3, redesign), 2);
 
       expect(full.map(({ number }) => number)).toEqual([2, 1]);
       expect(
@@ -342,43 +385,38 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
     test("drops every version past those a prototype may keep, when it kept more before", async () => {
       const store = await withPrototypes(open);
       for (const number of [1, 2, 3, 4]) {
-        await store.versions.publish(
-          hero.id,
-          () => version(hero, number),
-          held,
-          ALL,
-        );
+        await publishIn(store, hero.id, () => version(hero, number));
       }
 
-      await store.versions.publish(hero.id, () => version(hero, 5), held, 2);
+      await publishIn(store, hero.id, () => version(hero, 5), 2);
 
       expect(
         (await store.versions.recent(hero.id, 9)).map(({ number }) => number),
       ).toEqual([5, 4]);
     });
 
-    // What a sweep hands over, by prototype, the hashes in order.
-    function sweeping(store: Store, since: Date) {
+    // What a sweep hands over, by prototype, the hashes in order, when it
+    // looks at what was claimed by an instant and takes over nothing.
+    async function sweeping(store: Store, claimedBy: Date) {
       const handed: [unknown, readonly string[]][] = [];
-      const swept = store.versions.sweep(since, async (id, hashes) => {
-        handed.push([id, hashes.toSorted()]);
-      });
-      return swept.then((count) => ({ count, handed }));
+      const swept = await store.versions.sweep(
+        instants(claimedBy),
+        async (id, hashes) => {
+          handed.push([id, hashes.toSorted()]);
+        },
+      );
+      expect(swept.failures).toEqual([]);
+      return { count: swept.removed, handed };
     }
 
     const before = (instant: Date) => new Date(instant.getTime() - 1);
 
     test("leaves to the sweep the contents of the versions it drops, from the instant the new version was created at, and hands over those no version uses", async () => {
       const store = await withPrototypes(open);
-      await store.versions.publish(hero.id, () => version(hero, 1), held, 2);
-      await store.versions.publish(
-        hero.id,
-        () => version(hero, 2, shared),
-        held,
-        2,
-      );
+      await publishIn(store, hero.id, () => version(hero, 1), 2);
+      await publishIn(store, hero.id, () => version(hero, 2, shared), 2);
       const third = version(hero, 3, redesign);
-      await store.versions.publish(hero.id, () => third, held, 2);
+      await publishIn(store, hero.id, () => third, 2);
 
       const early = await sweeping(store, before(third.createdAt));
       const due = await sweeping(store, third.createdAt);
@@ -395,9 +433,9 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
     test("leaves nothing to the sweep while it drops no version", async () => {
       const store = await withPrototypes(open);
-      await store.versions.publish(hero.id, () => version(hero, 1), held, 2);
+      await publishIn(store, hero.id, () => version(hero, 1), 2);
       const second = version(hero, 2, redesign);
-      await store.versions.publish(hero.id, () => second, held, 2);
+      await publishIn(store, hero.id, () => second, 2);
 
       expect(await sweeping(store, second.createdAt)).toEqual({
         count: 0,
@@ -413,7 +451,7 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
       const due = await sweeping(store, claimedAt);
       const again = await sweeping(store, claimedAt);
 
-      expect(claimed).toBe(true);
+      expect(claimed).toEqual({ ok: true, value: undefined });
       expect(early).toEqual({ count: 0, handed: [] });
       expect(due).toEqual({ count: 2, handed: [[hero.id, [A, B]]] });
       expect(again).toEqual({ count: 0, handed: [] });
@@ -421,18 +459,8 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
     test("forgets a claimed content that a version uses, without handing it over", async () => {
       const store = await withPrototypes(open);
-      await store.versions.publish(
-        hero.id,
-        () => version(hero, 1, redesign),
-        held,
-        ALL,
-      );
-      await store.versions.publish(
-        pricing.id,
-        () => version(pricing, 1),
-        held,
-        ALL,
-      );
+      await publishIn(store, hero.id, () => version(hero, 1, redesign));
+      await publishIn(store, pricing.id, () => version(pricing, 1));
       // Pricing uses a, b and c: hero does not.
       await store.versions.claim(hero.id, [A, D], claimedAt);
       await store.versions.claim(pricing.id, [A], claimedAt);
@@ -468,13 +496,13 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
     test("keeps the later instant of a content that was claimed and that a dropped version had", async () => {
       const store = await withPrototypes(open);
-      await store.versions.publish(hero.id, () => version(hero, 1), held, 1);
+      await publishIn(store, hero.id, () => version(hero, 1), 1);
       const second = version(hero, 2, redesign);
       const later = new Date(second.createdAt.getTime() + 1);
       await store.versions.claim(hero.id, [A], later);
       await store.versions.claim(hero.id, [B], before(second.createdAt));
 
-      await store.versions.publish(hero.id, () => second, held, 1);
+      await publishIn(store, hero.id, () => second, 1);
       const early = await sweeping(store, before(second.createdAt));
       const due = await sweeping(store, second.createdAt);
       const last = await sweeping(store, later);
@@ -489,7 +517,7 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
       const claimed = await store.versions.claim(hero.id, [A, B, A], claimedAt);
 
-      expect(claimed).toBe(true);
+      expect(claimed).toEqual({ ok: true, value: undefined });
       expect(await sweeping(store, claimedAt)).toEqual({
         count: 2,
         handed: [[hero.id, [A, B]]],
@@ -499,7 +527,10 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
     test("claims no content, and does not fail", async () => {
       const store = await withPrototypes(open);
 
-      expect(await store.versions.claim(hero.id, [], claimedAt)).toBe(true);
+      expect(await store.versions.claim(hero.id, [], claimedAt)).toEqual({
+        ok: true,
+        value: undefined,
+      });
       expect(await sweeping(store, claimedAt)).toEqual({
         count: 0,
         handed: [],
@@ -525,7 +556,7 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
         const claimed = await store.versions.claim(hero.id, [A], claimedAt);
 
-        expect(claimed).toBe(false);
+        expect(claimed).toEqual({ ok: false, error: "prototype-not-found" });
         expect(await sweeping(store, claimedAt)).toEqual({
           count: 0,
           handed: [],
@@ -535,7 +566,7 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
     test("sweeps the contents of each prototype apart", async () => {
       const store = await withPrototypes(open);
-      await store.versions.publish(hero.id, () => version(hero, 1), held, ALL);
+      await publishIn(store, hero.id, () => version(hero, 1));
       await store.versions.claim(hero.id, [A, D], claimedAt);
       await store.versions.claim(pricing.id, [A], claimedAt);
 
@@ -550,57 +581,94 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
     test("sweeps more contents of a prototype than it looks at at once", async () => {
       const store = await withPrototypes(open);
-      const many = Array.from({ length: 1001 }, (_, index) =>
+      const many = Array.from({ length: 201 }, (_, index) =>
         unwrap(parseContentHash(index.toString(16).padStart(64, "0"))),
       );
       await store.versions.claim(hero.id, many, claimedAt);
 
       const { count, handed } = await sweeping(store, claimedAt);
 
-      expect(count).toBe(1001);
+      expect(count).toBe(201);
       expect(handed.flatMap(([, hashes]) => hashes).toSorted()).toEqual(many);
     });
 
-    test("keeps written down what a sweep could not remove, and fails as the removal did", async () => {
+    test("keeps as being removed what the storage did not remove, goes on with the other prototypes and tells what failed", async () => {
       const store = await withPrototypes(open);
-      await store.versions.claim(hero.id, [A], claimedAt);
+      await store.versions.claim(hero.id, [A, B], claimedAt);
+      await store.versions.claim(pricing.id, [C], claimedAt);
       const failure = new Error("storage is down");
+      const handed: unknown[] = [];
 
-      const failed = store.versions.sweep(claimedAt, async () => {
-        throw failure;
+      const failed = await store.versions.sweep(
+        instants(claimedAt),
+        async (id, hashes) => {
+          handed.push([id, hashes.toSorted()]);
+          if (id === hero.id) throw failure;
+        },
+      );
+      const claimed = await store.versions.claim(hero.id, [B], sweptAt);
+      const soon = await sweeping(store, claimedAt);
+
+      expect(handed).toEqual([
+        [hero.id, [A, B]],
+        [pricing.id, [C]],
+      ]);
+      expect(failed).toEqual({ removed: 1, failures: [failure] });
+      expect(claimed).toEqual({ ok: false, error: "removal-under-way" });
+      expect(soon).toEqual({ count: 0, handed: [] });
+    });
+
+    // A sweep that began removing a content of hero and did not end.
+    async function abandoned(store: Store) {
+      await store.versions.claim(hero.id, [A], claimedAt);
+      await store.versions.sweep(instants(claimedAt), async () => {
+        throw new Error("storage is down");
       });
+    }
 
-      await expect(failed).rejects.toBe(failure);
-      expect(await sweeping(store, claimedAt)).toEqual({
-        count: 1,
-        handed: [[hero.id, [A]]],
+    test("takes over what a sweep was removing at or before an instant, and no sooner", async () => {
+      const store = await withPrototypes(open);
+      await abandoned(store);
+      const handed: unknown[] = [];
+      const taking = (abandonedBy: Date) =>
+        store.versions.sweep(
+          { claimedBy: claimedAt, now: later, abandonedBy },
+          async (id, hashes) => {
+            handed.push([id, hashes]);
+          },
+        );
+
+      const early = await taking(before(sweptAt));
+      const due = await taking(sweptAt);
+
+      expect(early).toEqual({ removed: 0, failures: [] });
+      expect(due).toEqual({ removed: 1, failures: [] });
+      expect(handed).toEqual([[hero.id, [A]]]);
+      expect(await store.versions.claim(hero.id, [A], later)).toEqual({
+        ok: true,
+        value: undefined,
       });
     });
 
-    test("leaves to the next sweep a prototype whose publication is asking for its contents", async () => {
+    test("forgets nothing of what another sweep took over from it", async () => {
       const store = await withPrototypes(open);
       await store.versions.claim(hero.id, [A], claimedAt);
-      await store.versions.claim(pricing.id, [B], claimedAt);
-      const asking = Promise.withResolvers<void>();
-      const answer = Promise.withResolvers<boolean>();
 
-      const publication = store.versions.publish(
-        hero.id,
-        () => version(hero, 1, redesign),
-        () => {
-          asking.resolve();
-          return answer.promise;
-        },
-        ALL,
-      );
-      await asking.promise;
-      const meanwhile = await sweeping(store, claimedAt);
-      answer.resolve(true);
-      await publication;
-      const after = await sweeping(store, claimedAt);
+      const slow = await store.versions.sweep(instants(claimedAt), async () => {
+        await store.versions.sweep(
+          { claimedBy: claimedAt, now: later, abandonedBy: sweptAt },
+          async () => {},
+        );
+        await store.versions.claim(hero.id, [A], sweptAt);
+      });
 
-      expect(meanwhile).toEqual({ count: 1, handed: [[pricing.id, [B]]] });
-      expect(after).toEqual({ count: 1, handed: [[hero.id, [A]]] });
+      expect(slow).toEqual({ removed: 1, failures: [] });
+      // Claimed anew once the other sweep was done, it is still written
+      // down.
+      expect(await sweeping(store, sweptAt)).toEqual({
+        count: 1,
+        handed: [[hero.id, [A]]],
+      });
     });
   });
 }

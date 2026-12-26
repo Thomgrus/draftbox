@@ -539,6 +539,7 @@ describe("a refusal of a use case", () => {
     ["createPrototype", "POST", prototypes, "prototype-id-taken", 503],
     ["grantAccess", "PUT", viewers, "too-many-grants", 409],
     ["prepareVersion", "POST", `${versions}/prepare`, "too-many-files", 422],
+    ["prepareVersion", "POST", `${versions}/prepare`, "removal-under-way", 503],
     ["publishVersion", "POST", versions, "invalid-prototype-file-path", 422],
     ["publishVersion", "POST", versions, "invalid-content-hash", 422],
     ["publishVersion", "POST", versions, "invalid-file-size", 422],

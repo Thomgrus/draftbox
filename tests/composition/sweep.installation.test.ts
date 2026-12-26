@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { AwsClient } from "aws4fetch";
 import { Pool } from "pg";
 import { afterAll, describe, expect, inject, test } from "vitest";
+import { StorageUnreachableError } from "../../src/adapters/s3/file-store.ts";
 import { sweepOnce } from "../../src/composition/assembly.ts";
 import { parseSweepConfig } from "../../src/composition/config.ts";
 import { freePort } from "../run-resources.ts";
@@ -98,19 +99,23 @@ describe("sweepOnce", () => {
   test("tells how many deleted prototypes lost their files, and lets go of the database", async () => {
     const { swept, connections, reported } = await sweeping();
 
-    expect(await swept).toEqual({ prototypes: 1, contents: 0 });
+    expect(await swept).toEqual({ prototypes: 1, contents: 0, failures: [] });
     expect(await connections()).toBe(0);
     expect(await deletions()).toEqual([]);
     expect(reported).toEqual([]);
   });
 
-  test("fails when the storage does not answer, and lets go of the database", async () => {
+  test("tells what the storage failed with when it does not answer, and lets go of the database", async () => {
     const nowhere = `http://127.0.0.1:${await freePort()}`;
     const { swept, connections } = await sweeping({
       DRAFTBOX_STORAGE_ENDPOINT: nowhere,
     });
 
-    await expect(swept).rejects.toThrow();
+    expect(await swept).toEqual({
+      prototypes: 0,
+      contents: 0,
+      failures: [expect.any(StorageUnreachableError)],
+    });
     expect(await connections()).toBe(0);
     expect(await deletions()).toEqual([{ id: ID }]);
   });
@@ -129,6 +134,26 @@ describe("sweep", () => {
     ]);
     expect((await root.fetch(file, { method: "HEAD" })).status).toBe(404);
     expect(await deletions()).toEqual([]);
+  });
+
+  test("says what it removed and what the storage failed with, and ends with a status that tells of the failure", async () => {
+    const env = await kept();
+    await leftover(env);
+    const nowhere = `http://127.0.0.1:${await freePort()}`;
+
+    const ended = await run({ ...env, DRAFTBOX_STORAGE_ENDPOINT: nowhere });
+
+    expect(ended).toMatchObject({ code: 1, signal: null, said: { error: "" } });
+    expect(recordsOf(ended.said.out)).toMatchObject([
+      { level: "info", msg: "draftbox swept", prototypes: 0, contents: 0 },
+      {
+        level: "error",
+        msg: "draftbox could not remove files",
+        err: { type: "StorageUnreachableError" },
+      },
+    ]);
+    expect(recordsOf(ended.said.out)[0]).not.toHaveProperty("failures");
+    expect(await deletions()).toEqual([{ id: ID }]);
   });
 
   test.each([
@@ -161,22 +186,15 @@ describe("sweep", () => {
     ]);
   });
 
-  test("fails when the storage does not answer, keeps the deletion and ends", async () => {
-    const env = await kept();
-    await leftover(env);
-    const nowhere = `http://127.0.0.1:${await freePort()}`;
+  test("fails when the database does not answer, and ends", async () => {
+    const nowhere = `postgres://127.0.0.1:${await freePort()}/draftbox`;
 
-    const ended = await run({ ...env, DRAFTBOX_STORAGE_ENDPOINT: nowhere });
+    const ended = await run({ ...(await kept()), DATABASE_URL: nowhere });
 
     expect(ended).toMatchObject({ code: 1, signal: null, said: { error: "" } });
     expect(recordsOf(ended.said.out)).toMatchObject([
-      {
-        level: "fatal",
-        msg: "draftbox cannot sweep",
-        err: { type: "StorageUnreachableError" },
-      },
+      { level: "fatal", msg: "draftbox cannot sweep" },
     ]);
-    expect(await deletions()).toEqual([{ id: ID }]);
   });
 });
 

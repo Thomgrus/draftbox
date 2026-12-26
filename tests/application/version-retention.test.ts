@@ -109,9 +109,9 @@ describe("the versions a prototype keeps", () => {
     at(after(dropped, WAIT));
     const due = await sweep();
 
-    expect(early).toEqual({ prototypes: 0, contents: 0 });
+    expect(early).toEqual({ prototypes: 0, contents: 0, failures: [] });
     expect(before).toEqual([true, true, true]);
-    expect(due).toEqual({ prototypes: 0, contents: 2 });
+    expect(due).toEqual({ prototypes: 0, contents: 2, failures: [] });
     expect(await held(page, style, script)).toEqual([false, true, false]);
   });
 
@@ -146,10 +146,10 @@ describe("a content that a prepared version names", () => {
     at(after(start, WAIT));
     const due = await sweep();
 
-    expect(early).toEqual({ prototypes: 0, contents: 0 });
+    expect(early).toEqual({ prototypes: 0, contents: 0, failures: [] });
     expect(before).toEqual([true]);
     // The style was never uploaded: removing it is asked all the same.
-    expect(due).toEqual({ prototypes: 0, contents: 2 });
+    expect(due).toEqual({ prototypes: 0, contents: 2, failures: [] });
     expect(await held(page)).toEqual([false]);
   });
 
@@ -161,7 +161,7 @@ describe("a content that a prepared version names", () => {
     at(after(start, WAIT));
     const swept = await sweep();
 
-    expect(swept).toEqual({ prototypes: 0, contents: 0 });
+    expect(swept).toEqual({ prototypes: 0, contents: 0, failures: [] });
     expect(await held(page)).toEqual([true]);
   });
 
@@ -183,10 +183,10 @@ describe("a content that a prepared version names", () => {
     const later = await sweep();
 
     expect(uploads.map((upload) => upload.content)).toEqual([content(script)]);
-    expect(swept).toEqual({ prototypes: 0, contents: 1 });
+    expect(swept).toEqual({ prototypes: 0, contents: 1, failures: [] });
     expect(kept).toEqual([true, false]);
     expect(published).toMatchObject({ ok: true });
-    expect(later).toEqual({ prototypes: 0, contents: 0 });
+    expect(later).toEqual({ prototypes: 0, contents: 0, failures: [] });
     expect(await held(page, script)).toEqual([true, true]);
   });
 
@@ -216,5 +216,70 @@ describe("a content that a prepared version names", () => {
 
     expect(uploads).toEqual({ ok: true, value: [] });
     expect(await held(page)).toEqual([true]);
+  });
+});
+
+describe("a content that the sweep is removing", () => {
+  test("is not prepared until the storage has removed it, and is asked for after", async () => {
+    const { store, prepare, at } = setup();
+    await prepare(page);
+    store.upload(hero.id, content(page));
+    at(after(start, WAIT));
+    const clock = { now: () => after(start, WAIT) };
+    const failing = sweep({
+      ...store,
+      files: {
+        ...store.files,
+        remove: () => Promise.reject(new Error("storage is down")),
+      },
+      clock,
+    });
+    await failing.execute();
+
+    const refused = await prepare(page, style);
+    at(after(start, WAIT + LIMITS.removalTime));
+    await sweep({
+      ...store,
+      clock: { now: () => after(start, WAIT + LIMITS.removalTime) },
+    }).execute();
+    const prepared = unwrap(await prepare(page, style));
+
+    expect(refused).toEqual({ ok: false, error: "removal-under-way" });
+    expect(prepared.map((upload) => upload.content)).toEqual([
+      content(page),
+      content(style),
+    ]);
+  });
+
+  test("ends a publication that looked at the storage before the removal was over: it is refused, and passes when sent again", async () => {
+    const { store, prepare, publishUploaded, at } = setup();
+    await publishUploaded([page]);
+    // A content that the sweep is due to remove, beside the version.
+    await prepare(page, style);
+    at(after(start, WAIT));
+    const clock = { now: () => after(start, WAIT) };
+    let swept = false;
+    const publish = publishVersion({
+      ...store,
+      files: {
+        ...store.files,
+        async missing(...asked) {
+          const missing = await store.files.missing(...asked);
+          if (!swept) await sweep({ ...store, clock }).execute();
+          swept = true;
+          return missing;
+        },
+      },
+      clock,
+    });
+    store.upload(hero.id, content(script));
+    const command = { actor: owner, prototypeId: hero.id, files: [script] };
+    const entry = { ...command, files: [{ ...script, path: "index.html" }] };
+
+    const refused = await publish.execute(entry);
+    const again = await publish.execute(entry);
+
+    expect(refused).toEqual({ ok: false, error: "files-missing" });
+    expect(again).toMatchObject({ ok: true, value: { number: 2 } });
   });
 });

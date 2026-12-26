@@ -16,16 +16,20 @@ function breaks(invariant: string): string {
 // What TLC is to say of the model under each configuration.
 const EXPECTED = {
   Deletion: HOLDS,
-  // What ends up removed, on fewer contents: TLC takes much longer to
-  // check that something ends up happening than that nothing goes wrong.
+  // What ends up removed, with fewer versions kept: TLC takes much longer
+  // to check that something ends up happening than that nothing goes
+  // wrong.
   Removal: HOLDS,
   SweepAtOnce: breaks("LeftoversKnown"),
   IdTakenAgain: breaks("PublishedFilesKept"),
   TrimRemovesAll: breaks("PublishedFilesKept"),
   TrimRemovesUnused: breaks("ToldKept"),
-  CheckBeforeHeld: breaks("PublishedFilesKept"),
+  TrustEarlyLook: breaks("PublishedFilesKept"),
+  IgnoreMarks: breaks("PublishedFilesKept"),
   SweepClaimed: breaks("UnusedKnown"),
   ClaimMissingOnly: breaks("ToldKept"),
+  ClaimMarked: breaks("ToldKept"),
+  LateRemoval: breaks("PublishedFilesKept"),
 };
 
 const [jar] = process.argv.slice(2);

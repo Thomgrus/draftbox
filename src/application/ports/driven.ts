@@ -107,13 +107,14 @@ export interface PrototypeRepository {
   delete(id: PrototypeId, now: () => Date): Promise<boolean>;
   // Hands remove the id of each prototype deleted at or before an instant,
   // one at a time, the earliest first, and forgets the deletion once remove
-  // is done: its id is free again. Resolves to how many it forgot. A
-  // deletion that another sweep holds at that moment is left to it. Rejects
-  // as remove does, and keeps that deletion and those after it.
+  // is done: its id is free again. A deletion that another sweep holds at
+  // that moment is left to it. When remove rejects, keeps that deletion
+  // and goes on with the others. Resolves to how many it forgot, and to
+  // what remove rejected with.
   sweep(
     deletedBy: Date,
     remove: (id: PrototypeId) => Promise<void>,
-  ): Promise<number>;
+  ): Promise<{ readonly swept: number; readonly failures: readonly unknown[] }>;
 }
 
 export interface PrototypeFileStore {
@@ -171,14 +172,22 @@ export interface PrototypeVersionRepository {
   // hashes for the prototype through upload targets counted from an
   // instant, so that sweep leaves them alone until none of those targets
   // can still work, and finds them afterwards. An instant already written
-  // down for a content stays when it is later. False, and nothing stored,
-  // when no prototype has this id. No sweep of the prototype interleaves
-  // with it.
+  // down for a content stays when it is later. removal-under-way, and
+  // nothing stored, when sweep is removing one of them from the storage:
+  // a target for it could bring it back before the removal is over.
+  // prototype-not-found, and nothing stored, when no prototype has this
+  // id.
   claim(
     prototypeId: PrototypeId,
     hashes: readonly ContentHash[],
     from: Date,
-  ): Promise<boolean>;
+  ): Promise<Result<void, "prototype-not-found" | "removal-under-way">>;
+  // What tells apart the removals that sweep has finished for the
+  // prototype: it changes with each, to a value that no prototype ever
+  // had. What the storage held when it was read is still there for as
+  // long as it has not changed and sweep is not removing it. undefined
+  // when no prototype has this id.
+  removal(prototypeId: PrototypeId): Promise<bigint | undefined>;
   // Asks next which version follows the prototype's latest, and resolves to
   // its answer. next answers either with a version numbered one above the
   // latest, 1 for a first version, or with a version that has the latest's
@@ -187,38 +196,51 @@ export interface PrototypeVersionRepository {
   // another one got in first, next is asked again with the new latest.
   // next is pure, so asking it again is safe.
   //
-  // A version to store is first shown to held, which tells whether the
-  // storage holds its contents: files-missing, and nothing stored, when it
-  // does not. From before held is asked until the version is stored, no
-  // sweep removes a content of the prototype. The prototype then keeps its
-  // keep latest versions and loses the others in the same step. The
-  // contents of those are written down as claim does, from the instant the
-  // new version was created at, for sweep to remove those that no version
+  // seen is what removal answered before the caller found the contents
+  // of the version in the storage. files-missing, and nothing stored, for
+  // a version to store when it is no longer what removal answers, or
+  // when sweep is removing one of its contents: the caller cannot tell
+  // that the storage still holds them.
+  //
+  // Once it has stored a version, the prototype keeps its keep latest
+  // versions and loses the others in the same step. The contents of
+  // those are written down as claim does, from the instant the new
+  // version was created at, for sweep to remove those that no version
   // uses any more.
   //
-  // prototype-not-found, with neither next nor held asked and nothing
-  // stored, when no prototype has this id.
+  // prototype-not-found, with next not asked and nothing stored, when no
+  // prototype has this id.
   publish(
     prototypeId: PrototypeId,
     next: (latest: PrototypeVersion | undefined) => PrototypeVersion,
-    held: (version: PrototypeVersion) => Promise<boolean>,
+    seen: bigint,
     keep: number,
   ): Promise<Result<PrototypeVersion, "prototype-not-found" | "files-missing">>;
-  // Looks at the contents written down for an instant at or before since,
-  // one prototype at a time: hands remove the hashes of those that no
-  // version of the prototype uses, then forgets them all. While remove
-  // works, no publication, claim or deletion of that prototype
-  // interleaves. Resolves to how many contents it handed over. A
-  // prototype that a publication, a claim or another sweep holds at that
-  // moment is left for the next sweep. Rejects as remove does, and keeps
-  // what it was looking at written down.
+  // Looks at the contents written down for an instant at or before
+  // claimedBy, a prototype at a time: forgets those that a version of the
+  // prototype uses, and writes down that it is removing the others since
+  // now. It then hands them to remove, with nothing of the database held
+  // meanwhile, and forgets them, as one more removal of the prototype,
+  // once remove is done. It takes over the same way the contents that a
+  // sweep said it was removing at or before abandonedBy, an instant
+  // before now. When remove rejects, keeps those contents as being
+  // removed and goes on with the other prototypes. Resolves to how many
+  // contents remove was handed and did not reject, and to what remove
+  // rejected with.
   sweep(
-    since: Date,
+    instants: {
+      readonly claimedBy: Date;
+      readonly now: Date;
+      readonly abandonedBy: Date;
+    },
     remove: (
       prototypeId: PrototypeId,
       hashes: readonly ContentHash[],
     ) => Promise<void>,
-  ): Promise<number>;
+  ): Promise<{
+    readonly removed: number;
+    readonly failures: readonly unknown[];
+  }>;
 }
 
 export interface SessionRepository {

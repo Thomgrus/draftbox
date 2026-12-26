@@ -17,6 +17,7 @@ import {
 } from "../../src/domain/space.ts";
 import { parseManifest } from "../../src/domain/version.ts";
 import { contentOf } from "../contracts/prototype-file-store.ts";
+import { publishIn } from "../contracts/store.ts";
 import { unwrap } from "../unwrap.ts";
 import { inMemoryStore } from "./in-memory-store.ts";
 
@@ -67,7 +68,7 @@ describe("Sweep", () => {
 
     const swept = await useCase.execute();
 
-    expect(swept).toEqual({ prototypes: 1, contents: 0 });
+    expect(swept).toEqual({ prototypes: 1, contents: 0, failures: [] });
     expect(await store.files.missing(hero.id, [page])).toEqual([page]);
     expect(await store.files.missing(pricing.id, [page])).toEqual([]);
     expect(await store.files.missing(kept.id, [page])).toEqual([]);
@@ -81,25 +82,39 @@ describe("Sweep", () => {
     });
   });
 
-  test("keeps a deletion whose files the storage did not remove, and fails as the storage did", async () => {
+  test("keeps a deletion whose files the storage did not remove, goes on with the rest and tells what failed", async () => {
     const { store } = setup();
-    await store.prototypes.delete(hero.id, () => ago(WAIT));
+    await store.prototypes.delete(hero.id, () => ago(WAIT + 1));
+    await store.prototypes.delete(pricing.id, () => ago(WAIT));
+    await store.versions.claim(kept.id, [page.hash], ago(WAIT));
     const failure = new Error("storage is down");
     const useCase = sweep({
       ...store,
       files: {
         ...store.files,
-        removeAll: async () => {
-          throw failure;
+        async removeAll(id) {
+          if (id === hero.id) throw failure;
+          await store.files.removeAll(id);
         },
       },
       clock: { now: () => now },
     });
 
-    await expect(useCase.execute()).rejects.toBe(failure);
+    const swept = await useCase.execute();
+
+    expect(swept).toEqual({ prototypes: 1, contents: 1, failures: [failure] });
+    expect(await store.files.missing(hero.id, [page])).toEqual([]);
+    expect(await store.files.missing(pricing.id, [page])).toEqual([page]);
+    expect(await store.files.missing(kept.id, [page])).toEqual([page]);
     expect(await store.prototypes.insert(hero, always)).toEqual({
       ok: false,
       error: "prototype-id-taken",
+    });
+    // The failure does not heal: the next run tells it again.
+    expect(await useCase.execute()).toEqual({
+      prototypes: 0,
+      contents: 0,
+      failures: [failure],
     });
   });
 
@@ -114,45 +129,77 @@ describe("Sweep", () => {
     store.upload(pricing.id, old);
     await store.versions.claim(hero.id, [old.hash, used.hash], ago(WAIT));
     await store.versions.claim(hero.id, [recent.hash], ago(WAIT - 1));
-    await store.versions.publish(
-      hero.id,
-      () => ({
-        prototypeId: hero.id,
-        number: 1,
-        files: unwrap(parseManifest([{ path: "index.html", ...used }])),
-        createdAt: now,
-      }),
-      async () => true,
-      LIMITS.versionsPerPrototype,
-    );
+    await publishIn(store, hero.id, () => ({
+      prototypeId: hero.id,
+      number: 1,
+      files: unwrap(parseManifest([{ path: "index.html", ...used }])),
+      createdAt: now,
+    }));
 
     const swept = await useCase.execute();
 
-    expect(swept).toEqual({ prototypes: 0, contents: 1 });
+    expect(swept).toEqual({ prototypes: 0, contents: 1, failures: [] });
     expect(
       await store.files.missing(hero.id, [old, recent, used, page]),
     ).toEqual([old]);
     expect(await store.files.missing(pricing.id, [old])).toEqual([]);
   });
 
-  test("keeps written down a content the storage did not remove, and fails as the storage did", async () => {
+  test("keeps a content the storage did not remove, goes on with the other prototypes and tells what failed", async () => {
     const { store, useCase } = setup();
     await store.versions.claim(hero.id, [page.hash], ago(WAIT));
+    await store.versions.claim(pricing.id, [page.hash], ago(WAIT));
+    await store.prototypes.delete(kept.id, () => ago(WAIT));
     const failure = new Error("storage is down");
     const failing = sweep({
       ...store,
       files: {
         ...store.files,
-        remove: async () => {
-          throw failure;
+        async remove(id, hashes) {
+          if (id === hero.id) throw failure;
+          await store.files.remove(id, hashes);
         },
       },
       clock: { now: () => now },
     });
 
-    await expect(failing.execute()).rejects.toBe(failure);
+    const swept = await failing.execute();
+    const again = await failing.execute();
+
+    expect(swept).toEqual({ prototypes: 1, contents: 1, failures: [failure] });
+    // Left as being removed, for a sweep to take over.
+    expect(again).toEqual({ prototypes: 0, contents: 0, failures: [] });
     expect(await store.files.missing(hero.id, [page])).toEqual([]);
-    expect(await useCase.execute()).toEqual({ prototypes: 0, contents: 1 });
+    expect(await store.files.missing(pricing.id, [page])).toEqual([page]);
+    expect(await useCase.execute()).toEqual({
+      prototypes: 0,
+      contents: 0,
+      failures: [],
+    });
+  });
+
+  test("takes over the contents a sweep was removing once its removal time is over, and no sooner", async () => {
+    const { store } = setup();
+    await store.versions.claim(hero.id, [page.hash], ago(WAIT));
+    const failure = new Error("storage is down");
+    const at = (instant: Date, files = store.files) =>
+      sweep({ ...store, files, clock: { now: () => instant } }).execute();
+    await at(now, {
+      ...store.files,
+      remove: async () => {
+        throw failure;
+      },
+    });
+    const after = (milliseconds: number) =>
+      new Date(now.getTime() + milliseconds);
+
+    const early = await at(after(LIMITS.removalTime - 1));
+    const held = await store.files.missing(hero.id, [page]);
+    const due = await at(after(LIMITS.removalTime));
+
+    expect(early).toEqual({ prototypes: 0, contents: 0, failures: [] });
+    expect(held).toEqual([]);
+    expect(due).toEqual({ prototypes: 0, contents: 1, failures: [] });
     expect(await store.files.missing(hero.id, [page])).toEqual([page]);
   });
 

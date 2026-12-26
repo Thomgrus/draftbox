@@ -32,8 +32,7 @@ export function prepareVersion(deps: {
         contents.map(({ hash }) => hash),
         from,
       );
-      // Deleted since the actor was known to own it.
-      if (!claimed) return { ok: false, error: "prototype-not-found" };
+      if (!claimed.ok) return claimed;
       const missing = await deps.files.missing(command.prototypeId, contents);
       const uploads = await Promise.all(
         missing.map(async (content) => ({

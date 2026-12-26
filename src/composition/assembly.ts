@@ -7,6 +7,7 @@ import { oidcIdentityProvider } from "../adapters/oidc/identity-provider.ts";
 import { openPostgres } from "../adapters/postgres/store.ts";
 import { s3FileStore } from "../adapters/s3/file-store.ts";
 import { systemClock } from "../adapters/system/clock.ts";
+import type { Sweep } from "../application/ports/driving.ts";
 import { sweep } from "../application/sweep.ts";
 import type { Config, SweepConfig } from "./config.ts";
 import { draftbox } from "./draftbox.ts";
@@ -89,11 +90,12 @@ export async function assemble(
 }
 
 // One sweep of what an installation keeps, on its database and its
-// storage. Resolves to what it removed, with the database let go of.
+// storage. Resolves to what it removed and what the storage failed with,
+// with the database let go of.
 export async function sweepOnce(
   config: SweepConfig,
   report: (error: unknown) => void,
-): Promise<{ readonly prototypes: number; readonly contents: number }> {
+): ReturnType<Sweep["execute"]> {
   const postgres = openPostgres(config.database, DATABASE_PATIENCE, report);
   try {
     return await sweep({

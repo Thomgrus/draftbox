@@ -3,6 +3,8 @@ import { afterAll, describe, expect, inject, test, vi } from "vitest";
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import { StoredDataError } from "../../../src/adapters/postgres/row.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
+import { prepareVersion } from "../../../src/application/prepare-version.ts";
+import { publishVersion } from "../../../src/application/publish-version.ts";
 import { parsePassChallenge, parsePassId } from "../../../src/domain/pass.ts";
 import {
   parsePrototypeSessionId,
@@ -20,15 +22,14 @@ import { sessionRepositoryContract } from "../../contracts/session-repository.ts
 import { spaceAccessRepositoryContract } from "../../contracts/space-access-repository.ts";
 import { spaceRepositoryContract } from "../../contracts/space-repository.ts";
 import {
-  ALL,
   always,
   clients,
   guest,
-  held,
   hero,
   landing,
   owner,
   pricing,
+  publishIn,
   type Store,
   viewer,
 } from "../../contracts/store.ts";
@@ -116,9 +117,8 @@ function writesTo(
   return `LOCK TABLE ${table} IN SHARE MODE`;
 }
 
-const site = unwrap(
-  parseManifest([{ path: "index.html", hash: "a".repeat(64), size: 120 }]),
-);
+const page = { path: "index.html", hash: "a".repeat(64), size: 120 };
+const site = unwrap(parseManifest([page]));
 const first = {
   prototypeId: hero.id,
   number: 1,
@@ -136,29 +136,24 @@ async function loose() {
   return rows;
 }
 
-// A sweep of the contents of hero that is under way: it holds the
-// prototype until done is resolved. waits resolves once as many of the
-// things started since wait for a lock.
-async function sweepingHero(store: Store) {
-  const removing = Promise.withResolvers<void>();
-  const done = Promise.withResolvers<void>();
-  const swept = store.versions.sweep(first.createdAt, () => {
-    removing.resolve();
-    return done.promise;
-  });
-  await removing.promise;
-  return {
-    swept,
-    done,
-    async waits(count: number) {
-      const asker = await elsewhere.connect();
-      try {
-        await waiting(asker, count);
-      } finally {
-        asker.release();
-      }
-    },
-  };
+// A sweep of what was claimed by the instant of first, at later.
+const sweepOf = {
+  claimedBy: first.createdAt,
+  now: later,
+  abandonedBy: first.createdAt,
+};
+
+// A store on one connection: what holds it while something else is asked
+// stops everything.
+async function onOneConnection<Done>(
+  use: (store: ReturnType<typeof postgresStore>) => Promise<Done>,
+): Promise<Done> {
+  const single = new Pool({ connectionString: inject("databaseUrl"), max: 1 });
+  try {
+    return await use(postgresStore(postgresDatabase(single)));
+  } finally {
+    await single.end();
+  }
 }
 
 describe("Postgres store", () => {
@@ -241,7 +236,7 @@ describe("Postgres store", () => {
       writesTo("version_files"),
       [
         () => store.prototypes.delete(hero.id, () => first.createdAt),
-        () => store.versions.publish(hero.id, () => first, held, ALL),
+        () => publishIn(store, hero.id, () => first),
       ],
     );
 
@@ -310,13 +305,17 @@ describe("Postgres store", () => {
     });
     done.resolve();
 
-    expect(other).toBe(0);
-    expect(await under).toBe(1);
+    expect(other).toEqual({ swept: 0, failures: [] });
+    expect(await under).toEqual({ swept: 1, failures: [] });
   });
 
   test.each([
-    ["the deletion first, and claims nothing", true, [true, false]],
-    ["the claim first, and deletes it with the prototype", false, [true, true]],
+    ["the deletion first, and claims nothing", true, [true, notFound]],
+    [
+      "the claim first, and deletes it with the prototype",
+      false,
+      [{ ok: true, value: undefined }, true],
+    ],
   ])(
     "ends a deletion and a claim of contents that cross, %s",
     async (_, deletionFirst, expected) => {
@@ -338,62 +337,117 @@ describe("Postgres store", () => {
     },
   );
 
-  test("has a claim wait for the sweep that holds its prototype, and stay written down", async () => {
+  // A store where hero has a content that a sweep is due to remove, and a
+  // sweep of it whose removal waits for the other write to end.
+  async function dueForRemoval() {
     const store = await open();
     await store.spaces.insert(landing, owner, always);
     await store.prototypes.insert(hero, always);
     await store.versions.claim(hero.id, [A], first.createdAt);
-    const { swept, done, waits } = await sweepingHero(store);
+    const other = Promise.withResolvers<void>();
+    const removed: unknown[] = [];
+    return {
+      store,
+      removed,
+      sweep: () =>
+        store.versions.sweep(sweepOf, async (_, hashes) => {
+          removed.push(hashes);
+          await other.promise;
+        }),
+      // The other write, which the removal waits for.
+      meanwhile<Written>(write: () => Promise<Written>) {
+        return () => write().finally(other.resolve);
+      },
+    };
+  }
 
-    const claimed = store.versions.claim(hero.id, [A], later);
-    await waits(1);
-    done.resolve();
+  test("ends a sweep and a claim that cross, the sweep first: the content it says it is removing is not claimed", async () => {
+    const { store, removed, sweep, meanwhile } = await dueForRemoval();
 
-    expect(await swept).toBe(1);
-    expect(await claimed).toBe(true);
+    const ended = await crossing<unknown>(writesTo("loose_contents"), [
+      sweep,
+      meanwhile(() => store.versions.claim(hero.id, [A], later)),
+    ]);
+
+    expect(ended).toEqual([
+      { removed: 1, failures: [] },
+      { ok: false, error: "removal-under-way" },
+    ]);
+    expect(removed).toEqual([[A]]);
+    expect(await loose()).toEqual([]);
+  });
+
+  test("ends a sweep and a claim that cross, the claim first: the sweep leaves the content claimed anew", async () => {
+    const { store, removed, sweep, meanwhile } = await dueForRemoval();
+
+    const ended = await crossing<unknown>(writesTo("loose_contents"), [
+      meanwhile(() => store.versions.claim(hero.id, [A], later)),
+      sweep,
+    ]);
+
+    expect(ended).toEqual([
+      { ok: true, value: undefined },
+      { removed: 0, failures: [] },
+    ]);
+    expect(removed).toEqual([]);
     expect(await loose()).toEqual([{ hash: A, since: later }]);
   });
 
-  test("has a publication wait for the sweep that holds its prototype before it asks whether its contents are held", async () => {
-    const store = await open();
-    await store.spaces.insert(landing, owner, always);
-    await store.prototypes.insert(hero, always);
-    await store.versions.claim(hero.id, [A], first.createdAt);
-    const { swept, done, waits } = await sweepingHero(store);
-    const steps: string[] = [];
+  test("ends a sweep and a publication that cross, the sweep first: a version that names what it says it is removing is not stored", async () => {
+    const { store, removed, sweep, meanwhile } = await dueForRemoval();
 
-    const published = store.versions.publish(
-      hero.id,
-      () => first,
-      async () => {
-        steps.push("asked whether held");
-        return false;
-      },
-      ALL,
-    );
-    await waits(1);
-    steps.push("the sweep ends");
-    done.resolve();
+    const ended = await crossing<unknown>(writesTo("loose_contents"), [
+      sweep,
+      meanwhile(() => publishIn(store, hero.id, () => first)),
+    ]);
 
-    expect(await published).toEqual({ ok: false, error: "files-missing" });
-    expect(await swept).toBe(1);
-    expect(steps).toEqual(["the sweep ends", "asked whether held"]);
+    expect(ended).toEqual([
+      { removed: 1, failures: [] },
+      { ok: false, error: "files-missing" },
+    ]);
+    expect(removed).toEqual([[A]]);
+    expect(await store.versions.latest(hero.id)).toBeUndefined();
   });
 
-  test("leaves to a sweep under way the prototype whose contents it holds", async () => {
+  test("ends a sweep and a publication that cross, the publication first: the sweep removes nothing of the version it stored", async () => {
+    const { store, removed, sweep, meanwhile } = await dueForRemoval();
+
+    const ended = await crossing<unknown>(writesTo("version_files"), [
+      meanwhile(() => publishIn(store, hero.id, () => first)),
+      sweep,
+    ]);
+
+    expect(ended).toEqual([
+      { ok: true, value: first },
+      { removed: 0, failures: [] },
+    ]);
+    expect(removed).toEqual([]);
+    expect(await loose()).toEqual([]);
+  });
+
+  test("stores nothing of a publication that crosses the end of a removal it began before", async () => {
     const store = await open();
     await store.spaces.insert(landing, owner, always);
     await store.prototypes.insert(hero, always);
     await store.versions.claim(hero.id, [A], first.createdAt);
-    const { swept, done } = await sweepingHero(store);
+    const seen = await store.versions.removal(hero.id);
+    if (seen === undefined) throw new Error("no prototype");
+    const holder = await elsewhere.connect();
+    await holder.query("BEGIN");
 
-    const other = await store.versions.sweep(first.createdAt, async () => {
-      throw new Error("held by the sweep under way");
+    // The sweep holds the prototype to forget what it removed, and waits
+    // there. The publication then waits for the sweep.
+    const swept = store.versions.sweep(sweepOf, async () => {
+      await holder.query(writesTo("loose_contents"));
     });
-    done.resolve();
+    await waiting(holder, 1);
+    const published = store.versions.publish(hero.id, () => first, seen, 9);
+    await waiting(holder, 2);
+    await holder.query("ROLLBACK");
+    holder.release();
 
-    expect(other).toBe(0);
-    expect(await swept).toBe(1);
+    expect(await swept).toEqual({ removed: 1, failures: [] });
+    expect(await published).toEqual({ ok: false, error: "files-missing" });
   });
 
   test("keeps no more versions than a prototype may when two publications cross", async () => {
@@ -401,10 +455,10 @@ describe("Postgres store", () => {
     await store.spaces.insert(landing, owner, always);
     await store.prototypes.insert(hero, always);
     const publish = () =>
-      store.versions.publish(
+      publishIn(
+        store,
         hero.id,
         (latest) => ({ ...first, number: (latest?.number ?? 0) + 1 }),
-        held,
         1,
       );
 
@@ -416,6 +470,80 @@ describe("Postgres store", () => {
     expect((await pool.query("SELECT number FROM version_files")).rows).toEqual(
       [{ number: 2 }],
     );
+  });
+
+  // The owner of landing, where hero is, for the use cases.
+  const command = { actor: owner, prototypeId: hero.id, files: [page] };
+  const clock = { now: () => first.createdAt };
+
+  test("holds no connection while the storage removes contents", async () => {
+    const found = await onOneConnection(async (store) => {
+      await open();
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
+      await store.versions.claim(hero.id, [A], first.createdAt);
+      const meanwhile: unknown[] = [];
+      const swept = await store.versions.sweep(sweepOf, async () => {
+        meanwhile.push(await store.prototypes.findById(hero.id));
+      });
+      return { swept, meanwhile };
+    });
+
+    expect(found).toEqual({
+      swept: { removed: 1, failures: [] },
+      meanwhile: [hero],
+    });
+  });
+
+  test("holds no connection while the storage is asked what a version being prepared lacks", async () => {
+    const found = await onOneConnection(async (store) => {
+      await open();
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
+      const meanwhile: unknown[] = [];
+      const prepare = prepareVersion({
+        ...store,
+        files: {
+          async missing() {
+            meanwhile.push(await store.prototypes.findById(hero.id));
+            return [];
+          },
+          uploadTarget: () => Promise.reject(new Error("nothing to upload")),
+        },
+        clock,
+      });
+      return { prepared: await prepare.execute(command), meanwhile };
+    });
+
+    expect(found).toEqual({
+      prepared: { ok: true, value: [] },
+      meanwhile: [hero],
+    });
+  });
+
+  test("holds no connection while the storage is asked whether it has the contents of a version to publish", async () => {
+    const found = await onOneConnection(async (store) => {
+      await open();
+      await store.spaces.insert(landing, owner, always);
+      await store.prototypes.insert(hero, always);
+      const meanwhile: unknown[] = [];
+      const publish = publishVersion({
+        ...store,
+        files: {
+          async missing() {
+            meanwhile.push(await store.prototypes.findById(hero.id));
+            return [];
+          },
+        },
+        clock,
+      });
+      return { published: await publish.execute(command), meanwhile };
+    });
+
+    expect(found).toEqual({
+      published: { ok: true, value: first },
+      meanwhile: [hero],
+    });
   });
 
   test("writes down the instant of a deletion, asked for once it holds the prototype", async () => {
@@ -546,7 +674,7 @@ describe("Postgres store", () => {
       writesTo("version_files"),
       [
         () => store.spaces.delete(landing.slug, () => first.createdAt),
-        () => store.versions.publish(hero.id, () => first, held, ALL),
+        () => publishIn(store, hero.id, () => first),
       ],
     );
 
@@ -730,7 +858,7 @@ describe("Postgres store", () => {
     await store.spaces.insert(landing, owner, always);
     await store.prototypes.insert(hero, always);
 
-    await store.versions.publish(hero.id, () => first, held, ALL);
+    await publishIn(store, hero.id, () => first);
 
     expect(
       await postgresStore(postgresDatabase(elsewhere)).versions.latest(hero.id),
@@ -743,20 +871,16 @@ describe("Postgres store", () => {
     await store.prototypes.insert(hero, always);
     const failure = new Error("next failed");
 
-    const failed = store.versions.publish(
-      hero.id,
-      () => {
-        throw failure;
-      },
-      held,
-      ALL,
-    );
+    const failed = publishIn(store, hero.id, () => {
+      throw failure;
+    });
 
     await expect(failed).rejects.toBe(failure);
     expect(await store.versions.latest(hero.id)).toBeUndefined();
-    expect(
-      await store.versions.publish(hero.id, () => first, held, ALL),
-    ).toEqual({ ok: true, value: first });
+    expect(await publishIn(store, hero.id, () => first)).toEqual({
+      ok: true,
+      value: first,
+    });
   });
 
   test("refuses to read a stored value that the domain rejects", async () => {

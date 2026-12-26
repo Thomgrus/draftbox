@@ -259,7 +259,7 @@ export function prototypeRepositoryContract(open: OpenStore): void {
         removed.push(id);
       });
 
-      expect(swept).toBe(2);
+      expect(swept).toEqual({ swept: 2, failures: [] });
       expect(removed).toEqual([hero.id, portalOfLanding.id]);
       expect(await store.prototypes.insert(hero, always)).toEqual({
         ok: true,
@@ -283,26 +283,31 @@ export function prototypeRepositoryContract(open: OpenStore): void {
         },
       );
 
-      expect(swept).toBe(0);
+      expect(swept).toEqual({ swept: 0, failures: [] });
       expect(asked).toBe(false);
     });
 
-    test("keeps the deletion whose removal fails and those after it, and fails the same way", async () => {
+    test("keeps a deletion whose removal fails, goes on with those after it and tells what failed", async () => {
       const store = await inUse(open);
+      await store.prototypes.insert(portalOfLanding, always);
       const later = new Date(deletedAt.getTime() + 1);
       await store.prototypes.delete(hero.id, () => deletedAt);
       await store.prototypes.delete(pricing.id, () => later);
+      await store.prototypes.delete(portalOfLanding.id, () => later);
       const failure = new Error("storage is down");
       const asked: unknown[] = [];
 
-      const failed = store.prototypes.sweep(later, async (id) => {
+      const failed = await store.prototypes.sweep(later, async (id) => {
         asked.push(id);
-        if (id === pricing.id) throw failure;
+        if (id !== portalOfLanding.id) throw failure;
       });
 
-      await expect(failed).rejects.toBe(failure);
-      expect(asked).toEqual([hero.id, pricing.id]);
-      expect(await store.prototypes.sweep(later, async () => {})).toBe(1);
+      expect(asked).toEqual([hero.id, pricing.id, portalOfLanding.id]);
+      expect(failed).toEqual({ swept: 1, failures: [failure, failure] });
+      expect(await store.prototypes.sweep(later, async () => {})).toEqual({
+        swept: 2,
+        failures: [],
+      });
     });
   });
 }

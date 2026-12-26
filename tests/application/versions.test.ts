@@ -111,36 +111,61 @@ describe.each([
     expect(await useCases[useCase](actor, prototype)).toEqual(notFound);
   });
 
-  test("refuses a prototype deleted once the actor was known to own it, as a missing prototype", async () => {
-    const store = inMemoryStore({
-      spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
-      prototypes: [hero],
-    });
-    store.upload(hero.id, content(page));
-    const deps = {
-      ...store,
-      access: {
-        async find(slug: SpaceSlug) {
-          const access = await store.access.find(slug);
-          await store.prototypes.delete(hero.id, () => now);
-          return access;
+  test.each([
+    ["once the actor was known to own it", "access"],
+    ["while the storage was asked for its files", "files"],
+  ])(
+    "refuses a prototype deleted %s, as a missing prototype",
+    async (_, during) => {
+      const store = inMemoryStore({
+        spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+        prototypes: [hero],
+      });
+      // Once the prototype is gone, the storage is not even asked: its
+      // lacking the file would be told otherwise.
+      if (during === "files") store.upload(hero.id, content(page));
+      const deleted = () => store.prototypes.delete(hero.id, () => now);
+      const deps = {
+        ...store,
+        access: {
+          async find(slug: SpaceSlug) {
+            const access = await store.access.find(slug);
+            if (during === "access") await deleted();
+            return access;
+          },
         },
-      },
-      clock: { now: () => now },
-    };
-    const useCases = {
-      prepareAs: prepareVersion(deps),
-      publishAs: publishVersion(deps),
-    };
+        files: {
+          ...store.files,
+          async missing(
+            ...asked: Parameters<typeof store.files.missing>
+          ): ReturnType<typeof store.files.missing> {
+            const missing = await store.files.missing(...asked);
+            if (during === "files") await deleted();
+            return missing;
+          },
+        },
+        clock: { now: () => now },
+      };
+      const useCases = {
+        prepareAs: prepareVersion(deps),
+        publishAs: publishVersion(deps),
+      };
 
-    const result = await useCases[useCase].execute({
-      actor: owner,
-      prototypeId: hero.id,
-      files: [page],
-    });
+      const result = await useCases[useCase].execute({
+        actor: owner,
+        prototypeId: hero.id,
+        files: [page],
+      });
 
-    expect(result).toEqual(notFound);
-  });
+      // A version being prepared has claimed its contents by the time
+      // the storage is asked: it goes on, and tells what it found.
+      expect(result).toEqual(
+        useCase === "prepareAs" && during === "files"
+          ? { ok: true, value: [] }
+          : notFound,
+      );
+    },
+  );
 
   test("refuses files that do not make a version", async () => {
     const { upload, ...useCases } = setup();
