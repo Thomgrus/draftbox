@@ -1,4 +1,4 @@
-import { asc, eq, lte } from "drizzle-orm";
+import { and, asc, eq, lte, notInArray } from "drizzle-orm";
 import type { PrototypeRepository } from "../../application/ports/driven.ts";
 import {
   type Prototype,
@@ -94,28 +94,44 @@ export function postgresPrototypeRepository(
       // One transaction for each: what is done stays done when a later one
       // fails. The row is held meanwhile, and a sweep skips what another
       // holds.
-      const next = () =>
+      const next = (failed: readonly string[]) =>
         database.transaction(async (transaction) => {
           const [due] = await transaction
             .select()
             .from(deletedPrototypes)
-            .where(lte(deletedPrototypes.deletedAt, deletedBy))
+            .where(
+              and(
+                lte(deletedPrototypes.deletedAt, deletedBy),
+                notInArray(deletedPrototypes.id, [...failed]),
+              ),
+            )
             .orderBy(
               asc(deletedPrototypes.deletedAt),
               asc(deletedPrototypes.id),
             )
             .limit(1)
             .for("update", { skipLocked: true });
-          if (due === undefined) return false;
-          await remove(stored(parsePrototypeId(due.id)));
+          if (due === undefined) return undefined;
+          try {
+            await remove(stored(parsePrototypeId(due.id)));
+          } catch (failure) {
+            return { id: due.id, failure };
+          }
           await transaction
             .delete(deletedPrototypes)
             .where(eq(deletedPrototypes.id, due.id));
-          return true;
+          return "swept";
         }, LOCK_THEN_READ);
       let swept = 0;
-      while (await next()) swept += 1;
-      return swept;
+      const failed: { id: string; failure: unknown }[] = [];
+      for (;;) {
+        const done = await next(failed.map(({ id }) => id));
+        if (done === undefined) {
+          return { swept, failures: failed.map(({ failure }) => failure) };
+        }
+        if (done === "swept") swept += 1;
+        else failed.push(done);
+      }
     },
     async findById(id) {
       const [found] = await database

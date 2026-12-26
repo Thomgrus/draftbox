@@ -26,6 +26,7 @@ import type {
 } from "../../src/domain/session.ts";
 import type { Space, SpaceSlug } from "../../src/domain/space.ts";
 import type {
+  ContentHash,
   PrototypeVersion,
   VersionSummary,
 } from "../../src/domain/version.ts";
@@ -82,6 +83,45 @@ export function inMemoryStore(
     `${prototypeId}/${hash}/${size}`;
   // The versions of each prototype, the latest last.
   const versions = new Map<PrototypeId, PrototypeVersion[]>();
+  // The contents the sweep is to look at for each prototype: since when,
+  // and since when a sweep is removing it.
+  type Loose = { since: Date; removingSince?: Date };
+  const loose = new Map<PrototypeId, Map<ContentHash, Loose>>();
+  const looseOf = (prototypeId: PrototypeId) =>
+    loose.get(prototypeId) ?? new Map<ContentHash, Loose>();
+  function loosen(
+    prototypeId: PrototypeId,
+    hashes: Iterable<ContentHash>,
+    since: Date,
+  ) {
+    const known = looseOf(prototypeId);
+    for (const hash of hashes) {
+      const already = known.get(hash);
+      known.set(hash, {
+        ...already,
+        since:
+          already !== undefined && already.since > since
+            ? already.since
+            : since,
+      });
+    }
+    loose.set(prototypeId, known);
+  }
+  const removing = (prototypeId: PrototypeId, hashes: Iterable<ContentHash>) =>
+    [...hashes].some(
+      (hash) => looseOf(prototypeId).get(hash)?.removingSince !== undefined,
+    );
+  // What tells the removals of a prototype apart: no two prototypes ever
+  // have the same.
+  let removals = 0n;
+  const removal = new Map<PrototypeId, bigint>();
+  function removalOf(prototypeId: PrototypeId) {
+    const known = removal.get(prototypeId);
+    if (known !== undefined) return known;
+    removals += 1n;
+    removal.set(prototypeId, removals);
+    return removals;
+  }
   const sessions = new Map<SessionId, Session>();
   const prototypeSessions = new Map<PrototypeSessionId, PrototypeSession>();
   const passes = new Map<PassId, Pass>();
@@ -106,6 +146,8 @@ export function inMemoryStore(
       entry.access = { ...entry.access, prototypeViewers: shares };
     }
     versions.delete(id);
+    loose.delete(id);
+    removal.delete(id);
     for (const [held, session] of prototypeSessions) {
       if (session.prototypeId === id) prototypeSessions.delete(held);
     }
@@ -204,11 +246,19 @@ export function inMemoryStore(
         const due = [...deleted]
           .filter(([, at]) => at <= deletedBy)
           .sort(([, a], [, b]) => a.getTime() - b.getTime());
+        let swept = 0;
+        const failures: unknown[] = [];
         for (const [id] of due) {
-          await remove(id);
+          try {
+            await remove(id);
+          } catch (failure) {
+            failures.push(failure);
+            continue;
+          }
           deleted.delete(id);
+          swept += 1;
         }
-        return due.length;
+        return { swept, failures };
       },
       async delete(id, now) {
         const prototype = prototypes.find((p) => p.id === id);
@@ -232,6 +282,14 @@ export function inMemoryStore(
           if (key.startsWith(`${prototypeId}/`)) uploaded.delete(key);
         }
       },
+      async remove(prototypeId, hashes, maySend) {
+        for (const hash of hashes) {
+          if (!maySend()) throw new Error("out of time");
+          for (const key of uploaded.keys()) {
+            if (key.startsWith(`${prototypeId}/${hash}/`)) uploaded.delete(key);
+          }
+        }
+      },
       async read(prototypeId, content) {
         const bytes = uploaded.get(keyOf(prototypeId, content));
         if (bytes === undefined) throw new Error("content not held");
@@ -245,15 +303,86 @@ export function inMemoryStore(
           .toReversed()
           .slice(0, most)
           .map(summaryOf),
-      async publish(prototypeId, next) {
-        if (!prototypes.some((p) => p.id === prototypeId)) return undefined;
-        const held = versions.get(prototypeId) ?? [];
-        const latest = held.at(-1);
-        const version = next(latest);
-        if (version.number !== latest?.number) {
-          versions.set(prototypeId, [...held, version]);
+      async claim(prototypeId, hashes, from) {
+        if (!prototypes.some((p) => p.id === prototypeId)) {
+          return { ok: false, error: "prototype-not-found" };
         }
-        return version;
+        if (removing(prototypeId, hashes)) {
+          return { ok: false, error: "removal-under-way" };
+        }
+        loosen(prototypeId, hashes, from);
+        return { ok: true, value: undefined };
+      },
+      removal: async (prototypeId) =>
+        prototypes.some((p) => p.id === prototypeId)
+          ? removalOf(prototypeId)
+          : undefined,
+      async publish(prototypeId, next, seen, keep) {
+        if (!prototypes.some((p) => p.id === prototypeId)) {
+          return { ok: false, error: "prototype-not-found" };
+        }
+        const stored = versions.get(prototypeId) ?? [];
+        const latest = stored.at(-1);
+        const version = next(latest);
+        if (version.number === latest?.number) {
+          return { ok: true, value: version };
+        }
+        const hashes = [...version.files.values()].map(({ hash }) => hash);
+        if (removalOf(prototypeId) !== seen || removing(prototypeId, hashes)) {
+          return { ok: false, error: "files-missing" };
+        }
+        const all = [...stored, version];
+        const kept = all.filter((each) => each.number > version.number - keep);
+        versions.set(prototypeId, kept);
+        const dropped = all
+          .filter((each) => !kept.includes(each))
+          .flatMap((each) => [...each.files.values()]);
+        loosen(
+          prototypeId,
+          dropped.map(({ hash }) => hash),
+          version.createdAt,
+        );
+        return { ok: true, value: version };
+      },
+      async sweep({ claimedBy, at }, remove) {
+        let removed = 0;
+        const failures: unknown[] = [];
+        for (const [prototypeId, known] of [...loose]) {
+          const { now, abandonedBy } = at();
+          const used = new Set(
+            (versions.get(prototypeId) ?? []).flatMap((version) =>
+              [...version.files.values()].map(({ hash }) => hash),
+            ),
+          );
+          const due = [...known]
+            .filter(([, { since, removingSince }]) =>
+              removingSince === undefined
+                ? since <= claimedBy
+                : removingSince <= abandonedBy,
+            )
+            .map(([hash]) => hash);
+          const unused = due.filter((hash) => !used.has(hash));
+          for (const hash of due) {
+            const written = known.get(hash);
+            if (written === undefined || used.has(hash)) known.delete(hash);
+            else known.set(hash, { ...written, removingSince: now });
+          }
+          if (unused.length === 0) continue;
+          try {
+            await remove(prototypeId, unused, now);
+          } catch (failure) {
+            failures.push(failure);
+            continue;
+          }
+          // Unless another sweep took them over, or the prototype went.
+          const left = looseOf(prototypeId);
+          for (const hash of unused) {
+            if (left.get(hash)?.removingSince === now) left.delete(hash);
+          }
+          if (removal.delete(prototypeId)) removalOf(prototypeId);
+          removed += unused.length;
+        }
+        return { removed, failures };
       },
     },
     sessions: {

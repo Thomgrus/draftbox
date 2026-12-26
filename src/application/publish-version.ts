@@ -1,3 +1,4 @@
+import { LIMITS } from "../domain/limits.ts";
 import { contentsOf, versionAfter } from "../domain/version.ts";
 import { ownerManifest } from "./owner-manifest.ts";
 import type {
@@ -13,13 +14,20 @@ export function publishVersion(deps: {
   readonly prototypes: Pick<PrototypeRepository, "findById">;
   readonly access: Pick<SpaceAccessRepository, "find">;
   readonly files: Pick<PrototypeFileStore, "missing">;
-  readonly versions: Pick<PrototypeVersionRepository, "publish">;
+  readonly versions: Pick<PrototypeVersionRepository, "removal" | "publish">;
   readonly clock: Clock;
 }): PublishVersion {
   return {
     async execute(command) {
       const manifest = await ownerManifest(deps, command);
       if (!manifest.ok) return manifest;
+      // Read before the storage is asked: what it is found to hold is
+      // known to be there for as long as this has not changed.
+      const seen = await deps.versions.removal(command.prototypeId);
+      // Deleted since the actor was known to own it.
+      if (seen === undefined) {
+        return { ok: false, error: "prototype-not-found" };
+      }
       const missing = await deps.files.missing(
         command.prototypeId,
         contentsOf(manifest.value),
@@ -32,14 +40,12 @@ export function publishVersion(deps: {
         files: manifest.value,
         createdAt: deps.clock.now(),
       };
-      const version = await deps.versions.publish(
+      return deps.versions.publish(
         command.prototypeId,
         (latest) => versionAfter(latest, publication),
+        seen,
+        LIMITS.versionsPerPrototype,
       );
-      // Deleted since the actor was known to own it.
-      return version === undefined
-        ? { ok: false, error: "prototype-not-found" }
-        : { ok: true, value: version };
     },
   };
 }

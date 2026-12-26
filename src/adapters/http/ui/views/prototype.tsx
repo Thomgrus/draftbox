@@ -8,7 +8,6 @@ import {
   deletePrototype,
   errorIn,
   giveAccessToPrototypeTitle,
-  latestVersions,
   type Message,
   manageAccess,
   noPrototypeViewers,
@@ -24,6 +23,7 @@ import {
   versionNumber,
   versionPublished,
   versionSize,
+  versionsKept,
   versionsTitle,
 } from "../messages.ts";
 import type { Language } from "../preferences.ts";
@@ -140,9 +140,7 @@ export function PrototypePage(props: {
                 ))}
               </tbody>
             </table>
-            {versions.length === LIMITS.versionsListed ? (
-              <p class="none">{say(latestVersions(LIMITS.versionsListed))}</p>
-            ) : null}
+            <p class="none">{say(versionsKept(LIMITS.versionsPerPrototype))}</p>
           </>
         )}
       </section>

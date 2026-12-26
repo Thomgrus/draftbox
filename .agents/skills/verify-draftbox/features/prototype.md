@@ -11,7 +11,8 @@ it.
   click, and a link that opens it.
 - `prototype-versions-empty` says no version is published yet.
 - `prototype-versions` lists the versions, the newest first, with the day,
-  the number of files and the size of each.
+  the number of files and the size of each, and says under the list how
+  many a prototype keeps and that publishing one more removes the oldest.
 - `prototype-viewers` lists who it is shared with on its own, or says
   nobody, and links to the access of the space.
 - `prototype-share` shares it alone with someone by their e-mail address,
@@ -40,7 +41,9 @@ with a prototype `Landing page`.
   `Open the prototype` to it. One click on the text selects it whole.
 - Versions, empty: `No version is published yet.`
 - Versions: after a publication, a table with the columns `Version`,
-  `Published`, `Files` and `Size`, and a row per version.
+  `Published`, `Files` and `Size`, and a row per version, then
+  `A prototype keeps its latest 50 versions. Publishing a new one then
+  removes the oldest.`
 - Viewers: `It is shared with nobody on its own.`, or each address in a
   list; a link `Manage access` leads to the access of the space.
 - Share: `getByLabel("E-mail address").fill("guest@example.com")`, then

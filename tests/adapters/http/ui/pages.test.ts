@@ -19,6 +19,7 @@ import { parsePrototypeId } from "../../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../../src/domain/space.ts";
 import { parseManifest } from "../../../../src/domain/version.ts";
 import { inMemoryStore } from "../../../application/in-memory-store.ts";
+import { publishIn } from "../../../contracts/store.ts";
 import { signIn } from "../../../signed-in.ts";
 import { unwrap } from "../../../unwrap.ts";
 import { PAGE_HEADERS } from "../expected-headers.ts";
@@ -691,7 +692,7 @@ async function withPrototype() {
           })),
         ),
       );
-      await made.store.versions.publish(first, () => ({
+      await publishIn(made.store, first, () => ({
         prototypeId: first,
         number: index + 1,
         files,
@@ -775,7 +776,9 @@ describe("the page of a prototype", () => {
         row(3, "April 3, 2026", 2, "1 kB"),
         row(2, "April 2, 2026", 1, "999 bytes"),
         row(1, "April 1, 2026", 1, "1 byte"),
-      ].join("")}</tbody></table></section>`,
+      ].join(
+        "",
+      )}</tbody></table><p class="none">A prototype keeps its latest 50 versions. Publishing a new one then removes the oldest.</p></section>`,
     );
     expect(english.body).toContain(
       `<section><h2>Shared on its own with</h2><ul class="list">${shared("adam@example.com")}${shared("zoe@example.com")}</ul><p>Everyone who views the whole space sees it too.`,
@@ -790,31 +793,24 @@ describe("the page of a prototype", () => {
         row(3, "3 avril 2026", 2, "1\u202fko"),
         row(2, "2 avril 2026", 1, "999\u00a0octets"),
         row(1, "1 avril 2026", 1, "1\u00a0octet"),
-      ].join("")}</tbody></table></section>`,
+      ].join(
+        "",
+      )}</tbody></table><p class="none">Un prototype garde ses 50 dernières versions. En publier une nouvelle supprime alors la plus ancienne.</p></section>`,
     );
   });
 
-  test.each([
-    { published: 51, told: true },
-    { published: 49, told: false },
-  ])(
-    "tells that only the latest versions are listed when the list is full: $published published",
-    async ({ published, told }) => {
-      const { ask, publish } = await withPrototype();
-      await publish(...Array.from({ length: published }, () => [1]));
+  test("lists no more versions than a prototype keeps, and says nothing of what it keeps while it has none", async () => {
+    const { ask, publish } = await withPrototype();
+    const empty = await ask(PROTOTYPE, { as: owner });
+    await publish(...Array.from({ length: 51 }, () => [1]));
 
-      const english = await ask(PROTOTYPE, { as: owner });
-      const french = await ask(PROTOTYPE, { as: owner, ...FRENCH });
+    const full = await ask(PROTOTYPE, { as: owner });
 
-      const note = {
-        en: '</table><p class="none">Only the latest 50 versions are listed.</p></section>',
-        fr: '</table><p class="none">Seules les 50 dernières versions sont affichées.</p></section>',
-      };
-      expect(english.body.includes(note.en)).toBe(told);
-      expect(french.body.includes(note.fr)).toBe(told);
-      expect(english.body).toContain(`<tr><th scope="row">${published}</th>`);
-    },
-  );
+    expect(empty.body).not.toContain("keeps its latest");
+    expect(full.body.match(/<th scope="row">/g)).toHaveLength(50);
+    expect(full.body).toContain('<tr><th scope="row">51</th>');
+    expect(full.body).toContain("A prototype keeps its latest 50 versions.");
+  });
 
   test("is not found by anyone but the owner of the space, nor at an address that names no prototype of the space", async () => {
     const { ask, share, shareWith } = await withPrototype();

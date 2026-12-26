@@ -1,0 +1,795 @@
+{
+  "id": "d048923f-b462-4a72-8930-114fb36e7a71",
+  "prevId": "09dbf9be-8e7f-4a75-926a-ad1815b7263a",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.deleted_prototypes": {
+      "name": "deleted_prototypes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "deleted_prototypes_id_format": {
+          "name": "deleted_prototypes_id_format",
+          "value": "\"deleted_prototypes\".\"id\" ~ '^[a-z0-9]{12}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.loose_contents": {
+      "name": "loose_contents",
+      "schema": "",
+      "columns": {
+        "prototype_id": {
+          "name": "prototype_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hash": {
+          "name": "hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "since": {
+          "name": "since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "removing_since": {
+          "name": "removing_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "loose_contents_since": {
+          "name": "loose_contents_since",
+          "columns": [
+            {
+              "expression": "since",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "loose_contents_prototype_id_prototypes_id_fk": {
+          "name": "loose_contents_prototype_id_prototypes_id_fk",
+          "tableFrom": "loose_contents",
+          "tableTo": "prototypes",
+          "columnsFrom": [
+            "prototype_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "loose_contents_prototype_id_hash_pk": {
+          "name": "loose_contents_prototype_id_hash_pk",
+          "columns": [
+            "prototype_id",
+            "hash"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "loose_contents_hash_format": {
+          "name": "loose_contents_hash_format",
+          "value": "\"loose_contents\".\"hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.passes": {
+      "name": "passes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prototype_id": {
+          "name": "prototype_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "challenge": {
+          "name": "challenge",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "passes_session_id": {
+          "name": "passes_session_id",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "passes_session_id_sessions_id_fk": {
+          "name": "passes_session_id_sessions_id_fk",
+          "tableFrom": "passes",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "passes_id_format": {
+          "name": "passes_id_format",
+          "value": "\"passes\".\"id\" ~ '^[0-9a-f]{64}$'"
+        },
+        "passes_challenge_format": {
+          "name": "passes_challenge_format",
+          "value": "\"passes\".\"challenge\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.prototype_sessions": {
+      "name": "prototype_sessions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prototype_id": {
+          "name": "prototype_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "prototype_sessions_session_id_sessions_id_fk": {
+          "name": "prototype_sessions_session_id_sessions_id_fk",
+          "tableFrom": "prototype_sessions",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "prototype_sessions_prototype_id_prototypes_id_fk": {
+          "name": "prototype_sessions_prototype_id_prototypes_id_fk",
+          "tableFrom": "prototype_sessions",
+          "tableTo": "prototypes",
+          "columnsFrom": [
+            "prototype_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "prototype_sessions_session_prototype": {
+          "name": "prototype_sessions_session_prototype",
+          "nullsNotDistinct": false,
+          "columns": [
+            "session_id",
+            "prototype_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "prototype_sessions_id_format": {
+          "name": "prototype_sessions_id_format",
+          "value": "\"prototype_sessions\".\"id\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.prototype_versions": {
+      "name": "prototype_versions",
+      "schema": "",
+      "columns": {
+        "prototype_id": {
+          "name": "prototype_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "prototype_versions_prototype_id_prototypes_id_fk": {
+          "name": "prototype_versions_prototype_id_prototypes_id_fk",
+          "tableFrom": "prototype_versions",
+          "tableTo": "prototypes",
+          "columnsFrom": [
+            "prototype_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "prototype_versions_prototype_id_number_pk": {
+          "name": "prototype_versions_prototype_id_number_pk",
+          "columns": [
+            "prototype_id",
+            "number"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "prototype_versions_number_positive": {
+          "name": "prototype_versions_number_positive",
+          "value": "\"prototype_versions\".\"number\" >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.prototype_viewers": {
+      "name": "prototype_viewers",
+      "schema": "",
+      "columns": {
+        "space_slug": {
+          "name": "space_slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prototype_id": {
+          "name": "prototype_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "prototype_viewers_space_slug": {
+          "name": "prototype_viewers_space_slug",
+          "columns": [
+            {
+              "expression": "space_slug",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "prototype_viewers_email": {
+          "name": "prototype_viewers_email",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "prototype_viewers_prototype_id_space_slug_prototypes_id_space_slug_fk": {
+          "name": "prototype_viewers_prototype_id_space_slug_prototypes_id_space_slug_fk",
+          "tableFrom": "prototype_viewers",
+          "tableTo": "prototypes",
+          "columnsFrom": [
+            "prototype_id",
+            "space_slug"
+          ],
+          "columnsTo": [
+            "id",
+            "space_slug"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "prototype_viewers_prototype_id_email_pk": {
+          "name": "prototype_viewers_prototype_id_email_pk",
+          "columns": [
+            "prototype_id",
+            "email"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "prototype_viewers_email_present": {
+          "name": "prototype_viewers_email_present",
+          "value": "\"prototype_viewers\".\"email\" <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.prototypes": {
+      "name": "prototypes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "space_slug": {
+          "name": "space_slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "removal": {
+          "name": "removal",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "prototypes_removal_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        }
+      },
+      "indexes": {
+        "prototypes_space_slug": {
+          "name": "prototypes_space_slug",
+          "columns": [
+            {
+              "expression": "space_slug",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "prototypes_space_slug_spaces_slug_fk": {
+          "name": "prototypes_space_slug_spaces_slug_fk",
+          "tableFrom": "prototypes",
+          "tableTo": "spaces",
+          "columnsFrom": [
+            "space_slug"
+          ],
+          "columnsTo": [
+            "slug"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "prototypes_id_space_slug": {
+          "name": "prototypes_id_space_slug",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "space_slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "prototypes_id_format": {
+          "name": "prototypes_id_format",
+          "value": "\"prototypes\".\"id\" ~ '^[a-z0-9]{12}$'"
+        },
+        "prototypes_label_present": {
+          "name": "prototypes_label_present",
+          "value": "\"prototypes\".\"label\" <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sessions": {
+      "name": "sessions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sessions_id_format": {
+          "name": "sessions_id_format",
+          "value": "\"sessions\".\"id\" ~ '^[0-9a-f]{64}$'"
+        },
+        "sessions_email_present": {
+          "name": "sessions_email_present",
+          "value": "\"sessions\".\"email\" <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.space_viewers": {
+      "name": "space_viewers",
+      "schema": "",
+      "columns": {
+        "space_slug": {
+          "name": "space_slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "space_viewers_email": {
+          "name": "space_viewers_email",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "space_viewers_space_slug_spaces_slug_fk": {
+          "name": "space_viewers_space_slug_spaces_slug_fk",
+          "tableFrom": "space_viewers",
+          "tableTo": "spaces",
+          "columnsFrom": [
+            "space_slug"
+          ],
+          "columnsTo": [
+            "slug"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "space_viewers_space_slug_email_pk": {
+          "name": "space_viewers_space_slug_email_pk",
+          "columns": [
+            "space_slug",
+            "email"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "space_viewers_email_present": {
+          "name": "space_viewers_email_present",
+          "value": "\"space_viewers\".\"email\" <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.spaces": {
+      "name": "spaces",
+      "schema": "",
+      "columns": {
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_email": {
+          "name": "owner_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "spaces_owner_email": {
+          "name": "spaces_owner_email",
+          "columns": [
+            {
+              "expression": "owner_email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "spaces_slug_format": {
+          "name": "spaces_slug_format",
+          "value": "\"spaces\".\"slug\" ~ '^[a-z0-9]{12}$'"
+        },
+        "spaces_name_present": {
+          "name": "spaces_name_present",
+          "value": "\"spaces\".\"name\" <> ''"
+        },
+        "spaces_owner_email_present": {
+          "name": "spaces_owner_email_present",
+          "value": "\"spaces\".\"owner_email\" <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.version_files": {
+      "name": "version_files",
+      "schema": "",
+      "columns": {
+        "prototype_id": {
+          "name": "prototype_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hash": {
+          "name": "hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size": {
+          "name": "size",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "version_files_prototype_id_number_prototype_versions_prototype_id_number_fk": {
+          "name": "version_files_prototype_id_number_prototype_versions_prototype_id_number_fk",
+          "tableFrom": "version_files",
+          "tableTo": "prototype_versions",
+          "columnsFrom": [
+            "prototype_id",
+            "number"
+          ],
+          "columnsTo": [
+            "prototype_id",
+            "number"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "version_files_prototype_id_number_path_pk": {
+          "name": "version_files_prototype_id_number_path_pk",
+          "columns": [
+            "prototype_id",
+            "number",
+            "path"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "version_files_path_present": {
+          "name": "version_files_path_present",
+          "value": "\"version_files\".\"path\" <> ''"
+        },
+        "version_files_hash_format": {
+          "name": "version_files_hash_format",
+          "value": "\"version_files\".\"hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "version_files_size_not_negative": {
+          "name": "version_files_size_not_negative",
+          "value": "\"version_files\".\"size\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

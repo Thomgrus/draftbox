@@ -233,11 +233,11 @@ export const versionFiles = { en: "Files", fr: "Fichiers" } satisfies Message;
 
 export const versionSize = { en: "Size", fr: "Taille" } satisfies Message;
 
-// most is how many versions a list shows at most.
-export const latestVersions = (most: number) =>
+// most is how many versions a prototype keeps.
+export const versionsKept = (most: number) =>
   ({
-    en: `Only the latest ${most} versions are listed.`,
-    fr: `Seules les ${most} dernières versions sont affichées.`,
+    en: `A prototype keeps its latest ${most} versions. Publishing a new one then removes the oldest.`,
+    fr: `Un prototype garde ses ${most} dernières versions. En publier une nouvelle supprime alors la plus ancienne.`,
   }) satisfies Message;
 
 export const prototypeViewers = {

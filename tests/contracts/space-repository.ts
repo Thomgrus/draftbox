@@ -15,6 +15,7 @@ import {
   owner,
   portal,
   pricing,
+  publishIn,
   space,
   viewer,
   visit,
@@ -144,7 +145,7 @@ export function spaceRepositoryContract(open: OpenStore): void {
       const store = await inUse(open);
       await store.spaces.insert(clients, owner, always);
       await store.prototypes.insert(portal, always);
-      await store.versions.publish(portal.id, () => ({
+      await publishIn(store, portal.id, () => ({
         prototypeId: portal.id,
         number: 1,
         files,
@@ -196,8 +197,8 @@ export function spaceRepositoryContract(open: OpenStore): void {
 
       expect(instants).toBe(1);
       expect(taken).toEqual({ ok: false, error: "prototype-id-taken" });
-      expect([before, early]).toEqual([0, []]);
-      expect(swept).toBe(2);
+      expect([before.swept, early]).toEqual([0, []]);
+      expect(swept).toEqual({ swept: 2, failures: [] });
       expect(removed).toEqual([hero.id, pricing.id]);
       expect(await store.prototypes.insert(again, always)).toEqual({
         ok: true,
@@ -219,7 +220,10 @@ export function spaceRepositoryContract(open: OpenStore): void {
       });
 
       expect(told).toEqual([0]);
-      expect(await store.prototypes.sweep(deletedAt, async () => {})).toBe(0);
+      expect(await store.prototypes.sweep(deletedAt, async () => {})).toEqual({
+        swept: 0,
+        failures: [],
+      });
     });
 
     test("deletes nothing under a slug that is not stored", async () => {

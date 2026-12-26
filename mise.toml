@@ -101,7 +101,7 @@ depends = ["e2e:browsers", "build"]
 run = "pnpm exec playwright test"
 
 [tasks.model]
-description = "Check the TLA+ model of deleting a prototype with TLC: the design holds, and each design it guards against breaks."
+description = "Check the TLA+ model of removing what a prototype no longer needs with TLC: the design holds, and each design it guards against breaks."
 run = 'node model/check.ts "$(mise where github:tlaplus/tlaplus)/tla2tools.jar"'
 
 [tasks.verify]

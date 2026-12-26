@@ -49,6 +49,10 @@ const xml = new XMLParser({ isArray: (name) => name === "Contents" });
 // or that it was asked to remove and still lists.
 export class UnremovableObjectError extends Error {}
 
+// A removal was not to ask the storage for anything more, with contents
+// still to remove.
+export class RemovalOutOfTimeError extends Error {}
+
 // A URL reads these segments as steps to another folder, however they are
 // spelled, so no address can name an object whose key has one.
 const DOT_SEGMENT = /^\.{1,2}$/;
@@ -84,9 +88,9 @@ export function s3FileStore(
   });
   const endpoint = new URL(settings.endpoint);
   const directory = endpoint.pathname.replace(/\/$/, "");
-  function addressOf(prototypeId: PrototypeId, content: VersionFile) {
+  function addressOf(prototypeId: PrototypeId, hash: ContentHash) {
     const address = new URL(endpoint);
-    address.pathname = `${directory}/${settings.bucket}/${prototypeId}/${content.hash}`;
+    address.pathname = `${directory}/${settings.bucket}/${prototypeId}/${hash}`;
     return address;
   }
   const bucket = new URL(endpoint);
@@ -115,8 +119,15 @@ export function s3FileStore(
     throw new StorageError(response.status);
   }
 
+  // The storage says yes for an object it does not have.
+  async function discard(object: URL): Promise<void> {
+    const answer = await ask(object, { method: "DELETE" });
+    if (!answer.ok) await refused(answer);
+    await answer.body?.cancel();
+  }
+
   async function holds(prototypeId: PrototypeId, content: VersionFile) {
-    const response = await ask(addressOf(prototypeId, content), {
+    const response = await ask(addressOf(prototypeId, content.hash), {
       method: "HEAD",
       headers: { "x-amz-checksum-mode": "ENABLED" },
     });
@@ -136,7 +147,7 @@ export function s3FileStore(
       return missing.flat();
     },
     async uploadTarget(prototypeId, content, from) {
-      const address = addressOf(prototypeId, content);
+      const address = addressOf(prototypeId, content.hash);
       // The protocol counts in seconds.
       address.searchParams.set(
         "X-Amz-Expires",
@@ -194,16 +205,18 @@ export function s3FileStore(
           object.pathname += `/${segments.map(encodeURIComponent).join("/")}`;
           return object;
         });
-        await inBatches(objects, async (object) => {
-          const answer = await ask(object, { method: "DELETE" });
-          if (!answer.ok) await refused(answer);
-          await answer.body?.cancel();
-        });
+        await inBatches(objects, discard);
         removed = new Set(keys);
       }
     },
+    async remove(prototypeId, hashes, maySend) {
+      await inBatches(hashes, async (hash) => {
+        if (!maySend()) throw new RemovalOutOfTimeError();
+        await discard(addressOf(prototypeId, hash));
+      });
+    },
     async read(prototypeId, content) {
-      const response = await ask(addressOf(prototypeId, content));
+      const response = await ask(addressOf(prototypeId, content.hash));
       if (!response.ok) return refused(response);
       // The type allows an answer without a body, which holds no byte.
       return response.body ?? new Blob().stream();
