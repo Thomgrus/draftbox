@@ -195,7 +195,7 @@ describe("S3 file store", () => {
     });
 
     await expect(
-      files.remove(hero.id, [page.hash], () => true),
+      files.remove(hero.id, [page.hash], async () => true),
     ).rejects.toEqual(new StorageError(503));
     expect(asked).toEqual([`DELETE /bucket/${hero.id}/${page.hash}`]);
   });
@@ -208,7 +208,7 @@ describe("S3 file store", () => {
     });
 
     await expect(
-      files.remove(hero.id, [page.hash], () => false),
+      files.remove(hero.id, [page.hash], async () => false),
     ).rejects.toBeInstanceOf(RemovalOutOfTimeError);
     expect(asked).toEqual([]);
   });
@@ -226,7 +226,11 @@ describe("S3 file store", () => {
     );
 
     // No more, once storage has been asked for anything.
-    const removal = files.remove(hero.id, hashes, () => asked.length === 0);
+    const removal = files.remove(
+      hero.id,
+      hashes,
+      async () => asked.length === 0,
+    );
 
     await expect(removal).rejects.toBeInstanceOf(RemovalOutOfTimeError);
     expect(asked).toEqual(Array.from({ length: 16 }, () => "DELETE"));

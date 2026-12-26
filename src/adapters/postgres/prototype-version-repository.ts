@@ -5,11 +5,13 @@ import {
   desc,
   eq,
   exists,
+  gt,
   inArray,
   isNotNull,
   isNull,
   lte,
   or,
+  type SQL,
   sql,
   sum,
 } from "drizzle-orm";
@@ -21,6 +23,7 @@ import {
   parseContentHash,
 } from "../../domain/version.ts";
 import { type Database, LOCK_THEN_READ, type Transaction } from "./database.ts";
+import { withoutValues } from "./failure.ts";
 import { stored } from "./row.ts";
 import {
   looseContents,
@@ -86,8 +89,11 @@ function beingRemoved(prototypeId: PrototypeId, hashes: readonly string[]) {
 // the storage to remove them well within the removal time.
 const AT_ONCE = 100;
 
+// now is the instant the database reads on its clock, as it is written in
+// a statement: the tests of this repository make time go by there.
 export function postgresPrototypeVersionRepository(
   database: Database,
+  now: () => SQL = () => sql`now()`,
 ): PrototypeVersionRepository {
   return {
     latest: (prototypeId) => latestOf(database, prototypeId),
@@ -209,7 +215,9 @@ export function postgresPrototypeVersionRepository(
           );
         return { ok: true, value: version };
       }, LOCK_THEN_READ),
-    async sweep({ claimedBy, removalTime }, removal) {
+    async sweep({ claimedBy, sendTime, removalTime }, removal) {
+      const ago = (time: number) =>
+        sql`${now()} - make_interval(secs => ${time / 1000})`;
       // What the sweep is due to look at: what was claimed long enough
       // ago, and what a sweep that did not end was removing.
       const due = or(
@@ -217,17 +225,14 @@ export function postgresPrototypeVersionRepository(
           isNull(looseContents.removingSince),
           lte(looseContents.since, claimedBy),
         ),
-        lte(
-          looseContents.removingSince,
-          sql`now() - make_interval(secs => ${removalTime / 1000})`,
-        ),
+        lte(looseContents.removingSince, ago(removalTime)),
       );
       // The contents of one prototype that are to be removed from the
       // storage, written down as being removed since an instant, which
       // tells this removal from any other, when there are any. The instant
-      // is the database's, as is the one that what is due is told from:
-      // the clocks of the machines that sweep have no say. undefined once
-      // there is no prototype left to look at.
+      // is the database's, as are those it is later compared with: the
+      // clocks of the machines that sweep have no say in how old a removal
+      // is. undefined once there is no prototype left to look at.
       const mark = () =>
         database.transaction(async (transaction) => {
           const [found] = await transaction
@@ -283,7 +288,7 @@ export function postgresPrototypeVersionRepository(
             );
           const [marked] = await transaction
             .update(looseContents)
-            .set({ removingSince: sql`now()` })
+            .set({ removingSince: now() })
             .where(
               and(ofPrototype, inArray(looseContents.hash, hashesOf(false))),
             )
@@ -300,6 +305,36 @@ export function postgresPrototypeVersionRepository(
             since: marked?.since,
           };
         }, LOCK_THEN_READ);
+      const mine = (
+        prototypeId: PrototypeId,
+        hashes: readonly string[],
+        since: string,
+      ) =>
+        and(
+          beingRemoved(prototypeId, hashes),
+          sql`${looseContents.removingSince} = ${since}::timestamptz`,
+        );
+      // Whether all of them are still this sweep's to remove, and have
+      // been for less than the send time. One statement, with nothing
+      // held once it has answered.
+      const held = async (
+        prototypeId: PrototypeId,
+        hashes: readonly string[],
+        since: string,
+      ) => {
+        try {
+          const still = await database.$count(
+            looseContents,
+            and(
+              mine(prototypeId, hashes, since),
+              gt(looseContents.removingSince, ago(sendTime)),
+            ),
+          );
+          return still === hashes.length;
+        } catch (error) {
+          throw withoutValues(error);
+        }
+      };
       // Forgets what this sweep said it was removing since an instant,
       // unless another took it over since, as one more removal of the
       // prototype.
@@ -315,23 +350,20 @@ export function postgresPrototypeVersionRepository(
             .where(eq(prototypes.id, prototypeId));
           await transaction
             .delete(looseContents)
-            .where(
-              and(
-                beingRemoved(prototypeId, hashes),
-                sql`${looseContents.removingSince} = ${since}::timestamptz`,
-              ),
-            );
+            .where(mine(prototypeId, hashes, since));
         }, LOCK_THEN_READ);
       let removed = 0;
       const failures: unknown[] = [];
       for (;;) {
-        const remove = removal();
+        const remove = await removal();
         const marked = await mark();
         if (marked === undefined) return { removed, failures };
         const { prototypeId, hashes, since } = marked;
         if (since === undefined) continue;
         try {
-          await remove(prototypeId, hashes);
+          await remove(prototypeId, hashes, () =>
+            held(prototypeId, hashes, since),
+          );
         } catch (failure) {
           // Marked as they are, they are not due again before they are
           // abandoned.

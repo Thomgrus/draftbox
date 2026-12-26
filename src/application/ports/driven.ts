@@ -146,16 +146,17 @@ export interface PrototypeFileStore {
   // Removes the contents with these hashes that the prototype holds,
   // whatever their size, and nothing else. Removing what is not there is
   // no failure, so it can be asked again. Rejects, with some of them left
-  // in place, when the storage fails. maySend is asked just before the
-  // storage is asked to remove each, never ahead for those it will ask
-  // about later: once it says no, the storage is asked for nothing more
-  // and this rejects. Whatever it rejects for, what the storage was asked
-  // before may still be under way: it takes effect when the storage does
-  // what it received, which this does not wait for.
+  // in place, when the storage fails. The storage is asked to remove them
+  // a lot at a time. maySend is asked before each lot, never ahead for a
+  // later one, and the requests of the lot leave as soon as it has said
+  // yes: once it says no, the storage is asked for nothing more and this
+  // rejects. Whatever it rejects for, what the storage was asked before
+  // may still be under way: it takes effect when the storage does what it
+  // received, which this does not wait for.
   remove(
     prototypeId: PrototypeId,
     hashes: readonly ContentHash[],
-    maySend: () => boolean,
+    maySend: () => Promise<boolean>,
   ): Promise<void>;
   // The bytes of a content. The caller has checked that a version of the
   // prototype has a file with this content.
@@ -230,20 +231,39 @@ export interface PrototypeVersionRepository {
   // database held meanwhile, and forgets them, as one more removal of the
   // prototype, once that is done. It takes over the same way the contents
   // that a sweep has said it was removing for removalTime milliseconds or
-  // more. Both instants are read on one clock, that of the storage of
-  // these rows, whichever machine sweeps. removal is asked for the removal
-  // of each prototype before anything is written down for it: what it
-  // counts from then began no later than since when they are being
-  // removed. When a removal rejects, keeps those contents as being removed
-  // and goes on with the other prototypes. Resolves to how many contents a
+  // more.
+  //
+  // Since when contents are being removed and how long ago that is are
+  // read on one clock, that of the storage of these rows, whichever
+  // machine sweeps. claimedBy is not: it is compared with the instants
+  // that claim and publish were given.
+  //
+  // removal is asked for the removal of each prototype, and waited for,
+  // before anything is written down for it: what it counts from then
+  // began no later than since when they are being removed. The removal is
+  // handed held, which asks the storage of these rows, with nothing held
+  // after it has answered, whether all those contents are still this
+  // sweep's to remove and have been for less than sendTime milliseconds:
+  // no ever after another sweep took one over, whatever any other clock
+  // says.
+  //
+  // When a removal rejects, keeps those contents as being removed and
+  // goes on with the other prototypes. Resolves to how many contents a
   // removal was handed and did not reject, and to what removals rejected
   // with.
   sweep(
-    times: { readonly claimedBy: Date; readonly removalTime: number },
-    removal: () => (
-      prototypeId: PrototypeId,
-      hashes: readonly ContentHash[],
-    ) => Promise<void>,
+    times: {
+      readonly claimedBy: Date;
+      readonly sendTime: number;
+      readonly removalTime: number;
+    },
+    removal: () => Promise<
+      (
+        prototypeId: PrototypeId,
+        hashes: readonly ContentHash[],
+        held: () => Promise<boolean>,
+      ) => Promise<void>
+    >,
   ): Promise<{
     readonly removed: number;
     readonly failures: readonly unknown[];
@@ -341,8 +361,9 @@ export interface Clock {
 }
 
 // Milliseconds since an instant of its own. Unlike a clock, which is set
-// and set again, it never goes back and never jumps: the difference
-// between two readings is the time that went by.
+// and set again, it never goes back and never jumps ahead: the difference
+// between two readings is no more than the time that went by. It can be
+// less: a stopwatch stands still while its machine is suspended.
 export interface Stopwatch {
   elapsed(): number;
 }

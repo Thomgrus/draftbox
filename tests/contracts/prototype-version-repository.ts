@@ -45,14 +45,16 @@ const claimedAt = new Date("2026-03-05T10:00:00.250Z");
 const sweptAt = new Date("2026-04-02T10:00:00.500Z");
 const later = new Date("2026-04-02T11:00:00.500Z");
 
-// How long a sweep leaves to another what that one says it is removing,
-// and a time short of it by more than a test lasts.
+// How long a sweep may ask for what it says it is removing to be removed,
+// and how long it leaves it to another. A minute is more than a test
+// lasts.
+const SEND_TIME = 4 * 60 * 1000;
 const REMOVAL_TIME = 10 * 60 * 1000;
-const ALMOST = REMOVAL_TIME - 60 * 1000;
+const MINUTE = 60 * 1000;
 
 // A sweep of what was claimed by an instant.
 function times(claimedBy: Date) {
-  return { claimedBy, removalTime: REMOVAL_TIME };
+  return { claimedBy, sendTime: SEND_TIME, removalTime: REMOVAL_TIME };
 }
 
 function version(
@@ -251,7 +253,7 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
       const swept = await store.versions.sweep(
         times(claimedAt),
-        () => async () => {
+        async () => async () => {
           meanwhile.push(
             await publishIn(store, hero.id, () => version(hero, 1, redesign)),
             await store.versions.claim(hero.id, [A, D], sweptAt),
@@ -406,7 +408,7 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
       const handed: [unknown, readonly string[]][] = [];
       const swept = await store.versions.sweep(
         times(claimedBy),
-        () => async (id, hashes) => {
+        async () => async (id, hashes) => {
           handed.push([id, hashes.toSorted()]);
         },
       );
@@ -606,7 +608,7 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
       const failed = await store.versions.sweep(
         times(claimedAt),
-        () => async (id, hashes) => {
+        async () => async (id, hashes) => {
           handed.push([id, hashes.toSorted()]);
           if (id === hero.id) throw failure;
         },
@@ -626,41 +628,95 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
     // A sweep that began removing a content of hero and did not end.
     async function abandoned(store: Store) {
       await store.versions.claim(hero.id, [A], claimedAt);
-      await store.versions.sweep(times(claimedAt), () => async () => {
+      await store.versions.sweep(times(claimedAt), async () => async () => {
         throw new Error("storage is down");
       });
     }
 
-    test("asks for the removal of each prototype before it begins on it, and counts since when each is being removed apart", async () => {
+    test("asks and waits for the removal of each prototype before it writes down that it is removing anything of it", async () => {
       const store = await withPrototypes(open);
       await store.versions.claim(hero.id, [A], claimedAt);
       await store.versions.claim(pricing.id, [B], claimedAt);
-      let asked = 0;
-      const began: unknown[] = [];
-      await store.versions.sweep(times(claimedAt), () => {
-        asked += 1;
-        const mine = asked;
+      const found: unknown[] = [];
+
+      await store.versions.sweep(times(claimedAt), async () => {
+        // Claimed again as they were, unless they are being removed.
+        const claimed = [
+          await store.versions.claim(hero.id, [A], claimedAt),
+          await store.versions.claim(pricing.id, [B], claimedAt),
+        ];
         return async (id) => {
-          began.push([id, mine, asked]);
-          // Time goes by before the next prototype is begun on.
-          if (id === hero.id) await store.age(ALMOST);
+          found.push([id, ...claimed.map((each) => each.ok)]);
           throw new Error("storage is down");
         };
       });
-      await store.age(REMOVAL_TIME - ALMOST);
+
+      expect(found).toEqual([
+        [hero.id, true, true],
+        [pricing.id, false, true],
+      ]);
+    });
+
+    test("counts since when the contents of each prototype are being removed apart", async () => {
+      const store = await withPrototypes(open);
+      await store.versions.claim(hero.id, [A], claimedAt);
+      await store.versions.claim(pricing.id, [B], claimedAt);
+      await store.versions.sweep(times(claimedAt), async () => async (id) => {
+        // Time goes by before the next prototype is begun on.
+        if (id === hero.id) await store.age(REMOVAL_TIME - MINUTE);
+        throw new Error("storage is down");
+      });
+      await store.age(MINUTE);
       const handed: unknown[] = [];
 
-      await store.versions.sweep(times(claimedAt), () => async (id, hashes) => {
-        handed.push([id, hashes]);
-      });
+      await store.versions.sweep(
+        times(claimedAt),
+        async () => async (id, hashes) => {
+          handed.push([id, hashes]);
+        },
+      );
 
-      expect(began).toEqual([
-        [hero.id, 1, 1],
-        [pricing.id, 2, 2],
-      ]);
       // Begun on after most of that time went by, pricing is not taken
       // over.
       expect(handed).toEqual([[hero.id, [A]]]);
+    });
+
+    test("tells a removal that the contents are its own to remove until the send time is over, and no longer", async () => {
+      const store = await withPrototypes(open);
+      await store.versions.claim(hero.id, [A, B], claimedAt);
+      const told: unknown[] = [];
+
+      await store.versions.sweep(
+        times(claimedAt),
+        async () => async (_, __, held) => {
+          await store.age(SEND_TIME - MINUTE);
+          told.push(await held());
+          await store.age(MINUTE);
+          told.push(await held());
+        },
+      );
+
+      expect(told).toEqual([true, false]);
+    });
+
+    test("tells a removal that the contents are no longer its own once another sweep took one of them over, whatever that one then does", async () => {
+      const store = await withPrototypes(open);
+      await store.versions.claim(hero.id, [A, B], claimedAt);
+      const told: unknown[] = [];
+
+      await store.versions.sweep(
+        times(claimedAt),
+        async () => async (_, __, held) => {
+          told.push(await held());
+          await store.age(REMOVAL_TIME);
+          await store.versions.sweep(times(claimedAt), async () => async () => {
+            throw new Error("storage is down");
+          });
+          told.push(await held());
+        },
+      );
+
+      expect(told).toEqual([true, false]);
     });
 
     test("takes over what a sweep has been removing for the removal time, and no sooner", async () => {
@@ -668,13 +724,16 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
       await abandoned(store);
       const handed: unknown[] = [];
       const taking = () =>
-        store.versions.sweep(times(claimedAt), () => async (id, hashes) => {
-          handed.push([id, hashes]);
-        });
+        store.versions.sweep(
+          times(claimedAt),
+          async () => async (id, hashes) => {
+            handed.push([id, hashes]);
+          },
+        );
 
-      await store.age(ALMOST);
+      await store.age(REMOVAL_TIME - MINUTE);
       const early = await taking();
-      await store.age(REMOVAL_TIME - ALMOST);
+      await store.age(MINUTE);
       const due = await taking();
 
       expect(early).toEqual({ removed: 0, failures: [] });
@@ -689,22 +748,30 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
     test("forgets nothing of what another sweep took over from it", async () => {
       const store = await withPrototypes(open);
       await store.versions.claim(hero.id, [A], claimedAt);
+      let others = 0;
 
       const slow = await store.versions.sweep(
         times(claimedAt),
-        () => async () => {
+        async () => async () => {
           await store.age(REMOVAL_TIME);
-          await store.versions.sweep(times(claimedAt), () => async () => {});
-          await store.versions.claim(hero.id, [A], sweptAt);
+          // The other sweep takes the content over and does not end.
+          const other = await store.versions.sweep(
+            times(claimedAt),
+            async () => async () => {
+              others += 1;
+              throw new Error("storage is down");
+            },
+          );
+          expect(other.removed).toBe(0);
         },
       );
 
       expect(slow).toEqual({ removed: 1, failures: [] });
-      // Claimed anew once the other sweep was done, it is still written
-      // down.
-      expect(await sweeping(store, sweptAt)).toEqual({
-        count: 1,
-        handed: [[hero.id, [A]]],
+      expect(others).toBe(1);
+      // Still what the other sweep says it is removing.
+      expect(await store.versions.claim(hero.id, [A], later)).toEqual({
+        ok: false,
+        error: "removal-under-way",
       });
     });
   });

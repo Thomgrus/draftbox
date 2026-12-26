@@ -287,10 +287,15 @@ export function inMemoryStore(
         }
       },
       async remove(prototypeId, hashes, maySend) {
-        for (const hash of hashes) {
-          if (!maySend()) throw new Error("out of time");
-          for (const key of uploaded.keys()) {
-            if (key.startsWith(`${prototypeId}/${hash}/`)) uploaded.delete(key);
+        // In lots of as many as the storage is asked about at once.
+        for (let done = 0; done < hashes.length; done += 16) {
+          if (!(await maySend())) throw new Error("out of time");
+          for (const hash of hashes.slice(done, done + 16)) {
+            for (const key of uploaded.keys()) {
+              if (key.startsWith(`${prototypeId}/${hash}/`)) {
+                uploaded.delete(key);
+              }
+            }
           }
         }
       },
@@ -348,11 +353,11 @@ export function inMemoryStore(
         );
         return { ok: true, value: version };
       },
-      async sweep({ claimedBy, removalTime }, begin) {
+      async sweep({ claimedBy, sendTime, removalTime }, begin) {
         let removed = 0;
         const failures: unknown[] = [];
         for (const [prototypeId, known] of [...loose]) {
-          const remove = begin();
+          const remove = await begin();
           const by = Symbol("removal");
           const used = new Set(
             (versions.get(prototypeId) ?? []).flatMap((version) =>
@@ -375,7 +380,12 @@ export function inMemoryStore(
           }
           if (unused.length === 0) continue;
           try {
-            await remove(prototypeId, unused);
+            await remove(prototypeId, unused, async () =>
+              unused.every((hash) => {
+                const removing = looseOf(prototypeId).get(hash)?.removing;
+                return removing?.by === by && clock - removing.since < sendTime;
+              }),
+            );
           } catch (failure) {
             failures.push(failure);
             continue;

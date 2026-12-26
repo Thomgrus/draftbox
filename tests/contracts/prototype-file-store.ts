@@ -8,7 +8,7 @@ import {
   type VersionFile,
 } from "../../src/domain/version.ts";
 import { unwrap } from "../unwrap.ts";
-import { always, hero, pricing } from "./store.ts";
+import { hero, pricing } from "./store.ts";
 
 // A file storage that holds nothing, and what a browser does with a target:
 // send it bytes. sent tells whether the storage took them.
@@ -16,6 +16,8 @@ export type FileStorage = {
   readonly files: PrototypeFileStore;
   readonly send: (target: UploadTarget, bytes: Uint8Array) => Promise<boolean>;
 };
+
+const always = async () => true;
 
 function bytesOf(text: string): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(text);
@@ -273,7 +275,8 @@ export function prototypeFileStoreContract(
       await send(await files.uploadTarget(hero.id, style, new Date()), STYLE);
 
       await files.remove(hero.id, [page.hash], always);
-      await files.remove(hero.id, [], always);
+      // With nothing to ask of storage, whether it may is not asked.
+      await files.remove(hero.id, [], async () => false);
 
       expect(await files.missing(hero.id, [style])).toEqual([]);
     });
@@ -282,7 +285,7 @@ export function prototypeFileStoreContract(
       const { files, send } = await open();
       await send(await files.uploadTarget(hero.id, page, new Date()), PAGE);
 
-      const removal = files.remove(hero.id, [page.hash], () => false);
+      const removal = files.remove(hero.id, [page.hash], async () => false);
 
       await expect(removal).rejects.toThrow();
       expect(await files.missing(hero.id, [page])).toEqual([]);
@@ -305,14 +308,16 @@ export function prototypeFileStoreContract(
       const removal = files.remove(
         hero.id,
         contents.map(({ hash }) => hash),
-        () => {
+        async () => {
           asked += 1;
-          return asked < contents.length;
+          return asked === 1;
         },
       );
 
       await expect(removal).rejects.toThrow();
-      expect(asked).toBe(contents.length);
+      // Before the first lot, and before the content that is one too many
+      // for it.
+      expect(asked).toBe(2);
       expect(await files.missing(hero.id, contents)).toEqual(
         contents.slice(0, -1),
       );

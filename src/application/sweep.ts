@@ -13,13 +13,22 @@ import type {
 } from "./ports/driven.ts";
 import type { Sweep } from "./ports/driving.ts";
 
-// Says yes until that many milliseconds have gone by since it was made,
-// and no ever after, whatever the stopwatch then reads.
+// Whether fewer than that many milliseconds have gone by since it was
+// made.
 function within(stopwatch: Stopwatch, time: number): () => boolean {
   const from = stopwatch.elapsed();
+  return () => stopwatch.elapsed() - from < time;
+}
+
+// Says yes while both do, and no ever after one said no, whatever they
+// would then say.
+function sticky(
+  soon: () => boolean,
+  held: () => Promise<boolean>,
+): () => Promise<boolean> {
   let over = false;
-  return () => {
-    over ||= stopwatch.elapsed() - from >= time;
+  return async () => {
+    over ||= !(soon() && (await held()));
     return !over;
   };
 }
@@ -45,10 +54,15 @@ export function sweep(deps: {
         deps.files.removeAll(id),
       );
       const loose = await deps.versions.sweep(
-        { claimedBy: since, removalTime: LIMITS.removalTime },
-        () => {
-          const maySend = within(deps.stopwatch, LIMITS.removalSendTime);
-          return (id, hashes) => deps.files.remove(id, hashes, maySend);
+        {
+          claimedBy: since,
+          sendTime: LIMITS.removalSendTime,
+          removalTime: LIMITS.removalTime,
+        },
+        async () => {
+          const soon = within(deps.stopwatch, LIMITS.removalSendTime);
+          return (id, hashes, held) =>
+            deps.files.remove(id, hashes, sticky(soon, held));
         },
       );
       return {

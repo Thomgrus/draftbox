@@ -1,3 +1,4 @@
+import type { SQL } from "drizzle-orm";
 import { Pool, type PoolClient } from "pg";
 import { type Database, postgresDatabase } from "./database.ts";
 import { pgFailure, withoutValues } from "./failure.ts";
@@ -32,13 +33,14 @@ function guarded<T extends Methods<T>>(repository: T): T {
   return { ...repository, ...Object.fromEntries(methods) };
 }
 
-// The repositories of one database, which see each other's writes.
-export function postgresStore(database: Database) {
+// The repositories of one database, which see each other's writes. now is
+// what postgresPrototypeVersionRepository takes.
+export function postgresStore(database: Database, now?: () => SQL) {
   return {
     spaces: guarded(postgresSpaceRepository(database)),
     access: guarded(postgresSpaceAccessRepository(database)),
     prototypes: guarded(postgresPrototypeRepository(database)),
-    versions: guarded(postgresPrototypeVersionRepository(database)),
+    versions: guarded(postgresPrototypeVersionRepository(database, now)),
     sessions: guarded(postgresSessionRepository(database)),
     prototypeSessions: guarded(postgresPrototypeSessionRepository(database)),
     passes: guarded(postgresPassRepository(database)),
