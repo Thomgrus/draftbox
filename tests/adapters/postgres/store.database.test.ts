@@ -3,6 +3,7 @@ import { afterAll, describe, expect, inject, test, vi } from "vitest";
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import { StoredDataError } from "../../../src/adapters/postgres/row.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
+import { parsePassChallenge, parsePassId } from "../../../src/domain/pass.ts";
 import {
   parsePrototypeSessionId,
   parseSessionId,
@@ -460,6 +461,103 @@ describe("Postgres store", () => {
       (await pool.query("SELECT id, deleted_at FROM deleted_prototypes")).rows,
     ).toEqual([{ id: hero.id, deleted_at: first.createdAt }]);
   });
+
+  // Two sessions that are over, and for each what depends on it: a
+  // prototype session at hero and a pass. What depends on the second is
+  // stored first, so that the two are met in one order from the sessions
+  // and in the other on their own.
+  async function overWithDependents(store: Store) {
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    const [one, two] = ["a", "b"].map((digit) =>
+      unwrap(parseSessionId(digit.repeat(64))),
+    );
+    if (one === undefined || two === undefined) throw new Error("no session");
+    // Stored against the order of their ids.
+    for (const session of [two, one]) {
+      await store.sessions.insert(session, {
+        email: viewer,
+        openedAt: first.createdAt,
+        lastSeenAt: first.createdAt,
+      });
+    }
+    const dependents = [
+      { session: two, digit: "c" },
+      { session: one, digit: "d" },
+    ];
+    for (const { session, digit } of dependents) {
+      await store.prototypeSessions.insert(
+        unwrap(parsePrototypeSessionId(digit.repeat(64))),
+        { sessionId: session, prototypeId: hero.id },
+      );
+      await store.passes.insert(unwrap(parsePassId(digit.repeat(64))), {
+        sessionId: session,
+        prototypeId: hero.id,
+        challenge: unwrap(parsePassChallenge("e".repeat(64))),
+        issuedAt: first.createdAt,
+      });
+    }
+    const dead = { openedAt: first.createdAt, lastSeenAt: first.createdAt };
+    return { dead, firstStored: "c".repeat(64), lowest: one };
+  }
+
+  test.each([
+    [
+      "the deletion of a prototype they came to",
+      "prototype_sessions",
+      (store: Store) => store.prototypes.delete(hero.id, () => first.createdAt),
+    ],
+    [
+      "the deletion of the space of a prototype they came to",
+      "prototype_sessions",
+      (store: Store) =>
+        store.spaces.delete(landing.slug, () => first.createdAt),
+    ],
+    [
+      "the end of the passes they were issued",
+      "passes",
+      (store: Store) => store.passes.deleteIssuedBy(first.createdAt),
+    ],
+  ])(
+    "ends the end of the sessions that are over and %s that cross, neither waiting for the other for ever",
+    async (_, table, other) => {
+      const store = await open();
+      const { dead, firstStored } = await overWithDependents(store);
+
+      await crossing<unknown>(
+        `SELECT FROM ${table} WHERE id = '${firstStored}' FOR UPDATE`,
+        [() => other(store), () => store.sessions.deleteDead(dead)],
+      );
+
+      expect((await pool.query("SELECT FROM sessions")).rows).toEqual([]);
+      expect((await pool.query(`SELECT FROM ${table}`)).rows).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["the deletion first", true],
+    ["the end of the sessions first", false],
+  ])(
+    "has the end of the sessions that are over and the deletion of a prototype they came to hold the sessions in one order, %s",
+    async (_, deletionFirst) => {
+      const store = await open();
+      const { dead, lowest } = await overWithDependents(store);
+      const writes = [
+        () => store.prototypes.delete(hero.id, () => first.createdAt),
+        () => store.sessions.deleteDead(dead),
+      ];
+
+      // Whichever holds the other session first would have the two wait
+      // for each other once this one is let go.
+      await crossing<unknown>(
+        `SELECT FROM sessions WHERE id = '${lowest}' FOR UPDATE`,
+        deletionFirst ? writes : writes.toReversed(),
+      );
+
+      expect((await pool.query("SELECT FROM sessions")).rows).toEqual([]);
+      expect(await store.prototypes.findById(hero.id)).toBeUndefined();
+    },
+  );
 
   test("commits an access update: other connections read it", async () => {
     const store = await open();

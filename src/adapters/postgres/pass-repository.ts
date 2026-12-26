@@ -1,4 +1,4 @@
-import { eq, lte } from "drizzle-orm";
+import { and, eq, inArray, lte } from "drizzle-orm";
 import type { PassRepository } from "../../application/ports/driven.ts";
 import { parsePassChallenge } from "../../domain/pass.ts";
 import { parsePrototypeId } from "../../domain/prototype.ts";
@@ -6,6 +6,7 @@ import { parseSessionId } from "../../domain/session.ts";
 import { type Database, LOCK_THEN_READ } from "./database.ts";
 import { stored } from "./row.ts";
 import { passes, sessions } from "./schema.ts";
+import { sessionsHeld } from "./session-locks.ts";
 
 export function postgresPassRepository(database: Database): PassRepository {
   return {
@@ -38,7 +39,20 @@ export function postgresPassRepository(database: Database): PassRepository {
           };
     },
     async deleteIssuedBy(at) {
-      await database.delete(passes).where(lte(passes.issuedAt, at));
+      const expired = lte(passes.issuedAt, at);
+      const holders = database
+        .select({ id: passes.sessionId })
+        .from(passes)
+        .where(expired)
+        .$dynamic();
+      await database
+        .delete(passes)
+        .where(
+          and(
+            expired,
+            inArray(passes.sessionId, sessionsHeld(database, holders)),
+          ),
+        );
     },
   };
 }
