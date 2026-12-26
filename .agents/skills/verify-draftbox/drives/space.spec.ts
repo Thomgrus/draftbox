@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { capture, OWNER, signInAs } from "../drive.ts";
 
-test("an owner creates a space, adds a prototype, lets someone in and renames the space", async ({
+test("an owner creates a space, adds prototypes, deletes one, lets someone in and renames the space", async ({
   page,
 }, { project }) => {
   // The screens share the application: each has a space of its own name.
@@ -13,8 +13,32 @@ test("an owner creates a space, adds a prototype, lets someone in and renames th
   await page.getByRole("button", { name: "Create the space" }).click();
   await page.getByLabel("Label").fill("Landing page");
   await page.getByRole("button", { name: "Add the prototype" }).click();
-  await expect(page.getByRole("link", { name: "Landing page" })).toBeVisible();
+  const kept = page.getByRole("link", { name: "Landing page", exact: true });
+  await expect(kept).toBeVisible();
+  await page.getByLabel("Label").fill("Old pitch");
+  await page.getByRole("button", { name: "Add the prototype" }).click();
   await capture(page, "space-prototypes");
+
+  await page.getByRole("link", { name: "Delete Old pitch" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Delete Old pitch?",
+  );
+  await capture(page, "prototype-deletion");
+  const asked = page.url();
+  await page.getByRole("link", { name: "Cancel" }).click();
+  const old = page.getByRole("link", { name: "Old pitch", exact: true });
+  await expect(old).toBeVisible();
+  await page.getByRole("link", { name: "Delete Old pitch" }).click();
+  await page.getByRole("button", { name: "Delete the prototype" }).click();
+  await expect(old).toHaveCount(0);
+  await expect(kept).toBeVisible();
+  await capture(page, "prototype-deleted");
+  // A second view of what was stored: the question has nothing to ask of.
+  await page.goto(asked);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Page not found",
+  );
+  await page.goBack();
 
   await page.getByRole("link", { name: "Access", exact: true }).click();
   await page.getByLabel("E-mail address").fill("guest@example.com");
