@@ -135,22 +135,14 @@ for (const colorScheme of ["light", "dark"] as const) {
         );
         await expectAccessible(page);
 
-        // Only the API publishes and shares a single prototype: setup. Its
-        // address is the one of the page, under /api.
+        // Only the API publishes: setup.
         const { pathname } = new URL(page.url());
         const id = pathname.slice(pathname.lastIndexOf("/") + 1);
         await publishVersion(page.context(), APP, { id }, [
           fileOf("index.html", "<!doctype html><h1>Hero</h1>"),
         ]);
-        const shared = await page.request.put(
-          `/api${pathname}/viewers/guest@example.com`,
-          { headers: { origin: APP } },
-        );
-        expect(shared.status()).toBe(204);
         await page.reload();
-
         await expect(page.getByRole("table")).toBeVisible();
-        await expect(page.getByText("guest@example.com")).toBeVisible();
         await expectAccessible(page);
 
         await page
@@ -192,6 +184,66 @@ for (const colorScheme of ["light", "dark"] as const) {
 
         await expect(page).toHaveURL(`${APP}/`);
         expect(heard).toEqual([]);
+      });
+
+      test("the sharing of a prototype alone can be used by everyone, also when it tells of an address it did not take", async ({
+        page,
+      }) => {
+        const heard = complaints(page);
+        await page.goto("/sign-in");
+        await prove(page, "owner@example.com");
+        await page.getByRole("textbox").fill("Clients");
+        await page.getByRole("textbox").press("Enter");
+        await page.getByRole("textbox").fill("Hero");
+        await page.getByRole("textbox").press("Enter");
+        await page.getByRole("link", { name: "Hero", exact: true }).click();
+        await expect(page).toHaveURL(/\/prototypes\/[a-z0-9]{12}$/);
+        const prototype = page.url();
+
+        // The owner's own address is none to share with.
+        await page.getByRole("textbox").fill("owner@example.com");
+        await page.getByRole("textbox").press("Enter");
+
+        await expect(page).toHaveTitle(/^Err(o|eu)r/);
+        await expect(page.getByRole("region")).toBeFocused();
+        await expect(page.getByRole("textbox")).toHaveAttribute(
+          "aria-invalid",
+          "true",
+        );
+        await expectAccessible(page);
+
+        await page.getByRole("textbox").fill("guest@example.com");
+        await page.getByRole("textbox").press("Enter");
+
+        await expect(page).toHaveURL(prototype);
+        const guest = page.getByRole("button", { name: /guest@example\.com/ });
+        await expect(guest).toBeVisible();
+        await expectAccessible(page);
+
+        await guest.click();
+
+        await expect(guest).toHaveCount(0);
+
+        // Deleting the space keeps the owner below the most spaces one may
+        // own, over a whole run.
+        await page
+          .getByRole("link", { name: /^(Back to|Retour à) Clients$/ })
+          .click();
+        await page.getByRole("link", { name: /^(Settings|Réglages)$/ }).click();
+        await page
+          .getByRole("link", {
+            name: /^(Delete the space|Supprimer l’espace)$/,
+          })
+          .click();
+        await page
+          .getByRole("button", {
+            name: /^(Delete the space|Supprimer l’espace)$/,
+          })
+          .click();
+
+        await expect(page).toHaveURL(`${APP}/`);
+        // The refused address alone is told of.
+        expect(heard.filter((at) => at !== `${prototype}/access`)).toEqual([]);
       });
 
       test("the settings of a space and the page that asks before deleting it can be used by everyone, also when they tell of what they did not take", async ({

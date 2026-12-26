@@ -6,14 +6,18 @@ import type { VersionSummary } from "../../../../domain/version.ts";
 import {
   backTo,
   deletePrototype,
+  errorIn,
+  giveAccessToPrototypeTitle,
   latestVersions,
   type Message,
   manageAccess,
   noPrototypeViewers,
   noVersions,
   openPrototype,
+  passPrototypeOn,
   prototypeAddress,
   prototypeViewers,
+  removeFromPrototype,
   spaceViewersSeeIt,
   verbatim,
   versionFiles,
@@ -24,12 +28,20 @@ import {
 } from "../messages.ts";
 import type { Language } from "../preferences.ts";
 import {
+  prototypeAccessPath,
+  prototypeAccessRemovalPath,
   prototypeDeletionPath,
   spaceAccessPath,
   spacePath,
 } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
-import { dayOf } from "./parts.tsx";
+import { dayOf, type Refused } from "./parts.tsx";
+import {
+  AccessProblem,
+  type AccessRefusal,
+  GiveAccess,
+  Viewers,
+} from "./sharing.tsx";
 
 // The units a size of a thousand bytes or more is told in, the largest
 // first.
@@ -59,8 +71,8 @@ function sizeOf(bytes: number, language: Language) {
 }
 
 // What the owner of a space finds at the address of one of its prototypes:
-// where its site is, its versions, who it is shared with and the way to
-// delete it.
+// where its site is, its versions, who it is shared with on its own, how to
+// change that, and the way to delete it.
 export function PrototypePage(props: {
   readonly frame: Frame;
   readonly space: Space;
@@ -71,15 +83,20 @@ export function PrototypePage(props: {
   readonly versions: readonly VersionSummary[];
   // Where its site is.
   readonly site: string;
+  readonly refused: Refused<AccessRefusal> | undefined;
 }) {
-  const { frame, space, prototype, viewers, versions, site } = props;
+  const { frame, space, prototype, viewers, versions, site, refused } = props;
   const { language } = frame;
   const say = (message: Message) => message[language];
+  const title = verbatim(`${prototype.label} · ${space.name}`);
   return (
     <Layout
       frame={frame}
-      title={verbatim(`${prototype.label} · ${space.name}`)}
+      title={refused === undefined ? title : errorIn(title)}
     >
+      {refused === undefined ? null : (
+        <AccessProblem language={language} why={refused.why} />
+      )}
       <a class="back" href={spacePath(space.slug)}>
         {say(backTo(space.name))}
       </a>
@@ -136,19 +153,25 @@ export function PrototypePage(props: {
         {viewers.length === 0 ? (
           <p class="none">{say(noPrototypeViewers)}</p>
         ) : (
-          <ul class="list">
-            {viewers.map((email) => (
-              <li>
-                <span>{email}</span>
-              </li>
-            ))}
-          </ul>
+          <Viewers
+            language={language}
+            removal={prototypeAccessRemovalPath(space.slug, prototype.id)}
+            viewers={viewers}
+            named={(email) => removeFromPrototype(email, prototype.label)}
+          />
         )}
         <p>
           {say(spaceViewersSeeIt)}{" "}
           <a href={spaceAccessPath(space.slug)}>{say(manageAccess)}</a>
         </p>
       </section>
+      <GiveAccess
+        language={language}
+        title={giveAccessToPrototypeTitle}
+        action={prototypeAccessPath(space.slug, prototype.id)}
+        hint={passPrototypeOn}
+        refused={refused}
+      />
       <section>
         <h2>{say(deletePrototype)}</h2>
         <a

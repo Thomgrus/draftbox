@@ -4,6 +4,7 @@ import type {
   SpaceAccessRepository,
 } from "./ports/driven.ts";
 import type { GrantAccess } from "./ports/driving.ts";
+import { spaceHolds } from "./space-holds.ts";
 
 export function grantAccess(deps: {
   readonly prototypes: Pick<PrototypeRepository, "findById">;
@@ -11,11 +12,8 @@ export function grantAccess(deps: {
 }): GrantAccess {
   return {
     async execute({ actor, space, email, target }) {
-      if (target.scope === "prototype") {
-        const prototype = await deps.prototypes.findById(target.prototypeId);
-        if (prototype?.spaceId !== space) {
-          return { ok: false, error: "space-not-found" };
-        }
+      if (!(await spaceHolds(deps.prototypes, space, target))) {
+        return { ok: false, error: "space-not-found" };
       }
       const updated = await deps.access.update(space, (current) =>
         grant(current, actor, email, target),

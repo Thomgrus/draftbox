@@ -343,6 +343,21 @@ export const giveAccessTitle = {
   fr: "Donner accès à tout l’espace",
 } satisfies Message;
 
+export const passSpaceOn = {
+  en: "draftbox sends no e-mail: once you give access, tell the person yourself where to find the space.",
+  fr: "draftbox n’envoie aucun e-mail : une fois l’accès donné, dites vous-même à la personne où trouver l’espace.",
+} satisfies Message;
+
+export const giveAccessToPrototypeTitle = {
+  en: "Give access to this prototype alone",
+  fr: "Donner accès à ce seul prototype",
+} satisfies Message;
+
+export const passPrototypeOn = {
+  en: "draftbox sends no e-mail: once you give access, send the person the address of the prototype yourself.",
+  fr: "draftbox n’envoie aucun e-mail : une fois l’accès donné, envoyez vous-même l’adresse du prototype à la personne.",
+} satisfies Message;
+
 export const emailAddress = {
   en: "E-mail address",
   fr: "Adresse e-mail",

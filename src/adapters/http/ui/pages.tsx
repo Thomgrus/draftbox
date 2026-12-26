@@ -22,6 +22,7 @@ import type {
   ViewPrototype,
   ViewSpace,
 } from "../../../application/ports/driving.ts";
+import type { AccessTarget } from "../../../domain/access.ts";
 import { type Email, parseEmail } from "../../../domain/email.ts";
 import {
   type Prototype,
@@ -63,7 +64,10 @@ import {
   HOME,
   PREFERENCES,
   PROTOTYPE,
+  PROTOTYPE_ACCESS,
+  PROTOTYPE_ACCESS_REMOVAL,
   PROTOTYPE_DELETION,
+  prototypePath,
   SIGN_OUT,
   SPACE,
   SPACE_ACCESS,
@@ -78,7 +82,7 @@ import {
   spacePath,
   spaceSettingsPath,
 } from "./routes.ts";
-import { AccessPage, type AccessRefusal } from "./views/access.tsx";
+import { AccessPage } from "./views/access.tsx";
 import { PrototypeDeletionPage, SpaceDeletionPage } from "./views/deletion.tsx";
 import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
@@ -86,6 +90,7 @@ import type { Refused } from "./views/parts.tsx";
 import { Problem } from "./views/problem.tsx";
 import { PrototypePage } from "./views/prototype.tsx";
 import { type RenameRefusal, SettingsPage } from "./views/settings.tsx";
+import type { AccessRefusal } from "./views/sharing.tsx";
 import { type PrototypeRefusal, SpacePage } from "./views/space.tsx";
 import { type SpaceRefusal, Spaces } from "./views/spaces.tsx";
 
@@ -122,12 +127,14 @@ function versionOf(assets: Assets): string {
 // Who to let into a space.
 const AccessInput = z.object({ email: z.string() });
 
-// Whose access to take back: to the whole space, unless prototype tells
-// one.
-const RemovalInput = z.object({
-  email: z.string(),
-  prototype: z.string().optional(),
-});
+// Whose access to take back. Strict: a form that also names a prototype
+// is refused, not read as one that takes back the whole space.
+const RemovalInput = z.strictObject({ email: z.string() });
+
+// The status of a page that tells why someone was not let in. The owner's
+// own address is no address to let in.
+const refusalStatus = (why: AccessRefusal) =>
+  STATUS[why === "own-address" ? "invalid-email" : why];
 
 type Env = { Variables: LanguageVariables };
 
@@ -244,6 +251,12 @@ export function pages(deps: {
     );
   }
 
+  // Whether actor owns the space at slug.
+  async function ownsSpace(actor: Email, slug: SpaceSlug) {
+    const viewed = await deps.viewSpace.execute({ actor, space: slug });
+    return viewed.ok && viewed.value.owned;
+  }
+
   // The prototype an address names in a space, with the space, for the
   // owner of the space. Nothing for anyone else, nor when the space does
   // not hold it.
@@ -285,11 +298,90 @@ export function pages(deps: {
         shares={listed.value.shares}
         refused={refused}
       />,
-      // The owner's own address is no address to let in.
-      refused === undefined
-        ? 200
-        : STATUS[refused.why === "own-address" ? "invalid-email" : refused.why],
+      refused === undefined ? 200 : refusalStatus(refused.why),
     );
+  }
+
+  // What the owner of a space sees of the prototype an address names in it,
+  // and what just kept them from sharing it, if anything did. Anyone else,
+  // and whoever asks at an address whose space does not hold the
+  // prototype, gets the page of an address with nothing.
+  async function prototypePage(
+    c: Context<Env>,
+    set: Frame,
+    actor: Email,
+    slug: string,
+    id: string,
+    refused?: Refused<AccessRefusal>,
+  ) {
+    const prototypeId = parsePrototypeId(id);
+    if (!prototypeId.ok) return c.notFound();
+    const viewed = await deps.viewPrototype.execute({
+      actor,
+      prototypeId: prototypeId.value,
+    });
+    // The address names the space too: none but the one that holds it.
+    if (!viewed.ok || viewed.value.space.slug !== slug) return c.notFound();
+    return c.html(
+      <PrototypePage
+        frame={set}
+        {...viewed.value}
+        site={siteOf(prototypeId.value)}
+        refused={refused}
+      />,
+      refused === undefined ? 200 : refusalStatus(refused.why),
+    );
+  }
+
+  // Lets the address a form sent view target in space, for actor, the
+  // owner, and sends them to page; or answers with again, told what kept
+  // that from being done.
+  async function letIn(
+    c: Context<Env>,
+    actor: Email,
+    space: SpaceSlug,
+    target: AccessTarget,
+    page: string,
+    again: (refused: Refused<AccessRefusal>) => Promise<Response>,
+  ) {
+    const input = AccessInput.safeParse(await c.req.parseBody());
+    if (!input.success) return c.body(null, 400);
+    const sent = input.data.email;
+    const email = parseEmail(sent);
+    if (!email.ok) return again({ sent, why: email.error });
+    // Letting the owner in changes nothing, and would be told as done.
+    if (email.value === actor) return again({ sent, why: "own-address" });
+    const granted = await deps.grantAccess.execute({
+      actor,
+      space,
+      email: email.value,
+      target,
+    });
+    if (granted.ok) return c.redirect(page, 303);
+    if (granted.error === "space-not-found") return c.notFound();
+    return again({ sent, why: granted.error });
+  }
+
+  // Takes back what the address a form sent views of target in space, for
+  // actor, the owner, and sends them to page.
+  async function takeBack(
+    c: Context<Env>,
+    actor: Email,
+    space: SpaceSlug,
+    target: AccessTarget,
+    page: string,
+  ) {
+    const input = RemovalInput.safeParse(await c.req.parseBody());
+    if (!input.success) return c.body(null, 400);
+    const email = parseEmail(input.data.email);
+    if (!email.ok) return c.body(null, 400);
+    const revoked = await deps.revokeAccess.execute({
+      actor,
+      space,
+      email: email.value,
+      target,
+    });
+    return revoked.ok ? c.redirect(page, 303) : c.notFound();
   }
 
   // The settings of a space, for its owner, and what just kept them from
@@ -417,21 +509,37 @@ export function pages(deps: {
     const set = await frame(c);
     if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
     const { slug, id } = c.req.param();
-    const prototypeId = parsePrototypeId(id);
-    if (!prototypeId.ok) return c.notFound();
-    const viewed = await deps.viewPrototype.execute({
-      actor: set.actor,
-      prototypeId: prototypeId.value,
-    });
-    // The address names the space too: none but the one that holds it.
-    if (!viewed.ok || viewed.value.space.slug !== slug) return c.notFound();
-    return c.html(
-      <PrototypePage
-        frame={set}
-        {...viewed.value}
-        site={siteOf(prototypeId.value)}
-      />,
+    return prototypePage(c, set, set.actor, slug, id);
+  });
+
+  app.post(PROTOTYPE_ACCESS, async (c) => {
+    const set = await frame(c);
+    const { slug, id } = c.req.param();
+    const space = parseSpaceSlug(slug);
+    const target = prototypeTarget(id);
+    if (!space.ok || target === undefined) return c.notFound();
+    const page = prototypePath(space.value, target.prototypeId);
+    if (set.actor === undefined) return c.redirect(signInFor(page), 303);
+    const { actor } = set;
+    // Not even the form is read for anyone but the owner, so that what
+    // they send tells them nothing of what exists.
+    if ((await owned(actor, slug, id)) === undefined) return c.notFound();
+    return letIn(c, actor, space.value, target, page, (refused) =>
+      prototypePage(c, set, actor, slug, id, refused),
     );
+  });
+
+  app.post(PROTOTYPE_ACCESS_REMOVAL, async (c) => {
+    const set = await frame(c);
+    const { slug, id } = c.req.param();
+    const space = parseSpaceSlug(slug);
+    const target = prototypeTarget(id);
+    if (!space.ok || target === undefined) return c.notFound();
+    const page = prototypePath(space.value, target.prototypeId);
+    if (set.actor === undefined) return c.redirect(signInFor(page), 303);
+    // As for the form that shares it.
+    if ((await owned(set.actor, slug, id)) === undefined) return c.notFound();
+    return takeBack(c, set.actor, space.value, target, page);
   });
 
   app.get(PROTOTYPE_DELETION, async (c) => {
@@ -483,29 +591,13 @@ export function pages(deps: {
     if (!slug.ok) return c.notFound();
     const page = spaceAccessPath(slug.value);
     if (set.actor === undefined) return c.redirect(signInFor(page), 303);
-    const input = AccessInput.safeParse(await c.req.parseBody());
-    if (!input.success) return c.body(null, 400);
-    const sent = input.data.email;
-    const email = parseEmail(sent);
-    if (!email.ok) {
-      return access(c, set, set.actor, slug.value, { sent, why: email.error });
-    }
-    // Letting the owner in changes nothing, and would be told as done.
-    if (email.value === set.actor) {
-      return access(c, set, set.actor, slug.value, {
-        sent,
-        why: "own-address",
-      });
-    }
-    const granted = await deps.grantAccess.execute({
-      actor: set.actor,
-      space: slug.value,
-      email: email.value,
-      target: WHOLE_SPACE,
-    });
-    if (granted.ok) return c.redirect(page, 303);
-    if (granted.error === "space-not-found") return c.notFound();
-    return access(c, set, set.actor, slug.value, { sent, why: granted.error });
+    const { actor } = set;
+    // Not even the form is read for anyone but the owner, so that what
+    // they send tells them nothing of what exists.
+    if (!(await ownsSpace(actor, slug.value))) return c.notFound();
+    return letIn(c, actor, slug.value, WHOLE_SPACE, page, (refused) =>
+      access(c, set, actor, slug.value, refused),
+    );
   });
 
   app.post(SPACE_ACCESS_REMOVAL, async (c) => {
@@ -514,21 +606,9 @@ export function pages(deps: {
     if (!slug.ok) return c.notFound();
     const page = spaceAccessPath(slug.value);
     if (set.actor === undefined) return c.redirect(signInFor(page), 303);
-    const input = RemovalInput.safeParse(await c.req.parseBody());
-    if (!input.success) return c.body(null, 400);
-    const email = parseEmail(input.data.email);
-    // The whole space when the form names no prototype.
-    const { prototype } = input.data;
-    const target =
-      prototype === undefined ? WHOLE_SPACE : prototypeTarget(prototype);
-    if (!email.ok || target === undefined) return c.body(null, 400);
-    const revoked = await deps.revokeAccess.execute({
-      actor: set.actor,
-      space: slug.value,
-      email: email.value,
-      target,
-    });
-    return revoked.ok ? c.redirect(page, 303) : c.notFound();
+    // As for the form that lets someone in.
+    if (!(await ownsSpace(set.actor, slug.value))) return c.notFound();
+    return takeBack(c, set.actor, slug.value, WHOLE_SPACE, page);
   });
 
   app.get(SPACE_SETTINGS, async (c) => {
