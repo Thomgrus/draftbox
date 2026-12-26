@@ -1,0 +1,189 @@
+---
+name: check-authorization-model
+description: Check a change against the TLA+ model of what an agent may do for someone through /mcp and how it gets its tokens (grants, codes, refresh tokens, revocation, the rights of the person at each call). Use when a change touches the configuration of the authorization server, the consent or the check of the session before it, the token checks on /mcp, revoking a grant, refresh tokens, scopes, the step-up for deleting, the page of connected agents, or what removes stored grants and tokens.
+---
+
+# Check the model of what an agent may do through /mcp
+
+`model/Authorization.tla` follows one person, who owns one space, through
+every order of these steps: sign in, sign out, lose their rights, approve a
+request, revoke a grant, exchange a code, present a refresh token, use it
+up. Two parties run software of their own: the agent the person means to
+connect, and a rogue. The rogue has a client of its own, starts requests
+under the name of either client, takes a code or a refresh token of the
+agent once, and hands the agent a code of its own. A grant is what one
+approval gives one client. A call to `/mcp` is no step, since it changes
+nothing: the model says in which states one would be answered. TLC checks
+it with `mise run model`, which is part of `mise run check`.
+
+Nothing of this is built yet. The model is the design the code is to
+follow, and four of its rules are proposals that nobody has decided on:
+they are marked below.
+
+## What is checked
+
+- **Approved.** A grant goes to a party the person approved a request of.
+  Broken, software on the machine of the person gets tokens under the
+  name of their agent and nobody is asked.
+- **MadeSignedIn.** No grant is made on a browser the person has no session
+  in. Broken, whoever uses that browser next connects an agent to their
+  account.
+- **DeleteSteppedUp.** A grant gives deleting only through the consent that
+  is about deleting. Broken, the consent that gives reading and publishing
+  gives deleting too.
+- **CodeUsedOnce, CodeToStarter.** A code is exchanged once, by the party
+  that began the request it answers. Broken, whoever reads a code on its
+  way gets the tokens, or an agent ends up working with a grant that
+  someone else began.
+- **RevokedAnswersNothing.** A grant the person revoked answers nothing,
+  from the step that revokes it. Broken, an agent they removed goes on.
+- **TakenAnswersNothing.** Once two parties have presented the same refresh
+  token of a grant, it answers none but the party it was given to. Broken,
+  whoever took a refresh token keeps the grant.
+- **ForMcpOnly, TokenOnly.** `/mcp` answers a token the person approved for
+  it and nothing else: no token made for another resource, no cookie.
+  Broken, a page open in the browser of the person calls `/mcp` as them.
+- **WithinRights.** An agent does nothing the person may not do when the
+  call comes. Broken, an agent still reads a space after its share was
+  taken back.
+- **NeverShares.** No token gives access to someone else, on any route.
+
+These rules of the design make them hold, and `model/check.ts` checks that
+the model breaks without each.
+
+- `Pkce`: a code is exchanged only with the verifier of its request.
+  Without it (`NoPkce.cfg`), the rogue reads the code on its way and
+  exchanges it.
+- `CodeOnce`: a code that was exchanged is refused and ends its grant.
+  Without it (`CodeReusable.cfg`), the same code gives tokens twice.
+- `Refresh = "detect"`: a refresh token is replaced when used, and the old
+  one coming back ends the grant. Kept as it is (`RefreshKept.cfg`), the
+  rogue takes it and both go on. Replaced with the old one only refused
+  (`ReuseUndetected.cfg`), the rogue uses it first, the agent is refused,
+  and the rogue goes on.
+- `ConsumeOnce`, a proposal: using a refresh token up is one write that
+  fails when another request used it first, and that failure ends the
+  grant. Without it (`ConsumeRaced.cfg`), the agent and the rogue send the
+  same refresh token at once, both are found good before either is used
+  up, and both get tokens.
+- `KeepUsed`, a proposal: a refresh token that was used stays known for as
+  long as its grant lives. Without it (`UsedForgotten.cfg`), the rogue uses
+  a refresh token, the database forgets it, and the agent sending it is
+  told it does not exist: nothing ends the grant.
+- `CheckAudience`: `/mcp` answers only a token made for it. Without it
+  (`AudienceUnchecked.cfg`), a token the person gave the client of the
+  rogue for something else is answered.
+- `RightsAtCall`: `/mcp` reads what the person may do when the call comes.
+  With what they could do at the approval (`RightsAtGrant.cfg`), they lose
+  the space and the agent still gets in.
+- `CheckSession`: an approval needs the session of the application at that
+  moment. With the session the authorization server keeps for itself
+  (`ProviderSessionTrusted.cfg`), a grant is made after the person signed
+  out.
+- `AskEachTime`, a proposal: each request is put to the person. With a
+  request answered from an earlier grant for the same client
+  (`ConsentRemembered.cfg`), the rogue names the client of the agent, has
+  the answer sent to a port of the same machine, and gets a grant with no
+  one asked.
+- `Revokes = "all"`: revoking removes the grant and, with it, its code and
+  tokens, which cannot be stored without it. Removing the grant alone
+  (`GrantRowOnly.cfg`) leaves an access token that is answered. Removing
+  the access tokens alone (`AccessTokensOnly.cfg`) leaves a code or a
+  refresh token that gives a new one.
+- `StepUp`, a proposal: deleting is given by a consent of its own. Without it
+  (`DeleteWithoutStepUp.cfg`), the usual consent gives it.
+- `McpBearerOnly`: `/mcp` does not look at the cookie of a session. Looking
+  at it (`CookieOnMcp.cfg`), it answers any page the browser has open.
+- `ApiCookieOnly`: the routes of the browser do not look at a token.
+  Looking at it (`TokenOnBrowserRoutes.cfg`), an agent shares a space.
+
+`SessionEnds = "nothing"` is a proposal too, and no rule: the end of a
+session leaves the grants of the person as they are.
+`AgentWorksSignedOut.cfg` is expected to break `IdleSignedOut`, and its
+trace is an agent that still works once the session is over. With `SessionEnds = "grants"`
+(`SignOutEndsGrants.cfg`), `IdleSignedOut` holds: no agent works past a
+session, which lasts a day at most without the person coming back.
+
+## Does a change touch it
+
+It does when it changes what a step of the model stands for. No step is
+built: each line says where it is to live and what of `oidc-provider`
+carries it. Whoever builds one puts its files in the place of "not built
+yet".
+
+| Step | Code | `oidc-provider` |
+| --- | --- | --- |
+| SignIn, SignOut | `src/application/open-session.ts`, `close-session.ts`, `resolve-session.ts`, which exist. The link to the authorization server is not built yet | none: the session of the application is not the one of the provider (`cookies`, `ttl.Session`), which the design never trusts |
+| Lose | `src/application/revoke-access.ts`, `delete-space.ts`, `can-create-space.ts`, which exist | none |
+| Request | not built yet: the configuration of the provider, in an adapter of its own | `features.clientIdMetadataDocument` (`ack: "draft-03"`, `allowFetch`, `allowClient`), `features.resourceIndicators.getResourceServerInfo` with `/mcp` as the one resource, `pkce` |
+| Approve | not built yet: the consent page and the check before it | `interactions.policy`: a `Check` added to the `login` prompt that reads the session of the application, and the `consent` prompt. `loadExistingGrant` returning the grant of `ctx.oidc.result.consent` and no other, for `AskEachTime`. The page saves the `Grant` and shows the host of the client and the host the answer goes to |
+| Approve with the gesture for deleting | not built yet: the step-up consent | a scope of its own in `getResourceServerInfo`, left out of the grant unless that consent gave it |
+| Exchange | not built yet: the storage of the provider in `src/adapters/postgres` | the `authorization_code` grant, which checks the verifier, then `consumed`, and revokes on a second use. Adapter: `find`, `consume`, `upsert` |
+| PresentRefresh | the same storage, not built yet | the `refresh_token` grant with `rotateRefreshToken: true` and `issueRefreshToken`: a consumed token revokes the grant |
+| FinishRefresh | the same storage, not built yet | Adapter `consume`, written here so that it fails when the row is already consumed, and `upsert` |
+| Forget | not built yet: what removes rows past their time | `ttl.RefreshToken` no shorter than what is left of `ttl.Grant`, and nothing removed before its time |
+| Revoke | not built yet: the page of connected agents and its use case | Adapter `destroy` of the grant, with every row of a code or a token tied to the row of its grant in the database. `revokeGrantPolicy` |
+| Answers | not built yet: the check of the token on `/mcp`, then the use cases the browser routes already call with the person | the row of the access token: its audience, its scope |
+| Leak, Plant | none: what the rogue does | none |
+
+Each step of the model is one indivisible step. A change that splits one,
+for instance a revocation that removes the tokens and the grant in two
+transactions, or that joins two, for instance a refresh token read and used
+up in one statement, is a change to the model first.
+
+Last confirmed against the design alone, with no code to read, on top of
+commit `f427a7d`. Move this forward only after reading the steps above
+against the code at the new commit.
+
+## Run it
+
+```
+mise run model
+```
+
+It passes when TLC says the design holds and each broken design breaks its
+invariant. Read every result with the pstack `/statechart` skill: it tells a
+violation as its shortest path in plain words, and draws the states when the
+check passes.
+
+## A failure: bug or modeling error
+
+- `Authorization` or `TwoGrants` reports a violation: replay the steps TLC
+  lists in the code. If the code can do them in that order, it is a bug in
+  the design or the code: report it, and do not weaken the invariant or the
+  model to pass. If the code cannot, a step of the model is wider than the
+  code: narrow the step and say which code makes it so.
+- A broken design stops breaking: the model no longer needs that rule, or
+  the invariant lost its teeth. Find which before changing `model/check.ts`.
+- `AgentWorksSignedOut` stops breaking: agents no longer work once a session
+  is over. If that is meant, it is the other choice: set `SessionEnds` and
+  say so here.
+
+## An intended change
+
+Change `model/Authorization.tla` first, run the check, then change the
+code. A new rule of the design gets a constant, a configuration without
+it, and its line in `model/check.ts`.
+
+## What it does not cover
+
+One person and one space. `Authorization.cfg` has one grant, three refresh
+tokens one after the other, and the rogue taking one thing. `TwoGrants.cfg`
+has two grants, one refresh token each, and nothing taken. Reading and
+publishing are one scope. Rights are lost all at once and never come back.
+
+The model has no clock. Nothing expires in it: a code, an access token, a
+grant. A rogue that uses a refresh token before the agent keeps the grant
+until the agent next sends its own, and the lifetime of a grant is the
+only bound on that. An access token taken from the agent is not followed
+either: its lifetime bounds it.
+
+It says nothing of HTTP: the address a code is sent to, which the provider
+compares with the document of the client, the `state` and `iss` an agent
+checks, the fetch of that document, the limits on how often an endpoint is
+asked. Whoever approves is taken to be the person as long as they have a
+session: a consent sent from another site, or approved by mistake, is not
+in it. Exchanging a code is one step, where the provider reads it and
+then uses it up: one party sending its own code twice at once is not
+followed. Nothing ties the TypeScript to the model but this skill and
+review.
