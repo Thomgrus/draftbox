@@ -1,11 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { parseEnv } from "node:util";
 import { expect, test } from "vitest";
-import {
-  parseDrain,
-  parseListenSettings,
-} from "../../src/adapters/node/settings.ts";
-import { parseConfig } from "../../src/composition/config.ts";
+import { parseListenSettings } from "../../src/adapters/node/settings.ts";
+import { parseConfig, parseDrain } from "../../src/composition/config.ts";
 
 // What the application makes of an environment when it starts.
 function read(env: Record<string, string | undefined>) {

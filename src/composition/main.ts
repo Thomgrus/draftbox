@@ -1,6 +1,6 @@
-import { parseDrain, parseListenSettings } from "../adapters/node/settings.ts";
+import { parseListenSettings } from "../adapters/node/settings.ts";
 import { run } from "./assembly.ts";
-import { parseConfig } from "./config.ts";
+import { parseConfig, parseDrain } from "./config.ts";
 
 // How long a request under way has to finish once the process takes no
 // more, in milliseconds.

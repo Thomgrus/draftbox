@@ -152,7 +152,7 @@ describe("main", () => {
     });
   });
 
-  test("does not start with a time to stop that is none, and tells why", async () => {
+  test("does not start with a drain that is no number of seconds, and tells why", async () => {
     const { said, ended } = await run({ DRAFTBOX_DRAIN_SECONDS: "5s" });
 
     expect(await ended).toEqual({ code: 1, signal: null });
