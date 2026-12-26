@@ -10,10 +10,12 @@ _.file = { path = ".env", redact = true }
 "github:tlaplus/tlaplus" = { version = "1.8.0", asset_pattern = "tla2tools.jar" }
 "github:versity/versitygw" = "1.12.0"
 gitleaks = "8.30.1"
+grype = "0.124.0"
+hadolint = "2.17.0"
 hk = "2.17.0"
 java = "temurin-25.0.5.1+2.0.LTS"
 mkcert = "1.4.4"
-node = "26.15.0"
+node = "26.15.1"
 pnpm = "12.29.0"
 
 [tasks.install]
@@ -21,7 +23,7 @@ description = "Install the locked package dependencies."
 run = "pnpm install --frozen-lockfile"
 
 [tasks.lint]
-description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, check comment width, check that every page is in the feature map of verify-draftbox, and check that the schema has its migrations."
+description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, check comment width, check that every page is in the feature map of verify-draftbox, check that the schema has its migrations, lint the Dockerfile with hadolint and check that the image builds with the Node and pnpm of mise.toml."
 depends = ["install"]
 run = [
   "pnpm exec biome check",
@@ -33,6 +35,8 @@ run = [
   # already known to git.
   "pnpm exec drizzle-kit generate",
   'test -z "$(git ls-files --others --exclude-standard db/drizzle)"',
+  "hadolint Dockerfile",
+  "node lint/image-toolchain.ts",
 ]
 
 [tasks.typecheck]
@@ -46,20 +50,7 @@ run = [
 [tasks.build]
 description = "Compile the application with tsc into dist, with the files its pages load, among them the modules of src/browser and what they import, compiled for a browser: what an installation runs. Node runs the sources of the tests as they are, but not the pages, which are written in JSX."
 depends = ["install"]
-# Compiled in a directory of its own, then put in place, so that a task
-# that runs dist while another builds finds it missing for an instant, not
-# half written for seconds. Two builds that end at the same instant can
-# still cross: run one task that builds at a time.
-run = '''
-next="$(mktemp -d dist.XXXXXX)"
-trap 'rm -rf "$next"' EXIT
-pnpm exec tsc --project tsconfig.build.json --outDir "$next"
-cp -R src/adapters/http/ui/assets "$next/adapters/http/ui/assets"
-pnpm exec tsc --project tsconfig.browser.json \
-  --outDir "$next/adapters/http/ui/assets"
-rm -rf dist
-mv "$next" dist
-'''
+file = "build.sh"
 
 [tasks.test]
 description = "Run the tests with Vitest: those in memory, and those of the adapters and of the whole application on a Postgres and a storage started for the run. Some start the application as an installation does, from dist."
@@ -67,9 +58,9 @@ depends = ["build"]
 run = "pnpm exec vitest run"
 
 [tasks.migrate]
-description = "Apply the pending migrations of db/drizzle to the database that DATABASE_URL names."
-depends = ["install"]
-run = "pnpm exec drizzle-kit migrate"
+description = "Apply the pending migrations of db/drizzle to the database that DATABASE_URL names. An installation runs the same command before a version of the application that needs them: the application never does it by itself."
+depends = ["build"]
+run = "node dist/composition/migrate.js"
 
 [tasks.start]
 description = "Start the application on the database, the storage and the identity provider that the environment names, as .env.example tells, with its telemetry sent where OTEL_EXPORTER_OTLP_ENDPOINT says, if it does."
@@ -85,6 +76,19 @@ run = "node --import ./dist/composition/telemetry.js dist/composition/sweep.js"
 description = "Have the bucket that the environment names, as .env.example tells, let the pages at DRAFTBOX_ORIGIN, and no other origin, send the files of a version from a browser: PUT alone, with the three headers of an upload target, content-type, if-none-match and x-amz-checksum-sha256, remembered for an hour. It replaces the rules of the bucket for other origins. Once per bucket, and again when the origin changes: an installation runs the same command. mise run dev does it by itself for its own storage."
 depends = ["build"]
 run = "node dist/composition/allow-uploads.js"
+
+[tasks.image]
+description = "Build the image of the application with Docker, as draftbox:local, for the platform of this machine, dated by the last commit. It runs the application, and with another command the migrations, the sweep or the rule of the storage, as mise run image:smoke shows. GitHub publishes the same image for amd64 and arm64."
+run = 'SOURCE_DATE_EPOCH="$(git log -1 --pretty=%ct)" docker build --tag draftbox:local .'
+
+[tasks."image:smoke"]
+description = "Run each command of the image that mise run image built, with Docker, on a Postgres, a storage and an identity provider started for the run, as an installation runs it: as the user of the image, on a file system that it cannot write, with no capability. The application answers and stops when told; the migrations, the sweep and the rule of the storage end with a status that tells whether they failed."
+depends = ["install"]
+run = "pnpm exec vitest run --config vitest.image.config.ts"
+
+[tasks."image:scan"]
+description = "Look for known vulnerabilities in what the image that mise run image built holds, with Grype. Fails on one of high or critical severity that a newer version fixes: the others are listed."
+run = "grype docker:draftbox:local --fail-on high --only-fixed"
 
 [tasks.dev]
 description = "Run the whole application on this machine at https://draftbox.localhost:8443, with a Postgres, a storage and an identity provider of its own, where anyone signs in as the address they type and owner@example.com may create spaces. Data is kept in .dev between runs. First has mkcert add an authority of its own to what this machine and its browsers trust, so that they take its certificate: it asks for the rights it needs, and does nothing when the authority is there already."
