@@ -42,6 +42,14 @@ export default {
       to: { path: "node_modules/pg/" },
     },
     {
+      name: "only-the-postgres-adapter-imports-drizzle",
+      comment:
+        "Only src/adapters/postgres may import drizzle-orm. Fix the root cause: declare what you need to store or read as a port in src/application/ports and implement it in src/adapters/postgres, whose repositories fail with errors that hold none of the values of a query, which a Drizzle error spells in its message.",
+      severity: "error",
+      from: { pathNot: "^src/adapters/postgres/" },
+      to: { path: "node_modules/drizzle-orm/" },
+    },
+    {
       name: "only-the-http-adapter-imports-hono",
       comment:
         "Only src/adapters/http may import hono. Fix the root cause: the HTTP adapter is where a request is routed, and a use case knows nothing of requests.",

@@ -1,15 +1,25 @@
 import { once } from "node:events";
 import { createServer } from "node:net";
+import { inspect } from "node:util";
 import { Client } from "pg";
 import { describe, expect, inject, onTestFinished, test, vi } from "vitest";
+import {
+  PostgresRefusal,
+  QueryFailure,
+} from "../../../src/adapters/postgres/failure.ts";
 import { parseDatabaseUrl } from "../../../src/adapters/postgres/settings.ts";
 import { openPostgres } from "../../../src/adapters/postgres/store.ts";
-import { landing } from "../../contracts/store.ts";
+import { parsePassId } from "../../../src/domain/pass.ts";
+import { atHero, hero, landing, visit } from "../../contracts/store.ts";
 import { freePort } from "../../run-resources.ts";
 import { unwrap } from "../../unwrap.ts";
 
 const PATIENCE = 300;
 const url = unwrap(parseDatabaseUrl(inject("databaseUrl")));
+
+// What was thrown, and everything it holds, as a person could read it.
+const whole = (thrown: unknown) =>
+  inspect(thrown, { depth: Infinity, showHidden: true });
 
 function open(at = url) {
   const reported: unknown[] = [];
@@ -37,6 +47,41 @@ describe("openPostgres", () => {
     await expect(postgres.ask()).rejects.toMatchObject({
       code: "ECONNREFUSED",
     });
+  });
+
+  test("fails to ask a database that is not there with what names the refusal, and not the name", async () => {
+    const there = new URL(url);
+    there.pathname = "/nowhere_to_be_found";
+    const { postgres } = open(unwrap(parseDatabaseUrl(there.href)));
+
+    const error = await postgres.ask().catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(PostgresRefusal);
+    expect(error).toMatchObject({ code: "3D000" });
+    expect(whole(error)).not.toContain("nowhere_to_be_found");
+  });
+
+  test("fails each repository, when the database does not answer, with the query and none of its values", async () => {
+    const nowhere = `postgres://postgres:postgres@127.0.0.1:${await freePort()}/postgres`;
+    const { store } = open(unwrap(parseDatabaseUrl(nowhere))).postgres;
+    const pass = unwrap(parsePassId("d".repeat(64)));
+
+    const failures = await Promise.all(
+      [
+        store.spaces.findBySlugs([landing.slug]),
+        store.access.find(landing.slug),
+        store.prototypes.findById(hero.id),
+        store.versions.latest(hero.id),
+        store.sessions.find(visit),
+        store.prototypeSessions.find(atHero),
+        store.passes.take(pass),
+      ].map((asked) => asked.catch((e: unknown) => e)),
+    );
+
+    expect(failures).toEqual(failures.map(() => expect.any(QueryFailure)));
+    for (const value of [landing.slug, hero.id, visit, atHero, pass]) {
+      expect(whole(failures)).not.toContain(value);
+    }
   });
 
   test("gives up on a database that takes too long to answer", async () => {
@@ -69,7 +114,8 @@ describe("openPostgres", () => {
     );
 
     await vi.waitFor(() => expect(reported).toHaveLength(1));
-    expect(reported).toEqual([expect.any(Error)]);
+    expect(reported).toEqual([expect.any(PostgresRefusal)]);
+    expect(reported).toMatchObject([{ code: "57P01" }]);
     await expect(postgres.ask()).resolves.toBeUndefined();
   });
 

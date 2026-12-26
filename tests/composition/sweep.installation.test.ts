@@ -8,7 +8,7 @@ import { sweepOnce } from "../../src/composition/assembly.ts";
 import { parseSweepConfig } from "../../src/composition/config.ts";
 import { freePort } from "../run-resources.ts";
 import { unwrap } from "../unwrap.ts";
-import { environment, recordsOf } from "./installation.ts";
+import { environment, recordsOf, UNHANDLED } from "./installation.ts";
 
 const pool = new Pool({ connectionString: inject("databaseUrl") });
 const root = new AwsClient({ ...inject("storage"), service: "s3" });
@@ -135,6 +135,23 @@ describe("sweep", () => {
     expect(ended).toMatchObject({ code: 1, signal: null, said: { error: "" } });
     expect(recordsOf(ended.said.out)).toMatchObject([
       { level: "fatal", msg: "draftbox cannot sweep", err: error },
+    ]);
+  });
+
+  test("ends with what is thrown and caught nowhere, written as a record", async () => {
+    const env = await kept();
+    await leftover(env);
+
+    const ended = await run({ ...env, NODE_OPTIONS: `--import=${UNHANDLED}` });
+
+    expect(ended).toMatchObject({ code: 1, signal: null, said: { error: "" } });
+    expect(recordsOf(ended.said.out)).toMatchObject([
+      { msg: "draftbox swept" },
+      {
+        level: "fatal",
+        msg: "draftbox fails",
+        err: { type: "Error", message: "nothing awaits this" },
+      },
     ]);
   });
 

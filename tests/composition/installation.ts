@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { AwsClient } from "aws4fetch";
 import { inject } from "vitest";
 import { BACK, CLIENT } from "../adapters/oidc/provider.ts";
@@ -42,3 +43,9 @@ export function recordsOf(out: string): unknown[] {
     .filter((line) => line !== "")
     .map((line) => JSON.parse(line));
 }
+
+// A module that a process loads first, through NODE_OPTIONS, to reject a
+// promise that nothing awaits.
+export const UNHANDLED = fileURLToPath(
+  new URL("unhandled.ts", import.meta.url),
+);

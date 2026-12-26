@@ -11,6 +11,14 @@ const GRACE = 10_000;
 const level = parseLogLevel(process.env);
 const log = openLogger(level.ok ? level.value : DEFAULT_LOG_LEVEL);
 
+// What is thrown and caught nowhere ends the process, as it would without
+// this, but written as a record and not on standard error. Node raises a
+// rejection that nothing handles as such an exception.
+process.on("uncaughtException", (error) => {
+  log.fatal({ err: error }, "draftbox fails");
+  process.exit(1);
+});
+
 function report(error: unknown): void {
   log.error({ err: error }, "draftbox reports an error");
 }
@@ -39,6 +47,11 @@ const application = await run(config.value, settings.value, {
 // process at once. The same signal sent again ends the process at once,
 // for a stop that takes too long.
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, application.stop);
+  process.once(signal, () => {
+    application.stop().catch((error: unknown) => {
+      log.fatal({ err: error }, "draftbox cannot stop");
+      process.exit(1);
+    });
+  });
 }
 log.info({ origin: config.value.origin }, "draftbox answers");

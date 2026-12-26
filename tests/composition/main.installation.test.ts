@@ -14,7 +14,7 @@ import {
 } from "vitest";
 import { certificate, startProvider } from "../adapters/oidc/provider.ts";
 import { freePort, temporaryDirectory } from "../run-resources.ts";
-import { APP, environment, recordsOf } from "./installation.ts";
+import { APP, environment, recordsOf, UNHANDLED } from "./installation.ts";
 
 let world: Awaited<ReturnType<typeof startProvider>>;
 let directory: string;
@@ -57,16 +57,25 @@ async function run(different: Record<string, string | undefined>) {
     code,
     signal,
   }));
+  // Whether it wrote, in a line written to its end, that it answers.
+  const answered = () =>
+    recordsOf(said.out.slice(0, said.out.lastIndexOf("\n") + 1)).some(
+      (record) =>
+        typeof record === "object" &&
+        record !== null &&
+        "msg" in record &&
+        record.msg === "draftbox answers",
+    );
   // Resolves once it says that it answers; fails if it ends first.
   const answers = () =>
     Promise.race([
       new Promise<void>((resolve) => {
         child.stdout.on("data", () => {
-          if (said.out.includes("\n")) resolve();
+          if (answered()) resolve();
         });
       }),
       ended.then(() => {
-        throw new Error(`ended before it answered: ${said.error}`);
+        throw new Error(`ended before it answered: ${said.out}${said.error}`);
       }),
     ]);
   // The status it answers with to a request for a path of the application.
@@ -109,6 +118,26 @@ describe("main", () => {
     expect(said.error).toBe("");
     expect(recordsOf(said.out)).toMatchObject([
       { level: "info", msg: "draftbox answers", origin: APP },
+    ]);
+  });
+
+  test("ends with what is thrown and caught nowhere, written as a record", async () => {
+    const { child, said, ended, answers } = await run({
+      NODE_OPTIONS: `--import=${UNHANDLED}`,
+    });
+    await answers();
+
+    child.kill("SIGUSR2");
+
+    expect(await ended).toEqual({ code: 1, signal: null });
+    expect(said.error).toBe("");
+    expect(recordsOf(said.out)).toMatchObject([
+      { msg: "draftbox answers" },
+      {
+        level: "fatal",
+        msg: "draftbox fails",
+        err: { type: "Error", message: "nothing awaits this" },
+      },
     ]);
   });
 

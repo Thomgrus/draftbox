@@ -1,12 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { oidcIdentityProvider } from "../../../src/adapters/oidc/identity-provider.ts";
 import { parseOidcSettings } from "../../../src/adapters/oidc/settings.ts";
-import { s3FileStore } from "../../../src/adapters/s3/file-store.ts";
-import { parseS3Settings } from "../../../src/adapters/s3/settings.ts";
 import { parseSignInTransaction } from "../../../src/application/ports/sign-in.ts";
-import { contentOf } from "../../contracts/prototype-file-store.ts";
-import { hero } from "../../contracts/store.ts";
-import { freePort } from "../../run-resources.ts";
 import { unwrap } from "../../unwrap.ts";
 import { BACK, CLIENT, startProvider } from "../oidc/provider.ts";
 import { recorder } from "./records.ts";
@@ -45,34 +40,32 @@ describe("logger", () => {
     expect(records()).toMatchObject([{ err: "missing-database-url" }]);
   });
 
-  test("writes an error with its kind, its message, its stack and its cause, and nothing of how the storage was asked", async () => {
-    const { log, lines, records } = recorder();
-    const settings = {
-      endpoint: `http://127.0.0.1:${await freePort()}`,
-      region: "eu-west-3",
-      bucket: "draftbox-files",
-      accessKeyId: "access-key-id",
-      secretAccessKey: "secret-access-key",
-    };
-    const files = s3FileStore(unwrap(parseS3Settings(settings)), 1000);
-    const content = contentOf(new TextEncoder().encode("<h1>Hero</h1>"));
+  test("writes an error with its kind, its message, its stack, its fields and its cause as one of its own", () => {
+    const { log, records } = recorder();
+    const cause = new RangeError("inner");
 
-    const error = await files.missing(hero.id, [content]).catch((e) => e);
-    log.error({ err: error }, "draftbox reports an error");
+    log.error(
+      {
+        err: Object.assign(new Error("outer", { cause }), { code: "E_OUTER" }),
+      },
+      "draftbox reports an error",
+    );
 
     expect(records()).toMatchObject([
       {
         err: {
-          type: "StorageUnreachableError",
-          message: "",
-          stack: expect.any(String),
-          cause: { type: "TypeError", message: "fetch failed" },
+          type: "Error",
+          message: "outer",
+          stack: expect.stringMatching(/^Error: outer\n +at /),
+          code: "E_OUTER",
+          cause: {
+            type: "RangeError",
+            message: "inner",
+            stack: expect.stringMatching(/^RangeError: inner\n +at /),
+          },
         },
       },
     ]);
-    for (const secret of ["access-key-id", "Signature", content.hash]) {
-      expect(lines.join("")).not.toContain(secret);
-    }
   });
 });
 
