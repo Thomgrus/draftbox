@@ -10,6 +10,22 @@ export default {
       to: { pathNot: "^src/domain/" },
     },
     {
+      name: "browser-imports-only-browser-and-domain",
+      comment:
+        "src/browser runs in a browser, which loads each module from the application by its address: it may import only src/browser and src/domain, no npm package, no Node built-in and nothing of the server. Fix the root cause: a rule both sides hold belongs to src/domain; what only the server can do is asked of it over HTTP.",
+      severity: "error",
+      from: { path: "^src/browser/" },
+      to: { pathNot: "^src/(browser|domain)/" },
+    },
+    {
+      name: "only-the-contract-of-the-browser-is-imported",
+      comment:
+        "Nothing outside src/browser may import it, but for src/browser/contract.ts, which names what the page and its script agree on: the rest runs in a browser alone. Fix the root cause: move what the server needs into src/domain, or name what both agree on in contract.ts.",
+      severity: "error",
+      from: { pathNot: "^src/browser/" },
+      to: { path: "^src/browser/", pathNot: "^src/browser/contract\\.ts$" },
+    },
+    {
       name: "application-imports-only-domain-and-application",
       comment:
         "src/application may import only src/domain and src/application: no adapter, npm package or Node built-in. Fix the root cause: declare what the use case needs as a port in src/application/ports, implement it in src/adapters, and let src/composition pass the implementation in.",

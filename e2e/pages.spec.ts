@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { APP } from "../playwright.config.ts";
 import { prove } from "./identity.ts";
-import { fileOf, publishVersion } from "./publishing.ts";
+import { folderOf, onPrototypePage } from "./publishing.ts";
 
 // Where the pages of the application complained in the console, of a file
 // one could not load or of a rule of its own it broke: nowhere, on a page
@@ -116,9 +116,9 @@ for (const colorScheme of ["light", "dark"] as const) {
         expect(heard.filter((at) => !refused.test(at))).toEqual([]);
       });
 
-      test("the page of a prototype and the page that asks before deleting it can be used by everyone, before and after a version is published", async ({
+      test("the page of a prototype and the page that asks before deleting it can be used by everyone, before and after a version is published from it", async ({
         page,
-      }) => {
+      }, testInfo) => {
         const heard = complaints(page);
         await page.goto("/sign-in");
         await prove(page, "owner@example.com");
@@ -135,13 +135,14 @@ for (const colorScheme of ["light", "dark"] as const) {
         );
         await expectAccessible(page);
 
-        // Only the API publishes: setup.
-        const { pathname } = new URL(page.url());
-        const id = pathname.slice(pathname.lastIndexOf("/") + 1);
-        await publishVersion(page.context(), APP, { id }, [
-          fileOf("index.html", "<!doctype html><h1>Hero</h1>"),
-        ]);
-        await page.reload();
+        await page
+          .getByLabel(/^(Folder of the site|Dossier du site)$/)
+          .setInputFiles(
+            folderOf(testInfo.outputPath("site"), {
+              "index.html": "<!doctype html><h1>Hero</h1>",
+            }),
+          );
+        await page.getByRole("button", { name: /^(Publish|Publier)$/ }).click();
         await expect(page.getByRole("table")).toBeVisible();
         await expectAccessible(page);
 
@@ -184,6 +185,78 @@ for (const colorScheme of ["light", "dark"] as const) {
 
         await expect(page).toHaveURL(`${APP}/`);
         expect(heard).toEqual([]);
+      });
+
+      test("the form that publishes a version can be used by everyone when it tells why a folder is not taken, and while a publication is under way, until it is cancelled", async ({
+        page,
+      }, testInfo) => {
+        const { discard } = await onPrototypePage(page, "Drafts");
+        const folder = page.getByLabel(
+          /^(Folder of the site|Dossier du site)$/,
+        );
+        const publish = page.getByRole("button", {
+          name: /^(Publish|Publier)$/,
+        });
+
+        await folder.setInputFiles(
+          folderOf(testInfo.outputPath("no-entry"), { "page.html": "" }),
+        );
+        await publish.click();
+
+        await expect(page.getByRole("alert")).toHaveText(
+          /^(The folder has no index\.html file at its root\.|Le dossier n’a pas de fichier index\.html à sa racine\.)$/,
+        );
+        await expect(folder).toHaveAttribute("aria-invalid", "true");
+        await expect(publish).toBeFocused();
+        await expectAccessible(page);
+
+        // The storage takes no content until the test lets it, and then
+        // none.
+        const held = Promise.withResolvers<void>();
+        await page.route(
+          /\/draftbox\/[a-z0-9]{12}\/[0-9a-f]{64}\?/,
+          async (route) => {
+            await held.promise;
+            await route.abort();
+          },
+        );
+        await folder.setInputFiles(
+          folderOf(testInfo.outputPath("site"), {
+            "index.html": "<!doctype html><h1>Hero</h1>",
+          }),
+        );
+        await publish.click();
+
+        const cancel = page.getByRole("button", {
+          name: /^(Cancel|Annuler)$/,
+        });
+        await expect(cancel).toBeFocused();
+        await expect(page.getByRole("status")).toHaveText(
+          /^(Sending the files…|Envoi des fichiers…)$/,
+        );
+        await expect(
+          page.getByRole("progressbar", {
+            name: /^(Progress of the publication|Avancement de la publication)$/,
+          }),
+        ).toBeVisible();
+        await expect(folder).toBeDisabled();
+        await expect(publish).toBeHidden();
+        await expect(page.getByRole("alert")).toHaveText("");
+        await expectAccessible(page);
+
+        await cancel.click();
+        held.resolve();
+
+        await expect(page.getByRole("alert")).toHaveText(
+          /^(Publication cancelled: no version was published\.|Publication annulée : aucune version n’a été publiée\.)$/,
+        );
+        await expect(publish).toBeFocused();
+        await expect(folder).toBeEnabled();
+        await page.reload();
+        await expect(page.getByRole("table")).toHaveCount(0);
+        await expect(folder).toBeVisible();
+
+        await discard();
       });
 
       test("the sharing of a prototype alone can be used by everyone, also when it tells of an address it did not take", async ({

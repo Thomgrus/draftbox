@@ -112,8 +112,7 @@ type ConfigError =
   | S3SettingsError
   | OidcSettingsError;
 
-type KeptEnv = {
-  readonly DATABASE_URL?: string | undefined;
+type StorageEnv = {
   readonly DRAFTBOX_STORAGE_ENDPOINT?: string | undefined;
   readonly DRAFTBOX_STORAGE_REGION?: string | undefined;
   readonly DRAFTBOX_STORAGE_BUCKET?: string | undefined;
@@ -121,18 +120,37 @@ type KeptEnv = {
   readonly DRAFTBOX_STORAGE_SECRET_ACCESS_KEY?: string | undefined;
 };
 
-export function parseSweepConfig(
-  env: KeptEnv,
-): Result<SweepConfig, DatabaseUrlError | S3SettingsError> {
-  const database = parseDatabaseUrl(env.DATABASE_URL);
-  if (!database.ok) return database;
-  const storage = parseS3Settings({
+type KeptEnv = StorageEnv & {
+  readonly DATABASE_URL?: string | undefined;
+};
+
+type OriginEnv = { readonly DRAFTBOX_ORIGIN?: string | undefined };
+
+function parseStorage(env: StorageEnv): Result<S3Settings, S3SettingsError> {
+  return parseS3Settings({
     endpoint: env.DRAFTBOX_STORAGE_ENDPOINT,
     region: env.DRAFTBOX_STORAGE_REGION,
     bucket: env.DRAFTBOX_STORAGE_BUCKET,
     accessKeyId: env.DRAFTBOX_STORAGE_ACCESS_KEY_ID,
     secretAccessKey: env.DRAFTBOX_STORAGE_SECRET_ACCESS_KEY,
   });
+}
+
+function parseOrigin(
+  env: OriginEnv,
+): Result<Origin, "missing-origin" | "invalid-origin"> {
+  const { DRAFTBOX_ORIGIN: origin } = env;
+  if (origin === undefined) return { ok: false, error: "missing-origin" };
+  if (!isOrigin(origin)) return { ok: false, error: "invalid-origin" };
+  return { ok: true, value: origin };
+}
+
+export function parseSweepConfig(
+  env: KeptEnv,
+): Result<SweepConfig, DatabaseUrlError | S3SettingsError> {
+  const database = parseDatabaseUrl(env.DATABASE_URL);
+  if (!database.ok) return database;
+  const storage = parseStorage(env);
   if (!storage.ok) return storage;
   return {
     ok: true,
@@ -140,24 +158,36 @@ export function parseSweepConfig(
   };
 }
 
+// What letting the pages send files to the storage needs of what an
+// installation decides: where the pages are, and where the files go.
+export function parseUploadsConfig(
+  env: StorageEnv & OriginEnv,
+): Result<
+  { readonly origin: Origin; readonly storage: S3Settings },
+  "missing-origin" | "invalid-origin" | S3SettingsError
+> {
+  const origin = parseOrigin(env);
+  if (!origin.ok) return origin;
+  const storage = parseStorage(env);
+  if (!storage.ok) return storage;
+  return { ok: true, value: { origin: origin.value, storage: storage.value } };
+}
+
 // DRAFTBOX_CREATORS lists e-mail addresses, separated by commas.
 export function parseConfig(
-  env: KeptEnv & {
-    readonly DRAFTBOX_ORIGIN?: string | undefined;
-    readonly DRAFTBOX_PROTOTYPES_DOMAIN?: string | undefined;
-    readonly DRAFTBOX_CREATORS?: string | undefined;
-    readonly DRAFTBOX_OIDC_ISSUER?: string | undefined;
-    readonly DRAFTBOX_OIDC_CLIENT_ID?: string | undefined;
-    readonly DRAFTBOX_OIDC_CLIENT_SECRET?: string | undefined;
-  },
+  env: KeptEnv &
+    OriginEnv & {
+      readonly DRAFTBOX_PROTOTYPES_DOMAIN?: string | undefined;
+      readonly DRAFTBOX_CREATORS?: string | undefined;
+      readonly DRAFTBOX_OIDC_ISSUER?: string | undefined;
+      readonly DRAFTBOX_OIDC_CLIENT_ID?: string | undefined;
+      readonly DRAFTBOX_OIDC_CLIENT_SECRET?: string | undefined;
+    },
 ): Result<Config, ConfigError> {
-  const {
-    DRAFTBOX_ORIGIN: origin,
-    DRAFTBOX_PROTOTYPES_DOMAIN: domain,
-    DRAFTBOX_CREATORS: list,
-  } = env;
-  if (origin === undefined) return { ok: false, error: "missing-origin" };
-  if (!isOrigin(origin)) return { ok: false, error: "invalid-origin" };
+  const { DRAFTBOX_PROTOTYPES_DOMAIN: domain, DRAFTBOX_CREATORS: list } = env;
+  const parsed = parseOrigin(env);
+  if (!parsed.ok) return parsed;
+  const origin = parsed.value;
   if (domain === undefined) {
     return { ok: false, error: "missing-prototypes-domain" };
   }

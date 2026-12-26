@@ -8,6 +8,7 @@ import type {
   RevokeAccess,
 } from "../../application/ports/driving.ts";
 import type { Upload } from "../../application/ports/upload.ts";
+import type { ReadCodes } from "../../browser/contract.ts";
 import type { AccessTarget } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
@@ -20,7 +21,12 @@ import { type Routed, telling } from "./routed.ts";
 import { mayChange } from "./same-origin.ts";
 import { applicationHeaders } from "./secure-headers.ts";
 import { signedIn, signOut } from "./session-cookie.ts";
-import { STATUS, type UseCaseError, type UseCases } from "./statuses.ts";
+import {
+  type ErrorOf,
+  STATUS,
+  type UseCaseError,
+  type UseCases,
+} from "./statuses.ts";
 
 // What the adapter refuses by itself, before any use case.
 type RequestError =
@@ -50,8 +56,20 @@ function done() {
   return new Response(null, { status: 204, headers: HEADERS });
 }
 
+// The codes that the script of the page of a prototype reads of the two
+// calls it makes, which are no codes unless each call may answer with
+// each of them.
+type Read<
+  Codes extends {
+    readonly prepare: ErrorOf<UseCases["prepareVersion"]> | RequestError;
+    readonly publish: ErrorOf<UseCases["publishVersion"]> | RequestError;
+  },
+> = Codes[keyof Codes];
+
+type Code = UseCaseError | RequestError | Read<ReadCodes>;
+
 // In the format of RFC 9457, where code is a member of our own.
-function problem(status: number, code: UseCaseError | RequestError) {
+function problem(status: number, code: Code) {
   return answer(status, { status, code }, "application/problem+json");
 }
 

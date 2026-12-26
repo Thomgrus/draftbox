@@ -22,12 +22,13 @@ import { inMemoryStore } from "../../../application/in-memory-store.ts";
 import { publishIn } from "../../../contracts/store.ts";
 import { signIn } from "../../../signed-in.ts";
 import { unwrap } from "../../../unwrap.ts";
-import { PAGE_HEADERS } from "../expected-headers.ts";
+import { PAGE_HEADERS, publishingPageHeaders } from "../expected-headers.ts";
 
 const ORIGIN = "https://draftbox.example";
 const owner = "owner@example.com";
 // Signs in like anyone, and may not create spaces.
 const outsider = "outsider@example.com";
+const UPLOADS = "https://storage.example/files/bucket/";
 const STYLES = new TextEncoder().encode("body { margin: 0; }");
 const ICON = new TextEncoder().encode("<svg/>");
 const ASSETS = new Map([
@@ -88,6 +89,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     renameSpace: renameSpace(store),
     prototypesDomain: "prototypes.example",
     origin: ORIGIN,
+    uploads: UPLOADS,
     assets: ASSETS,
     report: (error) => reported.push(error),
     ...overrides,
@@ -716,6 +718,17 @@ const SHARE = {
   fr: `<section><h2>Donner accès à ce seul prototype</h2><p class="hint" id="email-hint">draftbox n’envoie aucun e-mail : une fois l’accès donné, envoyez vous-même l’adresse du prototype à la personne.</p><form class="field" method="post" action="${PROTOTYPE}/access"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" aria-describedby="email-hint"/><button class="button main" type="submit">Donner l’accès</button></form></section>`,
 };
 
+// The section that publishes a version of the prototype at PROTOTYPE, with
+// the files of the pages at version: what it says until its script runs,
+// the form the script turns on, with everything the script may say, and
+// the script.
+const PUBLISH = {
+  en: (version: string) =>
+    `<section id="publish"><h2>Publish a version</h2><p class="needs-script">Publishing from this page takes a browser that runs its script and lets you choose a folder.</p><form class="publish" hidden="" data-versions="/api/prototypes/proto1xxxxxx/versions" data-page="/spaces/space1xxxxxx/prototypes/proto1xxxxxx" data-reading="Reading the files…" data-waiting="The application is removing files that this version needs. Waiting to ask it again…" data-sending="Sending the files…" data-publishing="Publishing the version…" data-published="The version is published." data-cancelled="Publication cancelled: no version was published." data-unreadable="A file of the folder changed since you chose it, or cannot be read. Choose the folder again." data-unsent="The storage did not take the files, and the version is not published. Try again; if it fails again, whoever runs this application has to look at its storage." data-unknown="The application did not say whether the version is published: it may be, or not. The list of the versions tells." data-removing="The application is still removing files that this version needs, and the version is not published. Try again in a few minutes." data-failed="The application did not answer as expected, and the version is not published. Check your connection and try again." data-no-folder="This browser gave the files without their folder. Publish from a browser that lets you choose a folder." data-too-many-files="The folder holds more than 200 files, the most a version may." data-file-too-large="A file of the folder is larger than 4.19 MB, the most one may be." data-version-too-large="The files of the folder take more than 20.9 MB together, the most a version may." data-invalid-prototype-file-path="A file of the folder has a name that an address cannot hold: a question mark, a hash sign, a percent sign, a backslash or a control character in it, or a path of more than 512 characters." data-duplicate-file-path="Two files of the folder have the same path once their names are spelled the same way." data-missing-entry-page="The folder has no index.html file at its root." data-prototype-not-found="This prototype is no longer here to publish to. Reload the page." data-unauthenticated="Your session has ended. Reload the page to sign in, then publish again."><label for="site-folder">Folder of the site</label><p class="hint" id="site-folder-hint">Choose the folder of the site, with its index.html file at the root. Everything in it is published, but for the files and folders whose name starts with a dot. At most 200 files, of 4.19 MB each and 20.9 MB together.</p><input id="site-folder" type="file" webkitdirectory="" multiple="" required="" aria-describedby="site-folder-hint publish-problem"/><button class="button main" type="submit">Publish</button><button type="button" hidden="">Cancel</button><progress hidden="" aria-label="Progress of the publication"></progress><p role="status"></p><p role="alert" id="publish-problem"></p></form><script type="module" src="/assets/${version}/browser/main.js"></script></section>`,
+  fr: (version: string) =>
+    `<section id="publish"><h2>Publier une version</h2><p class="needs-script">Publier depuis cette page demande un navigateur qui exécute son script et permet de choisir un dossier.</p><form class="publish" hidden="" data-versions="/api/prototypes/proto1xxxxxx/versions" data-page="/spaces/space1xxxxxx/prototypes/proto1xxxxxx" data-reading="Lecture des fichiers…" data-waiting="L’application supprime des fichiers dont cette version a besoin. En attente avant de lui redemander…" data-sending="Envoi des fichiers…" data-publishing="Publication de la version…" data-published="La version est publiée." data-cancelled="Publication annulée : aucune version n’a été publiée." data-unreadable="Un fichier du dossier a changé depuis que vous l’avez choisi, ou ne peut pas être lu. Choisissez de nouveau le dossier." data-unsent="Le stockage n’a pas accepté les fichiers, et la version n’est pas publiée. Réessayez ; si cela échoue encore, c’est à la personne qui administre cette application de vérifier son stockage." data-unknown="L’application n’a pas dit si la version est publiée : elle l’est peut-être. La liste des versions le dit." data-removing="L’application est encore en train de supprimer des fichiers dont cette version a besoin, et la version n’est pas publiée. Réessayez dans quelques minutes." data-failed="L’application n’a pas répondu comme attendu, et la version n’est pas publiée. Vérifiez votre connexion et réessayez." data-no-folder="Ce navigateur a transmis les fichiers sans leur dossier. Publiez depuis un navigateur qui permet de choisir un dossier." data-too-many-files="Le dossier contient plus de 200 fichiers, le maximum pour une version." data-file-too-large="Un fichier du dossier dépasse 4,19\u202fMo, le maximum pour un fichier." data-version-too-large="Les fichiers du dossier dépassent 20,9\u202fMo au total, le maximum pour une version." data-invalid-prototype-file-path="Un fichier du dossier a un nom qu’une adresse ne peut pas porter : un point d’interrogation, un croisillon, un signe pour cent, une barre oblique inverse ou un caractère de contrôle, ou un chemin de plus de 512 caractères." data-duplicate-file-path="Deux fichiers du dossier ont le même chemin une fois leurs noms écrits de la même façon." data-missing-entry-page="Le dossier n’a pas de fichier index.html à sa racine." data-prototype-not-found="Ce prototype n’est plus là pour y publier. Rechargez la page." data-unauthenticated="Votre session a pris fin. Rechargez la page pour vous connecter, puis publiez de nouveau."><label for="site-folder">Dossier du site</label><p class="hint" id="site-folder-hint">Choisissez le dossier du site, avec son fichier index.html à la racine. Tout son contenu est publié, sauf les fichiers et dossiers dont le nom commence par un point. Au plus 200 fichiers, de 4,19\u202fMo chacun et 20,9\u202fMo au total.</p><input id="site-folder" type="file" webkitdirectory="" multiple="" required="" aria-describedby="site-folder-hint publish-problem"/><button class="button main" type="submit">Publier</button><button type="button" hidden="">Annuler</button><progress hidden="" aria-label="Avancement de la publication"></progress><p role="status"></p><p role="alert" id="publish-problem"></p></form><script type="module" src="/assets/${version}/browser/main.js"></script></section>`,
+};
+
 // The line of someone the prototype at PROTOTYPE, Hero & <more>, is shared
 // with, with the button that takes it back, as the page writes it.
 function shared(email: string, language: "en" | "fr" = "en") {
@@ -725,8 +738,9 @@ function shared(email: string, language: "en" | "fr" = "en") {
 }
 
 describe("the page of a prototype", () => {
-  test("shows the owner of the space where its site is, that nothing is published yet, that it is shared on its own with nobody, and the way to delete it", async () => {
+  test("shows the owner of the space where its site is, how to publish a version, that nothing is published yet, that it is shared on its own with nobody, and the way to delete it", async () => {
     const { ask } = await withPrototype();
+    const version = await versionOf(ask);
 
     const english = await ask(PROTOTYPE, { as: owner });
     const french = await ask(PROTOTYPE, { as: owner, ...FRENCH });
@@ -736,7 +750,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Address</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Open the prototype</a></section><section><h2>Versions</h2><p class="none">No version is published yet.</p></section><section><h2>Shared on its own with</h2><p class="none">It is shared with nobody on its own.</p><p>Everyone who views the whole space sees it too. <a href="${SPACE}/access">Manage access</a></p></section>${SHARE.en}<section><h2>Delete the prototype</h2><a class="button danger" href="${DELETION}">Delete the prototype</a></section></main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Address</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Open the prototype</a></section>${PUBLISH.en(version)}<section><h2>Versions</h2><p class="none">No version is published yet.</p></section><section><h2>Shared on its own with</h2><p class="none">It is shared with nobody on its own.</p><p>Everyone who views the whole space sees it too. <a href="${SPACE}/access">Manage access</a></p></section>${SHARE.en}<section><h2>Delete the prototype</h2><a class="button danger" href="${DELETION}">Delete the prototype</a></section></main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${PROTOTYPE}"/>`,
@@ -745,7 +759,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Adresse</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Ouvrir le prototype</a></section><section><h2>Versions</h2><p class="none">Aucune version n’est encore publiée.</p></section><section><h2>Partagé séparément avec</h2><p class="none">Il n’est partagé séparément avec personne.</p><p>Les personnes qui voient tout l’espace le voient aussi. <a href="${SPACE}/access">Gérer les accès</a></p></section>${SHARE.fr}<section><h2>Supprimer le prototype</h2><a class="button danger" href="${DELETION}">Supprimer le prototype</a></section></main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Adresse</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Ouvrir le prototype</a></section>${PUBLISH.fr(version)}<section><h2>Versions</h2><p class="none">Aucune version n’est encore publiée.</p></section><section><h2>Partagé séparément avec</h2><p class="none">Il n’est partagé séparément avec personne.</p><p>Les personnes qui voient tout l’espace le voient aussi. <a href="${SPACE}/access">Gérer les accès</a></p></section>${SHARE.fr}<section><h2>Supprimer le prototype</h2><a class="button danger" href="${DELETION}">Supprimer le prototype</a></section></main>`,
     );
   });
 
@@ -812,6 +826,45 @@ describe("the page of a prototype", () => {
     expect(full.body).toContain("A prototype keeps its latest 50 versions.");
   });
 
+  test("is the one page that may run a script, of its own host, which may ask that host and send to where uploads go: no other page may, nor the answer to anyone else at its address", async () => {
+    const { ask, share } = await withPrototype();
+    await share();
+
+    const page = await ask(PROTOTYPE, { as: owner });
+    const refused = await ask(`${PROTOTYPE}/access`, {
+      method: "POST",
+      as: owner,
+      form: { email: "nobody" },
+    });
+    const others = [
+      await ask(PROTOTYPE, { as: outsider }),
+      await ask(PROTOTYPE),
+      await ask(SPACE, { as: owner }),
+      await ask(DELETION, { as: owner }),
+      await ask(`${PROTOTYPE}/access`, {
+        method: "POST",
+        as: owner,
+        form: { email: "guest@example.com" },
+      }),
+    ];
+
+    expect(page.headers).toMatchObject(publishingPageHeaders(UPLOADS));
+    expect(page.headers["content-security-policy"]).toBe(
+      "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; script-src 'self'; connect-src 'self' https://storage.example/files/bucket/",
+    );
+    // The page again, with what kept a share from being taken.
+    expect(refused.status).toBe(422);
+    expect(refused.body).toContain('<script type="module"');
+    expect(refused.headers).toMatchObject(publishingPageHeaders(UPLOADS));
+    expect(others.map(({ status }) => status)).toEqual([
+      404, 303, 200, 200, 303,
+    ]);
+    for (const other of others) {
+      expect(other.headers).toMatchObject(PAGE_HEADERS);
+      expect(other.body).not.toContain("<script");
+    }
+  });
+
   test("is not found by anyone but the owner of the space, nor at an address that names no prototype of the space", async () => {
     const { ask, share, shareWith } = await withPrototype();
     await share();
@@ -851,6 +904,20 @@ describe("the page of a prototype", () => {
 
     expect(known.status).toBe(200);
     expect(asked.status).toBe(404);
+  });
+
+  // The script of the page reads the page again after a publication
+  // when it is at this address: nothing a form sent is ever shown there.
+  test("takes no form at its own address", async () => {
+    const { ask } = await withPrototype();
+
+    const sent = await ask(PROTOTYPE, {
+      as: owner,
+      method: "POST",
+      form: { email: "viewer@example.com" },
+    });
+
+    expect(sent.status).toBe(404);
   });
 
   test("sends who is not signed in to sign in and come back", async () => {
@@ -2316,6 +2383,28 @@ describe("the files of the pages", () => {
       "content-type": "image/svg+xml; charset=utf-8",
     });
     expect(icon.body).toBe("<svg/>");
+  });
+
+  test("are served from the folders they are in, a script as one", async () => {
+    const { ask } = setup({
+      assets: new Map([
+        ...ASSETS,
+        ["browser/main.js", new TextEncoder().encode("export {};")],
+      ]),
+    });
+    const version = await versionOf(ask);
+
+    const script = await ask(`/assets/${version}/browser/main.js`);
+    const outside = await ask(`/assets/${version}/main.js`);
+
+    expect(script.status).toBe(200);
+    expect(script.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      "content-type": "text/javascript; charset=utf-8",
+      "cache-control": "public, max-age=31536000, immutable",
+    });
+    expect(script.body).toBe("export {};");
+    expect(outside).toMatchObject({ status: 404, body: "" });
   });
 
   test("are not found under another address", async () => {

@@ -18,6 +18,7 @@ export function revokeAccess(deps: {
       const updated = await deps.access.update(space, (current) =>
         revoke(current, actor, email, target),
       );
+      // A prototype deleted since it was looked for reads as the rest does.
       return updated.ok ? updated : { ok: false, error: "space-not-found" };
     },
   };

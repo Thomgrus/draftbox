@@ -10,6 +10,8 @@ import { Socket } from "node:net";
 import { join, resolve } from "node:path";
 import tls from "node:tls";
 import { AwsClient } from "aws4fetch";
+import { allowUploadsFrom } from "../src/adapters/s3/browser-uploads.ts";
+import { parseS3Settings } from "../src/adapters/s3/settings.ts";
 import { startPostgres } from "./services/postgres.ts";
 import { startProvider } from "./services/provider.ts";
 import { startStorage } from "./services/storage.ts";
@@ -43,6 +45,8 @@ const STORAGE = {
 };
 const BUCKET = "draftbox";
 const CLIENT = { id: "draftbox", secret: "draftbox-secret" };
+// How long the storage has to say that it took a rule, in milliseconds.
+const STORAGE_PATIENCE = 10_000;
 
 // Told to stop, it lets the application finish what it is doing, then
 // stops what the application runs on. Told while it starts, it finishes
@@ -138,6 +142,15 @@ try {
   if (!made.ok && made.status !== 409) {
     throw new Error(`bucket not made: ${made.status}`);
   }
+  const bucket = parseS3Settings({
+    endpoint: storage.endpoint,
+    bucket: BUCKET,
+    ...STORAGE,
+  });
+  if (!bucket.ok) throw new Error(bucket.error);
+  // The pages send the files of a version from the browser.
+  await allowUploadsFrom(ORIGIN, bucket.value, STORAGE_PATIENCE);
+  unlessTold();
   const provider = await startProvider({
     port: PORTS.provider,
     tls: {
