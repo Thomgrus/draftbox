@@ -128,7 +128,7 @@ choice than a constant says changes the constant first, in
 | FinishRefresh | `Refresh`, `ConsumeOnce` | the same storage, not built yet | Adapter `consume`, as for a code, and `upsert` |
 | Forget | `KeepUsed` | not built yet: what removes rows past their time | `ttl.RefreshToken` no shorter than what is left of `ttl.Grant`, and nothing removed before its time |
 | Revoke | `Revokes` | not built yet: the page of connected agents and its use case | Adapter `destroy` of the grant, with every row of a code or a token tied to the row of its grant in the database. `revokeGrantPolicy` |
-| Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | not built yet: the check of the token on `/mcp`, then the use cases the browser routes already call with the person | the row of the access token: its audience, its scope |
+| Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | not built yet: the check of the token on `/mcp`. `src/domain/agent.ts`, which exists: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing and for a space take a person alone | the row of the access token: its audience, its scope |
 | A browser route answering a token | `ApiCookieOnly` | `src/adapters/http/api.ts` and the pages, which exist and read the cookie only | none |
 | Leak, Plant | `Theft` | none: what the rogue does | none |
 

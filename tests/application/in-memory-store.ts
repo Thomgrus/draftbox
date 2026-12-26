@@ -42,6 +42,7 @@ function summaryOf(version: PrototypeVersion): VersionSummary {
   return {
     number: version.number,
     createdAt: version.createdAt,
+    client: version.client,
     files: sizes.length,
     size: sizes.reduce((sum, size) => sum + size, 0),
   };

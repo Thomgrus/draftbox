@@ -139,6 +139,7 @@ describe("Sweep", () => {
       number: 1,
       files: unwrap(parseManifest([{ path: "index.html", ...used }])),
       createdAt: now,
+      client: undefined,
     }));
 
     const swept = await useCase.execute();

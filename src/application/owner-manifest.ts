@@ -1,3 +1,4 @@
+import { personBehind } from "../domain/agent.ts";
 import type { Result } from "../domain/result.ts";
 import {
   type Manifest,
@@ -20,7 +21,11 @@ export async function ownerManifest(
   },
   { actor, prototypeId, files }: VersionCommand,
 ): Promise<Result<Manifest, "prototype-not-found" | ManifestError>> {
-  const prototype = await ownedPrototype(deps, actor, prototypeId);
+  const prototype = await ownedPrototype(
+    deps,
+    personBehind(actor),
+    prototypeId,
+  );
   if (prototype === undefined) {
     return { ok: false, error: "prototype-not-found" };
   }

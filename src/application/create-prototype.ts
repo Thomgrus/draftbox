@@ -1,4 +1,5 @@
 import { canManageSpace } from "../domain/access.ts";
+import { personBehind } from "../domain/agent.ts";
 import {
   mayAddPrototype,
   type Prototype,
@@ -23,7 +24,10 @@ export function createPrototype(deps: {
       // Nothing changes the owner of a space, but the space may be deleted
       // right after: storing the prototype then finds none.
       const access = await deps.access.find(space);
-      if (access === undefined || !canManageSpace(access, actor)) {
+      if (
+        access === undefined ||
+        !canManageSpace(access, personBehind(actor))
+      ) {
         return { ok: false, error: "space-not-found" };
       }
       const parsedLabel = parsePrototypeLabel(label);
