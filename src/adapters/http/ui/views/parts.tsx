@@ -101,16 +101,28 @@ export function FieldForm(props: {
   readonly button: Message;
   // What the field holds before anything is entered, if anything.
   readonly held?: string;
+  // What to know before sending it, if anything.
+  readonly hint?: Message;
   // What the field was sent when the form was just refused, and whether
   // that is what was wrong.
   readonly refused:
     | { readonly sent: string; readonly invalid: boolean }
     | undefined;
 }) {
-  const { language, field, refused } = props;
+  const { language, field, hint, refused } = props;
+  const hintId = `${field}-hint`;
+  const described = [
+    ...(hint === undefined ? [] : [hintId]),
+    ...(refused === undefined ? [] : ["refusal"]),
+  ].join(" ");
   return (
     <section>
       <h2>{props.title[language]}</h2>
+      {hint === undefined ? null : (
+        <p class="hint" id={hintId}>
+          {hint[language]}
+        </p>
+      )}
       <form class="field" method="post" action={props.action}>
         <label htmlFor={field}>{props.label[language]}</label>
         <input
@@ -122,7 +134,7 @@ export function FieldForm(props: {
           autocomplete="off"
           value={refused === undefined ? props.held : refused.sent}
           aria-invalid={refused?.invalid === true ? "true" : undefined}
-          aria-describedby={refused === undefined ? undefined : "refusal"}
+          aria-describedby={described === "" ? undefined : described}
         />
         <button class="button main" type="submit">
           {props.button[language]}

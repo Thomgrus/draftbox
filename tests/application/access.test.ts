@@ -133,6 +133,38 @@ describe.each([
 
     expect(result).toEqual(notFound);
   });
+
+  test.each([
+    ["does not exist", gonePrototypeId],
+    ["belongs to another space", pricingPrototype.id],
+  ])(
+    "refuses a prototype that %s, as a missing space, and stores nothing",
+    async (_, prototypeId) => {
+      const store = inMemoryStore({
+        spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+        prototypes: [prototype, pricingPrototype],
+      });
+      const stored: unknown[] = [];
+      const make = useCase === "grant" ? grantAccess : revokeAccess;
+      const result = await make({
+        ...store,
+        access: {
+          update: (...change) => {
+            stored.push(change);
+            return store.access.update(...change);
+          },
+        },
+      }).execute({
+        actor: owner,
+        space: landing.slug,
+        email: viewer,
+        target: { scope: "prototype", prototypeId },
+      });
+
+      expect(result).toEqual(notFound);
+      expect(stored).toEqual([]);
+    },
+  );
 });
 
 describe("GrantAccess", () => {
@@ -152,23 +184,6 @@ describe("GrantAccess", () => {
     expect(result).toEqual(done);
     expect(await viewerCanView()).toBe(true);
   });
-
-  test.each([
-    ["does not exist", gonePrototypeId],
-    ["belongs to another space", pricingPrototype.id],
-  ])(
-    "refuses a prototype that %s, as a missing space",
-    async (_, prototypeId) => {
-      const result = await setup().grant.execute({
-        actor: owner,
-        space: landing.slug,
-        email: viewer,
-        target: { scope: "prototype", prototypeId },
-      });
-
-      expect(result).toEqual(notFound);
-    },
-  );
 
   test.each([
     ["does not exist", gonePrototypeId],
@@ -266,18 +281,24 @@ describe("RevokeAccess", () => {
     expect(await viewerCanView()).toBe(false);
   });
 
-  test("has nothing to take back of a prototype that no longer exists, and says done", async () => {
-    const { revoke } = setup();
+  test.each([
+    ["the whole space", wholeSpace],
+    ["one prototype", onePrototype],
+  ])(
+    "takes back what someone never had of %s, and says done",
+    async (_, target) => {
+      const { revoke } = setup();
 
-    const result = await revoke.execute({
-      actor: owner,
-      space: landing.slug,
-      email: viewer,
-      target: { scope: "prototype", prototypeId: gonePrototypeId },
-    });
+      const result = await revoke.execute({
+        actor: owner,
+        space: landing.slug,
+        email: viewer,
+        target,
+      });
 
-    expect(result).toEqual(done);
-  });
+      expect(result).toEqual(done);
+    },
+  );
 
   test("revokes nothing when refused", async () => {
     const { revoke, viewerCanView } = setup([wholeSpace]);

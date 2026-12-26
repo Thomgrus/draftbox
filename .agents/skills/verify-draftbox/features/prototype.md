@@ -1,8 +1,9 @@
 # The page of a prototype
 
 The owner of a space finds, on the page of one of its prototypes, the
-address of its site, its versions, who it is shared with on its own, and
-the way to delete it.
+address of its site, its versions, who it is shared with on its own, how
+to share it alone with someone or take that back, and the way to delete
+it.
 
 ## Sub-features
 
@@ -13,6 +14,11 @@ the way to delete it.
   the number of files and the size of each.
 - `prototype-viewers` lists who it is shared with on its own, or says
   nobody, and links to the access of the space.
+- `prototype-share` shares it alone with someone by their e-mail address,
+  and says that draftbox sends no e-mail.
+- `prototype-share-refused` refuses what is no address, and the owner's
+  own.
+- `prototype-unshare` takes a share back.
 - `prototype-delete` leads to the question before it is deleted, whose way
   back comes to this page.
 
@@ -37,16 +43,22 @@ with a prototype `Landing page`.
   `Published`, `Files` and `Size`, and a row per version.
 - Viewers: `It is shared with nobody on its own.`, or each address in a
   list; a link `Manage access` leads to the access of the space.
+- Share: `getByLabel("E-mail address").fill("guest@example.com")`, then
+  `getByRole("button", { name: "Give access" })`. A button named
+  `Remove guest@example.com from Landing page` appears, and the access of
+  the space lists the address under a link `Landing page`.
+- Refused: `owner@example.com`, or `guest@example`, which a browser lets
+  through. Same proof as a refused space, on the field `E-mail address`.
+- Unshare: press that button. The line is gone, here and on the access of
+  the space.
 - Delete: `getByRole("link", { name: "Delete the prototype" })` leads to
   the question, whose `Cancel` comes back to this page.
 
 ## Gotchas
 
-- Only the API publishes a version or shares a single prototype today:
-  for `prototype-versions` and `prototype-viewers`, publish with
-  `POST /api/prototypes/<id>/versions/prepare`, an upload of each missing
-  file and `POST /api/prototypes/<id>/versions`, and share with
-  `PUT /api/spaces/<slug>/prototypes/<id>/viewers/<address>`, all with
-  the header `origin` of the application. That is setup, not proof.
+- Only the API publishes a version today: for `prototype-versions`,
+  publish with `POST /api/prototypes/<id>/versions/prepare`, an upload of
+  each missing file and `POST /api/prototypes/<id>/versions`, with the
+  header `origin` of the application. That is setup, not proof.
 - Someone the space or the prototype is shared with finds `Page not found`
   here: the page is the owner's.

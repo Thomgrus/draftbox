@@ -673,43 +673,57 @@ describe("the page of a space", () => {
 const PROTOTYPE = `${SPACE}/prototypes/proto1xxxxxx`;
 const DELETION = `${PROTOTYPE}/deletion`;
 
-describe("the page of a prototype", () => {
-  const first = unwrap(parsePrototypeId("proto1xxxxxx"));
-  // A setup where the space has a prototype, Hero & <more>, at PROTOTYPE.
-  async function withPrototype() {
-    const made = await withSpace();
-    await made.add("Hero & <more>");
-    // Publishes a version of the prototype for each list of the sizes of
-    // its files, the first the oldest, on a day of April each.
-    const publish = async (...versions: readonly number[][]) => {
-      for (const [index, sizes] of versions.entries()) {
-        const files = unwrap(
-          parseManifest(
-            sizes.map((size, file) => ({
-              path: file === 0 ? "index.html" : `${file}.css`,
-              hash: String(file).repeat(64),
-              size,
-            })),
-          ),
-        );
-        await made.store.versions.publish(first, () => ({
-          prototypeId: first,
-          number: index + 1,
-          files,
-          createdAt: new Date(Date.UTC(2026, 3, index + 1, 12)),
-        }));
-      }
-    };
-    const shareWith = (email: string) =>
-      made.store.access.update(unwrap(parseSpaceSlug("space1xxxxxx")), (now) =>
-        grant(now, unwrap(parseEmail(owner)), unwrap(parseEmail(email)), {
-          scope: "prototype",
-          prototypeId: first,
-        }),
+const first = unwrap(parsePrototypeId("proto1xxxxxx"));
+// A setup where the space has a prototype, Hero & <more>, at PROTOTYPE.
+async function withPrototype() {
+  const made = await withSpace();
+  await made.add("Hero & <more>");
+  // Publishes a version of the prototype for each list of the sizes of
+  // its files, the first the oldest, on a day of April each.
+  const publish = async (...versions: readonly number[][]) => {
+    for (const [index, sizes] of versions.entries()) {
+      const files = unwrap(
+        parseManifest(
+          sizes.map((size, file) => ({
+            path: file === 0 ? "index.html" : `${file}.css`,
+            hash: String(file).repeat(64),
+            size,
+          })),
+        ),
       );
-    return { ...made, publish, shareWith };
-  }
+      await made.store.versions.publish(first, () => ({
+        prototypeId: first,
+        number: index + 1,
+        files,
+        createdAt: new Date(Date.UTC(2026, 3, index + 1, 12)),
+      }));
+    }
+  };
+  const shareWith = (email: string) =>
+    made.store.access.update(unwrap(parseSpaceSlug("space1xxxxxx")), (now) =>
+      grant(now, unwrap(parseEmail(owner)), unwrap(parseEmail(email)), {
+        scope: "prototype",
+        prototypeId: first,
+      }),
+    );
+  return { ...made, publish, shareWith };
+}
 
+// The form that shares the prototype at PROTOTYPE with someone.
+const SHARE = {
+  en: `<section><h2>Give access to this prototype alone</h2><p class="hint" id="email-hint">draftbox sends no e-mail: once you give access, send the person the address of the prototype yourself.</p><form class="field" method="post" action="${PROTOTYPE}/access"><label for="email">E-mail address</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" aria-describedby="email-hint"/><button class="button main" type="submit">Give access</button></form></section>`,
+  fr: `<section><h2>Donner accès à ce seul prototype</h2><p class="hint" id="email-hint">draftbox n’envoie aucun e-mail : une fois l’accès donné, envoyez vous-même l’adresse du prototype à la personne.</p><form class="field" method="post" action="${PROTOTYPE}/access"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" aria-describedby="email-hint"/><button class="button main" type="submit">Donner l’accès</button></form></section>`,
+};
+
+// The line of someone the prototype at PROTOTYPE, Hero & <more>, is shared
+// with, with the button that takes it back, as the page writes it.
+function shared(email: string, language: "en" | "fr" = "en") {
+  const [remove, from] =
+    language === "en" ? ["Remove", "from"] : ["Retirer", "de"];
+  return `<li><span>${email}</span><form method="post" action="${PROTOTYPE}/access/removal"><input type="hidden" name="email" value="${email}"/><button type="submit" aria-label="${remove} ${email} ${from} Hero &amp; &lt;more&gt;">${remove}</button></form></li>`;
+}
+
+describe("the page of a prototype", () => {
   test("shows the owner of the space where its site is, that nothing is published yet, that it is shared on its own with nobody, and the way to delete it", async () => {
     const { ask } = await withPrototype();
 
@@ -721,7 +735,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Address</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Open the prototype</a></section><section><h2>Versions</h2><p class="none">No version is published yet.</p></section><section><h2>Shared on its own with</h2><p class="none">It is shared with nobody on its own.</p><p>Everyone who views the whole space sees it too. <a href="${SPACE}/access">Manage access</a></p></section><section><h2>Delete the prototype</h2><a class="button danger" href="${DELETION}">Delete the prototype</a></section></main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Address</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Open the prototype</a></section><section><h2>Versions</h2><p class="none">No version is published yet.</p></section><section><h2>Shared on its own with</h2><p class="none">It is shared with nobody on its own.</p><p>Everyone who views the whole space sees it too. <a href="${SPACE}/access">Manage access</a></p></section>${SHARE.en}<section><h2>Delete the prototype</h2><a class="button danger" href="${DELETION}">Delete the prototype</a></section></main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${PROTOTYPE}"/>`,
@@ -730,7 +744,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Adresse</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Ouvrir le prototype</a></section><section><h2>Versions</h2><p class="none">Aucune version n’est encore publiée.</p></section><section><h2>Partagé séparément avec</h2><p class="none">Il n’est partagé séparément avec personne.</p><p>Les personnes qui voient tout l’espace le voient aussi. <a href="${SPACE}/access">Gérer les accès</a></p></section><section><h2>Supprimer le prototype</h2><a class="button danger" href="${DELETION}">Supprimer le prototype</a></section></main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Adresse</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Ouvrir le prototype</a></section><section><h2>Versions</h2><p class="none">Aucune version n’est encore publiée.</p></section><section><h2>Partagé séparément avec</h2><p class="none">Il n’est partagé séparément avec personne.</p><p>Les personnes qui voient tout l’espace le voient aussi. <a href="${SPACE}/access">Gérer les accès</a></p></section>${SHARE.fr}<section><h2>Supprimer le prototype</h2><a class="button danger" href="${DELETION}">Supprimer le prototype</a></section></main>`,
     );
   });
 
@@ -764,7 +778,7 @@ describe("the page of a prototype", () => {
       ].join("")}</tbody></table></section>`,
     );
     expect(english.body).toContain(
-      '<section><h2>Shared on its own with</h2><ul class="list"><li><span>adam@example.com</span></li><li><span>zoe@example.com</span></li></ul><p>Everyone who views the whole space sees it too.',
+      `<section><h2>Shared on its own with</h2><ul class="list">${shared("adam@example.com")}${shared("zoe@example.com")}</ul><p>Everyone who views the whole space sees it too.`,
     );
     expect(english.body).not.toContain("No version is published yet.");
     expect(english.body).not.toContain("shared with nobody");
@@ -852,6 +866,322 @@ describe("the page of a prototype", () => {
     expect(read.headers).toMatchObject({
       location: `/sign-in?return=${encodeURIComponent(`${PROTOTYPE}?from=list`)}`,
     });
+  });
+});
+
+describe("the sharing of a prototype", () => {
+  const GIVE_TO = `${PROTOTYPE}/access`;
+  const TAKE_BACK = `${PROTOTYPE}/access/removal`;
+  // A setup where the owner can share the prototype at PROTOTYPE, Hero &
+  // <more>, and take that back.
+  async function withSharing(overrides: Parameters<typeof setup>[0] = {}) {
+    const made = await withSpace(overrides);
+    await made.add("Hero & <more>");
+    const give = (email: string, as = owner, path = GIVE_TO) =>
+      made.ask(path, { method: "POST", as, form: { email } });
+    const remove = (email: string, as = owner, path = TAKE_BACK) =>
+      made.ask(path, { method: "POST", as, form: { email } });
+    return { ...made, give, remove };
+  }
+
+  test("lets the owner of the space share it with someone alone, and lists them in the order of their characters, once", async () => {
+    const { ask, give } = await withSharing();
+
+    const given = await give("  Zoe@Example.com ");
+    await give("anna@example.com");
+    await give("zoe@example.com");
+    const english = await ask(PROTOTYPE, { as: owner });
+    const french = await ask(PROTOTYPE, { as: owner, ...FRENCH });
+    const access = await ask(ACCESS, { as: owner });
+
+    expect(given.status).toBe(303);
+    expect(given.headers).toMatchObject({ location: PROTOTYPE });
+    expect(given.body).toBe("");
+    expect(english.body).toContain(
+      `<section><h2>Shared on its own with</h2><ul class="list">${shared("anna@example.com")}${shared("zoe@example.com")}</ul><p>`,
+    );
+    expect(english.body).not.toContain("shared with nobody");
+    expect(french.body).toContain(
+      `<ul class="list">${shared("anna@example.com", "fr")}${shared("zoe@example.com", "fr")}</ul>`,
+    );
+    // Alone: not the whole space.
+    expect(access.body).toContain(
+      "Nobody but you views the whole space.</p></section><section><h2>Prototypes shared on their own</h2>",
+    );
+  });
+
+  test("shares it with someone who views the whole space already, apart from that", async () => {
+    const { ask, give, share } = await withSharing();
+    await share();
+
+    const given = await give(outsider);
+    const after = await ask(PROTOTYPE, { as: owner });
+
+    expect(given.status).toBe(303);
+    expect(after.body).toContain(`<ul class="list">${shared(outsider)}</ul>`);
+  });
+
+  test("lets the owner take back a share, and leaves what the person views of the whole space", async () => {
+    const { ask, give, remove, share } = await withSharing();
+    await share();
+    await give(outsider);
+    await give("anna@example.com");
+
+    const removed = await remove(` ${outsider.toUpperCase()} `);
+    const after = await ask(PROTOTYPE, { as: owner });
+    const access = await ask(ACCESS, { as: owner });
+
+    expect(removed.status).toBe(303);
+    expect(removed.headers).toMatchObject({ location: PROTOTYPE });
+    expect(removed.body).toBe("");
+    expect(after.body).toContain(
+      `<ul class="list">${shared("anna@example.com")}</ul>`,
+    );
+    expect(access.body).toContain(
+      `<h2>People who view the whole space</h2><ul class="list"><li><span>${outsider}</span>`,
+    );
+  });
+
+  test("shares it with nobody under what is no e-mail address: it says what to enter, and keeps what was sent", async () => {
+    const { ask, give } = await withSharing();
+
+    const english = await give('a"b@c');
+    const french = await ask(GIVE_TO, {
+      method: "POST",
+      as: owner,
+      form: { email: 'a"b@c' },
+      ...FRENCH,
+    });
+    const after = await ask(PROTOTYPE, { as: owner });
+
+    expect(english.status).toBe(422);
+    expect(english.body).toContain(
+      "<title>Error: Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
+    );
+    expect(english.body).toContain(
+      `<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#email">Enter an e-mail address, like name@example.com.</a></section><a class="back" href="${SPACE}">Back to Clients</a><h1>Hero &amp; &lt;more&gt;</h1>`,
+    );
+    expect(english.body).toContain(
+      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="a&quot;b@c" aria-invalid="true" aria-describedby="email-hint refusal"/>',
+    );
+    expect(english.body).toContain(
+      '<input type="hidden" name="return" value="/"/>',
+    );
+    expect(french.status).toBe(422);
+    expect(french.body).toContain(
+      "<title>Erreur : Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
+    );
+    expect(french.body).toContain(
+      '<a id="refusal" href="#email">Saisissez une adresse e-mail, comme nom@example.com.</a>',
+    );
+    expect(after.body).toContain("It is shared with nobody on its own.");
+  });
+
+  test("does not share it with its owner: it says the space is theirs", async () => {
+    const { ask, give } = await withSharing();
+
+    const english = await give(" Owner@Example.com ");
+    const french = await ask(GIVE_TO, {
+      method: "POST",
+      as: owner,
+      form: { email: " Owner@Example.com " },
+      ...FRENCH,
+    });
+
+    expect(english.status).toBe(422);
+    expect(english.body).toContain(
+      '<a id="refusal" href="#email">This is your own address: the space is yours, and you view all of it.</a>',
+    );
+    expect(english.body).toContain(
+      'value=" Owner@Example.com " aria-invalid="true" aria-describedby="email-hint refusal"/>',
+    );
+    expect(french.status).toBe(422);
+    expect(french.body).toContain(
+      '<a id="refusal" href="#email">C’est votre propre adresse : l’espace est à vous, et vous le voyez en entier.</a>',
+    );
+  });
+
+  test("shares it with nobody once the space gives as many accesses as it may: it says so, and the address is not said to be wrong", async () => {
+    const { ask, give } = await withSharing({
+      grantAccess: {
+        execute: async () => ({ ok: false, error: "too-many-grants" }),
+      },
+    });
+
+    const english = await give("guest@example.com");
+    const french = await ask(GIVE_TO, {
+      method: "POST",
+      as: owner,
+      form: { email: "guest@example.com" },
+      ...FRENCH,
+    });
+
+    expect(english.status).toBe(409);
+    expect(english.body).toContain(
+      '<a id="refusal" href="#email">This space already gives 500 accesses, the most one may.</a>',
+    );
+    expect(english.body).toContain(
+      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="guest@example.com" aria-describedby="email-hint refusal"/>',
+    );
+    expect(french.status).toBe(409);
+    expect(french.body).toContain(
+      '<a id="refusal" href="#email">Cet espace donne déjà 500 accès, le maximum autorisé.</a>',
+    );
+  });
+
+  test("is not found when the space is gone by the time someone is let in", async () => {
+    const { give } = await withSharing({
+      grantAccess: {
+        execute: async () => ({ ok: false, error: "space-not-found" }),
+      },
+    });
+
+    const given = await give("guest@example.com");
+
+    expect(given.status).toBe(404);
+    expect(given.body).toContain("<h1>Page not found</h1>");
+  });
+
+  test("is not found by anyone but the owner, nor at an address that names no prototype of the space, and changes nothing", async () => {
+    const { ask, give, remove, share } = await withSharing();
+    await share();
+    await give("guest@example.com");
+    await ask("/spaces", { method: "POST", as: owner, form: { name: "Two" } });
+    await ask("/spaces/space2xxxxxx/prototypes", {
+      method: "POST",
+      as: owner,
+      form: { label: "Elsewhere" },
+    });
+    const elsewhere = `${SPACE}/prototypes/proto2xxxxxx`;
+    const unknown = `${SPACE}/prototypes/proto9xxxxxx`;
+    const malformed = `${SPACE}/prototypes/Hero`;
+    const other = "/spaces/Clients/prototypes/proto1xxxxxx";
+    const guest = "guest@example.com";
+
+    const answers = [
+      // Who views the whole space, who views the prototype, who views
+      // nothing of it; also when what they send is no address, or theirs.
+      await give("late@example.com", outsider),
+      await give("nobody", outsider),
+      await give(outsider, outsider),
+      await remove(guest, outsider),
+      await give("late@example.com", guest),
+      await remove(guest, guest),
+      await give("late@example.com", "stranger@example.com"),
+      await remove(guest, "stranger@example.com"),
+      // The prototype of another space, one there is not, and an address
+      // that names none.
+      await give(guest, owner, `${elsewhere}/access`),
+      await remove(guest, owner, `${elsewhere}/access/removal`),
+      await give(guest, owner, `${unknown}/access`),
+      await remove(guest, owner, `${unknown}/access/removal`),
+      await give(guest, owner, `${malformed}/access`),
+      await remove(guest, owner, `${malformed}/access/removal`),
+      await give(guest, owner, `${other}/access`),
+      await remove(guest, owner, `${other}/access/removal`),
+    ];
+    const after = await ask(PROTOTYPE, { as: owner });
+    const two = await ask("/spaces/space2xxxxxx/access", { as: owner });
+
+    for (const answer of answers) {
+      expect(answer.status).toBe(404);
+      expect(answer.body).toContain("<h1>Page not found</h1>");
+    }
+    expect(after.body).toContain(`<ul class="list">${shared(guest)}</ul>`);
+    expect(two.body).not.toContain("Prototypes shared on their own");
+  });
+
+  test("is not found at an address that is not one of a prototype of a space, whoever asks", async () => {
+    const { ask } = await withSharing();
+    const form = { email: "guest@example.com" };
+
+    const answers = [
+      `${SPACE}/prototypes/Hero/access`,
+      `${SPACE}/prototypes/Hero/access/removal`,
+      "/spaces/Clients/prototypes/proto1xxxxxx/access",
+      "/spaces/Clients/prototypes/proto1xxxxxx/access/removal",
+    ].map((path) => ask(path, { method: "POST", form }));
+
+    for (const answer of await Promise.all(answers)) {
+      expect(answer.status).toBe(404);
+    }
+  });
+
+  test("reads no form from anyone but the owner, nor at an address that names no prototype of the space: not found", async () => {
+    const { ask, share } = await withSharing();
+    await share();
+    const unknown = `${SPACE}/prototypes/proto9xxxxxx`;
+
+    const answers = (
+      [
+        [GIVE_TO, outsider],
+        [TAKE_BACK, outsider],
+        [GIVE_TO, "stranger@example.com"],
+        [TAKE_BACK, "stranger@example.com"],
+        [`${unknown}/access`, owner],
+        [`${unknown}/access/removal`, owner],
+      ] as const
+    ).map(([path, as]) => ask(path, { method: "POST", as, form: {} }));
+
+    for (const answer of await Promise.all(answers)) {
+      expect(answer.status).toBe(404);
+      expect(answer.body).toContain("<h1>Page not found</h1>");
+    }
+  });
+
+  test("sends who is not signed in to sign in and come back to the page of the prototype, and changes nothing for them", async () => {
+    const { ask, give } = await withSharing();
+    await give("guest@example.com");
+    const back = `/sign-in?return=${encodeURIComponent(PROTOTYPE)}`;
+
+    const given = await ask(GIVE_TO, {
+      method: "POST",
+      form: { email: "late@example.com" },
+    });
+    const removed = await ask(TAKE_BACK, {
+      method: "POST",
+      form: { email: "guest@example.com" },
+    });
+    const after = await ask(PROTOTYPE, { as: owner });
+
+    for (const sent of [given, removed]) {
+      expect(sent.status).toBe(303);
+      expect(sent.headers).toMatchObject({ location: back });
+    }
+    expect(after.body).toContain(
+      `<ul class="list">${shared("guest@example.com")}</ul>`,
+    );
+  });
+
+  test.each([
+    { sent: "no address to share with", path: "access", form: {} },
+    { sent: "no address to take back", path: "access/removal", form: {} },
+    {
+      sent: "what is no address to take back",
+      path: "access/removal",
+      form: { email: "nobody" },
+    },
+    {
+      sent: "more than an address to take back",
+      path: "access/removal",
+      form: { email: "guest@example.com", prototype: "proto1xxxxxx" },
+    },
+  ])("changes nothing for a form that has $sent", async ({ path, form }) => {
+    const { ask, give } = await withSharing();
+    await give("guest@example.com");
+
+    const asked = await ask(`${PROTOTYPE}/${path}`, {
+      method: "POST",
+      as: owner,
+      form,
+    });
+    const after = await ask(PROTOTYPE, { as: owner });
+
+    expect(asked.status).toBe(400);
+    expect(asked.body).toBe("");
+    expect(after.body).toContain(
+      `<ul class="list">${shared("guest@example.com")}</ul>`,
+    );
   });
 });
 
@@ -1003,23 +1333,18 @@ const ACCESS_TABS = {
   fr: `<nav class="tabs" aria-label="Sections de l’espace"><a href="${SPACE}">Prototypes</a><a href="${ACCESS}" aria-current="page">Accès</a><a href="${SPACE}/settings">Réglages</a></nav>`,
 };
 const GIVE = {
-  en: `<section><h2>Give access to the whole space</h2><form class="field" method="post" action="${ACCESS}"><label for="email">E-mail address</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button main" type="submit">Give access</button></form></section>`,
-  fr: `<section><h2>Donner accès à tout l’espace</h2><form class="field" method="post" action="${ACCESS}"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button main" type="submit">Donner l’accès</button></form></section>`,
+  en: `<section><h2>Give access to the whole space</h2><p class="hint" id="email-hint">draftbox sends no e-mail: once you give access, tell the person yourself where to find the space.</p><form class="field" method="post" action="${ACCESS}"><label for="email">E-mail address</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" aria-describedby="email-hint"/><button class="button main" type="submit">Give access</button></form></section>`,
+  fr: `<section><h2>Donner accès à tout l’espace</h2><p class="hint" id="email-hint">draftbox n’envoie aucun e-mail : une fois l’accès donné, dites vous-même à la personne où trouver l’espace.</p><form class="field" method="post" action="${ACCESS}"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" aria-describedby="email-hint"/><button class="button main" type="submit">Donner l’accès</button></form></section>`,
 };
 
-// The line of someone who was let in, with the button that takes it back:
-// into the whole space, unless shared tells the label of the first
-// prototype, as the page writes it.
-function line(email: string, language: "en" | "fr" = "en", shared?: string) {
-  const [remove, from, whole] =
+// The line of someone who was let into the whole space, with the button
+// that takes it back, as the page writes it.
+function line(email: string, language: "en" | "fr" = "en") {
+  const [remove, from] =
     language === "en"
-      ? ["Remove", "from", "the whole space"]
-      : ["Retirer", "de", "tout l’espace"];
-  const named =
-    shared === undefined
-      ? ""
-      : '<input type="hidden" name="prototype" value="proto1xxxxxx"/>';
-  return `<li><span>${email}</span><form method="post" action="${ACCESS}/removal"><input type="hidden" name="email" value="${email}"/>${named}<button type="submit" aria-label="${remove} ${email} ${from} ${shared ?? whole}">${remove}</button></form></li>`;
+      ? ["Remove", "from the whole space"]
+      : ["Retirer", "de tout l’espace"];
+  return `<li><span>${email}</span><form method="post" action="${ACCESS}/removal"><input type="hidden" name="email" value="${email}"/><button type="submit" aria-label="${remove} ${email} ${from}">${remove}</button></form></li>`;
 }
 
 describe("the access of a space", () => {
@@ -1085,21 +1410,21 @@ describe("the access of a space", () => {
     expect(seen.status).toBe(200);
   });
 
-  test("shows its owner the prototypes shared on their own, each with whom", async () => {
+  test("shows its owner the prototypes shared on their own, each with whom and a link to its page", async () => {
     const { ask, add, shareFirst } = await withAccess();
     await add("Hero & <more>");
     await add("Pricing");
     await shareFirst("guest@example.com");
-    const label = "Hero &amp; &lt;more&gt;";
+    const share = `<h3><a href="${SPACE}/prototypes/proto1xxxxxx">Hero &amp; &lt;more&gt;</a></h3><ul class="list"><li><span>guest@example.com</span></li></ul>`;
 
     const english = await ask(ACCESS, { as: owner });
     const french = await ask(ACCESS, { as: owner, ...FRENCH });
 
     expect(english.body).toContain(
-      `<p class="none">Nobody but you views the whole space.</p></section><section><h2>Prototypes shared on their own</h2><h3>Hero &amp; &lt;more&gt;</h3><ul class="list">${line("guest@example.com", "en", label)}</ul></section>${GIVE.en}`,
+      `<p class="none">Nobody but you views the whole space.</p></section><section><h2>Prototypes shared on their own</h2>${share}</section>${GIVE.en}`,
     );
     expect(french.body).toContain(
-      `<section><h2>Prototypes partagés séparément</h2><h3>Hero &amp; &lt;more&gt;</h3><ul class="list">${line("guest@example.com", "fr", label)}</ul></section>`,
+      `<section><h2>Prototypes partagés séparément</h2>${share}</section>`,
     );
   });
 
@@ -1116,10 +1441,12 @@ describe("the access of a space", () => {
     expect(removed.headers).toMatchObject({ location: ACCESS });
     expect(removed.body).toBe("");
     expect(after.body).toContain("Nobody but you views the whole space.");
-    expect(after.body).toContain("<h3>Hero</h3>");
+    expect(after.body).toContain(
+      `<h3><a href="${SPACE}/prototypes/proto1xxxxxx">Hero</a></h3>`,
+    );
   });
 
-  test("lets its owner take back the share of a prototype, and leaves the access to the whole space", async () => {
+  test("takes back no share of a prototype, which its own page does, nor anything else for a form that names one", async () => {
     const { ask, add, give, remove, shareFirst } = await withAccess();
     await add("Hero");
     await give("guest@example.com");
@@ -1131,12 +1458,10 @@ describe("the access of a space", () => {
     });
     const after = await ask(ACCESS, { as: owner });
 
-    expect(removed.status).toBe(303);
-    expect(removed.headers).toMatchObject({ location: ACCESS });
+    expect(removed.status).toBe(400);
     expect(after.body).toContain(
-      `<ul class="list">${line("guest@example.com")}</ul></section>${GIVE.en}`,
+      `<ul class="list">${line("guest@example.com")}</ul></section><section><h2>Prototypes shared on their own</h2>`,
     );
-    expect(after.body).not.toContain("Prototypes shared on their own");
   });
 
   test("is not found by anyone but its owner, who changes nothing there, nor at an address that is not one of a space", async () => {
@@ -1178,6 +1503,27 @@ describe("the access of a space", () => {
     expect(after.body).toContain(
       `<ul class="list">${line(outsider)}</ul></section>${GIVE.en}`,
     );
+  });
+
+  test("reads no form from anyone but the owner, nor at the address of no space: not found", async () => {
+    const { ask, share } = await withAccess();
+    await share();
+
+    const answers = (
+      [
+        [ACCESS, outsider],
+        [`${ACCESS}/removal`, outsider],
+        [ACCESS, "stranger@example.com"],
+        [`${ACCESS}/removal`, "stranger@example.com"],
+        ["/spaces/space9xxxxxx/access", owner],
+        ["/spaces/space9xxxxxx/access/removal", owner],
+      ] as const
+    ).map(([path, as]) => ask(path, { method: "POST", as, form: {} }));
+
+    for (const answer of await Promise.all(answers)) {
+      expect(answer.status).toBe(404);
+      expect(answer.body).toContain("<h1>Page not found</h1>");
+    }
   });
 
   test("sends who is not signed in to sign in and come back to it, and changes nothing for them", async () => {
@@ -1226,7 +1572,7 @@ describe("the access of a space", () => {
       '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#email">Enter an e-mail address, like name@example.com.</a></section><a class="back" href="/">All spaces</a><h1>Clients</h1>',
     );
     expect(english.body).toContain(
-      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="a&quot;b@c" aria-invalid="true" aria-describedby="refusal"/>',
+      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="a&quot;b@c" aria-invalid="true" aria-describedby="email-hint refusal"/>',
     );
     expect(french.status).toBe(422);
     expect(french.body).toContain(
@@ -1254,7 +1600,7 @@ describe("the access of a space", () => {
       '<a id="refusal" href="#email">This is your own address: the space is yours, and you view all of it.</a>',
     );
     expect(english.body).toContain(
-      'value=" Owner@Example.com " aria-invalid="true" aria-describedby="refusal"/>',
+      'value=" Owner@Example.com " aria-invalid="true" aria-describedby="email-hint refusal"/>',
     );
     expect(french.status).toBe(422);
     expect(french.body).toContain(
@@ -1282,7 +1628,7 @@ describe("the access of a space", () => {
       '<a id="refusal" href="#email">This space already gives 500 accesses, the most one may.</a>',
     );
     expect(english.body).toContain(
-      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="guest@example.com" aria-describedby="refusal"/>',
+      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="guest@example.com" aria-describedby="email-hint refusal"/>',
     );
     expect(french.status).toBe(409);
     expect(french.body).toContain(

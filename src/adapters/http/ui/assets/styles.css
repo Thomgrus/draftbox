@@ -347,6 +347,11 @@
     }
   }
 
+  .hint {
+    margin: 0 0 0.5rem;
+    color: var(--soft);
+  }
+
   .field {
     display: flex;
     flex-wrap: wrap;
