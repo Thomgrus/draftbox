@@ -15,6 +15,8 @@ someone or take that back, and the way to delete it.
   anything is sent.
 - `prototype-publish-cancel` shows where a publication is while it runs,
   and cancels it.
+- `prototype-publish-waiting` says that the application is removing files
+  the version needs and that it waits to ask again, then publishes.
 - `prototype-publish-no-script` says what publishing takes, with nothing
   to press, on a page read with no script.
 - `prototype-versions-empty` says no version is published yet.
@@ -60,6 +62,13 @@ with a prototype `Landing page`.
   reads `Sending the files…` beside a progress bar, and
   `getByRole("button", { name: "Cancel" })` ends on
   `Publication cancelled: no version was published.`
+- Waiting: answer the first `POST` to `/versions/prepare` with the
+  API's own problem, `{"status":503,"code":"removal-under-way"}` as
+  `application/problem+json`, and hold the second until the capture, as
+  `drives/prototype.spec.ts` does. `getByRole("status")` reads
+  `The application is removing files that this version needs. Waiting to
+  ask it again…` beside a bar with no end; let go, the version is
+  published.
 - Versions, empty: `No version is published yet.`
 - Versions: after a publication, a table with the columns `Version`,
   `Published`, `Files` and `Size`, and a row per version, then

@@ -28,16 +28,20 @@ const LARGE_UNITS = [
 ] as const;
 
 // A number of bytes, in the largest unit it makes one of, as language
-// writes it. Cut, not rounded: just under a megabyte reads 999 kB, never
-// 1,000 kB.
-export function sizeOf(bytes: number, language: Language) {
+// writes it, with as many digits as digits allows. Cut, not rounded:
+// just under a megabyte reads 999 kB, never 1,000 kB.
+function sized(
+  bytes: number,
+  language: Language,
+  digits: Intl.NumberFormatOptions,
+) {
   const large = LARGE_UNITS.find((one) => bytes >= one.bytes);
   const format = (unit: string, unitDisplay: "short" | "long") =>
     new Intl.NumberFormat(language, {
       style: "unit",
       unit,
       unitDisplay,
-      maximumSignificantDigits: 3,
+      ...digits,
       roundingMode: "trunc",
     });
   // The short name of a byte is the word itself, without the plural: the
@@ -45,6 +49,20 @@ export function sizeOf(bytes: number, language: Language) {
   return large === undefined
     ? format("byte", "long").format(bytes)
     : format(large.unit, "short").format(bytes / large.bytes);
+}
+
+export function sizeOf(bytes: number, language: Language) {
+  return sized(bytes, language, { maximumSignificantDigits: 3 });
+}
+
+// The most that a size may be, cut to a whole number of its unit, so that
+// whatever is no larger than what it reads is taken. In a sentence, its
+// number and its unit stay on one line.
+export function limitOf(bytes: number, language: Language) {
+  return sized(bytes, language, { maximumFractionDigits: 0 }).replace(
+    " ",
+    "\u00a0",
+  );
 }
 
 // Some things of one kind, each a link under its name, with the day it was

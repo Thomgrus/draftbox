@@ -459,8 +459,8 @@ export const siteFolder = {
   fr: "Dossier du site",
 } satisfies Message;
 
-// files is how many files a version may have, and each and all the size
-// one file and all of them may have, as the language writes a size.
+// files is how many files a version may have, and each and all a size
+// that one file and all of them may have, as the language writes a size.
 export const siteFolderHint = (files: number, each: string, all: string) =>
   ({
     en: `Choose the folder of the site, with its index.html file at the root. Everything in it is published, but for the files and folders whose name starts with a dot. At most ${files} files, of ${each} each and ${all} together.`,
@@ -525,8 +525,8 @@ export const waitingForRemoval = {
 } satisfies Message;
 
 export const removalUnderWay = {
-  en: "The application is still removing files that this version needs, and the version is not published. Try again in a few minutes.",
-  fr: "L’application est encore en train de supprimer des fichiers dont cette version a besoin, et la version n’est pas publiée. Réessayez dans quelques minutes.",
+  en: "The application is still removing files that this version needs, and the version is not published. Try again later.",
+  fr: "L’application est encore en train de supprimer des fichiers dont cette version a besoin, et la version n’est pas publiée. Réessayez plus tard.",
 } satisfies Message;
 
 export const noFolderGiven = {
@@ -550,17 +550,17 @@ export const tooManyFiles = (most: number) =>
     fr: `Le dossier contient plus de ${most} fichiers, le maximum pour une version.`,
   }) satisfies Message;
 
-// most is a size as the language writes it.
-export const fileTooLarge = (most: string) =>
+// upTo is a size that is always taken, as the language writes it.
+export const fileTooLarge = (upTo: string) =>
   ({
-    en: `A file of the folder is larger than ${most}, the most one may be.`,
-    fr: `Un fichier du dossier dépasse ${most}, le maximum pour un fichier.`,
+    en: `A file of the folder is too large: each may take up to ${upTo}.`,
+    fr: `Un fichier du dossier est trop volumineux : chacun peut faire jusqu’à ${upTo}.`,
   }) satisfies Message;
 
-export const versionTooLarge = (most: string) =>
+export const versionTooLarge = (upTo: string) =>
   ({
-    en: `The files of the folder take more than ${most} together, the most a version may.`,
-    fr: `Les fichiers du dossier dépassent ${most} au total, le maximum pour une version.`,
+    en: `The files of the folder are too large together: a version may take up to ${upTo}.`,
+    fr: `Les fichiers du dossier sont trop volumineux au total : une version peut faire jusqu’à ${upTo}.`,
   }) satisfies Message;
 
 export const invalidFilePath = (longest: number) =>

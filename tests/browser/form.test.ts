@@ -50,6 +50,11 @@ function pageOf(
     readonly went: string[];
     readonly warnings: Set<(event: Leaving) => void>;
     at: string | null;
+    // How long each timer that was set was for, and those that are on.
+    readonly waits: number[];
+    readonly timers: Set<number>;
+    // Whether the timers set from now on are left on, or over at once.
+    holding: boolean;
   } = {
     hidden,
     focused: [],
@@ -58,10 +63,11 @@ function pageOf(
     went: [],
     warnings: new Set(),
     at: "field",
+    waits: [],
+    timers: new Set(),
+    holding: false,
   };
   const line = (textContent: string | null) => ({ textContent });
-  // Every wait is over at once, unless a test has it otherwise.
-  const instant: { wait: Page<string>["wait"] } = { wait: async () => {} };
   const page = {
     folder: {
       disabled: true,
@@ -107,9 +113,15 @@ function pageOf(
       removeEventListener(type: string, warn: (event: Leaving) => void) {
         if (type === "beforeunload") shown.warnings.delete(warn);
       },
+      setTimeout(handler: () => void, milliseconds: number) {
+        const timer = shown.waits.push(milliseconds);
+        if (shown.holding) shown.timers.add(timer);
+        else queueMicrotask(handler);
+        return timer;
+      },
+      clearTimeout: (timer: number) => shown.timers.delete(timer),
     },
     fetch,
-    ...instant,
     versions: VERSIONS,
     path: PATH,
     anchor: "publish",
@@ -257,26 +269,79 @@ describe("the form that publishes a version", () => {
     expect(page.folder.disabled).toBe(true);
   });
 
+  test("asks for the publication again a moment after its answer is lost, and says that the version is published", async () => {
+    let lost = false;
+    const { fetch, versions } = await setup((address) => {
+      if (address !== VERSIONS || lost) return undefined;
+      lost = true;
+      throw new TypeError("no answer");
+    });
+    const { page, shown } = pageOf(fetch, LANDING);
+
+    await publishingForm(page).submit();
+
+    expect(shown.waits).toEqual([1000]);
+    expect(page.status.textContent).toBe("<data-published>");
+    expect(await versions()).toEqual([{ number: 1, files: 2, size: 32 }]);
+  });
+
   test("says that it waits while the application removes a content, with a bar that has no end, then that it is to be tried again later, without a word against the folder", async () => {
     const browser = await setup();
     await browser.removing([{ path: "index.html", bytes: new Blob([INDEX]) }]);
     const { page, shown } = pageOf(browser.fetch, LANDING);
     const said: (string | null)[] = [];
-    const waits: number[] = [];
-    page.wait = async (milliseconds) => {
-      waits.push(milliseconds);
+    const { setTimeout } = page.window;
+    page.window.setTimeout = (handler, milliseconds) => {
       said.push(page.status.textContent);
+      return setTimeout(handler, milliseconds);
     };
 
     await publishingForm(page).submit();
 
-    expect(waits).toEqual([1000, 2000, 4000, 8000]);
+    expect(shown.waits).toEqual([1000, 2000, 4000, 8000]);
     expect(new Set(said)).toEqual(new Set(["<data-waiting>"]));
     expect(shown.endless).toBe(4);
     expect(page.problem.textContent).toBe("<data-removing>");
     expect(shown.invalid).toBeUndefined();
     expect(page.status.textContent).toBe("");
     expect(shown.went).toEqual([]);
+  });
+
+  test("lets go of its timer when it is cancelled while it waits for the application to remove a content", async () => {
+    const browser = await setup();
+    await browser.removing([{ path: "index.html", bytes: new Blob([INDEX]) }]);
+    const { page, shown } = pageOf(browser.fetch, LANDING);
+    shown.holding = true;
+    const form = publishingForm(page);
+    const publishing = form.submit();
+    await expect.poll(() => shown.timers.size).toBe(1);
+
+    form.cancel();
+    await publishing;
+
+    expect(shown.timers).toEqual(new Set());
+    expect(shown.waits).toEqual([1000]);
+    expect(page.problem.textContent).toBe("<data-cancelled>");
+  });
+
+  test("sets no timer when it is cancelled as the application says that it is removing a content", async () => {
+    let cancelling = () => {};
+    const browser = await setup(async (address, init, api) => {
+      if (address !== `${VERSIONS}/prepare`) return undefined;
+      const answered = await api(address, init);
+      cancelling();
+      return answered;
+    });
+    await browser.removing([{ path: "index.html", bytes: new Blob([INDEX]) }]);
+    const { page, shown } = pageOf(browser.fetch, LANDING);
+    shown.holding = true;
+    const form = publishingForm(page);
+    cancelling = form.cancel;
+
+    await form.submit();
+
+    expect(shown.waits).toEqual([]);
+    expect(page.problem.textContent).toBe("<data-cancelled>");
   });
 
   test("says of the field that a file can no longer be read", async () => {
