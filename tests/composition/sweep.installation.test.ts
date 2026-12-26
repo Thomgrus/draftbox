@@ -1,15 +1,30 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { createServer, type Socket } from "node:net";
 import { AwsClient } from "aws4fetch";
 import { Pool } from "pg";
-import { afterAll, describe, expect, inject, test } from "vitest";
+import {
+  afterAll,
+  describe,
+  expect,
+  inject,
+  onTestFinished,
+  test,
+} from "vitest";
+import { z } from "zod";
 import { sweepOnce } from "../../src/composition/assembly.ts";
 import { parseSweepConfig } from "../../src/composition/config.ts";
 import { freePort } from "../run-resources.ts";
 import { unwrap } from "../unwrap.ts";
 import { environment, PRELOAD, recordsOf, UNHANDLED } from "./installation.ts";
-import { otlpReceiver, sendingTo } from "./otlp-receiver.ts";
+import {
+  MARGIN,
+  otlpReceiver,
+  PATIENCE,
+  sendingTo,
+  UNANSWERED_FOR_A_MINUTE,
+} from "./otlp-receiver.ts";
 
 const pool = new Pool({ connectionString: inject("databaseUrl") });
 const root = new AwsClient({ ...inject("storage"), service: "s3" });
@@ -230,6 +245,70 @@ describe("sweep, with telemetry", () => {
     ]) {
       expect(receiver.text()).not.toContain(secret);
     }
+  });
+
+  test("sends what it holds before it ends when it fails", async () => {
+    const receiver = await otlpReceiver();
+    const env = await kept();
+    await leftover(env);
+    const nowhere = `http://127.0.0.1:${await freePort()}`;
+
+    const ended = await run({
+      ...env,
+      ...sendingTo(receiver),
+      DRAFTBOX_STORAGE_ENDPOINT: nowhere,
+    });
+
+    expect(ended).toMatchObject({ code: 1, signal: null, said: { error: "" } });
+    expect(recordsOf(ended.said.out)).toMatchObject([
+      { level: "fatal", msg: "draftbox cannot sweep" },
+    ]);
+    expect(receiver.logs()).toEqual([
+      expect.objectContaining({
+        service: "draftbox-sweep",
+        severityNumber: 21,
+        body: "draftbox cannot sweep",
+      }),
+    ]);
+    expect(receiver.spans()).toContainEqual(
+      expect.objectContaining({
+        scope: "@opentelemetry/instrumentation-undici",
+        status: expect.objectContaining({ code: 2 }),
+      }),
+    );
+    expect(receiver.metrics()).not.toEqual([]);
+  });
+
+  test("ends within its patience when the collector takes what it sends and never answers", async () => {
+    const held = new Set<Socket>();
+    const collector = createServer((socket) => void held.add(socket));
+    collector.listen(0, "127.0.0.1");
+    await once(collector, "listening");
+    onTestFinished(() => {
+      for (const socket of held) socket.destroy();
+      collector.close();
+    });
+    const address = collector.address();
+    if (address === null || typeof address === "string") throw new Error();
+    const env = await kept();
+    await leftover(env);
+
+    const ended = await run({
+      ...env,
+      ...sendingTo({ endpoint: `http://127.0.0.1:${address.port}` }),
+      ...UNANSWERED_FOR_A_MINUTE,
+    });
+
+    expect(ended).toMatchObject({ code: 0, signal: null, said: { error: "" } });
+    const ending = Date.now();
+    const records = recordsOf(ended.said.out);
+    expect(records).toMatchObject([
+      { level: "info", msg: "draftbox swept", prototypes: 1 },
+    ]);
+    // Since it said that it swept, its last word.
+    const { time } = z.object({ time: z.iso.datetime() }).parse(records[0]);
+    expect(ending - Date.parse(time)).toBeLessThan(PATIENCE + MARGIN);
+    expect(held.size).toBeGreaterThan(0);
   });
 
   test("goes by the name of the service it is given", async () => {

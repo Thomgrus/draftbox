@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { type IncomingMessage, request } from "node:http";
-import { connect } from "node:net";
+import { connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import {
   afterAll,
@@ -27,7 +27,13 @@ import {
   relay,
   UNHANDLED,
 } from "./installation.ts";
-import { otlpReceiver, sendingTo } from "./otlp-receiver.ts";
+import {
+  MARGIN,
+  otlpReceiver,
+  PATIENCE,
+  sendingTo,
+  UNANSWERED_FOR_A_MINUTE,
+} from "./otlp-receiver.ts";
 
 // The kind of a span that answers a request, as OTLP numbers it.
 const SERVER = 2;
@@ -524,6 +530,82 @@ describe("main, with telemetry", () => {
     expect(receiver.logs().map((record) => record.body)).toEqual([
       "draftbox answers",
     ]);
+  });
+
+  test("sends what it holds before it ends on what is thrown and caught nowhere", async () => {
+    const receiver = await otlpReceiver();
+    const { child, said, ended, answers } = await run({
+      ...sendingTo(receiver),
+      NODE_OPTIONS: `--import=${UNHANDLED}`,
+    });
+    await answers();
+
+    child.kill("SIGUSR2");
+
+    expect(await ended).toEqual({ code: 1, signal: null });
+    expect(said.error).toBe("");
+    expect(recordsOf(said.out)).toMatchObject([
+      { msg: "draftbox answers" },
+      { level: "fatal", msg: "draftbox fails" },
+    ]);
+    expect(receiver.logs()).toContainEqual(
+      expect.objectContaining({ severityNumber: 21, body: "draftbox fails" }),
+    );
+    expect(receiver.metrics()).not.toEqual([]);
+  });
+
+  test("sends what it holds before it ends on what stops it from starting", async () => {
+    const receiver = await otlpReceiver();
+    const nowhere = `https://127.0.0.1:${await freePort()}`;
+    const { said, ended } = await run({
+      ...sendingTo(receiver),
+      DRAFTBOX_OIDC_ISSUER: nowhere,
+    });
+
+    expect(await ended).toEqual({ code: 1, signal: null });
+    expect(said.error).toBe("");
+    expect(recordsOf(said.out)).toMatchObject([
+      { level: "fatal", msg: "draftbox cannot start" },
+    ]);
+    expect(receiver.logs()).toContainEqual(
+      expect.objectContaining({
+        severityNumber: 21,
+        body: "draftbox cannot start",
+      }),
+    );
+    expect(receiver.spans()).toContainEqual(
+      expect.objectContaining({
+        scope: "@opentelemetry/instrumentation-undici",
+        status: expect.objectContaining({ code: 2 }),
+      }),
+    );
+  });
+
+  test("stops within its patience when the collector takes what it sends and never answers", async () => {
+    const held = new Set<Socket>();
+    const collector = createServer((socket) => void held.add(socket));
+    collector.listen(0, "127.0.0.1");
+    await once(collector, "listening");
+    onTestFinished(() => {
+      for (const socket of held) socket.destroy();
+      collector.close();
+    });
+    const address = collector.address();
+    if (address === null || typeof address === "string") throw new Error();
+    const { child, said, ended, answers, ask } = await run({
+      ...sendingTo({ endpoint: `http://127.0.0.1:${address.port}` }),
+      ...UNANSWERED_FOR_A_MINUTE,
+    });
+    await answers();
+    await ask("/api/session");
+
+    const stopping = performance.now();
+    child.kill("SIGTERM");
+
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(performance.now() - stopping).toBeLessThan(PATIENCE + MARGIN);
+    expect(held.size).toBeGreaterThan(0);
+    expect(said.error).toBe("");
   });
 
   test("loads nothing of OpenTelemetry unless told where to send", async () => {

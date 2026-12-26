@@ -184,3 +184,18 @@ export const sendingTo = (receiver: { readonly endpoint: string }) => ({
   OTEL_EXPORTER_OTLP_ENDPOINT: receiver.endpoint,
   OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
 });
+
+// How long the application or the sweep waits for its telemetry to be sent
+// before it ends, in milliseconds, and what a test allows on top of it for
+// the rest of its end on a busy machine.
+export const PATIENCE = 5_000;
+export const MARGIN = 4_000;
+
+// What has OpenTelemetry wait a minute for each sending, retries included,
+// unless the process ends first: far longer than a test.
+export const UNANSWERED_FOR_A_MINUTE = {
+  OTEL_EXPORTER_OTLP_TIMEOUT: "60000",
+  OTEL_BSP_EXPORT_TIMEOUT: "60000",
+  OTEL_BLRP_EXPORT_TIMEOUT: "60000",
+  OTEL_METRIC_EXPORT_TIMEOUT: "60000",
+};
