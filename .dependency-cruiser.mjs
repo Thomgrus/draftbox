@@ -42,6 +42,14 @@ export default {
       to: { path: "node_modules/pg/" },
     },
     {
+      name: "only-the-postgres-adapter-imports-drizzle",
+      comment:
+        "Only src/adapters/postgres may import drizzle-orm. Fix the root cause: declare what you need to store or read as a port in src/application/ports and implement it in src/adapters/postgres, whose repositories fail with errors that hold none of the values of a query, which a Drizzle error spells in its message.",
+      severity: "error",
+      from: { pathNot: "^src/adapters/postgres/" },
+      to: { path: "node_modules/drizzle-orm/" },
+    },
+    {
       name: "only-the-http-adapter-imports-hono",
       comment:
         "Only src/adapters/http may import hono. Fix the root cause: the HTTP adapter is where a request is routed, and a use case knows nothing of requests.",
@@ -88,6 +96,22 @@ export default {
       severity: "error",
       from: { pathNot: "^src/adapters/node/" },
       to: { path: "node_modules/@hono/node-server/" },
+    },
+    {
+      name: "domain-and-application-import-no-telemetry",
+      comment:
+        "src/domain and src/application may import no logger or telemetry package, pino or @opentelemetry/*: what goes wrong leaves them as an error that is thrown, or as what a port answers, and the edge tells of it. Fix the root cause: throw the error or return it, and let the adapter or src/composition, which builds the report function, write it.",
+      severity: "error",
+      from: { path: "^src/(domain|application)/" },
+      to: { path: "node_modules/(pino|@opentelemetry/[^/]+)/" },
+    },
+    {
+      name: "only-the-log-adapter-imports-pino",
+      comment:
+        "Only src/adapters/log may import pino. Fix the root cause: take the report function that src/composition builds with the logger of src/adapters/log, and let that adapter decide what a record holds and what it leaves out.",
+      severity: "error",
+      from: { pathNot: "^src/adapters/log/" },
+      to: { path: "node_modules/pino/" },
     },
     {
       name: "only-the-oidc-adapter-imports-openid-client",
