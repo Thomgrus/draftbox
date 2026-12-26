@@ -97,7 +97,9 @@ jobs:
           tags: draftbox:local
           provenance: false
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Written from main alone, which every pull request reads: what a
+          # pull request writes, no other can read.
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: mise run image:smoke
       - run: mise run image:scan
