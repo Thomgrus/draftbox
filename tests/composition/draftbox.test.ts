@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { systemClock } from "../../src/adapters/system/clock.ts";
 import { parseConfig } from "../../src/composition/config.ts";
 import { draftbox } from "../../src/composition/draftbox.ts";
+import { APPLICATION_HEADERS } from "../adapters/http/expected-headers.ts";
 import { inMemoryIdentityProvider } from "../application/in-memory-identity-provider.ts";
 import { inMemoryStore } from "../application/in-memory-store.ts";
 import { signIn } from "../signed-in.ts";
@@ -37,7 +38,7 @@ async function json(response: Promise<Response>) {
   return JSON.parse(await (await response).text());
 }
 
-function setup() {
+function setup(ready: () => Promise<boolean> = async () => true) {
   const store = inMemoryStore();
   const identity = inMemoryIdentityProvider();
   const reported: unknown[] = [];
@@ -63,6 +64,7 @@ function setup() {
       identity: identity.provider,
       assets: new Map(),
       report: (error) => reported.push(error),
+      ready,
     },
   );
   const session = signIn(store, systemClock);
@@ -378,5 +380,87 @@ describe("draftbox", () => {
     );
 
     expect(response.status).toBe(405);
+  });
+});
+
+// The addresses an orchestrator may ask at: its own name for the instance,
+// an address of it in either version, and a name under no host of the
+// application.
+const INSTANCES = [
+  "https://draftbox.example",
+  "http://10.0.0.7:8080",
+  "http://[fd00::7]:8080",
+  `https://${PROTOTYPES}`,
+  "http://draftbox-1.internal",
+];
+
+describe("the probes of an orchestrator", () => {
+  test.each(INSTANCES)(
+    "tell it at %s that the instance runs and can serve, to keep for no time",
+    async (instance) => {
+      const { app } = setup();
+
+      const live = await app(new Request(`${instance}/livez`));
+      const ready = await app(new Request(`${instance}/readyz`));
+
+      for (const answer of [live, ready]) {
+        expect(answer.status).toBe(200);
+        expect(Object.fromEntries(answer.headers)).toEqual({
+          ...APPLICATION_HEADERS,
+          "cache-control": "no-store",
+          "content-type": "text/plain; charset=UTF-8",
+        });
+        expect(await answer.text()).toBe("ok");
+      }
+    },
+  );
+
+  test("tell it that an instance that is not ready cannot serve, and that it runs while it waits to know", async () => {
+    const { app } = setup(async () => false);
+    const { app: waiting } = setup(() => new Promise(() => {}));
+
+    const ready = await app(new Request(`${APP}/readyz`));
+    const live = await waiting(new Request(`${APP}/livez`));
+
+    expect(ready.status).toBe(503);
+    expect(ready.headers.get("cache-control")).toBe("no-store");
+    expect(await ready.text()).toBe("");
+    expect(live.status).toBe(200);
+  });
+
+  test("answer a HEAD as a GET, without the body", async () => {
+    const { app } = setup();
+
+    const answer = await app(new Request(`${APP}/readyz`, { method: "HEAD" }));
+
+    expect(answer.status).toBe(200);
+    expect(await answer.text()).toBe("");
+  });
+
+  test("leave a prototype's files at their paths on its site", async () => {
+    const { store, call, view } = setup();
+    const space = await json(
+      call(owner, "POST", `${APP}/api/spaces`, { name: "Landing" }),
+    );
+    const prototype = await json(
+      call(owner, "POST", `${APP}/api/spaces/${space.slug}/prototypes`, {
+        label: "Hero",
+      }),
+    );
+    const versions = `${APP}/api/prototypes/${prototype.id}/versions`;
+    const probe = { ...page, path: "readyz" };
+    const prepared = await json(
+      call(owner, "POST", `${versions}/prepare`, { files: [page, probe] }),
+    );
+    await store.send(prepared.missing[0].upload, BYTES);
+    await call(owner, "POST", versions, { files: [page, probe] });
+
+    const opened = await view(
+      owner,
+      `https://${prototype.id}.${PROTOTYPES}/readyz`,
+    );
+
+    expect(opened.status).toBe(200);
+    expect(await opened.text()).toBe(PAGE);
   });
 });

@@ -87,14 +87,24 @@ async function run(different: Record<string, string | undefined>) {
 }
 
 describe("main", () => {
-  test("answers at the port it is given, until it is told to stop", async () => {
-    const { child, said, ended, answers, ask } = await run({});
+  test("answers at the port it is given, and once told to stop says that it cannot serve for the time it is given to", async () => {
+    const { child, said, ended, answers, ask } = await run({
+      DRAFTBOX_DRAIN_SECONDS: "2",
+    });
 
     await answers();
     const status = await ask("/api/session");
+    const ready = await ask("/readyz");
     child.kill("SIGTERM");
+    // Until the signal is taken.
+    let stopping = ready;
+    while (stopping === ready) stopping = await ask("/readyz");
+    const after = await ask("/api/session");
 
     expect(status).toBe(401);
+    expect(ready).toBe(200);
+    expect(stopping).toBe(503);
+    expect(after).toBe(401);
     expect(await ended).toEqual({ code: 0, signal: null });
     expect(said).toEqual({ out: `draftbox answers at ${APP}\n`, error: "" });
   });
@@ -139,6 +149,16 @@ describe("main", () => {
     expect(said).toEqual({
       out: "",
       error: `draftbox cannot start: ${error}\n`,
+    });
+  });
+
+  test("does not start with a drain that is no number of seconds, and tells why", async () => {
+    const { said, ended } = await run({ DRAFTBOX_DRAIN_SECONDS: "5s" });
+
+    expect(await ended).toEqual({ code: 1, signal: null });
+    expect(said).toEqual({
+      out: "",
+      error: "draftbox cannot start: invalid-drain\n",
     });
   });
 

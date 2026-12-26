@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { connect, createServer } from "node:net";
+import { connect, createServer, type Socket } from "node:net";
 import { Client } from "pg";
 import {
   afterAll,
@@ -10,6 +10,7 @@ import {
   inject,
   onTestFinished,
   test,
+  vi,
 } from "vitest";
 import { assemble, run } from "../../src/composition/assembly.ts";
 import { parseConfig } from "../../src/composition/config.ts";
@@ -171,6 +172,39 @@ describe("assemble", () => {
     expect(reported).toEqual([expect.any(Error)]);
   });
 
+  test("tells an orchestrator that it can serve while the database answers, and only that it runs once the database is gone", async () => {
+    const { reported, ask, close } = await installation();
+    const instance = "http://10.0.0.7:8080";
+
+    const before = await ask(`${instance}/readyz`);
+    await close();
+    const after = await ask(`${instance}/readyz`);
+    const live = await ask(`${instance}/livez`);
+
+    expect(before.status).toBe(200);
+    expect(after.status).toBe(503);
+    expect(live.status).toBe(200);
+    expect(reported).toEqual([expect.any(Error)]);
+  });
+
+  test("tells an orchestrator that it cannot serve when the database is silent, without waiting for it", async () => {
+    const database = await relay(new URL(inject("databaseUrl")));
+    const { reported, ask, close } = await installation({
+      DATABASE_URL: database.url,
+    });
+    onTestFinished(close);
+    onTestFinished(database.close);
+    database.silence();
+    // Once the connection it kept is gone: a new one is silent.
+    await vi.waitFor(() => expect(reported).not.toEqual([]));
+    const before = performance.now();
+    const ready = await ask(`${APP}/readyz`);
+
+    expect(ready.status).toBe(503);
+    // Well under how long the database has to take a connection.
+    expect(performance.now() - before).toBeLessThan(5_000);
+  });
+
   test("fails when the database does not answer", async () => {
     const nowhere = `postgres://postgres:postgres@127.0.0.1:${await freePort()}/postgres`;
 
@@ -188,9 +222,52 @@ describe("assemble", () => {
   });
 });
 
+// Passes connections on to the database at an address until it is
+// silenced: then it cuts those it passes on, and takes new ones without a
+// word.
+async function relay(database: URL) {
+  const sockets = new Set<Socket>();
+  const keep = (socket: Socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+    socket.on("error", () => {});
+  };
+  let silent = false;
+  const server = createServer((client) => {
+    keep(client);
+    if (silent) return;
+    const upstream = connect(Number(database.port), database.hostname);
+    keep(upstream);
+    client.pipe(upstream).pipe(client);
+    client.once("close", () => upstream.destroy());
+    upstream.once("close", () => client.destroy());
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error();
+  const url = new URL(database);
+  url.hostname = "127.0.0.1";
+  url.port = String(address.port);
+  const cut = () => {
+    for (const socket of sockets) socket.destroy();
+  };
+  return {
+    url: url.href,
+    silence() {
+      silent = true;
+      cut();
+    },
+    close() {
+      server.close();
+      cut();
+    },
+  };
+}
+
 // The application of this run answering at a port of this machine, and
 // how many connections it holds to the database.
-async function listening(taken?: number) {
+async function listening(taken?: number, drain = 0) {
   const name = `draftbox-${randomUUID()}`;
   const env = await environment(world.issuer);
   const url = new URL(env.DATABASE_URL);
@@ -212,7 +289,7 @@ async function listening(taken?: number) {
     run(
       unwrap(config),
       { host: "127.0.0.1", port },
-      { grace: 5_000, report: (error) => reported.push(error) },
+      { drain, grace: 5_000, report: (error) => reported.push(error) },
     );
   return { port, reported, connections, start };
 }
@@ -292,6 +369,28 @@ describe("run", () => {
     // The space does not exist: what matters is that the request is read.
     expect((await answer).split("\r\n", 1)).toEqual(["HTTP/1.1 404 Not Found"]);
     expect(reported).toEqual([]);
+  });
+
+  test("says that it cannot serve once it stops, and goes on answering until its drain is over", async () => {
+    const drain = 1_000;
+    const { port, start } = await listening(undefined, drain);
+    const { stop } = await start();
+    const status = async (path: string) =>
+      (await fetch(`http://127.0.0.1:${port}${path}`)).status;
+    const ready = await status("/readyz");
+    const before = performance.now();
+
+    const stopped = stop();
+    const during = [await status("/readyz"), await status("/livez")];
+    await stopped;
+
+    expect(ready).toBe(200);
+    expect(during).toEqual([503, 200]);
+    // A timer may fire a hair early.
+    expect(performance.now() - before).toBeGreaterThanOrEqual(drain - 5);
+    await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toMatchObject({
+      cause: { code: "ECONNREFUSED" },
+    });
   });
 
   test("stops once, however many times it is told to", async () => {

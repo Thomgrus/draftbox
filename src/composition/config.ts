@@ -190,3 +190,20 @@ export function parseConfig(
     },
   };
 }
+
+const SECONDS = /^(0|[1-9][0-9]{0,2})$/;
+const LONGEST_DRAIN = 300;
+
+// How long the server goes on answering once it is told to stop, while it
+// says that it cannot serve, in milliseconds: none unless told otherwise.
+// DRAFTBOX_DRAIN_SECONDS is what an installation gives whatever routes
+// requests to it to stop doing so, which takes Kubernetes a few seconds.
+export function parseDrain(env: {
+  readonly DRAFTBOX_DRAIN_SECONDS?: string | undefined;
+}): Result<number, "invalid-drain"> {
+  const { DRAFTBOX_DRAIN_SECONDS: seconds = "0" } = env;
+  if (!SECONDS.test(seconds) || Number(seconds) > LONGEST_DRAIN) {
+    return { ok: false, error: "invalid-drain" };
+  }
+  return { ok: true, value: Number(seconds) * 1000 };
+}

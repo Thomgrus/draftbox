@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { parseConfig, parseSweepConfig } from "../../src/composition/config.ts";
+import {
+  parseConfig,
+  parseDrain,
+  parseSweepConfig,
+} from "../../src/composition/config.ts";
 
 // A host name of that many characters, in labels of the greatest length.
 function nameOf(length: number): string {
@@ -358,5 +362,40 @@ describe("parseSweepConfig", () => {
     ["missing-storage-bucket", { ...env, DRAFTBOX_STORAGE_BUCKET: undefined }],
   ])("refuses with %s", (error, changed) => {
     expect(parseSweepConfig(changed)).toEqual({ ok: false, error });
+  });
+});
+
+describe("how long the server goes on answering once told to stop", () => {
+  test("is no time unless told otherwise", () => {
+    expect(parseDrain({})).toEqual({ ok: true, value: 0 });
+  });
+
+  test.each([
+    ["0", 0],
+    ["5", 5_000],
+    ["10", 10_000],
+    ["300", 300_000],
+  ])("is the %s seconds it is told", (seconds, drain) => {
+    expect(parseDrain({ DRAFTBOX_DRAIN_SECONDS: seconds })).toEqual({
+      ok: true,
+      value: drain,
+    });
+  });
+
+  test.each([
+    ["empty", ""],
+    ["above the longest", "301"],
+    ["of four digits", "1000"],
+    ["with a leading zero", "05"],
+    ["with a sign", "-5"],
+    ["a fraction", "0.5"],
+    ["followed by something", "5 "],
+    ["preceded by something", " 5"],
+    ["with a unit", "5s"],
+  ])("is refused when it is %s", (_, seconds) => {
+    expect(parseDrain({ DRAFTBOX_DRAIN_SECONDS: seconds })).toEqual({
+      ok: false,
+      error: "invalid-drain",
+    });
   });
 });

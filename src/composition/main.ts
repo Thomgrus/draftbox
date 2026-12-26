@@ -1,9 +1,9 @@
 import { parseListenSettings } from "../adapters/node/settings.ts";
 import { run } from "./assembly.ts";
-import { parseConfig } from "./config.ts";
+import { parseConfig, parseDrain } from "./config.ts";
 
-// How long a request under way has to finish once the process is told to
-// stop, in milliseconds.
+// How long a request under way has to finish once the process takes no
+// more, in milliseconds.
 const GRACE = 10_000;
 
 function report(error: unknown): void {
@@ -21,8 +21,11 @@ const config = parseConfig(process.env);
 if (!config.ok) refuse(config.error);
 const settings = parseListenSettings(process.env);
 if (!settings.ok) refuse(settings.error);
+const drain = parseDrain(process.env);
+if (!drain.ok) refuse(drain.error);
 
 const application = await run(config.value, settings.value, {
+  drain: drain.value,
   grace: GRACE,
   report,
 }).catch(refuse);
