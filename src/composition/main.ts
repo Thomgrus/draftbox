@@ -1,6 +1,7 @@
 import { openLogger } from "../adapters/log/logger.ts";
 import { DEFAULT_LOG_LEVEL, parseLogLevel } from "../adapters/log/settings.ts";
 import { parseListenSettings } from "../adapters/node/settings.ts";
+import { parseTelemetrySettings } from "../adapters/telemetry/settings.ts";
 import { run } from "./assembly.ts";
 import { parseConfig, parseDrain } from "./config.ts";
 
@@ -37,6 +38,8 @@ const settings = parseListenSettings(process.env);
 if (!settings.ok) refuse(settings.error);
 const drain = parseDrain(process.env);
 if (!drain.ok) refuse(drain.error);
+const telemetry = parseTelemetrySettings(process.env, process.argv[1]);
+if (!telemetry.ok) refuse(telemetry.error);
 
 const application = await run(config.value, settings.value, {
   drain: drain.value,

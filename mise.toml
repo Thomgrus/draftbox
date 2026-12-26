@@ -67,14 +67,14 @@ depends = ["install"]
 run = "pnpm exec drizzle-kit migrate"
 
 [tasks.start]
-description = "Start the application on the database, the storage and the identity provider that the environment names, as .env.example tells."
+description = "Start the application on the database, the storage and the identity provider that the environment names, as .env.example tells, with its telemetry sent where OTEL_EXPORTER_OTLP_ENDPOINT says, if it does."
 depends = ["build"]
-run = "node dist/composition/main.js"
+run = "node --import ./dist/composition/telemetry.js dist/composition/main.js"
 
 [tasks.sweep]
 description = "Remove once what nothing uses any more, on the database and the storage that the environment names: the files of prototypes deleted long enough ago, the sessions that are over and the passes that expired. An installation runs the same command on a schedule."
 depends = ["build"]
-run = "node dist/composition/sweep.js"
+run = "node --import ./dist/composition/telemetry.js dist/composition/sweep.js"
 
 [tasks.dev]
 description = "Run the whole application on this machine at https://draftbox.localhost:8443, with a Postgres, a storage and an identity provider of its own, where anyone signs in as the address they type and owner@example.com may create spaces. Data is kept in .dev between runs. First has mkcert add an authority of its own to what this machine and its browsers trust, so that they take its certificate: it asks for the rights it needs, and does nothing when the authority is there already."

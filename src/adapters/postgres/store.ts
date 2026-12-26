@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { type Database, postgresDatabase } from "./database.ts";
 import { pgFailure, withoutValues } from "./failure.ts";
 import { postgresPassRepository } from "./pass-repository.ts";
@@ -45,6 +45,19 @@ export function postgresStore(database: Database) {
   };
 }
 
+// A pool whose connections, asked for by a transaction of Drizzle, fail as
+// pgFailure tells: Drizzle lets that failure through as pg threw it.
+class Connections extends Pool {
+  override connect(): Promise<PoolClient>;
+  override connect(callback: Parameters<Pool["connect"]>[0]): void;
+  override connect(callback?: Parameters<Pool["connect"]>[0]) {
+    if (callback !== undefined) return super.connect(callback);
+    return super.connect().catch((error: unknown) => {
+      throw pgFailure(error);
+    });
+  }
+}
+
 // The repositories of the database at an address, which connects when it
 // is first asked and gives up on a connection it does not get within
 // patience milliseconds. Tells report of a connection that breaks while it
@@ -54,7 +67,7 @@ export function openPostgres(
   patience: number,
   report: (error: unknown) => void,
 ) {
-  const pool = new Pool({
+  const pool = new Connections({
     connectionString: url,
     connectionTimeoutMillis: patience,
   });

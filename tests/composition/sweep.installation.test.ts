@@ -8,7 +8,8 @@ import { sweepOnce } from "../../src/composition/assembly.ts";
 import { parseSweepConfig } from "../../src/composition/config.ts";
 import { freePort } from "../run-resources.ts";
 import { unwrap } from "../unwrap.ts";
-import { environment, recordsOf, UNHANDLED } from "./installation.ts";
+import { environment, PRELOAD, recordsOf, UNHANDLED } from "./installation.ts";
+import { otlpReceiver, sendingTo } from "./otlp-receiver.ts";
 
 const pool = new Pool({ connectionString: inject("databaseUrl") });
 const root = new AwsClient({ ...inject("storage"), service: "s3" });
@@ -49,10 +50,14 @@ async function deletions() {
 // Runs the sweep as an installation does, with nothing in its environment
 // but what is given, to its end.
 async function run(env: Record<string, string | undefined>) {
-  const child = spawn(process.execPath, ["dist/composition/sweep.js"], {
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const child = spawn(
+    process.execPath,
+    [...PRELOAD, "dist/composition/sweep.js"],
+    {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   const said = { out: "", error: "" };
   child.stdout.on("data", (chunk) => {
     said.out += chunk;
@@ -129,6 +134,7 @@ describe("sweep", () => {
   test.each([
     [{ DATABASE_URL: undefined }, "missing-database-url"],
     [{ DRAFTBOX_LOG_LEVEL: "loud" }, "invalid-log-level"],
+    [{ OTEL_CONFIG_FILE: "/etc/otel.yaml" }, "unsupported-otel-config-file"],
   ])("fails with %o, and tells why", async (different, error) => {
     const ended = await run({ ...(await kept()), ...different });
 
@@ -171,5 +177,62 @@ describe("sweep", () => {
       },
     ]);
     expect(await deletions()).toEqual([{ id: ID }]);
+  });
+});
+
+describe("sweep, with telemetry", () => {
+  test("sends a trace of its queries and of what it asks the storage, as a service of its own, once it has swept", async () => {
+    const receiver = await otlpReceiver();
+    const env = await kept();
+    const file = await leftover(env);
+
+    const ended = await run({ ...env, ...sendingTo(receiver) });
+
+    expect(ended).toMatchObject({ code: 0, signal: null, said: { error: "" } });
+    const spans = receiver.spans();
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        scope: "@opentelemetry/instrumentation-pg",
+        attributes: expect.objectContaining({
+          "db.query.text": expect.stringContaining("deleted_prototypes"),
+        }),
+      }),
+    );
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        scope: "@opentelemetry/instrumentation-undici",
+        attributes: expect.objectContaining({
+          "http.request.method": "DELETE",
+          "url.full": file,
+        }),
+      }),
+    );
+    expect(new Set(spans.map((span) => span.service))).toEqual(
+      new Set(["draftbox-sweep"]),
+    );
+    for (const secret of [
+      inject("storage").secretAccessKey,
+      "AWS4-HMAC-SHA256",
+      "Signature=",
+    ]) {
+      expect(receiver.text()).not.toContain(secret);
+    }
+  });
+
+  test("goes by the name of the service it is given", async () => {
+    const receiver = await otlpReceiver();
+    const env = await kept();
+    await leftover(env);
+
+    const ended = await run({
+      ...env,
+      ...sendingTo(receiver),
+      OTEL_SERVICE_NAME: "elsewhere",
+    });
+
+    expect(ended).toMatchObject({ code: 0, signal: null });
+    const services = receiver.spans().map((span) => span.service);
+    expect(services).not.toEqual([]);
+    expect(new Set(services)).toEqual(new Set(["elsewhere"]));
   });
 });

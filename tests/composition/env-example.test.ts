@@ -3,6 +3,7 @@ import { parseEnv } from "node:util";
 import { expect, test } from "vitest";
 import { parseLogLevel } from "../../src/adapters/log/settings.ts";
 import { parseListenSettings } from "../../src/adapters/node/settings.ts";
+import { parseTelemetrySettings } from "../../src/adapters/telemetry/settings.ts";
 import { parseConfig, parseDrain } from "../../src/composition/config.ts";
 
 // What the application makes of an environment when it starts.
@@ -12,6 +13,7 @@ function read(env: Record<string, string | undefined>) {
     parseListenSettings(env),
     parseDrain(env),
     parseLogLevel(env),
+    parseTelemetrySettings(env, undefined),
   ];
 }
 
@@ -28,6 +30,7 @@ test(".env.example names what the application starts with, and nothing it does n
   );
 
   expect(whole).toMatchObject([
+    { ok: true },
     { ok: true },
     { ok: true },
     { ok: true },

@@ -36,6 +36,8 @@ export async function startProvider() {
   const accounts = new Map<string, Account>();
   // What the provider answers in place of redeeming a code, if anything.
   let instead: { status: number; body?: unknown } | undefined;
+  // The headers of each request to redeem a code, in the order they came.
+  const redeeming: Record<string, unknown>[] = [];
   const { issuer, stop } = await start({
     port: await freePort(),
     tls: await certificate(),
@@ -43,6 +45,7 @@ export async function startProvider() {
     redirectUri: BACK,
     account: (id) => accounts.get(id),
     async first(context, next) {
+      if (context.path === "/token") redeeming.push({ ...context.headers });
       if (instead === undefined || context.path !== "/token") return next();
       context.status = instead.status;
       context.body = instead.body;
@@ -92,6 +95,7 @@ export async function startProvider() {
 
   return {
     issuer,
+    redeeming: () => [...redeeming],
     prove(url: string, as: Account) {
       const id = randomUUID();
       accounts.set(id, { verified: true, ...as });

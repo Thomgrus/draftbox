@@ -4,6 +4,9 @@ allowBuilds:
   "@embedded-postgres/linux-arm64": true
   "@embedded-postgres/linux-x64": true
   "@swc/core": false
+  # Pulled in by the gRPC exporters of @opentelemetry/sdk-node. Its install
+  # script only warns about how a dependent spells its version.
+  protobufjs: false
   # Pulled in by drizzle-kit. It finds its binary without its install script.
   esbuild: false
 # Security overrides for transitive deps of @stryker-mutator/core, which pins
