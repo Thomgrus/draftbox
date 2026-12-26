@@ -122,7 +122,12 @@ export const prototypeVersions = pgTable(
     // Two publications of one prototype never store the same number.
     primaryKey({ columns: [table.prototypeId, table.number] }),
     check("prototype_versions_number_positive", sql`${table.number} >= 1`),
-    check("prototype_versions_client_present", sql`${table.client} <> ''`),
+    // What the domain takes for the identifier of a client. The length is
+    // apart: a pattern repeats nothing that many times.
+    check(
+      "prototype_versions_client_format",
+      sql`${table.client} ~ '^[ -~]+$' AND char_length(${table.client}) <= 2048`,
+    ),
   ],
 );
 

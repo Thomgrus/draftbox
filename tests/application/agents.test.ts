@@ -18,12 +18,16 @@ import type {
   RenameSpace,
   RevokeAccess,
   ViewPrototype,
+  ViewPrototypeVersions,
   ViewSpace,
 } from "../../src/application/ports/driving.ts";
 import { prepareVersion } from "../../src/application/prepare-version.ts";
 import { publishVersion } from "../../src/application/publish-version.ts";
 import { revokeAccess } from "../../src/application/revoke-access.ts";
-import { viewPrototype } from "../../src/application/view-prototype.ts";
+import {
+  viewPrototype,
+  viewPrototypeVersions,
+} from "../../src/application/view-prototype.ts";
 import { viewSpace } from "../../src/application/view-space.ts";
 import { foundSpaceAccess, grant } from "../../src/domain/access.ts";
 import {
@@ -87,6 +91,7 @@ function setup() {
     listSpacesSharedWithMe: listSpacesSharedWithMe(deps),
     viewSpace: viewSpace(deps),
     viewPrototype: viewPrototype(deps),
+    viewPrototypeVersions: viewPrototypeVersions(deps),
     createPrototype: createPrototype(deps),
     prepareVersion: prepareVersion(deps),
     publishVersion: publishVersion(deps),
@@ -112,12 +117,41 @@ describe("an agent that may only read", () => {
       ok: true,
       value: { space: clients, owned: false, prototypes: [portal] },
     });
+  });
+
+  test("is told of a prototype and its versions, and not who it is shared with, which the person is told", async () => {
+    const useCases = setup();
+    const actor = unwrap(allowed(agent, "read"));
+    await useCases.store.access.update(landing.slug, (access) =>
+      grant(access, owner, guest, { scope: "prototype", prototypeId: hero.id }),
+    );
+    const view = { space: landing, prototype: hero, versions: [] };
+
     expect(
-      await useCases.viewPrototype.execute({ actor, prototypeId: hero.id }),
-    ).toEqual({
-      ok: true,
-      value: { space: landing, prototype: hero, viewers: [], versions: [] },
-    });
+      await useCases.viewPrototypeVersions.execute({
+        actor,
+        prototypeId: hero.id,
+      }),
+    ).toStrictEqual({ ok: true, value: view });
+    expect(
+      await useCases.viewPrototype.execute({
+        actor: owner,
+        prototypeId: hero.id,
+      }),
+    ).toEqual({ ok: true, value: { ...view, viewers: [guest] } });
+  });
+
+  test("is told nothing of a prototype the person only views, as the person is", async () => {
+    const useCases = setup();
+    const actor = unwrap(allowed(agent, "read"));
+    const ofPortal = { prototypeId: portal.id };
+
+    expect(
+      await useCases.viewPrototypeVersions.execute({ actor, ...ofPortal }),
+    ).toEqual(prototypeNotFound);
+    expect(
+      await useCases.viewPrototype.execute({ actor: owner, ...ofPortal }),
+    ).toEqual(prototypeNotFound);
   });
 
   test("is refused the scopes to publish and to delete, as missing", () => {
@@ -165,6 +199,32 @@ describe("an agent that may publish", () => {
 
     expect(unwrap(published).client).toBeUndefined();
   });
+
+  test.each([
+    ["the person", "the agent", owner, actor, undefined],
+    ["the agent", "the person", actor, owner, client],
+  ])(
+    "leaves the version %s published as it is when %s publishes the same files",
+    async (_, __, first, second, kept) => {
+      const useCases = setup();
+      useCases.store.upload(hero.id, page);
+      const version = { prototypeId: hero.id, files: [page] };
+      await useCases.publishVersion.execute({ actor: first, ...version });
+
+      const again = await useCases.publishVersion.execute({
+        actor: second,
+        ...version,
+      });
+
+      expect(unwrap(again)).toMatchObject({ number: 1 });
+      expect(unwrap(again).client).toBe(kept);
+      expect(
+        (await useCases.store.versions.recent(hero.id, 9)).map(
+          (each) => each.client,
+        ),
+      ).toEqual([kept]);
+    },
+  );
 
   test("is refused where the person owns nothing, as the person is", async () => {
     const useCases = setup();
@@ -254,34 +314,31 @@ describe("the rights of an agent", () => {
 
 type ActorOf<UseCase extends { execute(input: never): unknown }> = Parameters<
   UseCase["execute"]
->[0] extends { readonly actor: infer Who }
-  ? Who
-  : never;
+>[0]["actor"];
 
 describe("who may run a use case", () => {
   test("is a person alone for sharing and for what is done to a space", () => {
-    expectTypeOf<
-      ActorOf<
-        | CreateSpace
-        | CanCreateSpace
-        | RenameSpace
-        | DeleteSpace
-        | GrantAccess
-        | RevokeAccess
-        | ListSpaceAccess
-      >
-    >().toEqualTypeOf<Email>();
-    expectTypeOf<Allowed<AgentScope>>().not.toExtend<ActorOf<GrantAccess>>();
-    expectTypeOf<Email>().toExtend<ActorOf<GrantAccess>>();
+    expectTypeOf<ActorOf<CreateSpace>>().toEqualTypeOf<Email>();
+    expectTypeOf<ActorOf<CanCreateSpace>>().toEqualTypeOf<Email>();
+    expectTypeOf<ActorOf<RenameSpace>>().toEqualTypeOf<Email>();
+    expectTypeOf<ActorOf<DeleteSpace>>().toEqualTypeOf<Email>();
+    expectTypeOf<ActorOf<GrantAccess>>().toEqualTypeOf<Email>();
+    expectTypeOf<ActorOf<RevokeAccess>>().toEqualTypeOf<Email>();
+    expectTypeOf<ActorOf<ListSpaceAccess>>().toEqualTypeOf<Email>();
+    expectTypeOf<ActorOf<ViewPrototype>>().toEqualTypeOf<Email>();
+    expectTypeOf<Allowed<AgentScope>>().not.toExtend<Email>();
   });
 
   test("is a person, or an agent that holds the scope of the use case", () => {
-    expectTypeOf<
-      ActorOf<ListMySpaces | ListSpacesSharedWithMe | ViewSpace | ViewPrototype>
-    >().toEqualTypeOf<Actor<"read">>();
-    expectTypeOf<
-      ActorOf<CreatePrototype | PrepareVersion | PublishVersion>
-    >().toEqualTypeOf<Actor<"publish">>();
+    type Reader = Actor<"read">;
+    type Publisher = Actor<"publish">;
+    expectTypeOf<ActorOf<ListMySpaces>>().toEqualTypeOf<Reader>();
+    expectTypeOf<ActorOf<ListSpacesSharedWithMe>>().toEqualTypeOf<Reader>();
+    expectTypeOf<ActorOf<ViewSpace>>().toEqualTypeOf<Reader>();
+    expectTypeOf<ActorOf<ViewPrototypeVersions>>().toEqualTypeOf<Reader>();
+    expectTypeOf<ActorOf<CreatePrototype>>().toEqualTypeOf<Publisher>();
+    expectTypeOf<ActorOf<PrepareVersion>>().toEqualTypeOf<Publisher>();
+    expectTypeOf<ActorOf<PublishVersion>>().toEqualTypeOf<Publisher>();
     expectTypeOf<ActorOf<DeletePrototype>>().toEqualTypeOf<Actor<"delete">>();
   });
 
@@ -294,5 +351,16 @@ describe("who may run a use case", () => {
       Actor<"publish">
     >();
     expectTypeOf<Agent>().not.toExtend<Actor<AgentScope>>();
+  });
+
+  test("is told who a prototype is shared with only when a person", () => {
+    type Told<UseCase extends { execute(input: never): unknown }> =
+      Awaited<ReturnType<UseCase["execute"]>> extends infer Answer
+        ? Answer extends { readonly ok: true; readonly value: infer Shown }
+          ? Shown
+          : never
+        : never;
+    expectTypeOf<Told<ViewPrototype>>().toHaveProperty("viewers");
+    expectTypeOf<Told<ViewPrototypeVersions>>().not.toHaveProperty("viewers");
   });
 });
