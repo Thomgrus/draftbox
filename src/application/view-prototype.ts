@@ -34,7 +34,7 @@ export function viewPrototype(deps: {
           viewers: [...viewers].toSorted(),
           versions: await deps.versions.recent(
             prototypeId,
-            LIMITS.versionsListed,
+            LIMITS.versionsPerPrototype,
           ),
         },
       };

@@ -8,6 +8,7 @@ import {
 import { AwsClient } from "aws4fetch";
 import { describe, expect, inject, onTestFinished, test } from "vitest";
 import {
+  RemovalOutOfTimeError,
   StorageError,
   StorageUnreachableError,
   s3FileStore,
@@ -185,6 +186,32 @@ describe("S3 file store", () => {
       );
     },
   );
+
+  test("fails with what storage answered when it refuses to remove a content", async () => {
+    const asked: unknown[] = [];
+    const { files } = await standIn((request, response) => {
+      asked.push(`${request.method} ${request.url}`);
+      response.writeHead(503).end();
+    });
+
+    await expect(
+      files.remove(hero.id, [page.hash], () => true),
+    ).rejects.toEqual(new StorageError(503));
+    expect(asked).toEqual([`DELETE /bucket/${hero.id}/${page.hash}`]);
+  });
+
+  test("asks storage to remove nothing once it may send nothing more, and says so", async () => {
+    const asked: unknown[] = [];
+    const { files } = await standIn((request, response) => {
+      asked.push(`${request.method} ${request.url}`);
+      response.writeHead(204).end();
+    });
+
+    await expect(
+      files.remove(hero.id, [page.hash], () => false),
+    ).rejects.toBeInstanceOf(RemovalOutOfTimeError);
+    expect(asked).toEqual([]);
+  });
 
   // A storage that lists these pages one after the other, then nothing,
   // and what it was asked to remove.

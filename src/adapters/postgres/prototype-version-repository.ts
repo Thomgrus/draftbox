@@ -1,10 +1,33 @@
-import { and, count, desc, eq, sum } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+  sum,
+} from "drizzle-orm";
 import type { PrototypeVersionRepository } from "../../application/ports/driven.ts";
-import type { PrototypeId } from "../../domain/prototype.ts";
-import { manifestOf, type PrototypeVersion } from "../../domain/version.ts";
-import { type Database, LOCK_THEN_READ } from "./database.ts";
+import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
+import {
+  manifestOf,
+  type PrototypeVersion,
+  parseContentHash,
+} from "../../domain/version.ts";
+import { type Database, LOCK_THEN_READ, type Transaction } from "./database.ts";
 import { stored } from "./row.ts";
-import { prototypes, prototypeVersions, versionFiles } from "./schema.ts";
+import {
+  looseContents,
+  prototypes,
+  prototypeVersions,
+  versionFiles,
+} from "./schema.ts";
 
 // Either the database or a transaction of it.
 type Reader = Pick<Database, "query">;
@@ -27,6 +50,41 @@ async function latestOf(
     files: stored(manifestOf(latest.files)),
   };
 }
+
+// Holds the prototype until the transaction ends, against the other
+// publications, claims and sweeps of its contents, which wait, and
+// against its deletion. undefined when no prototype has this id.
+async function hold(transaction: Transaction, prototypeId: PrototypeId) {
+  const [held] = await transaction
+    .select()
+    .from(prototypes)
+    .where(eq(prototypes.id, prototypeId))
+    .for("no key update");
+  return held;
+}
+
+// A content that is already written down for the sweep keeps the later
+// of its two instants.
+const LATEST = {
+  target: [looseContents.prototypeId, looseContents.hash],
+  set: {
+    since: sql`greatest(${looseContents.since}, excluded.${sql.identifier(looseContents.since.name)})`,
+  },
+};
+
+// The contents of a prototype, among those with these hashes, that the
+// sweep is removing.
+function beingRemoved(prototypeId: PrototypeId, hashes: readonly string[]) {
+  return and(
+    eq(looseContents.prototypeId, prototypeId),
+    inArray(looseContents.hash, [...hashes]),
+    isNotNull(looseContents.removingSince),
+  );
+}
+
+// How many contents of a prototype a sweep takes at once: few enough for
+// the storage to remove them well within the removal time.
+const AT_ONCE = 100;
 
 export function postgresPrototypeVersionRepository(
   database: Database,
@@ -54,34 +112,222 @@ export function postgresPrototypeVersionRepository(
         .groupBy(prototypeVersions.prototypeId, prototypeVersions.number)
         .orderBy(desc(prototypeVersions.number))
         .limit(most),
-    publish: (prototypeId, next) =>
+    claim: (prototypeId, hashes, from) =>
       database.transaction(async (transaction) => {
-        // Holds the prototype until the transaction ends, so that another
-        // publication waits here and then reads the version this one stored:
-        // next is asked once, with the latest that stays the latest.
-        const [held] = await transaction
-          .select()
-          .from(prototypes)
-          .where(eq(prototypes.id, prototypeId))
-          .for("no key update");
-        if (held === undefined) return undefined;
+        if ((await hold(transaction, prototypeId)) === undefined) {
+          return { ok: false, error: "prototype-not-found" };
+        }
+        // Each once: the database changes no row twice in a statement. A
+        // list of none is no list for it.
+        const named = [...new Set(hashes)];
+        if (named.length === 0) return { ok: true, value: undefined };
+        const removing = await transaction.$count(
+          looseContents,
+          beingRemoved(prototypeId, named),
+        );
+        if (removing > 0) return { ok: false, error: "removal-under-way" };
+        await transaction
+          .insert(looseContents)
+          .values(named.map((hash) => ({ prototypeId, hash, since: from })))
+          .onConflictDoUpdate(LATEST);
+        return { ok: true, value: undefined };
+      }, LOCK_THEN_READ),
+    async removal(prototypeId) {
+      const [found] = await database
+        .select({ removal: prototypes.removal })
+        .from(prototypes)
+        .where(eq(prototypes.id, prototypeId));
+      return found?.removal;
+    },
+    publish: (prototypeId, next, seen, keep) =>
+      database.transaction(async (transaction) => {
+        // Another publication waits here and then reads the version this
+        // one stored: next is asked once, with the latest that stays the
+        // latest.
+        const held = await hold(transaction, prototypeId);
+        if (held === undefined) {
+          return { ok: false, error: "prototype-not-found" };
+        }
         const latest = await latestOf(transaction, prototypeId);
         const version = next(latest);
-        if (version.number !== latest?.number) {
-          const { number, createdAt } = version;
-          await transaction
-            .insert(prototypeVersions)
-            .values({ prototypeId, number, createdAt });
-          await transaction.insert(versionFiles).values(
-            [...version.files].map(([path, file]) => ({
-              prototypeId,
-              number,
-              path,
-              ...file,
-            })),
-          );
+        if (version.number === latest?.number) {
+          return { ok: true, value: version };
         }
-        return version;
+        const removing = await transaction.$count(
+          looseContents,
+          beingRemoved(
+            prototypeId,
+            [...version.files.values()].map(({ hash }) => hash),
+          ),
+        );
+        if (held.removal !== seen || removing > 0) {
+          return { ok: false, error: "files-missing" };
+        }
+        const { number, createdAt } = version;
+        await transaction
+          .insert(prototypeVersions)
+          .values({ prototypeId, number, createdAt });
+        await transaction.insert(versionFiles).values(
+          [...version.files].map(([path, file]) => ({
+            prototypeId,
+            number,
+            path,
+            ...file,
+          })),
+        );
+        const dropped = and(
+          eq(versionFiles.prototypeId, prototypeId),
+          lte(versionFiles.number, number - keep),
+        );
+        // A version used them, so the sweep is removing none of them.
+        await transaction
+          .insert(looseContents)
+          .select(
+            transaction
+              .selectDistinct({
+                prototypeId: versionFiles.prototypeId,
+                hash: versionFiles.hash,
+                since: sql<Date>`${createdAt.toISOString()}::timestamptz`.as(
+                  "since",
+                ),
+                removingSince: sql<null>`null::timestamptz`.as(
+                  "removing_since",
+                ),
+              })
+              .from(versionFiles)
+              .where(dropped),
+          )
+          .onConflictDoUpdate(LATEST);
+        await transaction.delete(versionFiles).where(dropped);
+        await transaction
+          .delete(prototypeVersions)
+          .where(
+            and(
+              eq(prototypeVersions.prototypeId, prototypeId),
+              lte(prototypeVersions.number, number - keep),
+            ),
+          );
+        return { ok: true, value: version };
       }, LOCK_THEN_READ),
+    async sweep({ claimedBy, at }, remove) {
+      // The contents of one prototype that are to be removed from the
+      // storage, written down as being removed since now. undefined once
+      // there is no prototype left to look at.
+      const mark = (now: Date, abandonedBy: Date) =>
+        database.transaction(async (transaction) => {
+          // What the sweep is due to look at: what was claimed long enough
+          // ago, and what a sweep that did not end was removing.
+          const due = or(
+            and(
+              isNull(looseContents.removingSince),
+              lte(looseContents.since, claimedBy),
+            ),
+            lte(looseContents.removingSince, abandonedBy),
+          );
+          const [found] = await transaction
+            .select({ id: prototypes.id })
+            .from(prototypes)
+            .where(
+              exists(
+                transaction
+                  .select()
+                  .from(looseContents)
+                  .where(
+                    and(eq(looseContents.prototypeId, prototypes.id), due),
+                  ),
+              ),
+            )
+            .orderBy(asc(prototypes.id))
+            .limit(1);
+          if (found === undefined) return undefined;
+          const prototypeId = stored(parsePrototypeId(found.id));
+          // Held in a statement of its own: one that both chose and held
+          // would find no prototype at all when this one is deleted while
+          // it waits, with others still to look at. Deleted, it has no
+          // content left to find below.
+          await hold(transaction, prototypeId);
+          const ofPrototype = eq(looseContents.prototypeId, prototypeId);
+          // Read once the prototype is held: no version comes to use one
+          // of them between this and what is written down.
+          const loose = await transaction
+            .select({
+              hash: looseContents.hash,
+              used: exists(
+                transaction
+                  .select()
+                  .from(versionFiles)
+                  .where(
+                    and(
+                      eq(versionFiles.prototypeId, looseContents.prototypeId),
+                      eq(versionFiles.hash, looseContents.hash),
+                    ),
+                  ),
+              ).mapWith(Boolean),
+            })
+            .from(looseContents)
+            .where(and(ofPrototype, due))
+            .orderBy(asc(looseContents.since), asc(looseContents.hash))
+            .limit(AT_ONCE);
+          const hashesOf = (used: boolean) =>
+            loose.filter((each) => each.used === used).map(({ hash }) => hash);
+          await transaction
+            .delete(looseContents)
+            .where(
+              and(ofPrototype, inArray(looseContents.hash, hashesOf(true))),
+            );
+          await transaction
+            .update(looseContents)
+            .set({ removingSince: now })
+            .where(
+              and(ofPrototype, inArray(looseContents.hash, hashesOf(false))),
+            );
+          return {
+            prototypeId,
+            hashes: hashesOf(false).map((hash) =>
+              stored(parseContentHash(hash)),
+            ),
+          };
+        }, LOCK_THEN_READ);
+      // Forgets what this sweep said it was removing at an instant, unless
+      // another took it over since, as one more removal of the prototype.
+      const forget = (
+        prototypeId: PrototypeId,
+        hashes: readonly string[],
+        now: Date,
+      ) =>
+        database.transaction(async (transaction) => {
+          await transaction
+            .update(prototypes)
+            .set({ removal: sql`default` })
+            .where(eq(prototypes.id, prototypeId));
+          await transaction
+            .delete(looseContents)
+            .where(
+              and(
+                beingRemoved(prototypeId, hashes),
+                eq(looseContents.removingSince, now),
+              ),
+            );
+        }, LOCK_THEN_READ);
+      let removed = 0;
+      const failures: unknown[] = [];
+      for (;;) {
+        const { now, abandonedBy } = at();
+        const marked = await mark(now, abandonedBy);
+        if (marked === undefined) return { removed, failures };
+        const { prototypeId, hashes } = marked;
+        if (hashes.length === 0) continue;
+        try {
+          await remove(prototypeId, hashes, now);
+        } catch (failure) {
+          // Marked as they are, they are not due again before they are
+          // abandoned.
+          failures.push(failure);
+          continue;
+        }
+        await forget(prototypeId, hashes, now);
+        removed += hashes.length;
+      }
+    },
   };
 }

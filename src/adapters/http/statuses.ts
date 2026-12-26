@@ -58,6 +58,8 @@ export const STATUS = {
   "too-many-files": 422,
   "file-too-large": 422,
   "version-too-large": 422,
+  // A content that is being removed: asking again finds it gone.
+  "removal-under-way": 503,
   // A generated id that was already taken: asking again draws another.
   "slug-taken": 503,
   "prototype-id-taken": 503,

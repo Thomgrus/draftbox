@@ -3,6 +3,7 @@ import type { PrototypeId } from "../../domain/prototype.ts";
 import type { Transaction } from "./database.ts";
 import {
   deletedPrototypes,
+  looseContents,
   prototypeSessions,
   prototypes,
   prototypeVersions,
@@ -11,9 +12,10 @@ import {
 } from "./schema.ts";
 import { sessionsHeld } from "./session-locks.ts";
 
-// Removes the prototypes with their versions, what shares them and the
-// prototype sessions at their addresses, and writes down the instant
-// their files were left to remove. The caller holds their rows.
+// Removes the prototypes with their versions, the contents written down
+// for the sweep, what shares them and the prototype sessions at their
+// addresses, and writes down the instant their files were left to remove.
+// The caller holds their rows.
 export async function removePrototypes(
   transaction: Transaction,
   ids: readonly PrototypeId[],
@@ -28,6 +30,9 @@ export async function removePrototypes(
   await transaction
     .delete(prototypeVersions)
     .where(inArray(prototypeVersions.prototypeId, held));
+  await transaction
+    .delete(looseContents)
+    .where(inArray(looseContents.prototypeId, held));
   await transaction
     .delete(prototypeViewers)
     .where(inArray(prototypeViewers.prototypeId, held));

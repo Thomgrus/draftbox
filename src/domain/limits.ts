@@ -16,9 +16,8 @@ export const LIMITS = {
   grantsPerSpace: 500,
   spacesPerOwner: 50,
   prototypesPerSpace: 100,
-  // A prototype keeps every version it had. Its owner is shown the latest
-  // ones.
-  versionsListed: 50,
+  // A publication past it drops the oldest version.
+  versionsPerPrototype: 50,
   // In milliseconds. A session ends this long after it was opened, however
   // much it is used, and sooner when it goes unused for the idle time.
   sessionAge: 7 * 24 * 60 * 60 * 1000,
@@ -33,6 +32,19 @@ export const LIMITS = {
   // after the instant it wrote down, and for an upload that began just
   // before its target stopped working, which the storage lets finish.
   sweepMargin: 5 * 60 * 1000,
+  // In milliseconds, both counted from the instant a sweep wrote down
+  // that it was removing contents. Until the send time is over, it may ask
+  // the storage to remove one of them, and never after. Once the removal
+  // time is over, another sweep takes them over and a version may come to
+  // use one of them again: by then, what the first asked is done or never
+  // will be. The six minutes between the two are for the request that left
+  // last to reach the storage, which takes no longer than the storage is
+  // given to start its answer, seconds; for the storage to do what it
+  // received; and for the clocks of two machines that sweep at once to
+  // differ. The send time is far more than as many contents as a sweep
+  // takes at once need.
+  removalSendTime: 4 * 60 * 1000,
+  removalTime: 10 * 60 * 1000,
   // In milliseconds. How long someone has to prove who they are once a
   // sign-in has begun.
   signInTime: 10 * 60 * 1000,

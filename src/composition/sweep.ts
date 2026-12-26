@@ -37,7 +37,14 @@ if (!level.ok) {
     const swept = await sweepOnce(config.value, (error) =>
       log.error({ err: error }, "draftbox reports an error"),
     );
-    log.info({ prototypes: swept.prototypes }, "draftbox swept");
+    const { failures, ...removed } = swept;
+    log.info(removed, "draftbox swept");
+    // The rest was swept all the same: only the status tells that this
+    // was not.
+    for (const failure of failures) {
+      log.error({ err: failure }, "draftbox could not remove files");
+      process.exitCode = 1;
+    }
   } catch (error) {
     fail(error);
   }

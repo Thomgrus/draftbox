@@ -19,7 +19,13 @@ import { parsePassChallenge } from "../../../src/domain/pass.ts";
 import { parseSessionToken } from "../../../src/domain/session.ts";
 import { parseManifest, versionAfter } from "../../../src/domain/version.ts";
 import { inMemoryStore } from "../../application/in-memory-store.ts";
-import { hero, landing, owner, pricing } from "../../contracts/store.ts";
+import {
+  hero,
+  landing,
+  owner,
+  pricing,
+  publishIn,
+} from "../../contracts/store.ts";
 import { signIn } from "../../signed-in.ts";
 import { unwrap } from "../../unwrap.ts";
 import { PROTOTYPE_HEADERS } from "./expected-headers.ts";
@@ -56,7 +62,7 @@ async function setup(overrides: Overrides = {}) {
     spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
     prototypes: [hero, pricing],
   });
-  await store.versions.publish(hero.id, (latest) =>
+  await publishIn(store, hero.id, (latest) =>
     versionAfter(latest, {
       prototypeId: hero.id,
       files: unwrap(parseManifest([home, style, summer])),

@@ -59,6 +59,10 @@ export const prototypes = pgTable(
       .references(() => spaces.slug),
     label: text().notNull(),
     createdAt: createdAt(),
+    // Changes each time the sweep has finished removing contents of the
+    // prototype from the storage, to a value that no prototype had: what
+    // was found in the storage before is not known to be there after.
+    removal: bigint({ mode: "bigint" }).generatedByDefaultAsIdentity(),
   },
   (table) => [
     check("prototypes_id_format", sql`${table.id} ~ '^[a-z0-9]{12}$'`),
@@ -137,6 +141,30 @@ export const versionFiles = pgTable(
     check("version_files_path_present", sql`${table.path} <> ''`),
     check("version_files_hash_format", sql`${table.hash} ~ '^[0-9a-f]{64}$'`),
     check("version_files_size_not_negative", sql`${table.size} >= 0`),
+  ],
+);
+
+// A content that the storage may hold for a prototype while no version
+// uses it: a version being prepared named it, or a version that is no
+// longer kept had it. The sweep looks at it once no upload target made
+// before that instant can still work. When no version uses it then, the
+// sweep writes down since when it is removing it from the storage, and
+// the row goes once the storage has.
+export const looseContents = pgTable(
+  "loose_contents",
+  {
+    prototypeId: text("prototype_id")
+      .notNull()
+      .references(() => prototypes.id),
+    hash: text().notNull(),
+    since: timestamp({ withTimezone: true }).notNull(),
+    removingSince: timestamp("removing_since", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.prototypeId, table.hash] }),
+    check("loose_contents_hash_format", sql`${table.hash} ~ '^[0-9a-f]{64}$'`),
+    // Finds what a sweep is due to look at.
+    index("loose_contents_since").on(table.since),
   ],
 );
 

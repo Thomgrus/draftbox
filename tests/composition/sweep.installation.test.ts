@@ -13,6 +13,7 @@ import {
   test,
 } from "vitest";
 import { z } from "zod";
+import { StorageUnreachableError } from "../../src/adapters/s3/file-store.ts";
 import { sweepOnce } from "../../src/composition/assembly.ts";
 import { parseSweepConfig } from "../../src/composition/config.ts";
 import { freePort } from "../run-resources.ts";
@@ -113,19 +114,23 @@ describe("sweepOnce", () => {
   test("tells how many deleted prototypes lost their files, and lets go of the database", async () => {
     const { swept, connections, reported } = await sweeping();
 
-    expect(await swept).toEqual({ prototypes: 1 });
+    expect(await swept).toEqual({ prototypes: 1, contents: 0, failures: [] });
     expect(await connections()).toBe(0);
     expect(await deletions()).toEqual([]);
     expect(reported).toEqual([]);
   });
 
-  test("fails when the storage does not answer, and lets go of the database", async () => {
+  test("tells what the storage failed with when it does not answer, and lets go of the database", async () => {
     const nowhere = `http://127.0.0.1:${await freePort()}`;
     const { swept, connections } = await sweeping({
       DRAFTBOX_STORAGE_ENDPOINT: nowhere,
     });
 
-    await expect(swept).rejects.toThrow();
+    expect(await swept).toEqual({
+      prototypes: 0,
+      contents: 0,
+      failures: [expect.any(StorageUnreachableError)],
+    });
     expect(await connections()).toBe(0);
     expect(await deletions()).toEqual([{ id: ID }]);
   });
@@ -140,10 +145,30 @@ describe("sweep", () => {
 
     expect(ended).toMatchObject({ code: 0, signal: null, said: { error: "" } });
     expect(recordsOf(ended.said.out)).toMatchObject([
-      { level: "info", msg: "draftbox swept", prototypes: 1 },
+      { level: "info", msg: "draftbox swept", prototypes: 1, contents: 0 },
     ]);
     expect((await root.fetch(file, { method: "HEAD" })).status).toBe(404);
     expect(await deletions()).toEqual([]);
+  });
+
+  test("says what it removed and what the storage failed with, and ends with a status that tells of the failure", async () => {
+    const env = await kept();
+    await leftover(env);
+    const nowhere = `http://127.0.0.1:${await freePort()}`;
+
+    const ended = await run({ ...env, DRAFTBOX_STORAGE_ENDPOINT: nowhere });
+
+    expect(ended).toMatchObject({ code: 1, signal: null, said: { error: "" } });
+    expect(recordsOf(ended.said.out)).toMatchObject([
+      { level: "info", msg: "draftbox swept", prototypes: 0, contents: 0 },
+      {
+        level: "error",
+        msg: "draftbox could not remove files",
+        err: { type: "StorageUnreachableError" },
+      },
+    ]);
+    expect(recordsOf(ended.said.out)[0]).not.toHaveProperty("failures");
+    expect(await deletions()).toEqual([{ id: ID }]);
   });
 
   test.each([
@@ -176,22 +201,15 @@ describe("sweep", () => {
     ]);
   });
 
-  test("fails when the storage does not answer, keeps the deletion and ends", async () => {
-    const env = await kept();
-    await leftover(env);
-    const nowhere = `http://127.0.0.1:${await freePort()}`;
+  test("fails when the database does not answer, and ends", async () => {
+    const nowhere = `postgres://127.0.0.1:${await freePort()}/draftbox`;
 
-    const ended = await run({ ...env, DRAFTBOX_STORAGE_ENDPOINT: nowhere });
+    const ended = await run({ ...(await kept()), DATABASE_URL: nowhere });
 
     expect(ended).toMatchObject({ code: 1, signal: null, said: { error: "" } });
     expect(recordsOf(ended.said.out)).toMatchObject([
-      {
-        level: "fatal",
-        msg: "draftbox cannot sweep",
-        err: { type: "StorageUnreachableError" },
-      },
+      { level: "fatal", msg: "draftbox cannot sweep" },
     ]);
-    expect(await deletions()).toEqual([{ id: ID }]);
   });
 });
 
@@ -214,7 +232,7 @@ describe("sweep, with telemetry", () => {
         severityNumber: 9,
         severityText: "info",
         body: "draftbox swept",
-        attributes: { prototypes: 1 },
+        attributes: { prototypes: 1, contents: 0 },
       }),
     ]);
     const spans = receiver.spans();
@@ -261,13 +279,19 @@ describe("sweep, with telemetry", () => {
 
     expect(ended).toMatchObject({ code: 1, signal: null, said: { error: "" } });
     expect(recordsOf(ended.said.out)).toMatchObject([
-      { level: "fatal", msg: "draftbox cannot sweep" },
+      { level: "info", msg: "draftbox swept" },
+      { level: "error", msg: "draftbox could not remove files" },
     ]);
     expect(receiver.logs()).toEqual([
       expect.objectContaining({
         service: "draftbox-sweep",
-        severityNumber: 21,
-        body: "draftbox cannot sweep",
+        severityNumber: 9,
+        body: "draftbox swept",
+      }),
+      expect.objectContaining({
+        service: "draftbox-sweep",
+        severityNumber: 17,
+        body: "draftbox could not remove files",
       }),
     ]);
     expect(receiver.spans()).toContainEqual(
