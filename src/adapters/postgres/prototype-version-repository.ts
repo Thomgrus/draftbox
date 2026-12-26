@@ -314,23 +314,25 @@ export function postgresPrototypeVersionRepository(
           beingRemoved(prototypeId, hashes),
           sql`${looseContents.removingSince} = ${since}::timestamptz`,
         );
-      // Whether all of them are still this sweep's to remove, and have
-      // been for less than the send time. One statement, with nothing
-      // held once it has answered.
-      const held = async (
+      // How many of them are still this sweep's to remove, and have been
+      // for less than a time when one is given. One statement, with
+      // nothing held once it has answered.
+      const still = async (
         prototypeId: PrototypeId,
         hashes: readonly string[],
         since: string,
+        time?: number,
       ) => {
         try {
-          const still = await database.$count(
+          return await database.$count(
             looseContents,
             and(
               mine(prototypeId, hashes, since),
-              gt(looseContents.removingSince, ago(sendTime)),
+              time === undefined
+                ? undefined
+                : gt(looseContents.removingSince, ago(time)),
             ),
           );
-          return still === hashes.length;
         } catch (error) {
           throw withoutValues(error);
         }
@@ -361,13 +363,20 @@ export function postgresPrototypeVersionRepository(
         const { prototypeId, hashes, since } = marked;
         if (since === undefined) continue;
         try {
-          await remove(prototypeId, hashes, () =>
-            held(prototypeId, hashes, since),
+          await remove(
+            prototypeId,
+            hashes,
+            async () =>
+              (await still(prototypeId, hashes, since, sendTime)) ===
+              hashes.length,
           );
         } catch (failure) {
           // Marked as they are, they are not due again before they are
-          // abandoned.
-          failures.push(failure);
+          // abandoned. With none of them this sweep's any more, there is
+          // no failure to tell: they went with their prototype, or are
+          // another sweep's to remove and to tell of.
+          const left = await still(prototypeId, hashes, since);
+          if (left > 0) failures.push(failure);
           continue;
         }
         await forget(prototypeId, hashes, since);

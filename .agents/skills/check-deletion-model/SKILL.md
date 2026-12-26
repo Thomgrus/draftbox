@@ -75,8 +75,11 @@ the model breaks without each:
   sooner. What is left to assume, as `src/domain/limits.ts` lists: the
   requests of one lot do not leave minutes after the answer of the
   database, a request reaches the storage or is given up within the
-  seconds the storage is given to start its answer, and the storage does
-  what it received within the time between the two, or never does.
+  seconds the storage is given to start its answer, the storage does what
+  it received within the time between the two, or never does, and the
+  clock of the database is not set forward by as much, by a correction or
+  by another database taking its place, while the requests of one lot are
+  on their way.
   Without it (`LateRemoval.cfg`), a removal lands after the content was
   uploaded and published again.
 

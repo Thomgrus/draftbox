@@ -44,8 +44,10 @@ CONSTANTS
     \* and have been for less than its send time, by the clock of the
     \* database, by which another sweep takes them over once its removal
     \* time is over. What is left to assume: the requests of one lot do
-    \* not leave minutes after that answer, and the storage does what it
-    \* received within the time between the two, or never.
+    \* not leave minutes after that answer, the storage does what it
+    \* received within the time between the two, or never, and the clock
+    \* of the database is not set forward by as much while the requests
+    \* of one lot are on their way.
     RemoveOnlyMarked
 
 VARIABLES

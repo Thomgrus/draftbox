@@ -705,10 +705,13 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
       const told: unknown[] = [];
 
       await store.versions.sweep(
-        times(claimedAt),
+        // It may send for longer than the tests make go by: only whose the
+        // contents are tells it no.
+        { ...times(claimedAt), sendTime: 2 * REMOVAL_TIME },
         async () => async (_, __, held) => {
           told.push(await held());
           await store.age(REMOVAL_TIME);
+          told.push(await held());
           await store.versions.sweep(times(claimedAt), async () => async () => {
             throw new Error("storage is down");
           });
@@ -716,7 +719,51 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
         },
       );
 
-      expect(told).toEqual([true, false]);
+      expect(told).toEqual([true, true, false]);
+    });
+
+    test("tells of no failure when a removal rejects once another sweep took its contents over: they are that one's to tell of", async () => {
+      const store = await withPrototypes(open);
+      await store.versions.claim(hero.id, [A], claimedAt);
+      const failure = new Error("storage is down");
+      const others: unknown[] = [];
+
+      const slow = await store.versions.sweep(
+        times(claimedAt),
+        async () => async () => {
+          await store.age(REMOVAL_TIME);
+          others.push(
+            await store.versions.sweep(
+              times(claimedAt),
+              async () => async () => {
+                throw failure;
+              },
+            ),
+          );
+          throw new Error("out of time");
+        },
+      );
+
+      expect(slow).toEqual({ removed: 0, failures: [] });
+      expect(others).toEqual([{ removed: 0, failures: [failure] }]);
+    });
+
+    test("tells a removal that the contents are no longer its own, and of no failure when it rejects, once their prototype was deleted", async () => {
+      const store = await withPrototypes(open);
+      await store.versions.claim(hero.id, [A], claimedAt);
+      const told: unknown[] = [];
+
+      const swept = await store.versions.sweep(
+        times(claimedAt),
+        async () => async (_, __, held) => {
+          await store.prototypes.delete(hero.id, () => later);
+          told.push(await held());
+          throw new Error("out of time");
+        },
+      );
+
+      expect(told).toEqual([false]);
+      expect(swept).toEqual({ removed: 0, failures: [] });
     });
 
     test("takes over what a sweep has been removing for the removal time, and no sooner", async () => {

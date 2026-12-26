@@ -20,16 +20,19 @@ function within(stopwatch: Stopwatch, time: number): () => boolean {
   return () => stopwatch.elapsed() - from < time;
 }
 
-// Says yes while both do, and no ever after one said no, whatever they
-// would then say.
+// Says yes while both do, and no ever after one said no or could not
+// answer, whatever they would then say.
 function sticky(
   soon: () => boolean,
   held: () => Promise<boolean>,
 ): () => Promise<boolean> {
-  let over = false;
+  let may = true;
   return async () => {
-    over ||= !(soon() && (await held()));
-    return !over;
+    if (!may) return false;
+    // No, unless this very answer comes and is yes.
+    may = false;
+    may = soon() && (await held());
+    return may;
   };
 }
 

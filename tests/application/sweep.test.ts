@@ -237,6 +237,41 @@ describe("Sweep", () => {
     expect(could).toEqual([false, false]);
   });
 
+  test("never lets the storage be asked again once it could not be told whether the contents were still its own", async () => {
+    const { store } = setup();
+    const could: unknown[] = [];
+    let asked = 0;
+    // Fails the first time, and would say yes after.
+    const held = async () => {
+      asked += 1;
+      if (asked === 1) throw new Error("database is down");
+      return true;
+    };
+    const useCase = sweep({
+      ...store,
+      versions: {
+        async sweep(_, removal) {
+          const remove = await removal();
+          await remove(hero.id, [page.hash], held);
+          return { removed: 1, failures: [] };
+        },
+      },
+      files: {
+        ...store.files,
+        async remove(_, __, maySend) {
+          could.push(await maySend().catch(() => "failed"));
+          could.push(await maySend());
+        },
+      },
+      clock: { now: () => now },
+      stopwatch,
+    });
+
+    await useCase.execute();
+
+    expect(could).toEqual(["failed", false]);
+  });
+
   test("lets the storage be asked no more once the store says the send time is over, while its stopwatch stood still", async () => {
     const could: unknown[] = [];
     const { useCase } = await timed((store) => ({

@@ -48,7 +48,11 @@ export const LIMITS = {
   //   database and the requests of that one lot leaving;
   // - a request reaches the storage or is given up within what the
   //   storage is given to start its answer, seconds;
-  // - the storage does what it received within minutes, or never.
+  // - the storage does what it received within minutes, or never;
+  // - the clock of the database is not set forward by minutes, by a
+  //   correction or by another database taking its place, while the
+  //   requests of one lot are on their way: the six minutes are counted
+  //   on it.
   // The send time is far more than as many contents as a sweep takes at
   // once need.
   removalSendTime: 4 * 60 * 1000,

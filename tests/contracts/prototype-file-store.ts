@@ -315,12 +315,12 @@ export function prototypeFileStoreContract(
       );
 
       await expect(removal).rejects.toThrow();
-      // Before the first lot, and before the content that is one too many
-      // for it.
+      // Before the first lot, and before the next, however many contents
+      // a lot is: the first of them all is gone, the last is not.
       expect(asked).toBe(2);
-      expect(await files.missing(hero.id, contents)).toEqual(
-        contents.slice(0, -1),
-      );
+      const missing = await files.missing(hero.id, contents);
+      expect(missing).toContainEqual(contents.at(0));
+      expect(missing).not.toContainEqual(contents.at(-1));
     });
   });
 }

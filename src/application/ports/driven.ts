@@ -245,12 +245,16 @@ export interface PrototypeVersionRepository {
   // after it has answered, whether all those contents are still this
   // sweep's to remove and have been for less than sendTime milliseconds:
   // no ever after another sweep took one over, whatever any other clock
-  // says.
+  // says. A yes holds for the requests that leave right after it, as long
+  // as that one clock is not set forward by the time left before
+  // removalTime while they are on their way.
   //
   // When a removal rejects, keeps those contents as being removed and
   // goes on with the other prototypes. Resolves to how many contents a
   // removal was handed and did not reject, and to what removals rejected
-  // with.
+  // with: but for a removal none of whose contents is this sweep's any
+  // more, which is no failure of it. They went with their prototype, or
+  // another sweep took them over and tells of them.
   sweep(
     times: {
       readonly claimedBy: Date;

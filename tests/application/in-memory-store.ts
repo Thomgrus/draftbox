@@ -287,15 +287,11 @@ export function inMemoryStore(
         }
       },
       async remove(prototypeId, hashes, maySend) {
-        // In lots of as many as the storage is asked about at once.
-        for (let done = 0; done < hashes.length; done += 16) {
+        // A lot is one content here.
+        for (const hash of hashes) {
           if (!(await maySend())) throw new Error("out of time");
-          for (const hash of hashes.slice(done, done + 16)) {
-            for (const key of uploaded.keys()) {
-              if (key.startsWith(`${prototypeId}/${hash}/`)) {
-                uploaded.delete(key);
-              }
-            }
+          for (const key of uploaded.keys()) {
+            if (key.startsWith(`${prototypeId}/${hash}/`)) uploaded.delete(key);
           }
         }
       },
@@ -379,15 +375,20 @@ export function inMemoryStore(
               known.set(hash, { ...written, removing: { by, since: clock } });
           }
           if (unused.length === 0) continue;
+          // Those still this sweep's to remove, for less than a time.
+          const still = (time = Number.POSITIVE_INFINITY) =>
+            unused.filter((hash) => {
+              const removing = looseOf(prototypeId).get(hash)?.removing;
+              return removing?.by === by && clock - removing.since < time;
+            });
           try {
-            await remove(prototypeId, unused, async () =>
-              unused.every((hash) => {
-                const removing = looseOf(prototypeId).get(hash)?.removing;
-                return removing?.by === by && clock - removing.since < sendTime;
-              }),
+            await remove(
+              prototypeId,
+              unused,
+              async () => still(sendTime).length === unused.length,
             );
           } catch (failure) {
-            failures.push(failure);
+            if (still().length > 0) failures.push(failure);
             continue;
           }
           // Unless another sweep took them over, or the prototype went.
