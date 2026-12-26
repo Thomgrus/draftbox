@@ -251,6 +251,12 @@ export function pages(deps: {
     );
   }
 
+  // Whether actor owns the space at slug.
+  async function ownsSpace(actor: Email, slug: SpaceSlug) {
+    const viewed = await deps.viewSpace.execute({ actor, space: slug });
+    return viewed.ok && viewed.value.owned;
+  }
+
   // The prototype an address names in a space, with the space, for the
   // owner of the space. Nothing for anyone else, nor when the space does
   // not hold it.
@@ -297,9 +303,9 @@ export function pages(deps: {
   }
 
   // What the owner of a space sees of the prototype an address names in it,
-  // and what just kept them from sharing it, if anything did. The page of
-  // an address with nothing for anyone else, nor when the space does not
-  // hold it.
+  // and what just kept them from sharing it, if anything did. Anyone else,
+  // and whoever asks at an address whose space does not hold the
+  // prototype, gets the page of an address with nothing.
   async function prototypePage(
     c: Context<Env>,
     set: Frame,
@@ -515,6 +521,9 @@ export function pages(deps: {
     const page = prototypePath(space.value, target.prototypeId);
     if (set.actor === undefined) return c.redirect(signInFor(page), 303);
     const { actor } = set;
+    // Not even the form is read for anyone but the owner, so that what
+    // they send tells them nothing of what exists.
+    if ((await owned(actor, slug, id)) === undefined) return c.notFound();
     return letIn(c, actor, space.value, target, page, (refused) =>
       prototypePage(c, set, actor, slug, id, refused),
     );
@@ -528,15 +537,8 @@ export function pages(deps: {
     if (!space.ok || target === undefined) return c.notFound();
     const page = prototypePath(space.value, target.prototypeId);
     if (set.actor === undefined) return c.redirect(signInFor(page), 303);
-    // Taking back a share of a prototype the space does not hold would
-    // change nothing, and be told as done.
-    const viewed = await deps.viewPrototype.execute({
-      actor: set.actor,
-      prototypeId: target.prototypeId,
-    });
-    if (!viewed.ok || viewed.value.space.slug !== space.value) {
-      return c.notFound();
-    }
+    // As for the form that shares it.
+    if ((await owned(set.actor, slug, id)) === undefined) return c.notFound();
     return takeBack(c, set.actor, space.value, target, page);
   });
 
@@ -590,6 +592,9 @@ export function pages(deps: {
     const page = spaceAccessPath(slug.value);
     if (set.actor === undefined) return c.redirect(signInFor(page), 303);
     const { actor } = set;
+    // Not even the form is read for anyone but the owner, so that what
+    // they send tells them nothing of what exists.
+    if (!(await ownsSpace(actor, slug.value))) return c.notFound();
     return letIn(c, actor, slug.value, WHOLE_SPACE, page, (refused) =>
       access(c, set, actor, slug.value, refused),
     );
@@ -601,6 +606,8 @@ export function pages(deps: {
     if (!slug.ok) return c.notFound();
     const page = spaceAccessPath(slug.value);
     if (set.actor === undefined) return c.redirect(signInFor(page), 303);
+    // As for the form that lets someone in.
+    if (!(await ownsSpace(set.actor, slug.value))) return c.notFound();
     return takeBack(c, set.actor, slug.value, WHOLE_SPACE, page);
   });
 

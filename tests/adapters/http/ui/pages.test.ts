@@ -1107,6 +1107,28 @@ describe("the sharing of a prototype", () => {
     }
   });
 
+  test("reads no form from anyone but the owner, nor at an address that names no prototype of the space: not found", async () => {
+    const { ask, share } = await withSharing();
+    await share();
+    const unknown = `${SPACE}/prototypes/proto9xxxxxx`;
+
+    const answers = (
+      [
+        [GIVE_TO, outsider],
+        [TAKE_BACK, outsider],
+        [GIVE_TO, "stranger@example.com"],
+        [TAKE_BACK, "stranger@example.com"],
+        [`${unknown}/access`, owner],
+        [`${unknown}/access/removal`, owner],
+      ] as const
+    ).map(([path, as]) => ask(path, { method: "POST", as, form: {} }));
+
+    for (const answer of await Promise.all(answers)) {
+      expect(answer.status).toBe(404);
+      expect(answer.body).toContain("<h1>Page not found</h1>");
+    }
+  });
+
   test("sends who is not signed in to sign in and come back to the page of the prototype, and changes nothing for them", async () => {
     const { ask, give } = await withSharing();
     await give("guest@example.com");
@@ -1481,6 +1503,27 @@ describe("the access of a space", () => {
     expect(after.body).toContain(
       `<ul class="list">${line(outsider)}</ul></section>${GIVE.en}`,
     );
+  });
+
+  test("reads no form from anyone but the owner, nor at the address of no space: not found", async () => {
+    const { ask, share } = await withAccess();
+    await share();
+
+    const answers = (
+      [
+        [ACCESS, outsider],
+        [`${ACCESS}/removal`, outsider],
+        [ACCESS, "stranger@example.com"],
+        [`${ACCESS}/removal`, "stranger@example.com"],
+        ["/spaces/space9xxxxxx/access", owner],
+        ["/spaces/space9xxxxxx/access/removal", owner],
+      ] as const
+    ).map(([path, as]) => ask(path, { method: "POST", as, form: {} }));
+
+    for (const answer of await Promise.all(answers)) {
+      expect(answer.status).toBe(404);
+      expect(answer.body).toContain("<h1>Page not found</h1>");
+    }
   });
 
   test("sends who is not signed in to sign in and come back to it, and changes nothing for them", async () => {

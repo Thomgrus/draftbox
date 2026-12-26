@@ -699,6 +699,47 @@ describe("access", () => {
   );
 
   test.each([["PUT"], ["DELETE"]])(
+    "answers %s for a prototype of another space, or of none, as a missing space, and changes nothing",
+    async (method) => {
+      const { call, seeded } = setup();
+      await seeded();
+      await call(
+        "PUT",
+        `/api/spaces/${slug}/prototypes/${prototypeId}/viewers/${encodeURIComponent(viewer)}`,
+      );
+      const other = await call("POST", "/api/spaces", {
+        body: { name: "Pricing" },
+      });
+      const elsewhere = await call(
+        "POST",
+        `/api/spaces/${other.body.slug}/prototypes`,
+        { body: { label: "Pricing" } },
+      );
+      const person = encodeURIComponent(viewer);
+
+      const answers = [
+        await call(
+          method,
+          `/api/spaces/${slug}/prototypes/${elsewhere.body.id}/viewers/${person}`,
+        ),
+        await call(
+          method,
+          `/api/spaces/${slug}/prototypes/proto9xxxxxx/viewers/${person}`,
+        ),
+      ];
+      const told = await call("GET", `/api/prototypes/${elsewhere.body.id}`);
+      const kept = await call("GET", `/api/prototypes/${prototypeId}`);
+
+      expect(answers).toEqual([
+        refusal(404, "space-not-found"),
+        refusal(404, "space-not-found"),
+      ]);
+      expect(told.body.viewers).toEqual([]);
+      expect(kept.body.viewers).toEqual([viewer]);
+    },
+  );
+
+  test.each([["PUT"], ["DELETE"]])(
     "refuses %s for an address that is not an e-mail",
     async (method) => {
       const { call, seeded } = setup();

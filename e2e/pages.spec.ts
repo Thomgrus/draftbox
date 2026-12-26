@@ -243,7 +243,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
         await expect(page).toHaveURL(`${APP}/`);
         // The refused address alone is told of.
-        expect(heard.filter((at) => !/\/access$/.test(at))).toEqual([]);
+        expect(heard.filter((at) => at !== `${prototype}/access`)).toEqual([]);
       });
 
       test("the settings of a space and the page that asks before deleting it can be used by everyone, also when they tell of what they did not take", async ({
