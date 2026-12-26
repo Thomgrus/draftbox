@@ -28,15 +28,18 @@ import {
   type UseCases,
 } from "./statuses.ts";
 
-// What the adapter refuses by itself, before any use case.
-type RequestError =
+// What the adapter answers a call about versions with by itself, before
+// its use case is asked anything: nothing is stored.
+type VersionRequestError =
   | "invalid-request"
-  | "invalid-email"
   | "unauthenticated"
   | "cross-origin"
   | "not-found"
-  | "request-too-large"
-  | "internal-error";
+  | "request-too-large";
+
+// What the adapter answers with by itself. internal-error may come once
+// a use case has stored something.
+type RequestError = VersionRequestError | "invalid-email" | "internal-error";
 
 // The longest manifest a version may have: each character of a path takes
 // three bytes at most, and the rest of a file's entry is well under 256.
@@ -57,12 +60,12 @@ function done() {
 }
 
 // The codes that the script of the page of a prototype reads of the two
-// calls it makes, which are no codes unless each call may answer with
-// each of them.
+// calls it makes: one that a call cannot answer with before it stores
+// anything fails to compile.
 type Read<
   Codes extends {
-    readonly prepare: ErrorOf<UseCases["prepareVersion"]> | RequestError;
-    readonly publish: ErrorOf<UseCases["publishVersion"]> | RequestError;
+    readonly prepare: ErrorOf<UseCases["prepareVersion"]> | VersionRequestError;
+    readonly publish: ErrorOf<UseCases["publishVersion"]> | VersionRequestError;
   },
 > = Codes[keyof Codes];
 

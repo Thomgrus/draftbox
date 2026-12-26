@@ -660,6 +660,32 @@ describe("an application that is removing a content the version needs", () => {
     expect(await versions()).toEqual([]);
   });
 
+  test("is waited for a quarter of a minute in all for one publication, however many times its contents are asked about", async () => {
+    let lost = false;
+    const browser = await setup(
+      async (address) => {
+        // Removing the content again once it is sent, the first time.
+        if (address === VERSIONS && !lost) {
+          lost = true;
+          await browser.removing([INDEX]);
+        }
+        return undefined;
+      },
+      async (milliseconds) => {
+        if (milliseconds === 4000) await browser.removed();
+      },
+    );
+    const { publish, versions, waited } = browser;
+    await browser.removing([INDEX]);
+
+    const outcome = await publish([INDEX]);
+
+    expect(lost).toBe(true);
+    expect(outcome).toEqual({ kind: "removing" });
+    expect(waited).toEqual([1000, 2000, 4000, 8000]);
+    expect(await versions()).toEqual([]);
+  });
+
   test("is not waited for once the publication is cancelled", async () => {
     const browser = await setup(undefined, () => new Promise(() => {}));
     const { publish, cancel, asked, waited } = browser;

@@ -2,8 +2,10 @@ import { expect, test } from "@playwright/test";
 import { folderOf } from "../../../../e2e/publishing.ts";
 import { capture, OWNER, signInAs } from "../drive.ts";
 
-// Where the application of a drive has a browser send a content.
+// Where the application of a drive has a browser send a content, and
+// where the page asks which contents are missing.
 const UPLOAD = /\/draftbox\/[a-z0-9]{12}\/[0-9a-f]{64}\?/;
+const PREPARE = /\/versions\/prepare$/;
 
 test("an owner finds the address, the versions and the shares of a prototype on its page, and publishes versions from it", async ({
   page,
@@ -107,8 +109,31 @@ test("an owner finds the address, the versions and the shares of a prototype on 
   );
   await capture(page, "prototype-publish-cancelled");
   await page.unroute(UPLOAD);
-  // With nothing held any more, the same folder goes through.
+  // With nothing held any more, the same folder goes through, once the
+  // application, asked first while it removes a file the folder needs,
+  // is asked again: the second time waits until the capture.
+  let asked = 0;
+  const second = Promise.withResolvers<void>();
+  await page.route(PREPARE, async (route) => {
+    asked += 1;
+    if (asked === 1) {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/problem+json",
+        body: JSON.stringify({ status: 503, code: "removal-under-way" }),
+      });
+      return;
+    }
+    await second.promise;
+    await route.fallback();
+  });
   await publish.click();
+  await expect(page.getByRole("status")).toHaveText(
+    "The application is removing files that this version needs. Waiting to ask it again…",
+  );
+  await expect.poll(() => asked).toBe(2);
+  await capture(page, "prototype-publish-waiting");
+  second.resolve();
 
   const rows = page.getByRole("row");
   // A row of headers, then the newest version first.
