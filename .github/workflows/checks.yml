@@ -37,7 +37,7 @@ jobs:
       matrix:
         # Only names: each runner takes its shard from its place in the
         # matrix and their number, which stryker.config.mjs checks.
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

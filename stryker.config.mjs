@@ -12,13 +12,15 @@ const excluded = [
 // GitHub splits the files over runners, so that every mutant runs in minutes
 // rather than ten. Shard k takes the files of group k that no group before it
 // takes, and the last shard the files that no group takes: whatever the
-// groups hold, each file runs in one shard. The groups only balance the time.
-// A static mutant runs every test, so it weighs most, and these files hold
-// most of them.
+// groups hold, each file runs in one shard. The groups only balance the time,
+// as measured on GitHub. The domain is split because it holds most of the
+// static mutants, each of which runs every test that imports its file.
 const groups = [
   ["src/adapters/http/ui/**/*.ts", "src/adapters/http/ui/**/*.tsx"],
   ["src/domain/serving.ts", "src/domain/version.ts"],
   ["src/domain/**/*.ts"],
+  ["src/adapters/http/**/*.ts"],
+  ["src/adapters/**/*.ts"],
 ];
 
 const not = (patterns) => patterns.map((pattern) => `!${pattern}`);
