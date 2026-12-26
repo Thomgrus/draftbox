@@ -8,7 +8,7 @@ import { sweepOnce } from "../../src/composition/assembly.ts";
 import { parseSweepConfig } from "../../src/composition/config.ts";
 import { freePort } from "../run-resources.ts";
 import { unwrap } from "../unwrap.ts";
-import { environment } from "./installation.ts";
+import { environment, recordsOf, UNHANDLED } from "./installation.ts";
 
 const pool = new Pool({ connectionString: inject("databaseUrl") });
 const root = new AwsClient({ ...inject("storage"), service: "s3" });
@@ -118,23 +118,41 @@ describe("sweep", () => {
 
     const ended = await run(env);
 
-    expect(ended).toEqual({
-      code: 0,
-      signal: null,
-      said: { out: "draftbox swept 1 deleted prototypes\n", error: "" },
-    });
+    expect(ended).toMatchObject({ code: 0, signal: null, said: { error: "" } });
+    expect(recordsOf(ended.said.out)).toMatchObject([
+      { level: "info", msg: "draftbox swept", prototypes: 1 },
+    ]);
     expect((await root.fetch(file, { method: "HEAD" })).status).toBe(404);
     expect(await deletions()).toEqual([]);
   });
 
-  test("fails without the address of the database, and tells why", async () => {
-    const ended = await run({ ...(await kept()), DATABASE_URL: undefined });
+  test.each([
+    [{ DATABASE_URL: undefined }, "missing-database-url"],
+    [{ DRAFTBOX_LOG_LEVEL: "loud" }, "invalid-log-level"],
+  ])("fails with %o, and tells why", async (different, error) => {
+    const ended = await run({ ...(await kept()), ...different });
 
-    expect(ended).toEqual({
-      code: 1,
-      signal: null,
-      said: { out: "", error: "draftbox cannot sweep: missing-database-url\n" },
-    });
+    expect(ended).toMatchObject({ code: 1, signal: null, said: { error: "" } });
+    expect(recordsOf(ended.said.out)).toMatchObject([
+      { level: "fatal", msg: "draftbox cannot sweep", err: error },
+    ]);
+  });
+
+  test("ends with what is thrown and caught nowhere, written as a record", async () => {
+    const env = await kept();
+    await leftover(env);
+
+    const ended = await run({ ...env, NODE_OPTIONS: `--import=${UNHANDLED}` });
+
+    expect(ended).toMatchObject({ code: 1, signal: null, said: { error: "" } });
+    expect(recordsOf(ended.said.out)).toMatchObject([
+      { msg: "draftbox swept" },
+      {
+        level: "fatal",
+        msg: "draftbox fails",
+        err: { type: "Error", message: "nothing awaits this" },
+      },
+    ]);
   });
 
   test("fails when the storage does not answer, keeps the deletion and ends", async () => {
@@ -144,9 +162,14 @@ describe("sweep", () => {
 
     const ended = await run({ ...env, DRAFTBOX_STORAGE_ENDPOINT: nowhere });
 
-    expect(ended.code).toBe(1);
-    expect(ended.said.out).toBe("");
-    expect(ended.said.error).toMatch(/^draftbox cannot sweep: /);
+    expect(ended).toMatchObject({ code: 1, signal: null, said: { error: "" } });
+    expect(recordsOf(ended.said.out)).toMatchObject([
+      {
+        level: "fatal",
+        msg: "draftbox cannot sweep",
+        err: { type: "StorageUnreachableError" },
+      },
+    ]);
     expect(await deletions()).toEqual([{ id: ID }]);
   });
 });

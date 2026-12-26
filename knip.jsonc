@@ -2,12 +2,15 @@
   "$schema": "./node_modules/knip/schema-jsonc.json",
   // dependency-cruiser loads it at runtime because .dependency-cruiser.mjs sets parser: "swc".
   "ignoreDependencies": ["@swc/core"],
-  // dev/run.ts starts the first as a process of its own, and an
-  // installation starts what mise run build compiles of the two others.
+  // dev/run.ts starts dev/stack.ts as a process of its own, an
+  // installation starts what mise run build compiles of main.ts and
+  // sweep.ts, and tests of an installation load unhandled.ts first, through
+  // NODE_OPTIONS.
   "entry": [
     "dev/stack.ts",
     "src/composition/main.ts",
-    "src/composition/sweep.ts"
+    "src/composition/sweep.ts",
+    "tests/composition/unhandled.ts"
   ],
   // mise installs them, as mise.toml says: they are no npm packages.
   "ignoreBinaries": ["versitygw", "mkcert", "java"]
