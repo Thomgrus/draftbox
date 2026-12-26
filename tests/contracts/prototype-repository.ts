@@ -1,15 +1,14 @@
 import { describe, expect, test } from "vitest";
 import {
-  parsePrototypeSessionId,
-  parseSessionId,
-} from "../../src/domain/session.ts";
-import { parseManifest } from "../../src/domain/version.ts";
-import { unwrap } from "../unwrap.ts";
-import {
   always,
+  atHero,
+  atPricing,
   clients,
+  deletedAt,
+  files,
   guest,
   hero,
+  inUse,
   landing,
   type OpenStore,
   owner,
@@ -17,56 +16,10 @@ import {
   pricing,
   prototypeOf,
   viewer,
+  visit,
 } from "./store.ts";
 
-export const deletedAt = new Date("2026-04-01T12:00:00.321Z");
 const portalOfLanding = prototypeOf("p8aaaaaaaaaa", landing, "Portal");
-export const files = unwrap(
-  parseManifest([{ path: "index.html", hash: "a".repeat(64), size: 120 }]),
-);
-export const visit = unwrap(parseSessionId("a".repeat(64)));
-export const atHero = unwrap(parsePrototypeSessionId("b".repeat(64)));
-export const atPricing = unwrap(parsePrototypeSessionId("c".repeat(64)));
-
-// A storage where two prototypes of a space each have a version, someone
-// they are shared with and a prototype session at their address.
-export async function inUse(open: OpenStore) {
-  const store = await open();
-  await store.spaces.insert(landing, owner, always);
-  await store.sessions.insert(visit, {
-    email: viewer,
-    openedAt: deletedAt,
-    lastSeenAt: deletedAt,
-  });
-  for (const [prototype, session] of [
-    [hero, atHero],
-    [pricing, atPricing],
-  ] as const) {
-    await store.prototypes.insert(prototype, always);
-    await store.versions.publish(prototype.id, () => ({
-      prototypeId: prototype.id,
-      number: 1,
-      files,
-      createdAt: deletedAt,
-    }));
-    await store.prototypeSessions.insert(session, {
-      sessionId: visit,
-      prototypeId: prototype.id,
-    });
-  }
-  await store.access.update(landing.slug, () => ({
-    ok: true,
-    value: {
-      owner,
-      viewers: new Set([viewer]),
-      prototypeViewers: new Map([
-        [hero.id, new Set([guest])],
-        [pricing.id, new Set([guest])],
-      ]),
-    },
-  }));
-  return store;
-}
 
 export function prototypeRepositoryContract(open: OpenStore): void {
   describe("PrototypeRepository", () => {

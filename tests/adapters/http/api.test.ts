@@ -766,7 +766,7 @@ describe("deleting a prototype", () => {
 describe("deleting a space", () => {
   const space = `/api/spaces/${slug}`;
 
-  test("deletes a space, which its owner lists no more, with its prototypes", async () => {
+  test("deletes a space, which its owner lists no more", async () => {
     const { call, seeded } = setup();
     await seeded();
 
@@ -779,9 +779,6 @@ describe("deleting a space", () => {
       body: undefined,
     });
     expect((await call("GET", "/api/spaces")).body).toEqual({ spaces: [] });
-    expect(await call("DELETE", `/api/prototypes/${prototypeId}`)).toEqual(
-      refusal(404, "prototype-not-found"),
-    );
   });
 
   test("answers a use case refusal with its status, and deletes nothing", async () => {

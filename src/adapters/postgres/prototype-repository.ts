@@ -86,11 +86,7 @@ export function postgresPrototypeRepository(
           .where(eq(prototypes.id, id))
           .for("update");
         if (held === undefined) return false;
-        await removePrototypes(
-          transaction,
-          [stored(parsePrototypeId(id))],
-          now(),
-        );
+        await removePrototypes(transaction, [id], now());
         return true;
       }, LOCK_THEN_READ);
     },

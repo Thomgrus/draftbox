@@ -1,18 +1,15 @@
 import { describe, expect, test } from "vitest";
 import { grant } from "../../src/domain/access.ts";
 import {
+  always,
   atHero,
   atPricing,
+  clients,
   deletedAt,
   files,
-  inUse,
-  visit,
-} from "./prototype-repository.ts";
-import {
-  always,
-  clients,
   guest,
   hero,
+  inUse,
   landing,
   type OpenStore,
   owner,
@@ -20,6 +17,7 @@ import {
   pricing,
   space,
   viewer,
+  visit,
 } from "./store.ts";
 
 export function spaceRepositoryContract(open: OpenStore): void {

@@ -1,6 +1,6 @@
 import { inArray } from "drizzle-orm";
 import type { PrototypeId } from "../../domain/prototype.ts";
-import type { Database } from "./database.ts";
+import type { Transaction } from "./database.ts";
 import {
   deletedPrototypes,
   prototypeSessions,
@@ -9,8 +9,6 @@ import {
   prototypeViewers,
   versionFiles,
 } from "./schema.ts";
-
-type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 // Removes the prototypes with their versions, what shares them and the
 // prototype sessions at their addresses, and writes down the instant

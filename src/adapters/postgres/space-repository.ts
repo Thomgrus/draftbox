@@ -1,4 +1,4 @@
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { SpaceRepository } from "../../application/ports/driven.ts";
 import { parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSpaceName, parseSpaceSlug } from "../../domain/space.ts";
@@ -42,8 +42,7 @@ export function postgresSpaceRepository(database: Database): SpaceRepository {
       return database.transaction(async (transaction) => {
         // The space first, as everything that changes what it holds does,
         // and for itself: what adds to it waits, then finds none. Then its
-        // prototypes, in one order, so that a publication under way ends
-        // first.
+        // prototypes, so that a publication under way ends first.
         const [held] = await transaction
           .select()
           .from(spaces)
@@ -54,7 +53,6 @@ export function postgresSpaceRepository(database: Database): SpaceRepository {
           .select({ id: prototypes.id })
           .from(prototypes)
           .where(eq(prototypes.spaceSlug, slug))
-          .orderBy(asc(prototypes.id))
           .for("update");
         await removePrototypes(
           transaction,
