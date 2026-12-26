@@ -1,6 +1,7 @@
 import type {
   CreatePrototype,
   CreateSpace,
+  DeletePrototype,
   GrantAccess,
   ListMySpaces,
   PrepareVersion,
@@ -15,6 +16,7 @@ export type UseCases = {
   readonly createSpace: CreateSpace;
   readonly listMySpaces: ListMySpaces;
   readonly createPrototype: CreatePrototype;
+  readonly deletePrototype: DeletePrototype;
   readonly viewSpace: ViewSpace;
   readonly grantAccess: GrantAccess;
   readonly revokeAccess: RevokeAccess;

@@ -8,7 +8,15 @@ import {
 import { parseSpaceSlug } from "../../domain/space.ts";
 import { type Database, LOCK_THEN_READ } from "./database.ts";
 import { stored } from "./row.ts";
-import { prototypes, spaces } from "./schema.ts";
+import {
+  deletedPrototypes,
+  prototypeSessions,
+  prototypes,
+  prototypeVersions,
+  prototypeViewers,
+  spaces,
+  versionFiles,
+} from "./schema.ts";
 
 function prototypeOf(row: typeof prototypes.$inferSelect): Prototype {
   return {
@@ -42,9 +50,64 @@ export function postgresPrototypeRepository(
           .values({ ...prototype, spaceSlug: prototype.spaceId })
           .onConflictDoNothing()
           .returning({ id: prototypes.id });
-        return inserted.length === 0
-          ? { ok: false, error: "prototype-id-taken" }
-          : { ok: true, value: undefined };
+        if (inserted.length === 0) {
+          return { ok: false, error: "prototype-id-taken" };
+        }
+        // Read after the insert, which waits for a deletion of this id that
+        // is under way: only a read that follows sees the row it wrote.
+        const left = await transaction.$count(
+          deletedPrototypes,
+          eq(deletedPrototypes.id, prototype.id),
+        );
+        if (left > 0) {
+          await transaction
+            .delete(prototypes)
+            .where(eq(prototypes.id, prototype.id));
+          return { ok: false, error: "prototype-id-taken" };
+        }
+        return { ok: true, value: undefined };
+      }, LOCK_THEN_READ);
+    },
+    delete(id, now) {
+      return database.transaction(async (transaction) => {
+        // The space first, as an update of its access does: the two would
+        // otherwise wait for each other. Then the prototype, so that a
+        // publication under way ends first and one that follows finds none.
+        await transaction
+          .select()
+          .from(spaces)
+          .where(
+            eq(
+              spaces.slug,
+              transaction
+                .select({ slug: prototypes.spaceSlug })
+                .from(prototypes)
+                .where(eq(prototypes.id, id)),
+            ),
+          )
+          .for("no key update");
+        const [held] = await transaction
+          .select()
+          .from(prototypes)
+          .where(eq(prototypes.id, id))
+          .for("update");
+        if (held === undefined) return false;
+        const deletedAt = now();
+        await transaction
+          .delete(versionFiles)
+          .where(eq(versionFiles.prototypeId, id));
+        await transaction
+          .delete(prototypeVersions)
+          .where(eq(prototypeVersions.prototypeId, id));
+        await transaction
+          .delete(prototypeViewers)
+          .where(eq(prototypeViewers.prototypeId, id));
+        await transaction
+          .delete(prototypeSessions)
+          .where(eq(prototypeSessions.prototypeId, id));
+        await transaction.delete(prototypes).where(eq(prototypes.id, id));
+        await transaction.insert(deletedPrototypes).values({ id, deletedAt });
+        return true;
       }, LOCK_THEN_READ);
     },
     async findById(id) {

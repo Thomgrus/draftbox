@@ -91,7 +91,11 @@ export function redeemPass(
         deps.prototypeTokens.idOf(token),
         { sessionId: pass.sessionId, prototypeId },
       );
-      return opened.ok ? { ok: true, value: { token, left: kept } } : REFUSED;
+      if (opened.ok) return { ok: true, value: { token, left: kept } };
+      // Deleted since the viewer was known to see it, or the session ended.
+      return opened.error === "prototype-not-found"
+        ? { ok: false, error: opened.error }
+        : REFUSED;
     },
   };
 }
