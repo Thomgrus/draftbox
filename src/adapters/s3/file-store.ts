@@ -217,10 +217,14 @@ export function s3FileStore(
       }
     },
     async remove(prototypeId, hashes, maySend) {
-      await inBatches(hashes, async (hash) => {
-        if (!maySend()) throw new RemovalOutOfTimeError();
-        await discard(addressOf(prototypeId, hash));
-      });
+      for (let done = 0; done < hashes.length; done += AT_ONCE) {
+        if (!(await maySend())) throw new RemovalOutOfTimeError();
+        await Promise.all(
+          hashes
+            .slice(done, done + AT_ONCE)
+            .map((hash) => discard(addressOf(prototypeId, hash))),
+        );
+      }
     },
     async read(prototypeId, content) {
       const response = await ask(addressOf(prototypeId, content.hash));
