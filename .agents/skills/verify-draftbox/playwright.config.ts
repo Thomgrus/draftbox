@@ -17,6 +17,8 @@ export default defineConfig({
     ".agents/skills/verify-draftbox/drives/*.spec.ts",
     ".dev/drives/*.spec.ts",
   ],
+  // Not the copies of the drives that a run of mise run mutate leaves.
+  testIgnore: "**/.stryker-tmp/**",
   // One application for the whole run: its drives share a database.
   workers: 1,
   timeout: 60_000,

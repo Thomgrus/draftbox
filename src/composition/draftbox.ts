@@ -1,5 +1,6 @@
 import { httpApp } from "../adapters/http/app.ts";
 import type { Routed } from "../adapters/http/routed.ts";
+import { uploadSource } from "../adapters/s3/browser-uploads.ts";
 import { systemClock } from "../adapters/system/clock.ts";
 import { randomIds } from "../adapters/system/random-ids.ts";
 import {
@@ -90,6 +91,7 @@ export function draftbox(
     issuePass: issuePass(deps),
     redeemPass: redeemPass(deps),
     origin: config.origin,
+    uploads: uploadSource(config.storage),
     assets: adapters.assets,
     prototypesDomain: config.prototypesDomain,
     canCreateSpace: canCreateSpace(deps),

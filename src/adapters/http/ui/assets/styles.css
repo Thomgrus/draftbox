@@ -1,5 +1,11 @@
 @layer base, layout, parts;
 
+/* In no layer, so that it holds over all of them: what is hidden stays so,
+   whatever shows the like of it. */
+[hidden] {
+  display: none;
+}
+
 @layer base {
   :root {
     color-scheme: light dark;
@@ -376,6 +382,41 @@
   .field input[aria-invalid="true"] {
     border-color: var(--alert);
     box-shadow: inset 0 0 0 1px var(--alert);
+  }
+
+  .publish {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+  }
+
+  .publish label {
+    font-weight: 550;
+  }
+
+  .publish .hint,
+  .publish [role] {
+    margin: 0;
+  }
+
+  .publish input {
+    max-width: 100%;
+  }
+
+  /* What is wrong is told by more than its colour. */
+  .publish input[aria-invalid="true"] {
+    outline: 2px solid var(--alert);
+    outline-offset: 2px;
+  }
+
+  .publish progress {
+    width: min(100%, 20rem);
+    accent-color: var(--brand);
+  }
+
+  .publish [role="alert"] {
+    color: var(--alert);
+    font-weight: 550;
   }
 
   .problem {

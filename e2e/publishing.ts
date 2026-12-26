@@ -2,7 +2,10 @@
 // will: with the cookies of the browser, and from the origin of the
 // application.
 import { createHash } from "node:crypto";
-import { type BrowserContext, expect } from "@playwright/test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { type BrowserContext, expect, type Page } from "@playwright/test";
+import { prove } from "./identity.ts";
 
 // A file of a site, under its path.
 export function fileOf(path: string, text: string) {
@@ -45,4 +48,60 @@ export async function publishVersion(
     expect(sent.status()).toBe(200);
   }
   await post(versions, { files });
+}
+
+// Makes directory a folder that holds these files and no other, each
+// under its path, for someone to choose in a browser.
+export function folderOf(
+  directory: string,
+  files: Readonly<Record<string, string>>,
+): string {
+  rmSync(directory, { recursive: true, force: true });
+  mkdirSync(directory, { recursive: true });
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(directory, path)), { recursive: true });
+    writeFileSync(join(directory, path), text);
+  }
+  return directory;
+}
+
+// Signs the owner in and brings them to the page of a prototype of a new
+// space, both made through the API: setup. Tells what the pages complain
+// of in the console meanwhile, where the site of the prototype is, and
+// how to delete the space, which keeps the owner below the most spaces
+// one may own over a whole run.
+export async function onPrototypePage(page: Page, name: string) {
+  const complaints: string[] = [];
+  page.on("pageerror", (error) => complaints.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") complaints.push(message.text());
+  });
+  await page.goto("/sign-in");
+  await prove(page, "owner@example.com");
+  await page
+    .getByRole("button", { name: /^Sign out|^Se déconnecter/ })
+    .waitFor();
+  const headers = { origin: new URL(page.url()).origin };
+  const made = await page.request.post("/api/spaces", {
+    data: { name },
+    headers,
+  });
+  const space = await made.json();
+  const added = await page.request.post(
+    `/api/spaces/${space.slug}/prototypes`,
+    { data: { label: "Hero" }, headers },
+  );
+  const prototype = await added.json();
+  await page.goto(`/spaces/${space.slug}/prototypes/${prototype.id}`);
+  return {
+    complaints,
+    // As the page tells it, without the slash it ends with.
+    site: (await page.locator("code").innerText()).slice(0, -1),
+    async discard() {
+      const deleted = await page.request.delete(`/api/spaces/${space.slug}`, {
+        headers,
+      });
+      expect(deleted.status()).toBe(204);
+    },
+  };
 }

@@ -6,7 +6,8 @@ description: Drive the pages of draftbox in a real browser the way someone would
 # Verify draftbox in a browser
 
 draftbox is a web application of server-rendered pages and forms, with no
-script. A drive is a Playwright file that does what someone would do and
+script but on the page of a prototype, whose form publishes a folder from
+the browser. A drive is a Playwright file that does what someone would do and
 captures what they would see. The JSON API under `/api` and the sites of the
 prototypes are other surfaces: `e2e/sharing.spec.ts` drives them.
 

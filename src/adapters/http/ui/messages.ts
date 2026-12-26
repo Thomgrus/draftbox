@@ -443,3 +443,138 @@ export const backToSettings = {
   en: "Back to the settings",
   fr: "Retour aux réglages",
 } satisfies Message;
+
+export const publishTitle = {
+  en: "Publish a version",
+  fr: "Publier une version",
+} satisfies Message;
+
+export const publishingNeeds = {
+  en: "Publishing from this page takes a browser that runs its script and lets you choose a folder.",
+  fr: "Publier depuis cette page demande un navigateur qui exécute son script et permet de choisir un dossier.",
+} satisfies Message;
+
+export const siteFolder = {
+  en: "Folder of the site",
+  fr: "Dossier du site",
+} satisfies Message;
+
+// files is how many files a version may have, and each and all the size
+// one file and all of them may have, as the language writes a size.
+export const siteFolderHint = (files: number, each: string, all: string) =>
+  ({
+    en: `Choose the folder of the site, with its index.html file at the root. Everything in it is published, but for the files and folders whose name starts with a dot. At most ${files} files, of ${each} each and ${all} together.`,
+    fr: `Choisissez le dossier du site, avec son fichier index.html à la racine. Tout son contenu est publié, sauf les fichiers et dossiers dont le nom commence par un point. Au plus ${files} fichiers, de ${each} chacun et ${all} au total.`,
+  }) satisfies Message;
+
+export const publish = { en: "Publish", fr: "Publier" } satisfies Message;
+
+export const publicationProgress = {
+  en: "Progress of the publication",
+  fr: "Avancement de la publication",
+} satisfies Message;
+
+export const readingFiles = {
+  en: "Reading the files…",
+  fr: "Lecture des fichiers…",
+} satisfies Message;
+
+export const sendingFiles = {
+  en: "Sending the files…",
+  fr: "Envoi des fichiers…",
+} satisfies Message;
+
+export const publishingVersion = {
+  en: "Publishing the version…",
+  fr: "Publication de la version…",
+} satisfies Message;
+
+export const versionIsPublished = {
+  en: "The version is published.",
+  fr: "La version est publiée.",
+} satisfies Message;
+
+export const publicationCancelled = {
+  en: "Publication cancelled: no version was published.",
+  fr: "Publication annulée : aucune version n’a été publiée.",
+} satisfies Message;
+
+export const publicationFailed = {
+  en: "The application did not answer as expected, and the version is not published. Check your connection and try again.",
+  fr: "L’application n’a pas répondu comme attendu, et la version n’est pas publiée. Vérifiez votre connexion et réessayez.",
+} satisfies Message;
+
+export const filesUnsent = {
+  en: "The storage did not take the files, and the version is not published. Try again; if it fails again, whoever runs this application has to look at its storage.",
+  fr: "Le stockage n’a pas accepté les fichiers, et la version n’est pas publiée. Réessayez ; si cela échoue encore, c’est à la personne qui administre cette application de vérifier son stockage.",
+} satisfies Message;
+
+export const filesUnreadable = {
+  en: "A file of the folder changed since you chose it, or cannot be read. Choose the folder again.",
+  fr: "Un fichier du dossier a changé depuis que vous l’avez choisi, ou ne peut pas être lu. Choisissez de nouveau le dossier.",
+} satisfies Message;
+
+export const publicationUnknown = {
+  en: "The application did not say whether the version is published: it may be, or not. The list of the versions tells.",
+  fr: "L’application n’a pas dit si la version est publiée : elle l’est peut-être. La liste des versions le dit.",
+} satisfies Message;
+
+export const waitingForRemoval = {
+  en: "The application is removing files that this version needs. Waiting to ask it again…",
+  fr: "L’application supprime des fichiers dont cette version a besoin. En attente avant de lui redemander…",
+} satisfies Message;
+
+export const removalUnderWay = {
+  en: "The application is still removing files that this version needs, and the version is not published. Try again in a few minutes.",
+  fr: "L’application est encore en train de supprimer des fichiers dont cette version a besoin, et la version n’est pas publiée. Réessayez dans quelques minutes.",
+} satisfies Message;
+
+export const noFolderGiven = {
+  en: "This browser gave the files without their folder. Publish from a browser that lets you choose a folder.",
+  fr: "Ce navigateur a transmis les fichiers sans leur dossier. Publiez depuis un navigateur qui permet de choisir un dossier.",
+} satisfies Message;
+
+export const signedOut = {
+  en: "Your session has ended. Reload the page to sign in, then publish again.",
+  fr: "Votre session a pris fin. Rechargez la page pour vous connecter, puis publiez de nouveau.",
+} satisfies Message;
+
+export const prototypeGone = {
+  en: "This prototype is no longer here to publish to. Reload the page.",
+  fr: "Ce prototype n’est plus là pour y publier. Rechargez la page.",
+} satisfies Message;
+
+export const tooManyFiles = (most: number) =>
+  ({
+    en: `The folder holds more than ${most} files, the most a version may.`,
+    fr: `Le dossier contient plus de ${most} fichiers, le maximum pour une version.`,
+  }) satisfies Message;
+
+// most is a size as the language writes it.
+export const fileTooLarge = (most: string) =>
+  ({
+    en: `A file of the folder is larger than ${most}, the most one may be.`,
+    fr: `Un fichier du dossier dépasse ${most}, le maximum pour un fichier.`,
+  }) satisfies Message;
+
+export const versionTooLarge = (most: string) =>
+  ({
+    en: `The files of the folder take more than ${most} together, the most a version may.`,
+    fr: `Les fichiers du dossier dépassent ${most} au total, le maximum pour une version.`,
+  }) satisfies Message;
+
+export const invalidFilePath = (longest: number) =>
+  ({
+    en: `A file of the folder has a name that an address cannot hold: a question mark, a hash sign, a percent sign, a backslash or a control character in it, or a path of more than ${longest} characters.`,
+    fr: `Un fichier du dossier a un nom qu’une adresse ne peut pas porter : un point d’interrogation, un croisillon, un signe pour cent, une barre oblique inverse ou un caractère de contrôle, ou un chemin de plus de ${longest} caractères.`,
+  }) satisfies Message;
+
+export const duplicateFilePath = {
+  en: "Two files of the folder have the same path once their names are spelled the same way.",
+  fr: "Deux fichiers du dossier ont le même chemin une fois leurs noms écrits de la même façon.",
+} satisfies Message;
+
+export const missingEntryPage = {
+  en: "The folder has no index.html file at its root.",
+  fr: "Le dossier n’a pas de fichier index.html à sa racine.",
+} satisfies Message;

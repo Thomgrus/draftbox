@@ -2,12 +2,16 @@
   "$schema": "./node_modules/knip/schema-jsonc.json",
   // dependency-cruiser loads it at runtime because .dependency-cruiser.mjs sets parser: "swc".
   "ignoreDependencies": ["@swc/core"],
-  // dev/run.ts starts dev/stack.ts as a process of its own, an
-  // installation starts what mise run build compiles of main.ts and
-  // sweep.ts after telemetry.ts, and tests of an installation load
-  // unhandled.ts and loaded.ts first, through NODE_OPTIONS.
+  // dev/run.ts starts dev/stack.ts as a process of its own, the page of
+  // a prototype loads what mise run build compiles of
+  // src/browser/main.ts, an installation
+  // starts what it compiles of composition/main.ts and sweep.ts after
+  // telemetry.ts, and of allow-uploads.ts, and tests of an installation load unhandled.ts and
+  // loaded.ts first, through NODE_OPTIONS.
   "entry": [
     "dev/stack.ts",
+    "src/browser/main.ts",
+    "src/composition/allow-uploads.ts",
     "src/composition/main.ts",
     "src/composition/sweep.ts",
     "src/composition/telemetry.ts",

@@ -6,5 +6,8 @@
     "outDir": "dist",
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Built by tsconfig.browser.json, into the files the pages serve: the
+  // server runs none of it.
+  "exclude": ["src/browser"]
 }

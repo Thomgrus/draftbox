@@ -19,12 +19,15 @@ export function applicationHeaders() {
 }
 
 // For a page of the application. It loads its styles and its images from
-// this host alone and no script at all, sends its forms nowhere else, and
-// nothing may frame it. A link that leaves it does not tell where it was
-// followed from, and one that stays does: under a policy that never tells,
-// a browser names no origin when it sends a form, and the form would be
-// refused as one sent from elsewhere.
-export function pageHeaders() {
+// this host alone, sends its forms nowhere else, and nothing may frame it.
+// A link that leaves it does not tell where it was followed from, and one
+// that stays does: under a policy that never tells, a browser names no
+// origin when it sends a form, and the form would be refused as one sent
+// from elsewhere. It loads no script at all and reaches nothing from one,
+// unless it is the page that publishes: that one runs the scripts of this
+// host, which may ask this host and send to uploads, a source as a
+// content security policy spells one.
+export function pageHeaders(uploads?: string) {
   return secureHeaders({
     contentSecurityPolicy: {
       defaultSrc: ["'none'"],
@@ -33,6 +36,10 @@ export function pageHeaders() {
       formAction: ["'self'"],
       baseUri: ["'none'"],
       frameAncestors: ["'none'"],
+      ...(uploads !== undefined && {
+        scriptSrc: ["'self'"],
+        connectSrc: ["'self'", uploads],
+      }),
     },
     referrerPolicy: "same-origin",
     strictTransportSecurity: ENCRYPTED_ONLY,

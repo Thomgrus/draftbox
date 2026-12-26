@@ -137,7 +137,12 @@ const RemovalInput = z.strictObject({ email: z.string() });
 const refusalStatus = (why: AccessRefusal) =>
   STATUS[why === "own-address" ? "invalid-email" : why];
 
-type Env = { Variables: LanguageVariables };
+type Env = {
+  Variables: LanguageVariables & {
+    // Set by the page that publishes a version, which runs a script.
+    publishes?: true;
+  };
+};
 
 // The pages of the application, as a function from a request to its
 // response. Fails when a file of assets is of a kind it has no name for.
@@ -160,6 +165,10 @@ export function pages(deps: {
   // The domain each prototype has its site at a subdomain of.
   readonly prototypesDomain: string;
   readonly origin: string;
+  // Where a browser sends the contents of a version: the one address
+  // besides its own host that a page may reach, spelled as a source of a
+  // content security policy.
+  readonly uploads: string;
   readonly assets: Assets;
   // Told each error that a request ends on without an answer of its own.
   readonly report: (error: unknown) => void;
@@ -253,31 +262,36 @@ export function pages(deps: {
     );
   }
 
-  // Whether actor owns the space at slug.
-  async function ownsSpace(actor: Email, slug: SpaceSlug) {
+  // What the owner of the space at slug sees of it. Nothing for anyone
+  // else.
+  async function ownedSpace(actor: Email, slug: SpaceSlug) {
     const viewed = await deps.viewSpace.execute({ actor, space: slug });
-    return viewed.ok && viewed.value.owned;
+    return viewed.ok && viewed.value.owned ? viewed.value : undefined;
   }
 
-  // The prototype an address names in a space, with the space, for the
-  // owner of the space. Nothing for anyone else, nor when the space does
-  // not hold it.
+  // The prototype of a space, with the space, for the owner of the space.
+  // Nothing for anyone else, nor when the space does not hold it.
   async function owned(
     actor: Email,
-    slug: string,
-    id: string,
+    slug: SpaceSlug,
+    prototypeId: PrototypeId,
   ): Promise<
     { readonly space: Space; readonly prototype: Prototype } | undefined
   > {
+    const viewed = await ownedSpace(actor, slug);
+    if (viewed === undefined) return undefined;
+    const prototype = viewed.prototypes.find((one) => one.id === prototypeId);
+    return prototype && { space: viewed.space, prototype };
+  }
+
+  // The space and the prototype that an address names, when what it
+  // names them by is spelled as a slug and as an id.
+  function named(slug: string, id: string) {
     const space = parseSpaceSlug(slug);
-    const prototypeId = parsePrototypeId(id);
-    if (!space.ok || !prototypeId.ok) return undefined;
-    const viewed = await deps.viewSpace.execute({ actor, space: space.value });
-    if (!viewed.ok || !viewed.value.owned) return undefined;
-    const prototype = viewed.value.prototypes.find(
-      (one) => one.id === prototypeId.value,
-    );
-    return prototype && { space: viewed.value.space, prototype };
+    const target = prototypeTarget(id);
+    return space.ok && target !== undefined
+      ? { space: space.value, target }
+      : undefined;
   }
 
   // Who the owner of a space let into it, and what just kept them from
@@ -324,6 +338,7 @@ export function pages(deps: {
     });
     // The address names the space too: none but the one that holds it.
     if (!viewed.ok || viewed.value.space.slug !== slug) return c.notFound();
+    c.set("publishes", true);
     return c.html(
       <PrototypePage
         frame={set}
@@ -396,17 +411,23 @@ export function pages(deps: {
     slug: SpaceSlug,
     refused?: Refused<RenameRefusal>,
   ) {
-    const viewed = await deps.viewSpace.execute({ actor, space: slug });
-    if (!viewed.ok || !viewed.value.owned) return c.notFound();
+    const viewed = await ownedSpace(actor, slug);
+    if (viewed === undefined) return c.notFound();
     return c.html(
-      <SettingsPage frame={set} space={viewed.value.space} refused={refused} />,
+      <SettingsPage frame={set} space={viewed.space} refused={refused} />,
       refused === undefined ? 200 : STATUS[refused.why],
     );
   }
 
   const app = new Hono<Env>();
   app.use(telling(deps.routed));
-  app.use(pageHeaders());
+  const plain = pageHeaders();
+  const publishing = pageHeaders(deps.uploads);
+  app.use(async (c, next) => {
+    await plain(c, next);
+    // Said again, for the one page that runs a script.
+    if (c.var.publishes) await publishing(c, async () => {});
+  });
   app.get(ASSET, (c) => {
     const asset = served.get(c.req.param("name"));
     if (asset === undefined || c.req.param("version") !== version) {
@@ -518,38 +539,42 @@ export function pages(deps: {
   app.post(PROTOTYPE_ACCESS, async (c) => {
     const set = await frame(c);
     const { slug, id } = c.req.param();
-    const space = parseSpaceSlug(slug);
-    const target = prototypeTarget(id);
-    if (!space.ok || target === undefined) return c.notFound();
-    const page = prototypePath(space.value, target.prototypeId);
+    const at = named(slug, id);
+    if (at === undefined) return c.notFound();
+    const { space, target } = at;
+    const page = prototypePath(space, target.prototypeId);
     if (set.actor === undefined) return c.redirect(signInFor(page), 303);
     const { actor } = set;
     // Not even the form is read for anyone but the owner, so that what
     // they send tells them nothing of what exists.
-    if ((await owned(actor, slug, id)) === undefined) return c.notFound();
-    return letIn(c, actor, space.value, target, page, (refused) =>
+    if ((await owned(actor, space, target.prototypeId)) === undefined) {
+      return c.notFound();
+    }
+    return letIn(c, actor, space, target, page, (refused) =>
       prototypePage(c, set, actor, slug, id, refused),
     );
   });
 
   app.post(PROTOTYPE_ACCESS_REMOVAL, async (c) => {
     const set = await frame(c);
-    const { slug, id } = c.req.param();
-    const space = parseSpaceSlug(slug);
-    const target = prototypeTarget(id);
-    if (!space.ok || target === undefined) return c.notFound();
-    const page = prototypePath(space.value, target.prototypeId);
+    const at = named(c.req.param("slug"), c.req.param("id"));
+    if (at === undefined) return c.notFound();
+    const { space, target } = at;
+    const page = prototypePath(space, target.prototypeId);
     if (set.actor === undefined) return c.redirect(signInFor(page), 303);
     // As for the form that shares it.
-    if ((await owned(set.actor, slug, id)) === undefined) return c.notFound();
-    return takeBack(c, set.actor, space.value, target, page);
+    if ((await owned(set.actor, space, target.prototypeId)) === undefined) {
+      return c.notFound();
+    }
+    return takeBack(c, set.actor, space, target, page);
   });
 
   app.get(PROTOTYPE_DELETION, async (c) => {
     const set = await frame(c);
     if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
-    const { slug, id } = c.req.param();
-    const found = await owned(set.actor, slug, id);
+    const at = named(c.req.param("slug"), c.req.param("id"));
+    if (at === undefined) return c.notFound();
+    const found = await owned(set.actor, at.space, at.target.prototypeId);
     if (found === undefined) return c.notFound();
     return c.html(
       <PrototypeDeletionPage
@@ -563,12 +588,13 @@ export function pages(deps: {
 
   app.post(PROTOTYPE_DELETION, async (c) => {
     const set = await frame(c);
-    const { slug, id } = c.req.param();
     // Back to the page that asks, once signed in.
     if (set.actor === undefined) {
       return c.redirect(signInFor(new URL(c.req.url).pathname), 303);
     }
-    const found = await owned(set.actor, slug, id);
+    const at = named(c.req.param("slug"), c.req.param("id"));
+    if (at === undefined) return c.notFound();
+    const found = await owned(set.actor, at.space, at.target.prototypeId);
     if (found === undefined) return c.notFound();
     const deleted = await deps.deletePrototype.execute({
       actor: set.actor,
@@ -597,7 +623,9 @@ export function pages(deps: {
     const { actor } = set;
     // Not even the form is read for anyone but the owner, so that what
     // they send tells them nothing of what exists.
-    if (!(await ownsSpace(actor, slug.value))) return c.notFound();
+    if ((await ownedSpace(actor, slug.value)) === undefined) {
+      return c.notFound();
+    }
     return letIn(c, actor, slug.value, WHOLE_SPACE, page, (refused) =>
       access(c, set, actor, slug.value, refused),
     );
@@ -610,7 +638,9 @@ export function pages(deps: {
     const page = spaceAccessPath(slug.value);
     if (set.actor === undefined) return c.redirect(signInFor(page), 303);
     // As for the form that lets someone in.
-    if (!(await ownsSpace(set.actor, slug.value))) return c.notFound();
+    if ((await ownedSpace(set.actor, slug.value)) === undefined) {
+      return c.notFound();
+    }
     return takeBack(c, set.actor, slug.value, WHOLE_SPACE, page);
   });
 
@@ -650,16 +680,13 @@ export function pages(deps: {
     const slug = parseSpaceSlug(c.req.param("slug"));
     if (!slug.ok) return c.notFound();
     if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
-    const viewed = await deps.viewSpace.execute({
-      actor: set.actor,
-      space: slug.value,
-    });
-    if (!viewed.ok || !viewed.value.owned) return c.notFound();
+    const viewed = await ownedSpace(set.actor, slug.value);
+    if (viewed === undefined) return c.notFound();
     return c.html(
       <SpaceDeletionPage
         frame={set}
-        space={viewed.value.space}
-        prototypes={viewed.value.prototypes.length}
+        space={viewed.space}
+        prototypes={viewed.prototypes.length}
       />,
     );
   });
