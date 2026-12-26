@@ -1,6 +1,7 @@
 import type { Span } from "@opentelemetry/api";
 import { HttpInstrumentation } from "@opentelemetry/instrumentation-http";
 import { PgInstrumentation } from "@opentelemetry/instrumentation-pg";
+import { PinoInstrumentation } from "@opentelemetry/instrumentation-pino";
 import { UndiciInstrumentation } from "@opentelemetry/instrumentation-undici";
 import {
   createAllowListAttributesProcessor,
@@ -64,19 +65,27 @@ function withoutStatusMessage(span: Span): void {
   span.setStatus = ({ code }) => setStatus({ code });
 }
 
-// What is traced and measured: the requests the application answers, its
-// queries to Postgres, and what it asks with fetch, of the storage and of
-// the identity provider. None records a cookie, an authorization or any
-// other header by name, who sent a request or what it wrote beyond its
-// method, a value given to Postgres or a secret in an address.
+// What is traced, measured and logged: the requests the application
+// answers, its queries to Postgres, what it asks with fetch, of the storage
+// and of the identity provider, and its records, which name the span they
+// are written in. None records a cookie, an authorization or any other
+// header by name, who sent a request or what it wrote beyond its method, a
+// value given to Postgres or a secret in an address. The records of a
+// logger opened once sendLogs is called are sent as they are written; those
+// of one opened before are written alone.
 export function instrumentations() {
-  return [
-    new HttpInstrumentation({ startIncomingSpanHook: () => SENDER }),
-    new PgInstrumentation({
-      enhancedDatabaseReporting: false,
-      requestHook: withoutStatusMessage,
-      connectionHook: withoutStatusMessage,
-    }),
-    new UndiciInstrumentation(),
-  ];
+  const pino = new PinoInstrumentation({ disableLogSending: true });
+  return {
+    instrumented: [
+      new HttpInstrumentation({ startIncomingSpanHook: () => SENDER }),
+      new PgInstrumentation({
+        enhancedDatabaseReporting: false,
+        requestHook: withoutStatusMessage,
+        connectionHook: withoutStatusMessage,
+      }),
+      new UndiciInstrumentation(),
+      pino,
+    ],
+    sendLogs: () => pino.setConfig({}),
+  };
 }

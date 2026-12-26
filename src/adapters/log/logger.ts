@@ -17,3 +17,27 @@ export function openLogger(
     destination,
   );
 }
+
+// A logger of what OpenTelemetry tells of itself, as records of log at the
+// level it tells at, verbose as trace. What it gives with its message goes
+// under args, an error with its causes.
+export function diagnostics(log: Logger) {
+  const at =
+    (level: Level) =>
+    (message: string, ...args: unknown[]) =>
+      log[level](
+        {
+          args: args.map((arg) =>
+            arg instanceof Error ? pino.stdSerializers.errWithCause(arg) : arg,
+          ),
+        },
+        message,
+      );
+  return {
+    error: at("error"),
+    warn: at("warn"),
+    info: at("info"),
+    debug: at("debug"),
+    verbose: at("trace"),
+  };
+}

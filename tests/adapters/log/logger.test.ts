@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { diagnostics } from "../../../src/adapters/log/logger.ts";
 import { oidcIdentityProvider } from "../../../src/adapters/oidc/identity-provider.ts";
 import { parseOidcSettings } from "../../../src/adapters/oidc/settings.ts";
 import { parseSignInTransaction } from "../../../src/application/ports/sign-in.ts";
@@ -66,6 +67,42 @@ describe("logger", () => {
         },
       },
     ]);
+  });
+});
+
+describe("diagnostics", () => {
+  test("writes what it is told at the level it is told at, with what it is given, an error as an error", () => {
+    const { log, records } = recorder();
+    const told = diagnostics(log);
+
+    told.error(
+      "failed",
+      new Error("outer", { cause: new RangeError("inner") }),
+    );
+    told.warn("warned", { message: "of no error" });
+    told.info("informed");
+    told.debug("debugged", 1, "two");
+    told.verbose("verbose");
+
+    expect(records()).toMatchObject([
+      {
+        level: "error",
+        msg: "failed",
+        args: [
+          {
+            type: "Error",
+            message: "outer",
+            stack: expect.stringMatching(/^Error: outer\n +at /),
+            cause: { type: "RangeError", message: "inner" },
+          },
+        ],
+      },
+      { level: "warn", msg: "warned", args: [{ message: "of no error" }] },
+      { level: "info", msg: "informed", args: [] },
+      { level: "debug", msg: "debugged", args: [1, "two"] },
+      { level: "trace", msg: "verbose", args: [] },
+    ]);
+    expect(records()[1]).toHaveProperty("args", [{ message: "of no error" }]);
   });
 });
 

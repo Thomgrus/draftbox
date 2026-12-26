@@ -10,6 +10,7 @@ import {
   beforeAll,
   describe,
   expect,
+  inject,
   onTestFinished,
   test,
 } from "vitest";
@@ -23,6 +24,7 @@ import {
   PRELOAD,
   PROTOTYPES,
   recordsOf,
+  relay,
   UNHANDLED,
 } from "./installation.ts";
 import { otlpReceiver, sendingTo } from "./otlp-receiver.ts";
@@ -392,7 +394,139 @@ describe("main, with telemetry", () => {
     ).not.toContain("db.client.connection.pool.name");
   });
 
-  test("loads nothing of OpenTelemetry unless told where to send, and writes JSON lines alone when it cannot send", async () => {
+  test("sends each record it writes, with the trace of the request it is written for, and nothing of who sent that request", async () => {
+    const receiver = await otlpReceiver();
+    const database = await relay(new URL(inject("databaseUrl")));
+    const { child, said, ended, answers, ask } = await run({
+      ...sendingTo(receiver),
+      DATABASE_URL: database.url,
+    });
+    const token = randomBytes(32).toString("base64url");
+    await answers();
+
+    database.close();
+    const status = await ask(
+      "/spaces/space-of-a-visitor?email=visitor%40example.org",
+      {
+        cookie: `__Host-session=${token}`,
+        forwarded: "for=198.51.100.9;proto=https",
+        "x-forwarded-for": "203.0.113.7",
+        "user-agent": "Mozilla/5.0 (visitor-of-the-application)",
+      },
+    );
+    child.kill("SIGTERM");
+
+    expect(status).toBe(500);
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(said.error).toBe("");
+    const served = receiver.spans().filter((span) => span.kind === SERVER);
+    expect(served).toMatchObject([{ name: "GET /spaces/:slug" }]);
+    const [{ traceId = "", spanId = "" } = {}] = served;
+    expect(recordsOf(said.out)).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        msg: "draftbox reports an error",
+        trace_id: traceId,
+        span_id: spanId,
+        trace_flags: "01",
+        err: expect.objectContaining({ type: "QueryFailure" }),
+      }),
+    );
+    expect(receiver.logs()).toContainEqual(
+      expect.objectContaining({
+        service: "draftbox",
+        scope: "@opentelemetry/instrumentation-pino",
+        severityNumber: 17,
+        severityText: "error",
+        body: "draftbox reports an error",
+        traceId,
+        spanId,
+        attributes: expect.objectContaining({
+          "exception.type": "QueryFailure",
+        }),
+      }),
+    );
+    expect(receiver.logs()).toContainEqual(
+      expect.objectContaining({
+        severityNumber: 9,
+        severityText: "info",
+        body: "draftbox answers",
+        attributes: { origin: APP },
+      }),
+    );
+    for (const secret of [
+      token,
+      "198.51.100.9",
+      "203.0.113.7",
+      "visitor-of-the-application",
+      "visitor%40example.org",
+      "visitor@example.org",
+      "space-of-a-visitor",
+    ]) {
+      expect(receiver.text()).not.toContain(secret);
+      expect(said.out).not.toContain(secret);
+    }
+  });
+
+  test("writes what OpenTelemetry tells of itself as JSON lines alone, once for each failure to send, when it cannot send", async () => {
+    const nowhere = `http://127.0.0.1:${await freePort()}`;
+    const { child, said, ended, answers, ask } = await run({
+      ...sendingTo({ endpoint: nowhere }),
+      // It sends at once, and gives up soon.
+      OTEL_BLRP_SCHEDULE_DELAY: "100",
+      OTEL_BSP_SCHEDULE_DELAY: "100",
+      OTEL_EXPORTER_OTLP_TIMEOUT: "500",
+    });
+    const written = () => said.out.split("\n").length;
+    const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    await answers();
+
+    await ask("/api/session");
+    await pause(1_500);
+    const soon = written();
+    await pause(3_000);
+    const later = written();
+    child.kill("SIGTERM");
+
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(said.error).toBe("");
+    // Its record that it answers and, of what it failed to send, at least
+    // that record and the span of the request.
+    expect(soon).toBeGreaterThanOrEqual(3);
+    expect(later).toBe(soon);
+    const records = recordsOf(said.out);
+    const answered = expect.objectContaining({ msg: "draftbox answers" });
+    expect(records).toContainEqual(answered);
+    const told = records.filter((record) => !answered.asymmetricMatch(record));
+    expect(told).toContainEqual(
+      expect.objectContaining({ msg: expect.stringContaining("ECONNREFUSED") }),
+    );
+    for (const record of told) {
+      expect(record).toMatchObject({ level: "error", args: [] });
+    }
+  });
+
+  test("writes what OpenTelemetry tells of itself at the level OTEL_LOG_LEVEL says, as JSON lines alone, and sends none of it", async () => {
+    const receiver = await otlpReceiver();
+    const { child, said, ended, answers } = await run({
+      ...sendingTo(receiver),
+      OTEL_LOG_LEVEL: "debug",
+    });
+    await answers();
+
+    child.kill("SIGTERM");
+
+    expect(await ended).toEqual({ code: 0, signal: null });
+    expect(said.error).toBe("");
+    expect(recordsOf(said.out)).toContainEqual(
+      expect.objectContaining({ level: "debug", args: expect.any(Array) }),
+    );
+    expect(receiver.logs().map((record) => record.body)).toEqual([
+      "draftbox answers",
+    ]);
+  });
+
+  test("loads nothing of OpenTelemetry unless told where to send", async () => {
     // What it loaded of OpenTelemetry and what it wrote, once it stopped.
     async function stopped(different: Record<string, string>) {
       const loaded = join(directory, `${randomBytes(8).toString("hex")}.txt`);
@@ -413,9 +547,8 @@ describe("main, with telemetry", () => {
       };
     }
 
-    const nowhere = `http://127.0.0.1:${await freePort()}`;
     const receiver = await otlpReceiver();
-    const told = await stopped(sendingTo({ endpoint: nowhere }));
+    const told = await stopped(sendingTo(await otlpReceiver()));
     const untold = await stopped({
       OTEL_SERVICE_NAME: "elsewhere",
       OTEL_TRACES_EXPORTER: "console",
@@ -438,6 +571,7 @@ describe("main, with telemetry", () => {
       ...sendingTo(everything),
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `${traces.endpoint}/v1/traces`,
       OTEL_METRICS_EXPORTER: "none",
+      OTEL_LOGS_EXPORTER: "none",
     });
     await answers();
 

@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { connect, createServer, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 import { AwsClient } from "aws4fetch";
 import { inject } from "vitest";
@@ -57,3 +59,46 @@ export const LOADED = fileURLToPath(new URL("loaded.ts", import.meta.url));
 export const UNHANDLED = fileURLToPath(
   new URL("unhandled.ts", import.meta.url),
 );
+
+// Passes connections on to the database at an address until it is
+// silenced: then it cuts those it passes on, and takes new ones without a
+// word.
+export async function relay(database: URL) {
+  const sockets = new Set<Socket>();
+  const keep = (socket: Socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+    socket.on("error", () => {});
+  };
+  let silent = false;
+  const server = createServer((client) => {
+    keep(client);
+    if (silent) return;
+    const upstream = connect(Number(database.port), database.hostname);
+    keep(upstream);
+    client.pipe(upstream).pipe(client);
+    client.once("close", () => upstream.destroy());
+    upstream.once("close", () => client.destroy());
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error();
+  const url = new URL(database);
+  url.hostname = "127.0.0.1";
+  url.port = String(address.port);
+  const cut = () => {
+    for (const socket of sockets) socket.destroy();
+  };
+  return {
+    url: url.href,
+    silence() {
+      silent = true;
+      cut();
+    },
+    close() {
+      server.close();
+      cut();
+    },
+  };
+}
