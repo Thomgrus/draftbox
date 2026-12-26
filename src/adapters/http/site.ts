@@ -9,6 +9,7 @@ import type {
 import { parsePassTicket } from "../../domain/pass.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import { only, originAt, PASS_RETURN, passRequest } from "./pass-addresses.ts";
+import { type Routed, telling } from "./routed.ts";
 import { prototypeHeaders } from "./secure-headers.ts";
 import {
   noPassLeaveCookie,
@@ -97,6 +98,7 @@ export function prototypeSite(deps: {
   readonly origin: string;
   readonly domain: string;
   readonly report: (error: unknown) => void;
+  readonly routed?: Routed | undefined;
 }): (request: Request) => Promise<Response> {
   // Sends a browser to the application for a pass. It keeps what proves it
   // left, and the address to come back to.
@@ -187,6 +189,8 @@ export function prototypeSite(deps: {
 
   const app = new Hono();
 
+  // Every path of a prototype is answered by the one route below.
+  app.use(telling(deps.routed, "/*"));
   app.use(prototypeHeaders());
   // A browser may keep an answer, but asks again before each use, since the
   // viewer's access and the latest version both change.

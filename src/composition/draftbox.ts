@@ -1,4 +1,5 @@
 import { httpApp } from "../adapters/http/app.ts";
+import type { Routed } from "../adapters/http/routed.ts";
 import { uploadSource } from "../adapters/s3/browser-uploads.ts";
 import { systemClock } from "../adapters/system/clock.ts";
 import { randomIds } from "../adapters/system/random-ids.ts";
@@ -63,6 +64,8 @@ export function draftbox(
     readonly report: (error: unknown) => void;
     // Whether the instance can serve requests now. Never rejects.
     readonly ready: () => Promise<boolean>;
+    // Told the route of each request, for its telemetry.
+    readonly routed?: Routed | undefined;
   },
 ): (request: Request) => Promise<Response> {
   const deps = {
@@ -78,6 +81,7 @@ export function draftbox(
   return httpApp({
     report: adapters.report,
     ready: adapters.ready,
+    routed: adapters.routed,
     resolveSession: resolveSession(deps),
     resolvePrototypeSession: resolvePrototypeSession(deps),
     closeSession: closeSession(deps),

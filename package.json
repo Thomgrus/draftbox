@@ -6,6 +6,8 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.11",
+    "@opentelemetry/context-async-hooks": "3.2.0",
+    "@opentelemetry/sdk-logs": "3.2.0",
     "@opentelemetry/sdk-trace": "3.2.0",
     "@playwright/test": "1.66.1",
     "@stryker-mutator/core": "10.2.0",
@@ -30,6 +32,7 @@
     "@opentelemetry/core": "3.2.0",
     "@opentelemetry/instrumentation-http": "0.303.0",
     "@opentelemetry/instrumentation-pg": "0.80.0",
+    "@opentelemetry/instrumentation-pino": "0.73.0",
     "@opentelemetry/instrumentation-undici": "0.37.0",
     "@opentelemetry/resources": "3.2.0",
     "@opentelemetry/sdk-metrics": "3.2.0",

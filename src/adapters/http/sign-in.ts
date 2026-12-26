@@ -9,6 +9,7 @@ import { parsePrototypeId } from "../../domain/prototype.ts";
 import type { SessionToken } from "../../domain/session.ts";
 import { pageAt, pagePathOf } from "./page-path.ts";
 import { only, PASS, passReturn } from "./pass-addresses.ts";
+import { type Routed, telling } from "./routed.ts";
 import { applicationHeaders } from "./secure-headers.ts";
 import {
   NO_PAGE_WANTED_COOKIE,
@@ -45,8 +46,10 @@ export function signInPages(deps: {
   readonly prototypesDomain: string;
   // Told each error that a request ends on without an answer of its own.
   readonly report: (error: unknown) => void;
+  readonly routed?: Routed | undefined;
 }): (request: Request) => Promise<Response> {
   const app = new Hono();
+  app.use(telling(deps.routed));
 
   // The address the browser comes back to holds the proof of who signs in:
   // a link followed from an answer does not tell it, and no answer is kept.

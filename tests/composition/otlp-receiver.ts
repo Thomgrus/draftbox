@@ -68,6 +68,29 @@ const Metrics = z.object({
   ),
 });
 
+const Logs = z.object({
+  resourceLogs: z.array(
+    z.object({
+      resource: Resource,
+      scopeLogs: z.array(
+        z.object({
+          scope: Scope,
+          logRecords: z.array(
+            z.object({
+              severityNumber: z.number(),
+              severityText: z.string(),
+              body: z.object({ stringValue: z.string() }),
+              attributes: Attributes,
+              traceId: z.string().optional(),
+              spanId: z.string().optional(),
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
+});
+
 // Takes what OpenTelemetry sends over OTLP/HTTP in JSON, until the test
 // ends, and answers that it took it.
 export async function otlpReceiver() {
@@ -137,6 +160,21 @@ export async function otlpReceiver() {
             attributes,
           }));
         }),
+    // Each record of log, its message as its body, with the service that
+    // sent it and the instrumentation that made it.
+    logs: () =>
+      at("/v1/logs")
+        .flatMap((body) => Logs.parse(body).resourceLogs)
+        .flatMap(({ resource, scopeLogs }) =>
+          scopeLogs.flatMap(({ scope, logRecords }) =>
+            logRecords.map(({ body, ...record }) => ({
+              service: resource.attributes["service.name"],
+              scope: scope.name,
+              body: body.stringValue,
+              ...record,
+            })),
+          ),
+        ),
   };
 }
 
