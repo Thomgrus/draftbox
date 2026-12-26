@@ -13,7 +13,7 @@ import { spaceAccessPath, spacePath, spaceSettingsPath } from "../routes.ts";
 
 // The day of a date, as language writes it. The same day wherever the page
 // is read: the one it is at the meridian of Greenwich.
-function dayOf(date: Date, language: Language) {
+export function dayOf(date: Date, language: Language) {
   return new Intl.DateTimeFormat(language, {
     dateStyle: "long",
     timeZone: "UTC",

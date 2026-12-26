@@ -19,16 +19,18 @@ test("an owner creates a space, adds prototypes, deletes one, lets someone in, r
   await page.getByRole("button", { name: "Add the prototype" }).click();
   await capture(page, "space-prototypes");
 
-  await page.getByRole("link", { name: "Delete Old pitch" }).click();
+  const old = page.getByRole("link", { name: "Old pitch", exact: true });
+  await old.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Old pitch");
+  await page.getByRole("link", { name: "Delete the prototype" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Delete Old pitch?",
   );
   await capture(page, "prototype-deletion");
   const asked = page.url();
   await page.getByRole("link", { name: "Cancel" }).click();
-  const old = page.getByRole("link", { name: "Old pitch", exact: true });
-  await expect(old).toBeVisible();
-  await page.getByRole("link", { name: "Delete Old pitch" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Old pitch");
+  await page.getByRole("link", { name: "Delete the prototype" }).click();
   await page.getByRole("button", { name: "Delete the prototype" }).click();
   await expect(old).toHaveCount(0);
   await expect(kept).toBeVisible();

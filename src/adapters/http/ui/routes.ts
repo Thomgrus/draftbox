@@ -9,6 +9,7 @@ export const HOME = "/";
 export const SPACES = "/spaces";
 export const SPACE = "/spaces/:slug";
 export const SPACE_PROTOTYPES = "/spaces/:slug/prototypes";
+export const PROTOTYPE = "/spaces/:slug/prototypes/:id";
 export const PROTOTYPE_DELETION = "/spaces/:slug/prototypes/:id/deletion";
 export const SPACE_ACCESS = "/spaces/:slug/access";
 export const SPACE_ACCESS_REMOVAL = "/spaces/:slug/access/removal";
@@ -31,6 +32,11 @@ export function spacePath(slug: SpaceSlug): string {
 // Where the form that adds a prototype to a space is sent.
 export function spacePrototypesPath(slug: SpaceSlug): string {
   return `/spaces/${slug}/prototypes`;
+}
+
+// Where the page of a prototype of a space is.
+export function prototypePath(slug: SpaceSlug, id: PrototypeId): string {
+  return `/spaces/${slug}/prototypes/${id}`;
 }
 
 // Where the page that asks whether to delete a prototype of a space is,
