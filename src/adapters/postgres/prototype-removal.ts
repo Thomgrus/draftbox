@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+import { and, inArray } from "drizzle-orm";
 import type { PrototypeId } from "../../domain/prototype.ts";
 import type { Transaction } from "./database.ts";
 import {
@@ -9,6 +9,7 @@ import {
   prototypeViewers,
   versionFiles,
 } from "./schema.ts";
+import { sessionsHeld } from "./session-locks.ts";
 
 // Removes the prototypes with their versions, what shares them and the
 // prototype sessions at their addresses, and writes down the instant
@@ -30,9 +31,23 @@ export async function removePrototypes(
   await transaction
     .delete(prototypeViewers)
     .where(inArray(prototypeViewers.prototypeId, held));
+  const visited = inArray(prototypeSessions.prototypeId, held);
+  const visitors = transaction
+    .select({ id: prototypeSessions.sessionId })
+    .from(prototypeSessions)
+    .where(visited)
+    .$dynamic();
   await transaction
     .delete(prototypeSessions)
-    .where(inArray(prototypeSessions.prototypeId, held));
+    .where(
+      and(
+        visited,
+        inArray(
+          prototypeSessions.sessionId,
+          sessionsHeld(transaction, visitors),
+        ),
+      ),
+    );
   await transaction.delete(prototypes).where(inArray(prototypes.id, held));
   await transaction
     .insert(deletedPrototypes)

@@ -1,9 +1,10 @@
-import { and, eq, lte, or } from "drizzle-orm";
+import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import type { SessionRepository } from "../../application/ports/driven.ts";
 import { parseEmail } from "../../domain/email.ts";
 import type { Database } from "./database.ts";
 import { stored } from "./row.ts";
 import { sessions } from "./schema.ts";
+import { sessionsToDelete } from "./session-locks.ts";
 
 export function postgresSessionRepository(
   database: Database,
@@ -35,14 +36,12 @@ export function postgresSessionRepository(
       await database.delete(sessions).where(eq(sessions.id, id));
     },
     async deleteDead(since) {
+      // One condition, whatever it is joined to.
+      const dead = sql`(${lte(sessions.openedAt, since.openedAt)}
+        or ${lte(sessions.lastSeenAt, since.lastSeenAt)})`;
       await database
         .delete(sessions)
-        .where(
-          or(
-            lte(sessions.openedAt, since.openedAt),
-            lte(sessions.lastSeenAt, since.lastSeenAt),
-          ),
-        );
+        .where(inArray(sessions.id, sessionsToDelete(database, dead)));
     },
   };
 }
