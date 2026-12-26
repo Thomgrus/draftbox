@@ -5,19 +5,19 @@ import {
   addPrototype,
   addPrototypeTitle,
   allSpaces,
-  deleteIt,
-  deletePrototypeNamed,
   errorIn,
   invalidPrototypeLabel,
   type Message,
   noPrototypes,
+  open,
+  openPrototypeNamed,
   prototypeLabel,
   prototypeNotAdded,
   prototypesTitle,
   tooManyPrototypes,
   verbatim,
 } from "../messages.ts";
-import { HOME, prototypeDeletionPath, spacePrototypesPath } from "../routes.ts";
+import { HOME, prototypePath, spacePrototypesPath } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 import {
   FieldForm,
@@ -38,8 +38,8 @@ const REFUSALS = {
 } satisfies Record<PrototypeRefusal, Message>;
 
 // What someone finds at the address of a space: the prototypes of it they
-// can view, each a link to its site, and how to add or delete one when the
-// space is theirs.
+// can view, each a link to its site. Its owner finds each a link to its
+// own page instead, beside a link to its site, and a form that adds one.
 export function SpacePage(props: {
   readonly frame: Frame;
   readonly space: Space;
@@ -82,18 +82,20 @@ export function SpacePage(props: {
         ) : (
           <Listing
             language={language}
-            items={prototypes.map(({ id, label, createdAt }) => ({
-              href: props.site(id),
-              name: label,
-              createdAt,
-              ...(props.owned && {
-                action: {
-                  href: prototypeDeletionPath(space.slug, id),
-                  text: deleteIt,
-                  name: deletePrototypeNamed(label),
-                },
-              }),
-            }))}
+            items={prototypes.map(({ id, label, createdAt }) =>
+              props.owned
+                ? {
+                    href: prototypePath(space.slug, id),
+                    name: label,
+                    createdAt,
+                    action: {
+                      href: props.site(id),
+                      text: open,
+                      name: openPrototypeNamed(label),
+                    },
+                  }
+                : { href: props.site(id), name: label, createdAt },
+            )}
           />
         )}
       </section>

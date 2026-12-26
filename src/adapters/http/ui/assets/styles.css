@@ -295,6 +295,58 @@
     font-size: 0.875rem;
   }
 
+  /* An address to copy: one click selects all of it, and no more. */
+  .address {
+    display: inline-block;
+    max-width: 100%;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--paper);
+    font-family: ui-monospace, monospace;
+    font-size: 0.875rem;
+    -webkit-user-select: all;
+    user-select: all;
+  }
+
+  .versions {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--paper);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .versions th,
+  .versions td {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--line);
+    text-align: start;
+  }
+
+  .versions thead th {
+    color: var(--soft);
+    font-size: 0.875rem;
+    font-weight: 550;
+  }
+
+  /* Counts and sizes line up by their units. */
+  .versions td:nth-child(n + 3),
+  .versions thead th:nth-child(n + 3) {
+    text-align: end;
+  }
+
+  /* A size keeps its unit on its line. */
+  .versions td:nth-child(4) {
+    white-space: nowrap;
+  }
+
+  @media (width < 30rem) {
+    .versions th,
+    .versions td {
+      padding: 0.5rem;
+    }
+  }
+
   .field {
     display: flex;
     flex-wrap: wrap;

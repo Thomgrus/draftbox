@@ -19,6 +19,7 @@ import type {
   RenameSpace,
   ResolveSession,
   RevokeAccess,
+  ViewPrototype,
   ViewSpace,
 } from "../../../application/ports/driving.ts";
 import { type Email, parseEmail } from "../../../domain/email.ts";
@@ -61,6 +62,7 @@ import {
   ASSET,
   HOME,
   PREFERENCES,
+  PROTOTYPE,
   PROTOTYPE_DELETION,
   SIGN_OUT,
   SPACE,
@@ -82,6 +84,7 @@ import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
 import type { Refused } from "./views/parts.tsx";
 import { Problem } from "./views/problem.tsx";
+import { PrototypePage } from "./views/prototype.tsx";
 import { type RenameRefusal, SettingsPage } from "./views/settings.tsx";
 import { type PrototypeRefusal, SpacePage } from "./views/space.tsx";
 import { type SpaceRefusal, Spaces } from "./views/spaces.tsx";
@@ -138,6 +141,7 @@ export function pages(deps: {
   readonly listMySpaces: ListMySpaces;
   readonly listSpacesSharedWithMe: ListSpacesSharedWithMe;
   readonly viewSpace: ViewSpace;
+  readonly viewPrototype: ViewPrototype;
   readonly createPrototype: CreatePrototype;
   readonly deletePrototype: DeletePrototype;
   readonly deleteSpace: DeleteSpace;
@@ -407,6 +411,27 @@ export function pages(deps: {
       sent: label,
       why: created.error,
     });
+  });
+
+  app.get(PROTOTYPE, async (c) => {
+    const set = await frame(c);
+    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
+    const { slug, id } = c.req.param();
+    const prototypeId = parsePrototypeId(id);
+    if (!prototypeId.ok) return c.notFound();
+    const viewed = await deps.viewPrototype.execute({
+      actor: set.actor,
+      prototypeId: prototypeId.value,
+    });
+    // The address names the space too: none but the one that holds it.
+    if (!viewed.ok || viewed.value.space.slug !== slug) return c.notFound();
+    return c.html(
+      <PrototypePage
+        frame={set}
+        {...viewed.value}
+        site={siteOf(prototypeId.value)}
+      />,
+    );
   });
 
   app.get(PROTOTYPE_DELETION, async (c) => {

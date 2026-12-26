@@ -1,6 +1,4 @@
-import { createHash } from "node:crypto";
 import {
-  type APIRequestContext,
   type Browser,
   type BrowserContext,
   expect,
@@ -9,6 +7,7 @@ import {
 } from "@playwright/test";
 import { APP, PROTOTYPES } from "../playwright.config.ts";
 import { prove } from "./identity.ts";
+import { fileOf, publishVersion } from "./publishing.ts";
 
 const OWNER = "owner@example.com";
 
@@ -19,22 +18,11 @@ const PAGE = `<!doctype html>
 const STYLE = "h1 { color: rgb(0, 128, 0); }";
 const PRICING = "<!doctype html><h1>Pricing</h1>";
 
-function fileOf(path: string, text: string) {
-  const bytes = Buffer.from(text);
-  return {
-    path,
-    bytes,
-    hash: createHash("sha256").update(bytes).digest("hex"),
-    size: bytes.length,
-  };
-}
-
 const SITE = [
   fileOf("index.html", PAGE),
   fileOf("style.css", STYLE),
   fileOf("pricing/index.html", PRICING),
 ];
-type Site = typeof SITE;
 
 // Signs someone in at the application, in a browser.
 async function signIn(page: Page, email: string) {
@@ -64,39 +52,6 @@ function api(context: BrowserContext) {
   };
 }
 
-async function send(
-  request: APIRequestContext,
-  upload: { url: string; headers: Record<string, string> },
-  file: { bytes: Buffer } | undefined,
-) {
-  if (file === undefined) throw new Error("asked for a file nobody has");
-  const sent = await request.put(upload.url, {
-    headers: upload.headers,
-    data: file.bytes,
-  });
-  expect(sent.status()).toBe(200);
-}
-
-// Publishes the site as the next version of a prototype.
-async function publishVersion(
-  context: BrowserContext,
-  prototype: { id: string },
-  site: Site,
-) {
-  const { request, post } = api(context);
-  const files = site.map(({ path, hash, size }) => ({ path, hash, size }));
-  const versions = `/api/prototypes/${prototype.id}/versions`;
-  const prepared = await post(`${versions}/prepare`, { files });
-  for (const { hash, upload } of prepared.missing) {
-    await send(
-      request,
-      upload,
-      site.find((file) => file.hash === hash),
-    );
-  }
-  await post(versions, { files });
-}
-
 // Creates a space and a prototype in it, and publishes the site as its
 // first version. Gives the space, the prototype and its address.
 async function publish(context: BrowserContext, name: string) {
@@ -105,7 +60,7 @@ async function publish(context: BrowserContext, name: string) {
   const prototype = await post(`/api/spaces/${space.slug}/prototypes`, {
     label: "Hero",
   });
-  await publishVersion(context, prototype, SITE);
+  await publishVersion(context, APP, prototype, SITE);
   return { space, prototype, site: `https://${prototype.id}.${PROTOTYPES}` };
 }
 
@@ -267,7 +222,7 @@ test("a guest who reloads sees the version the owner has just published", async 
   const visit = await visitor(browser, `${site}/`, "reader@example.com");
   await expect(visit.page.locator("h1")).toHaveText("Hero");
 
-  await publishVersion(page.context(), prototype, [
+  await publishVersion(page.context(), APP, prototype, [
     fileOf("index.html", "<!doctype html><h1>Hero, again</h1>"),
   ]);
   await visit.page.reload();

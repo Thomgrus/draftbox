@@ -11,11 +11,13 @@ import { listSpaceAccess } from "../../../../src/application/list-space-access.t
 import { listSpacesSharedWithMe } from "../../../../src/application/list-spaces-shared-with-me.ts";
 import { renameSpace } from "../../../../src/application/rename-space.ts";
 import { revokeAccess } from "../../../../src/application/revoke-access.ts";
+import { viewPrototype } from "../../../../src/application/view-prototype.ts";
 import { viewSpace } from "../../../../src/application/view-space.ts";
 import { grant } from "../../../../src/domain/access.ts";
 import { parseEmail } from "../../../../src/domain/email.ts";
 import { parsePrototypeId } from "../../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../../src/domain/space.ts";
+import { parseManifest } from "../../../../src/domain/version.ts";
 import { inMemoryStore } from "../../../application/in-memory-store.ts";
 import { signIn } from "../../../signed-in.ts";
 import { unwrap } from "../../../unwrap.ts";
@@ -75,6 +77,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     listMySpaces: listMySpaces(store),
     listSpacesSharedWithMe: listSpacesSharedWithMe(store),
     viewSpace: viewSpace(store),
+    viewPrototype: viewPrototype(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
     deletePrototype: deletePrototype({ ...store, clock }),
     deleteSpace: deleteSpace({ ...store, clock }),
@@ -485,7 +488,7 @@ describe("the page of a space", () => {
     );
   });
 
-  test("lists the prototypes its owner adds, the newest first, each a link to its site, with the way to delete it", async () => {
+  test("lists the prototypes its owner adds, the newest first, each a link to its page, beside a link to its site", async () => {
     const { ask, add } = await withSpace();
 
     const first = await add("  Hero & <more>  ");
@@ -497,11 +500,11 @@ describe("the page of a space", () => {
     expect(first.headers).toMatchObject({ location: SPACE });
     expect(first.body).toBe("");
     expect(english.body).toContain(
-      `<section><h2>Prototypes</h2><ul class="list"><li><a href="https://proto2xxxxxx.prototypes.example/">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Created on March 7, 2026</time><a class="button" href="${SPACE}/prototypes/proto2xxxxxx/deletion" aria-label="Delete Pricing">Delete</a></li><li><a href="https://proto1xxxxxx.prototypes.example/">Hero &amp; &lt;more&gt;</a><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time><a class="button" href="${SPACE}/prototypes/proto1xxxxxx/deletion" aria-label="Delete Hero &amp; &lt;more&gt;">Delete</a></li></ul></section>${ADD.en}`,
+      `<section><h2>Prototypes</h2><ul class="list"><li><a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Created on March 7, 2026</time><a class="button" href="https://proto2xxxxxx.prototypes.example/" aria-label="Open Pricing">Open</a></li><li><a href="${SPACE}/prototypes/proto1xxxxxx">Hero &amp; &lt;more&gt;</a><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time><a class="button" href="https://proto1xxxxxx.prototypes.example/" aria-label="Open Hero &amp; &lt;more&gt;">Open</a></li></ul></section>${ADD.en}`,
     );
     expect(english.body).not.toContain("This space has no prototype yet.");
     expect(french.body).toContain(
-      `<a href="https://proto2xxxxxx.prototypes.example/">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Créé le 7 mars 2026</time><a class="button" href="${SPACE}/prototypes/proto2xxxxxx/deletion" aria-label="Supprimer Pricing">Supprimer</a></li>`,
+      `<a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Créé le 7 mars 2026</time><a class="button" href="https://proto2xxxxxx.prototypes.example/" aria-label="Ouvrir Pricing">Ouvrir</a></li>`,
     );
   });
 
@@ -667,7 +670,190 @@ describe("the page of a space", () => {
   });
 });
 
-const DELETION = `${SPACE}/prototypes/proto1xxxxxx/deletion`;
+const PROTOTYPE = `${SPACE}/prototypes/proto1xxxxxx`;
+const DELETION = `${PROTOTYPE}/deletion`;
+
+describe("the page of a prototype", () => {
+  const first = unwrap(parsePrototypeId("proto1xxxxxx"));
+  // A setup where the space has a prototype, Hero & <more>, at PROTOTYPE.
+  async function withPrototype() {
+    const made = await withSpace();
+    await made.add("Hero & <more>");
+    // Publishes a version of the prototype for each list of the sizes of
+    // its files, the first the oldest, on a day of April each.
+    const publish = async (...versions: readonly number[][]) => {
+      for (const [index, sizes] of versions.entries()) {
+        const files = unwrap(
+          parseManifest(
+            sizes.map((size, file) => ({
+              path: file === 0 ? "index.html" : `${file}.css`,
+              hash: String(file).repeat(64),
+              size,
+            })),
+          ),
+        );
+        await made.store.versions.publish(first, () => ({
+          prototypeId: first,
+          number: index + 1,
+          files,
+          createdAt: new Date(Date.UTC(2026, 3, index + 1, 12)),
+        }));
+      }
+    };
+    const shareWith = (email: string) =>
+      made.store.access.update(unwrap(parseSpaceSlug("space1xxxxxx")), (now) =>
+        grant(now, unwrap(parseEmail(owner)), unwrap(parseEmail(email)), {
+          scope: "prototype",
+          prototypeId: first,
+        }),
+      );
+    return { ...made, publish, shareWith };
+  }
+
+  test("shows the owner of the space where its site is, that nothing is published yet, that it is shared on its own with nobody, and the way to delete it", async () => {
+    const { ask } = await withPrototype();
+
+    const english = await ask(PROTOTYPE, { as: owner });
+    const french = await ask(PROTOTYPE, { as: owner, ...FRENCH });
+
+    expect(english.status).toBe(200);
+    expect(english.body).toContain(
+      "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
+    );
+    expect(english.body).toContain(
+      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Address</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Open the prototype</a></section><section><h2>Versions</h2><p class="none">No version is published yet.</p></section><section><h2>Shared on its own with</h2><p class="none">It is shared with nobody on its own.</p><p>Everyone who views the whole space sees it too. <a href="${SPACE}/access">Manage access</a></p></section><section><h2>Delete the prototype</h2><a class="button danger" href="${DELETION}">Delete the prototype</a></section></main>`,
+    );
+    expect(english.body).toContain(
+      `<input type="hidden" name="return" value="${PROTOTYPE}"/>`,
+    );
+    expect(french.body).toContain(
+      "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
+    );
+    expect(french.body).toContain(
+      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Adresse</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Ouvrir le prototype</a></section><section><h2>Versions</h2><p class="none">Aucune version n’est encore publiée.</p></section><section><h2>Partagé séparément avec</h2><p class="none">Il n’est partagé séparément avec personne.</p><p>Les personnes qui voient tout l’espace le voient aussi. <a href="${SPACE}/access">Gérer les accès</a></p></section><section><h2>Supprimer le prototype</h2><a class="button danger" href="${DELETION}">Supprimer le prototype</a></section></main>`,
+    );
+  });
+
+  test("lists its versions, the newest first, with the day of each, its files and their size in the unit that reads best, and who it is shared with on its own", async () => {
+    const { ask, publish, shareWith } = await withPrototype();
+    await publish(
+      [1],
+      [999],
+      [600, 400],
+      [999_999],
+      [1_000_000],
+      [4_000_000, 4_000_000, 4_000_000, 345_678],
+    );
+    await shareWith("zoe@example.com");
+    await shareWith("adam@example.com");
+
+    const english = await ask(PROTOTYPE, { as: owner });
+    const french = await ask(PROTOTYPE, { as: owner, ...FRENCH });
+
+    const row = (number: number, day: string, files: number, size: string) =>
+      `<tr><th scope="row">${number}</th><td><time datetime="2026-04-0${number}T12:00:00.000Z">${day}</time></td><td>${files}</td><td>${size}</td></tr>`;
+    expect(english.body).toContain(
+      `<section><h2>Versions</h2><table class="versions"><thead><tr><th scope="col">Version</th><th scope="col">Published</th><th scope="col">Files</th><th scope="col">Size</th></tr></thead><tbody>${[
+        row(6, "April 6, 2026", 4, "12.3 MB"),
+        row(5, "April 5, 2026", 1, "1 MB"),
+        // Cut, not rounded up to a thousand kilobytes.
+        row(4, "April 4, 2026", 1, "999 kB"),
+        row(3, "April 3, 2026", 2, "1 kB"),
+        row(2, "April 2, 2026", 1, "999 bytes"),
+        row(1, "April 1, 2026", 1, "1 byte"),
+      ].join("")}</tbody></table></section>`,
+    );
+    expect(english.body).toContain(
+      '<section><h2>Shared on its own with</h2><ul class="list"><li><span>adam@example.com</span></li><li><span>zoe@example.com</span></li></ul><p>Everyone who views the whole space sees it too.',
+    );
+    expect(english.body).not.toContain("No version is published yet.");
+    expect(english.body).not.toContain("shared with nobody");
+    expect(french.body).toContain(
+      `<table class="versions"><thead><tr><th scope="col">Version</th><th scope="col">Publication</th><th scope="col">Fichiers</th><th scope="col">Taille</th></tr></thead><tbody>${[
+        row(6, "6 avril 2026", 4, "12,3\u202fMo"),
+        row(5, "5 avril 2026", 1, "1\u202fMo"),
+        row(4, "4 avril 2026", 1, "999\u202fko"),
+        row(3, "3 avril 2026", 2, "1\u202fko"),
+        row(2, "2 avril 2026", 1, "999\u00a0octets"),
+        row(1, "1 avril 2026", 1, "1\u00a0octet"),
+      ].join("")}</tbody></table></section>`,
+    );
+  });
+
+  test.each([
+    { published: 51, told: true },
+    { published: 49, told: false },
+  ])(
+    "tells that only the latest versions are listed when the list is full: $published published",
+    async ({ published, told }) => {
+      const { ask, publish } = await withPrototype();
+      await publish(...Array.from({ length: published }, () => [1]));
+
+      const english = await ask(PROTOTYPE, { as: owner });
+      const french = await ask(PROTOTYPE, { as: owner, ...FRENCH });
+
+      const note = {
+        en: '</table><p class="none">Only the latest 50 versions are listed.</p></section>',
+        fr: '</table><p class="none">Seules les 50 dernières versions sont affichées.</p></section>',
+      };
+      expect(english.body.includes(note.en)).toBe(told);
+      expect(french.body.includes(note.fr)).toBe(told);
+      expect(english.body).toContain(`<tr><th scope="row">${published}</th>`);
+    },
+  );
+
+  test("is not found by anyone but the owner of the space, nor at an address that names no prototype of the space", async () => {
+    const { ask, share, shareWith } = await withPrototype();
+    await share();
+    await shareWith("guest@example.com");
+    await ask("/spaces", { method: "POST", as: owner, form: { name: "Two" } });
+
+    const answers = [
+      // Who views the whole space, who views the prototype, who views
+      // nothing of it.
+      await ask(PROTOTYPE, { as: outsider }),
+      await ask(PROTOTYPE, { as: "guest@example.com" }),
+      await ask(PROTOTYPE, { as: "stranger@example.com" }),
+      await ask("/spaces/space2xxxxxx/prototypes/proto1xxxxxx", { as: owner }),
+      await ask(`${SPACE}/prototypes/proto9xxxxxx`, { as: owner }),
+      await ask(`${SPACE}/prototypes/Hero`, { as: owner }),
+      await ask("/spaces/Clients/prototypes/proto1xxxxxx", { as: owner }),
+    ];
+
+    for (const answer of answers) {
+      expect(answer.status).toBe(404);
+      expect(answer.body).toContain("<h1>Page not found</h1>");
+    }
+  });
+
+  test("is not found at an address that is not one of a prototype, whatever is asked of the prototypes", async () => {
+    const { ask, store } = await withPrototype();
+    const real = viewPrototype(store);
+    const { ask: lax } = await withSpace({
+      // Reads the one prototype, whatever the prototype it is asked.
+      viewPrototype: {
+        execute: ({ actor }) => real.execute({ actor, prototypeId: first }),
+      },
+    });
+
+    const known = await ask(PROTOTYPE, { as: owner });
+    const asked = await lax(`${SPACE}/prototypes/Hero`, { as: owner });
+
+    expect(known.status).toBe(200);
+    expect(asked.status).toBe(404);
+  });
+
+  test("sends who is not signed in to sign in and come back", async () => {
+    const { ask } = await withPrototype();
+
+    const read = await ask(`${PROTOTYPE}?from=list`);
+
+    expect(read.status).toBe(303);
+    expect(read.headers).toMatchObject({
+      location: `/sign-in?return=${encodeURIComponent(`${PROTOTYPE}?from=list`)}`,
+    });
+  });
+});
 
 describe("the deletion of a prototype", () => {
   // A setup where the space has two prototypes, Hero & <more> at DELETION
@@ -680,7 +866,7 @@ describe("the deletion of a prototype", () => {
     return made;
   }
 
-  test("is asked of the owner of the space first, with what goes and the way back", async () => {
+  test("is asked of the owner of the space first, with what goes and the way back to the prototype", async () => {
     const { ask } = await withPrototypes();
 
     const english = await ask(DELETION, { as: owner });
@@ -692,7 +878,7 @@ describe("the deletion of a prototype", () => {
       "<title>Delete Hero &amp; &lt;more&gt;? · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><h1>Delete Hero &amp; &lt;more&gt;?</h1><p>Its versions and its files are deleted, and https://proto1xxxxxx.prototypes.example/ stops answering, for you and for everyone it is shared with.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Delete the prototype</button><a class="button" href="${SPACE}">Cancel</a></form></main>`,
+      `<main id="main"><a class="back" href="${PROTOTYPE}">Back to Hero &amp; &lt;more&gt;</a><h1>Delete Hero &amp; &lt;more&gt;?</h1><p>Its versions and its files are deleted, and https://proto1xxxxxx.prototypes.example/ stops answering, for you and for everyone it is shared with.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Delete the prototype</button><a class="button" href="${PROTOTYPE}">Cancel</a></form></main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${DELETION}"/>`,
@@ -701,7 +887,7 @@ describe("the deletion of a prototype", () => {
       "<title>Supprimer Hero &amp; &lt;more&gt; ? · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><h1>Supprimer Hero &amp; &lt;more&gt; ?</h1><p>Ses versions et ses fichiers sont supprimés, et https://proto1xxxxxx.prototypes.example/ ne répond plus, pour vous comme pour les personnes avec qui il est partagé.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Supprimer le prototype</button><a class="button" href="${SPACE}">Annuler</a></form></main>`,
+      `<main id="main"><a class="back" href="${PROTOTYPE}">Retour à Hero &amp; &lt;more&gt;</a><h1>Supprimer Hero &amp; &lt;more&gt; ?</h1><p>Ses versions et ses fichiers sont supprimés, et https://proto1xxxxxx.prototypes.example/ ne répond plus, pour vous comme pour les personnes avec qui il est partagé.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Supprimer le prototype</button><a class="button" href="${PROTOTYPE}">Annuler</a></form></main>`,
     );
     // Asking deletes nothing.
     expect(after.body).toContain("Hero &amp; &lt;more&gt;</a>");
@@ -720,7 +906,7 @@ describe("the deletion of a prototype", () => {
     expect(deleted.body).toBe("");
     expect(after.body).not.toContain("Hero");
     expect(after.body).toContain(
-      '<a href="https://proto2xxxxxx.prototypes.example/">Pricing</a>',
+      `<a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a>`,
     );
     expect(again.status).toBe(404);
     expect(twice.status).toBe(404);
