@@ -25,13 +25,27 @@ import type {
   SessionId,
 } from "../../src/domain/session.ts";
 import type { Space, SpaceSlug } from "../../src/domain/space.ts";
-import { type PrototypeVersion, summaryOf } from "../../src/domain/version.ts";
+import type {
+  PrototypeVersion,
+  VersionSummary,
+} from "../../src/domain/version.ts";
 
 type StoredContent = { readonly hash: string; readonly size: number };
 
 type StoredSpace = { readonly space: Space; access: SpaceAccess };
 
 // One store behind every repository, so use cases see each other's writes.
+// What a list of versions tells of one.
+function summaryOf(version: PrototypeVersion): VersionSummary {
+  const sizes = [...version.files.values()].map(({ size }) => size);
+  return {
+    number: version.number,
+    createdAt: version.createdAt,
+    files: sizes.length,
+    size: sizes.reduce((sum, size) => sum + size, 0),
+  };
+}
+
 export function inMemoryStore(
   seed: {
     readonly spaces?: readonly StoredSpace[];

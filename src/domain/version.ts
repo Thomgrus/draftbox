@@ -62,16 +62,6 @@ export type VersionSummary = {
   readonly size: number;
 };
 
-export function summaryOf(version: PrototypeVersion): VersionSummary {
-  const sizes = [...version.files.values()].map(({ size }) => size);
-  return {
-    number: version.number,
-    createdAt: version.createdAt,
-    files: sizes.length,
-    size: sizes.reduce((sum, size) => sum + size, 0),
-  };
-}
-
 const ENTRY_PAGE = "index.html";
 
 function hasEntryPage(
