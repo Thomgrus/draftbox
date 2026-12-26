@@ -2,10 +2,9 @@ import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
   type AgentScope,
+  acting,
   allowed,
-  clientOf,
   parseClientId,
-  personBehind,
 } from "../../src/domain/agent.ts";
 import { parseEmail } from "../../src/domain/email.ts";
 import { unwrap } from "../unwrap.ts";
@@ -64,12 +63,10 @@ describe("an actor", () => {
   );
 
   test("has the rights of the person, who acts through no client", () => {
-    expect(personBehind(person)).toBe(person);
-    expect(clientOf(person)).toBeUndefined();
+    expect(acting(person)).toStrictEqual({ person, client: undefined });
   });
 
   test("has the rights of the person an agent acts for, through its client", () => {
-    expect(personBehind(agent)).toBe(person);
-    expect(clientOf(agent)).toBe(client);
+    expect(acting(agent)).toStrictEqual({ person, client });
   });
 });

@@ -1,5 +1,5 @@
 import { canManageSpace } from "../domain/access.ts";
-import { personBehind } from "../domain/agent.ts";
+import { acting } from "../domain/agent.ts";
 import {
   mayAddPrototype,
   type Prototype,
@@ -26,7 +26,7 @@ export function createPrototype(deps: {
       const access = await deps.access.find(space);
       if (
         access === undefined ||
-        !canManageSpace(access, personBehind(actor))
+        !canManageSpace(access, acting(actor).person)
       ) {
         return { ok: false, error: "space-not-found" };
       }

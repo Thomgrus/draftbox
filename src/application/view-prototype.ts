@@ -1,5 +1,5 @@
 import { canManageSpace } from "../domain/access.ts";
-import { personBehind } from "../domain/agent.ts";
+import { acting } from "../domain/agent.ts";
 import { LIMITS } from "../domain/limits.ts";
 import type {
   PrototypeRepository,
@@ -25,7 +25,7 @@ export function viewPrototype(deps: {
       const access = await deps.access.find(prototype.spaceId);
       // Either is gone when the space was deleted meanwhile.
       if (space === undefined || access === undefined) return NOT_FOUND;
-      if (!canManageSpace(access, personBehind(actor))) return NOT_FOUND;
+      if (!canManageSpace(access, acting(actor).person)) return NOT_FOUND;
       const viewers = access.prototypeViewers.get(prototypeId) ?? [];
       return {
         ok: true,

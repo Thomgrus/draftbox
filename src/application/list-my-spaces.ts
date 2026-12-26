@@ -1,4 +1,4 @@
-import { personBehind } from "../domain/agent.ts";
+import { acting } from "../domain/agent.ts";
 import { newestFirst } from "../domain/space.ts";
 import type { SpaceAccessRepository, SpaceRepository } from "./ports/driven.ts";
 import type { ListMySpaces } from "./ports/driving.ts";
@@ -9,7 +9,7 @@ export function listMySpaces(deps: {
 }): ListMySpaces {
   return {
     async execute({ actor }) {
-      const roles = await deps.access.rolesOf(personBehind(actor));
+      const roles = await deps.access.rolesOf(acting(actor).person);
       const owned = [...roles]
         .filter(([, role]) => role === "owner")
         .map(([slug]) => slug);

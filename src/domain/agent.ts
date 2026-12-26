@@ -59,13 +59,14 @@ export function allowed<Scope extends AgentScope>(
 // is for people alone.
 export type Actor<Scope extends AgentScope> = Email | Allowed<Scope>;
 
-// The person whose rights decide what the actor may do: an agent has those
-// of the person it acts for, and none of its own.
-export function personBehind(actor: Actor<AgentScope>): Email {
-  return typeof actor === "string" ? actor : actor.person;
-}
-
-// The client an agent acts through, undefined for a person.
-export function clientOf(actor: Actor<AgentScope>): ClientId | undefined {
-  return typeof actor === "string" ? undefined : actor.client;
+// The person whose rights decide what the actor may do, as an agent has
+// those of the person it acts for and none of its own, and the client an
+// agent acts through, which a person has none of.
+export function acting(actor: Actor<AgentScope>): {
+  readonly person: Email;
+  readonly client: ClientId | undefined;
+} {
+  return typeof actor === "string"
+    ? { person: actor, client: undefined }
+    : { person: actor.person, client: actor.client };
 }

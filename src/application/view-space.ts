@@ -3,7 +3,7 @@ import {
   canViewPrototype,
   isMember,
 } from "../domain/access.ts";
-import { personBehind } from "../domain/agent.ts";
+import { acting } from "../domain/agent.ts";
 import { newestFirst } from "../domain/prototype.ts";
 import type {
   PrototypeRepository,
@@ -21,7 +21,7 @@ export function viewSpace(deps: {
 }): ViewSpace {
   return {
     async execute({ actor, space: slug }) {
-      const person = personBehind(actor);
+      const { person } = acting(actor);
       const [space] = await deps.spaces.findBySlugs([slug]);
       const access = await deps.access.find(slug);
       if (space === undefined || access === undefined) return NOT_FOUND;
