@@ -44,9 +44,9 @@ Each step of the model is one indivisible step. A change that splits one, for
 instance a deletion that removes the rows and writes the row of files to
 delete in two transactions, is a change to the model first.
 
-Last confirmed against the code at commit `026ae8c`, with the change that
-wrote the sweep. Move this forward only after reading the
-steps above against the code at the new commit.
+Last confirmed when the sweep was written, on top of commit `026ae8c`. Move
+this forward only after reading the steps above against the code at the new
+commit.
 
 ## Run it
 
@@ -78,6 +78,10 @@ in `model/check.ts`.
 ## What it does not cover
 
 One prototype id, one set of files, and a design: nothing ties the TypeScript
-to the model but this skill and review. The model has no clock: the sweep waits the upload time and
-`LIMITS.sweepMargin`, for clocks that differ and for the end of the
-transaction of a deletion.
+to the model but this skill and review. The model has no clock: the sweep
+waits the upload time and `LIMITS.sweepMargin`, for clocks that differ, for
+the end of the transaction of a deletion, and for an upload that began just
+in time. An upload that takes longer than the margin to finish still lands
+after the sweep, and nothing finds it. It says nothing of reading a file
+while its prototype is being deleted, or of contents no version uses any
+more.

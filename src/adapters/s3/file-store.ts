@@ -33,21 +33,23 @@ function checksumOf(hash: ContentHash): string {
   return Uint8Array.fromHex(hash).toBase64();
 }
 
-// What the storage lists of a bucket, as far as this adapter reads it. A
-// list of one object comes out of the parser as the object itself.
+// What the storage lists of a bucket, as far as this adapter reads it.
 const Listing = z.object({
   ListBucketResult: z.object({
-    Contents: z
-      .union([
-        z.array(z.object({ Key: z.string() })),
-        z.object({ Key: z.string() }).transform((one) => [one]),
-      ])
-      .default([]),
+    Contents: z.array(z.object({ Key: z.string() })).default([]),
   }),
 });
 
-// Leaves every value as the text it is: a key made of digits is a key.
-const xml = new XMLParser({ parseTagValue: false });
+// A list of one object is a list.
+const xml = new XMLParser({ isArray: (name) => name === "Contents" });
+
+// The storage lists an object that this adapter cannot ask it to remove,
+// or that it was asked to remove and still lists.
+export class UnremovableObjectError extends Error {}
+
+// A URL reads these segments as steps to another folder, however they are
+// spelled, so no address can name an object whose key has one.
+const DOT_SEGMENT = /^\.{1,2}$/;
 
 // The answers of ask about each item, in order, with a few asked at once.
 async function inBatches<T, A>(
@@ -162,8 +164,12 @@ export function s3FileStore(
       const listing = new URL(bucket);
       listing.searchParams.set("list-type", "2");
       listing.searchParams.set("prefix", `${prototypeId}/`);
+      // Keys come spelled as a form spells them, whatever their characters:
+      // none is lost to the reading of the list, were it a space at the end.
+      listing.searchParams.set("encoding-type", "url");
       // The storage lists so many at a time: asked again until it lists
       // none, it has none left.
+      let removed: ReadonlySet<string> = new Set();
       for (;;) {
         const listed = await ask(listing);
         if (!listed.ok) return refused(listed);
@@ -171,13 +177,22 @@ export function s3FileStore(
           xml.parse(await listed.text()),
         ).ListBucketResult;
         if (Contents.length === 0) return;
-        await inBatches(Contents, async ({ Key }) => {
+        const keys = Contents.map(({ Key }) => Key);
+        await inBatches(keys, async (key) => {
+          // The list spells a space as a plus sign, as a form does.
+          const segments = key
+            .split("/")
+            .map((segment) => decodeURIComponent(segment.replaceAll("+", " ")));
+          if (removed.has(key) || segments.some((s) => DOT_SEGMENT.test(s))) {
+            throw new UnremovableObjectError(key);
+          }
           const object = new URL(bucket);
-          object.pathname += `/${Key.split("/").map(encodeURIComponent).join("/")}`;
-          const removed = await ask(object, { method: "DELETE" });
-          if (!removed.ok) await refused(removed);
-          await removed.body?.cancel();
+          object.pathname += `/${segments.map(encodeURIComponent).join("/")}`;
+          const answer = await ask(object, { method: "DELETE" });
+          if (!answer.ok) await refused(answer);
+          await answer.body?.cancel();
         });
+        removed = new Set(keys);
       }
     },
     async read(prototypeId, content) {

@@ -3,7 +3,7 @@
   // dependency-cruiser loads it at runtime because .dependency-cruiser.mjs sets parser: "swc".
   "ignoreDependencies": ["@swc/core"],
   // dev/run.ts starts the first as a process of its own, and an
-  // installation starts what mise run build compiles of the second.
+  // installation starts what mise run build compiles of the two others.
   "entry": [
     "dev/stack.ts",
     "src/composition/main.ts",

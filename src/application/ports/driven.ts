@@ -122,7 +122,9 @@ export interface PrototypeFileStore {
   ): Promise<UploadTarget>;
   // Removes everything the storage keeps for the prototype: the contents
   // it holds and whatever else was put at its address. Removing what is
-  // not there is no failure, so it can be asked again.
+  // not there is no failure, so it can be asked again. Rejects, with the
+  // rest left in place, when the storage keeps something that cannot be
+  // removed.
   removeAll(prototypeId: PrototypeId): Promise<void>;
   // The bytes of a content. The caller has checked that a version of the
   // prototype has a file with this content.

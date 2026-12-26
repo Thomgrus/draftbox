@@ -4,8 +4,8 @@ export default {
   // The tables are left out. What the tests run is the migrations, so no test
   // sees a change to a constraint; the lint task does, as it fails when the
   // tables ask for a migration that is not written.
-  // So is the entry point: its tests run it as a process of its own, where
-  // no mutant is switched on.
+  // So are the two entry points, the application and the sweep: their tests
+  // run them as processes of their own, where no mutant is switched on.
   mutate: [
     "src/**/*.ts",
     "src/**/*.tsx",
