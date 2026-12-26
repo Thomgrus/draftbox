@@ -117,8 +117,6 @@ function tlc(
       "-cp",
       tools,
       "tlc2.TLC",
-      // Nothing is left beside the model.
-      "-noGenerateSpecTE",
       "-metadir",
       mkdtempSync(join(tmpdir(), "tlc-")),
       "-config",

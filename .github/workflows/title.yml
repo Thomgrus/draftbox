@@ -1,0 +1,30 @@
+name: title
+
+# Squashing a pull request makes its title the subject of its commit on
+# main. Apart from checks.yml, so that editing the title runs this alone.
+on:
+  pull_request:
+    # synchronize: a required check has to report on each new head.
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      # Anyone who opens a pull request writes its title: it reaches the
+      # task as a variable, never as text of the command.
+      - run: mise run lint:title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}

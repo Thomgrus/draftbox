@@ -6,6 +6,9 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.11",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@commitlint/types": "21.3.0",
     "@opentelemetry/context-async-hooks": "3.2.0",
     "@opentelemetry/sdk-logs": "3.2.0",
     "@opentelemetry/sdk-trace": "3.2.0",

@@ -13,6 +13,17 @@ hooks {
       }
     }
   }
+  ["commit-msg"] {
+    steps {
+      ["commitlint"] {
+        // Without a shell, so that the path is one argument whatever it
+        // holds.
+        check = new Command {
+          argv = List("mise", "run", "lint:commit", "{{commit_msg_file}}")
+        }
+      }
+    }
+  }
   ["pre-push"] {
     steps {
       // A quick warning: only the mutants whose source or tests changed
