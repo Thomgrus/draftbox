@@ -213,6 +213,25 @@ describe("S3 file store", () => {
     expect(asked).toEqual([]);
   });
 
+  test("asks whether it may send when it comes to each lot of contents, not ahead: nothing is asked of storage past the lot under way", async () => {
+    const asked: unknown[] = [];
+    const { files } = await standIn((request, response) => {
+      asked.push(request.method);
+      response.writeHead(204).end();
+    });
+    // One more than it asks storage about at once.
+    const hashes = Array.from(
+      { length: 17 },
+      (_, index) => contentOf(new TextEncoder().encode(`file ${index}`)).hash,
+    );
+
+    // No more, once storage has been asked for anything.
+    const removal = files.remove(hero.id, hashes, () => asked.length === 0);
+
+    await expect(removal).rejects.toBeInstanceOf(RemovalOutOfTimeError);
+    expect(asked).toEqual(Array.from({ length: 16 }, () => "DELETE"));
+  });
+
   // A storage that lists these pages one after the other, then nothing,
   // and what it was asked to remove.
   async function listing(

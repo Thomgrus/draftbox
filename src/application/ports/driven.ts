@@ -146,10 +146,12 @@ export interface PrototypeFileStore {
   // Removes the contents with these hashes that the prototype holds,
   // whatever their size, and nothing else. Removing what is not there is
   // no failure, so it can be asked again. Rejects, with some of them left
-  // in place, when the storage fails. maySend is asked before the storage
-  // is asked to remove each: once it says no, the storage is asked for
-  // nothing more and this rejects. What was asked before may still take
-  // effect a moment after it rejects, and not later.
+  // in place, when the storage fails. maySend is asked just before the
+  // storage is asked to remove each, never ahead for those it will ask
+  // about later: once it says no, the storage is asked for nothing more
+  // and this rejects. Whatever it rejects for, what the storage was asked
+  // before may still be under way: it takes effect when the storage does
+  // what it received, which this does not wait for.
   remove(
     prototypeId: PrototypeId,
     hashes: readonly ContentHash[],
@@ -223,29 +225,24 @@ export interface PrototypeVersionRepository {
   ): Promise<Result<PrototypeVersion, "prototype-not-found" | "files-missing">>;
   // Looks at the contents written down for an instant at or before
   // claimedBy, a prototype at a time: forgets those that a version of the
-  // prototype uses, and writes down that it is removing the others since
-  // now. It then hands them to remove with that instant, with nothing of
-  // the database held meanwhile, and forgets them, as one more removal of
-  // the prototype, once remove is done. It takes over the same way the
-  // contents that a sweep said it was removing at or before abandonedBy,
-  // an instant before now. at is asked for both instants before each
-  // prototype, so that now is never from before what the sweep did until
-  // then. When remove rejects, keeps those contents as being removed and
-  // goes on with the other prototypes. Resolves to how many contents
-  // remove was handed and did not reject, and to what remove rejected
+  // prototype uses, and writes down that it is removing the others, and
+  // since when. It then hands them to a removal, with nothing of the
+  // database held meanwhile, and forgets them, as one more removal of the
+  // prototype, once that is done. It takes over the same way the contents
+  // that a sweep has said it was removing for removalTime milliseconds or
+  // more. Both instants are read on one clock, that of the storage of
+  // these rows, whichever machine sweeps. removal is asked for the removal
+  // of each prototype before anything is written down for it: what it
+  // counts from then began no later than since when they are being
+  // removed. When a removal rejects, keeps those contents as being removed
+  // and goes on with the other prototypes. Resolves to how many contents a
+  // removal was handed and did not reject, and to what removals rejected
   // with.
   sweep(
-    instants: {
-      readonly claimedBy: Date;
-      readonly at: () => {
-        readonly now: Date;
-        readonly abandonedBy: Date;
-      };
-    },
-    remove: (
+    times: { readonly claimedBy: Date; readonly removalTime: number },
+    removal: () => (
       prototypeId: PrototypeId,
       hashes: readonly ContentHash[],
-      now: Date,
     ) => Promise<void>,
   ): Promise<{
     readonly removed: number;
@@ -341,6 +338,13 @@ export interface IdentityProvider {
 
 export interface Clock {
   now(): Date;
+}
+
+// Milliseconds since an instant of its own. Unlike a clock, which is set
+// and set again, it never goes back and never jumps: the difference
+// between two readings is the time that went by.
+export interface Stopwatch {
+  elapsed(): number;
 }
 
 export interface IdGenerator {

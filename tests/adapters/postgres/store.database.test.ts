@@ -5,6 +5,7 @@ import { StoredDataError } from "../../../src/adapters/postgres/row.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
 import { prepareVersion } from "../../../src/application/prepare-version.ts";
 import { publishVersion } from "../../../src/application/publish-version.ts";
+import { LIMITS } from "../../../src/domain/limits.ts";
 import { parsePassChallenge, parsePassId } from "../../../src/domain/pass.ts";
 import {
   parsePrototypeSessionId,
@@ -60,7 +61,16 @@ async function open(): Promise<Store> {
   await Promise.all(
     Array.from({ length: CONNECTIONS }, () => pool.query("SELECT 1")),
   );
-  return postgresStore(postgresDatabase(pool));
+  return {
+    ...postgresStore(postgresDatabase(pool)),
+    async age(milliseconds) {
+      await pool.query(
+        `UPDATE loose_contents
+           SET removing_since = removing_since - make_interval(secs => $1)`,
+        [milliseconds / 1000],
+      );
+    },
+  };
 }
 
 // Resolves once as many of the things under way wait for a lock, whichever
@@ -139,7 +149,7 @@ async function loose() {
 // A sweep of what was claimed by the instant of first, at later.
 const sweepOf = {
   claimedBy: first.createdAt,
-  at: () => ({ now: later, abandonedBy: first.createdAt }),
+  removalTime: LIMITS.removalTime,
 };
 
 // A store on one connection: what holds it while something else is asked
@@ -349,7 +359,7 @@ describe("Postgres store", () => {
       store,
       removed,
       sweep: () =>
-        store.versions.sweep(sweepOf, async (_, hashes) => {
+        store.versions.sweep(sweepOf, () => async (_, hashes) => {
           removed.push(hashes);
           await other.promise;
         }),
@@ -388,7 +398,7 @@ describe("Postgres store", () => {
     const ended = await crossing<unknown>(writesTo("deleted_prototypes"), [
       () => store.prototypes.delete(hero.id, () => first.createdAt),
       () =>
-        store.versions.sweep(sweepOf, async (id, hashes) => {
+        store.versions.sweep(sweepOf, () => async (id, hashes) => {
           removed.push([id, hashes]);
         }),
     ]);
@@ -457,7 +467,7 @@ describe("Postgres store", () => {
 
     // The sweep holds the prototype to forget what it removed, and waits
     // there. The publication then waits for the sweep.
-    const swept = store.versions.sweep(sweepOf, async () => {
+    const swept = store.versions.sweep(sweepOf, () => async () => {
       await holder.query(writesTo("loose_contents"));
     });
     await waiting(holder, 1);
@@ -503,7 +513,7 @@ describe("Postgres store", () => {
       await store.prototypes.insert(hero, always);
       await store.versions.claim(hero.id, [A], first.createdAt);
       const meanwhile: unknown[] = [];
-      const swept = await store.versions.sweep(sweepOf, async () => {
+      const swept = await store.versions.sweep(sweepOf, () => async () => {
         meanwhile.push(await store.prototypes.findById(hero.id));
       });
       return { swept, meanwhile };

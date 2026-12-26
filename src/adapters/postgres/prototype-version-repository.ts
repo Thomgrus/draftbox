@@ -209,21 +209,27 @@ export function postgresPrototypeVersionRepository(
           );
         return { ok: true, value: version };
       }, LOCK_THEN_READ),
-    async sweep({ claimedBy, at }, remove) {
+    async sweep({ claimedBy, removalTime }, removal) {
+      // What the sweep is due to look at: what was claimed long enough
+      // ago, and what a sweep that did not end was removing.
+      const due = or(
+        and(
+          isNull(looseContents.removingSince),
+          lte(looseContents.since, claimedBy),
+        ),
+        lte(
+          looseContents.removingSince,
+          sql`now() - make_interval(secs => ${removalTime / 1000})`,
+        ),
+      );
       // The contents of one prototype that are to be removed from the
-      // storage, written down as being removed since now. undefined once
+      // storage, written down as being removed since an instant, which
+      // tells this removal from any other, when there are any. The instant
+      // is the database's, as is the one that what is due is told from:
+      // the clocks of the machines that sweep have no say. undefined once
       // there is no prototype left to look at.
-      const mark = (now: Date, abandonedBy: Date) =>
+      const mark = () =>
         database.transaction(async (transaction) => {
-          // What the sweep is due to look at: what was claimed long enough
-          // ago, and what a sweep that did not end was removing.
-          const due = or(
-            and(
-              isNull(looseContents.removingSince),
-              lte(looseContents.since, claimedBy),
-            ),
-            lte(looseContents.removingSince, abandonedBy),
-          );
           const [found] = await transaction
             .select({ id: prototypes.id })
             .from(prototypes)
@@ -275,25 +281,32 @@ export function postgresPrototypeVersionRepository(
             .where(
               and(ofPrototype, inArray(looseContents.hash, hashesOf(true))),
             );
-          await transaction
+          const [marked] = await transaction
             .update(looseContents)
-            .set({ removingSince: now })
+            .set({ removingSince: sql`now()` })
             .where(
               and(ofPrototype, inArray(looseContents.hash, hashesOf(false))),
-            );
+            )
+            // As text: a date would lose what the database keeps of it
+            // past the millisecond.
+            .returning({
+              since: sql<string>`${looseContents.removingSince}::text`,
+            });
           return {
             prototypeId,
             hashes: hashesOf(false).map((hash) =>
               stored(parseContentHash(hash)),
             ),
+            since: marked?.since,
           };
         }, LOCK_THEN_READ);
-      // Forgets what this sweep said it was removing at an instant, unless
-      // another took it over since, as one more removal of the prototype.
+      // Forgets what this sweep said it was removing since an instant,
+      // unless another took it over since, as one more removal of the
+      // prototype.
       const forget = (
         prototypeId: PrototypeId,
         hashes: readonly string[],
-        now: Date,
+        since: string,
       ) =>
         database.transaction(async (transaction) => {
           await transaction
@@ -305,27 +318,27 @@ export function postgresPrototypeVersionRepository(
             .where(
               and(
                 beingRemoved(prototypeId, hashes),
-                eq(looseContents.removingSince, now),
+                sql`${looseContents.removingSince} = ${since}::timestamptz`,
               ),
             );
         }, LOCK_THEN_READ);
       let removed = 0;
       const failures: unknown[] = [];
       for (;;) {
-        const { now, abandonedBy } = at();
-        const marked = await mark(now, abandonedBy);
+        const remove = removal();
+        const marked = await mark();
         if (marked === undefined) return { removed, failures };
-        const { prototypeId, hashes } = marked;
-        if (hashes.length === 0) continue;
+        const { prototypeId, hashes, since } = marked;
+        if (since === undefined) continue;
         try {
-          await remove(prototypeId, hashes, now);
+          await remove(prototypeId, hashes);
         } catch (failure) {
           // Marked as they are, they are not due again before they are
           // abandoned.
           failures.push(failure);
           continue;
         }
-        await forget(prototypeId, hashes, now);
+        await forget(prototypeId, hashes, since);
         removed += hashes.length;
       }
     },

@@ -9,8 +9,20 @@ import type {
   PrototypeRepository,
   PrototypeVersionRepository,
   SessionRepository,
+  Stopwatch,
 } from "./ports/driven.ts";
 import type { Sweep } from "./ports/driving.ts";
+
+// Says yes until that many milliseconds have gone by since it was made,
+// and no ever after, whatever the stopwatch then reads.
+function within(stopwatch: Stopwatch, time: number): () => boolean {
+  const from = stopwatch.elapsed();
+  let over = false;
+  return () => {
+    over ||= stopwatch.elapsed() - from >= time;
+    return !over;
+  };
+}
 
 export function sweep(deps: {
   readonly prototypes: Pick<PrototypeRepository, "sweep">;
@@ -19,6 +31,7 @@ export function sweep(deps: {
   readonly sessions: Pick<SessionRepository, "deleteDead">;
   readonly passes: Pick<PassRepository, "deleteIssuedBy">;
   readonly clock: Clock;
+  readonly stopwatch: Stopwatch;
 }): Sweep {
   return {
     async execute() {
@@ -32,26 +45,11 @@ export function sweep(deps: {
         deps.files.removeAll(id),
       );
       const loose = await deps.versions.sweep(
-        {
-          claimedBy: since,
-          // Read anew for each prototype: what came before may have lasted
-          // long, and the time a removal has is counted from here.
-          at() {
-            const at = deps.clock.now();
-            return {
-              now: at,
-              abandonedBy: new Date(at.getTime() - LIMITS.removalTime),
-            };
-          },
+        { claimedBy: since, removalTime: LIMITS.removalTime },
+        () => {
+          const maySend = within(deps.stopwatch, LIMITS.removalSendTime);
+          return (id, hashes) => deps.files.remove(id, hashes, maySend);
         },
-        (id, hashes, markedAt) =>
-          deps.files.remove(
-            id,
-            hashes,
-            () =>
-              deps.clock.now().getTime() - markedAt.getTime() <
-              LIMITS.removalSendTime,
-          ),
       );
       return {
         prototypes: deleted.swept,

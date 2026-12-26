@@ -71,6 +71,8 @@ export function inMemoryStore(
   // Stands for the browser sending bytes to an upload target. Tells whether
   // storage took them.
   readonly send: (target: UploadTarget, bytes: Uint8Array) => Promise<boolean>;
+  // Makes that many milliseconds go by for what sweeps are removing.
+  readonly age: (milliseconds: number) => void;
 } {
   const stored = new Map<SpaceSlug, StoredSpace>(
     (seed.spaces ?? []).map((entry) => [entry.space.slug, { ...entry }]),
@@ -84,8 +86,10 @@ export function inMemoryStore(
   // The versions of each prototype, the latest last.
   const versions = new Map<PrototypeId, PrototypeVersion[]>();
   // The contents the sweep is to look at for each prototype: since when,
-  // and since when a sweep is removing it.
-  type Loose = { since: Date; removingSince?: Date };
+  // and which sweep is removing it since when, by the clock of this store,
+  // which only age moves.
+  type Loose = { since: Date; removing?: { by: symbol; since: number } };
+  let clock = 0;
   const loose = new Map<PrototypeId, Map<ContentHash, Loose>>();
   const looseOf = (prototypeId: PrototypeId) =>
     loose.get(prototypeId) ?? new Map<ContentHash, Loose>();
@@ -109,7 +113,7 @@ export function inMemoryStore(
   }
   const removing = (prototypeId: PrototypeId, hashes: Iterable<ContentHash>) =>
     [...hashes].some(
-      (hash) => looseOf(prototypeId).get(hash)?.removingSince !== undefined,
+      (hash) => looseOf(prototypeId).get(hash)?.removing !== undefined,
     );
   // What tells the removals of a prototype apart: no two prototypes ever
   // have the same.
@@ -344,32 +348,34 @@ export function inMemoryStore(
         );
         return { ok: true, value: version };
       },
-      async sweep({ claimedBy, at }, remove) {
+      async sweep({ claimedBy, removalTime }, begin) {
         let removed = 0;
         const failures: unknown[] = [];
         for (const [prototypeId, known] of [...loose]) {
-          const { now, abandonedBy } = at();
+          const remove = begin();
+          const by = Symbol("removal");
           const used = new Set(
             (versions.get(prototypeId) ?? []).flatMap((version) =>
               [...version.files.values()].map(({ hash }) => hash),
             ),
           );
           const due = [...known]
-            .filter(([, { since, removingSince }]) =>
-              removingSince === undefined
+            .filter(([, { since, removing }]) =>
+              removing === undefined
                 ? since <= claimedBy
-                : removingSince <= abandonedBy,
+                : clock - removing.since >= removalTime,
             )
             .map(([hash]) => hash);
           const unused = due.filter((hash) => !used.has(hash));
           for (const hash of due) {
             const written = known.get(hash);
             if (written === undefined || used.has(hash)) known.delete(hash);
-            else known.set(hash, { ...written, removingSince: now });
+            else
+              known.set(hash, { ...written, removing: { by, since: clock } });
           }
           if (unused.length === 0) continue;
           try {
-            await remove(prototypeId, unused, now);
+            await remove(prototypeId, unused);
           } catch (failure) {
             failures.push(failure);
             continue;
@@ -377,7 +383,7 @@ export function inMemoryStore(
           // Unless another sweep took them over, or the prototype went.
           const left = looseOf(prototypeId);
           for (const hash of unused) {
-            if (left.get(hash)?.removingSince === now) left.delete(hash);
+            if (left.get(hash)?.removing?.by === by) left.delete(hash);
           }
           if (removal.delete(prototypeId)) removalOf(prototypeId);
           removed += unused.length;
@@ -452,6 +458,9 @@ export function inMemoryStore(
           if (pass.issuedAt <= at) passes.delete(id);
         }
       },
+    },
+    age(milliseconds) {
+      clock += milliseconds;
     },
     upload(prototypeId, content, bytes = new Uint8Array(content.size)) {
       uploaded.set(keyOf(prototypeId, content), bytes);
