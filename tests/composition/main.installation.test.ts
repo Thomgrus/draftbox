@@ -87,8 +87,10 @@ async function run(different: Record<string, string | undefined>) {
 }
 
 describe("main", () => {
-  test("answers at the port it is given, and once told to stop says that it cannot serve until it stops", async () => {
-    const { child, said, ended, answers, ask } = await run({});
+  test("answers at the port it is given, and once told to stop says that it cannot serve for the time it is given to", async () => {
+    const { child, said, ended, answers, ask } = await run({
+      DRAFTBOX_DRAIN_SECONDS: "2",
+    });
 
     await answers();
     const status = await ask("/api/session");
@@ -147,6 +149,16 @@ describe("main", () => {
     expect(said).toEqual({
       out: "",
       error: `draftbox cannot start: ${error}\n`,
+    });
+  });
+
+  test("does not start with a time to stop that is none, and tells why", async () => {
+    const { said, ended } = await run({ DRAFTBOX_DRAIN_SECONDS: "5s" });
+
+    expect(await ended).toEqual({ code: 1, signal: null });
+    expect(said).toEqual({
+      out: "",
+      error: "draftbox cannot start: invalid-drain\n",
     });
   });
 

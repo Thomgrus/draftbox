@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { parseListenSettings } from "../../../src/adapters/node/settings.ts";
+import {
+  parseDrain,
+  parseListenSettings,
+} from "../../../src/adapters/node/settings.ts";
 
 describe("where the server listens", () => {
   test("is this machine alone unless told otherwise", () => {
@@ -88,6 +91,41 @@ describe("where the server listens", () => {
     expect(parseListenSettings({ PORT: "8443", ...files })).toEqual({
       ok: false,
       error: "incomplete-tls-settings",
+    });
+  });
+});
+
+describe("how long the server goes on answering once told to stop", () => {
+  test("is no time unless told otherwise", () => {
+    expect(parseDrain({})).toEqual({ ok: true, value: 0 });
+  });
+
+  test.each([
+    ["0", 0],
+    ["5", 5_000],
+    ["10", 10_000],
+    ["300", 300_000],
+  ])("is the %s seconds it is told", (seconds, drain) => {
+    expect(parseDrain({ DRAFTBOX_DRAIN_SECONDS: seconds })).toEqual({
+      ok: true,
+      value: drain,
+    });
+  });
+
+  test.each([
+    ["empty", ""],
+    ["above the longest", "301"],
+    ["of four digits", "1000"],
+    ["with a leading zero", "05"],
+    ["with a sign", "-5"],
+    ["a fraction", "0.5"],
+    ["followed by something", "5 "],
+    ["preceded by something", " 5"],
+    ["with a unit", "5s"],
+  ])("is refused when it is %s", (_, seconds) => {
+    expect(parseDrain({ DRAFTBOX_DRAIN_SECONDS: seconds })).toEqual({
+      ok: false,
+      error: "invalid-drain",
     });
   });
 });
