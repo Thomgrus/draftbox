@@ -32,7 +32,7 @@ if (!level.ok) {
     const swept = await sweepOnce(config.value, (error) =>
       log.error({ err: error }, "draftbox reports an error"),
     );
-    log.info({ prototypes: swept.prototypes }, "draftbox swept");
+    log.info(swept, "draftbox swept");
   } catch (error) {
     fail(error);
   }

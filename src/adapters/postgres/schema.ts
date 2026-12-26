@@ -140,6 +140,27 @@ export const versionFiles = pgTable(
   ],
 );
 
+// A content that the storage may hold for a prototype while no version
+// uses it: a version being prepared named it, or a version that is no
+// longer kept had it. The sweep looks at it once no upload target made
+// before that instant can still work, and the row goes then.
+export const looseContents = pgTable(
+  "loose_contents",
+  {
+    prototypeId: text("prototype_id")
+      .notNull()
+      .references(() => prototypes.id),
+    hash: text().notNull(),
+    since: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.prototypeId, table.hash] }),
+    check("loose_contents_hash_format", sql`${table.hash} ~ '^[0-9a-f]{64}$'`),
+    // Finds what a sweep is due to look at.
+    index("loose_contents_since").on(table.since),
+  ],
+);
+
 export const sessions = pgTable(
   "sessions",
   {

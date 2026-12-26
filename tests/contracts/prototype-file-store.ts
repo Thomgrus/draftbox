@@ -229,5 +229,52 @@ export function prototypeFileStoreContract(
 
       expect(await files.missing(pricing.id, [page])).toEqual([]);
     });
+
+    test("removes the contents with the hashes given, more than it asks storage about at once, and nothing else", async () => {
+      const { files, send } = await open();
+      const contents = Array.from({ length: 40 }, (_, index) =>
+        bytesOf(`file ${index}`),
+      );
+      for (const bytes of [...contents, PAGE, STYLE]) {
+        await send(
+          await files.uploadTarget(hero.id, contentOf(bytes), new Date()),
+          bytes,
+        );
+      }
+      await send(await files.uploadTarget(pricing.id, page, new Date()), PAGE);
+      const gone = [...contents.map((bytes) => contentOf(bytes)), page];
+
+      await files.remove(
+        hero.id,
+        gone.map(({ hash }) => hash),
+      );
+
+      expect(await files.missing(hero.id, [...gone, style])).toEqual(gone);
+      expect(await files.missing(pricing.id, [page])).toEqual([]);
+    });
+
+    test("removes a content, which can be sent anew", async () => {
+      const { files, send } = await open();
+      await send(await files.uploadTarget(hero.id, page, new Date()), PAGE);
+
+      await files.remove(hero.id, [page.hash]);
+      const anew = await send(
+        await files.uploadTarget(hero.id, page, new Date()),
+        PAGE,
+      );
+
+      expect(anew).toBe(true);
+      expect(await files.missing(hero.id, [page])).toEqual([]);
+    });
+
+    test("removes no content, and does not fail, when the prototype holds none of the hashes given", async () => {
+      const { files, send } = await open();
+      await send(await files.uploadTarget(hero.id, style, new Date()), STYLE);
+
+      await files.remove(hero.id, [page.hash]);
+      await files.remove(hero.id, []);
+
+      expect(await files.missing(hero.id, [style])).toEqual([]);
+    });
   });
 }

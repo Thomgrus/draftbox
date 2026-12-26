@@ -123,8 +123,10 @@ export function PrototypePage(props: {
                 ))}
               </tbody>
             </table>
-            {versions.length === LIMITS.versionsListed ? (
-              <p class="none">{say(latestVersions(LIMITS.versionsListed))}</p>
+            {versions.length === LIMITS.versionsPerPrototype ? (
+              <p class="none">
+                {say(latestVersions(LIMITS.versionsPerPrototype))}
+              </p>
             ) : null}
           </>
         )}

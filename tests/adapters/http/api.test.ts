@@ -11,6 +11,7 @@ import { publishVersion } from "../../../src/application/publish-version.ts";
 import { revokeAccess } from "../../../src/application/revoke-access.ts";
 import { viewPrototype } from "../../../src/application/view-prototype.ts";
 import { viewSpace } from "../../../src/application/view-space.ts";
+import { LIMITS } from "../../../src/domain/limits.ts";
 import { parsePrototypeId } from "../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../src/domain/space.ts";
 import { inMemoryStore } from "../../application/in-memory-store.ts";
@@ -753,6 +754,24 @@ describe("a prototype", () => {
         versions: [{ number: 1, createdAt: now, files: 1, size: 120 }],
       },
     });
+  });
+
+  test("is told with the versions it keeps: a publication past as many as the limits say drops the oldest", async () => {
+    const { call, seeded, upload } = setup();
+    await seeded();
+    for (let made = 0; made <= LIMITS.versionsPerPrototype; made += 1) {
+      const own = { ...page, hash: made.toString(16).padStart(64, "0") };
+      upload(unwrap(parsePrototypeId(prototypeId)), own);
+      await call("POST", `${prototype}/versions`, { body: { files: [own] } });
+    }
+
+    const { body } = await call("GET", prototype);
+
+    expect(body.versions).toHaveLength(LIMITS.versionsPerPrototype);
+    expect(body.versions.at(0)).toMatchObject({
+      number: LIMITS.versionsPerPrototype + 1,
+    });
+    expect(body.versions.at(-1)).toMatchObject({ number: 2 });
   });
 
   test("answers a use case refusal with its status", async () => {

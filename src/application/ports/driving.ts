@@ -126,14 +126,18 @@ export interface DeletePrototype {
 }
 
 // Removes what nothing uses any more: the files of the prototypes deleted
-// long enough ago that no upload can still add to them, the sessions that
-// are over and the passes that expired. It can run at any time, any number
-// of times, and more than once at a time. Fails when the storage does, and
-// leaves the rest for the next run.
+// long enough ago that no upload can still add to them, the contents that
+// no version of a prototype uses and that no upload can still add, the
+// sessions that are over and the passes that expired. It can run at any
+// time, any number of times, and more than once at a time. Fails when the
+// storage does, and leaves the rest for the next run.
 export interface Sweep {
   execute(): Promise<{
     // How many deleted prototypes lost their files.
     readonly prototypes: number;
+    // How many contents that no version used were removed from prototypes
+    // that are still there.
+    readonly contents: number;
   }>;
 }
 
@@ -173,7 +177,10 @@ export type VersionCommand = {
 };
 
 // Tells which contents of the version still have to be uploaded, each once,
-// in the order of the files, and where to send each. It stores nothing.
+// in the order of the files, and where to send each. It publishes nothing.
+// A content it names, uploaded or already there, stays in the storage for
+// the time its targets work, whatever happens to the versions that use it:
+// a publication of these files within that time finds them all.
 export interface PrepareVersion {
   execute(
     command: VersionCommand,
@@ -182,6 +189,8 @@ export interface PrepareVersion {
 
 // Makes the files the prototype's new version, once every content is
 // uploaded. Until then it refuses with files-missing and publishes nothing.
+// A prototype keeps as many versions as the limits say: past that, a
+// publication drops the oldest.
 // Publishing the files the latest version already has makes no new version
 // and answers with that one, so a publication whose answer was lost can be
 // sent again. If another publication got in between, sending it again makes

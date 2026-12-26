@@ -94,9 +94,9 @@ export function parsePrototypeFilePath(
     : { ok: false, error: "invalid-prototype-file-path" };
 }
 
-// The prototypes deleted at or before this instant have files that nothing
-// can add to any more: every upload target made for them has stopped
-// working.
+// Nothing can add to the files of a prototype through an upload target
+// counted from this instant or before: each has stopped working. So it is
+// with the prototypes deleted by then, and the contents claimed by then.
 export function sweptSince(now: Date): Date {
   return new Date(now.getTime() - LIMITS.uploadTime - LIMITS.sweepMargin);
 }

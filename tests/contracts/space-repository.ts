@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { grant } from "../../src/domain/access.ts";
 import {
+  ALL,
   always,
   atHero,
   atPricing,
@@ -8,6 +9,7 @@ import {
   deletedAt,
   files,
   guest,
+  held,
   hero,
   inUse,
   landing,
@@ -144,12 +146,17 @@ export function spaceRepositoryContract(open: OpenStore): void {
       const store = await inUse(open);
       await store.spaces.insert(clients, owner, always);
       await store.prototypes.insert(portal, always);
-      await store.versions.publish(portal.id, () => ({
-        prototypeId: portal.id,
-        number: 1,
-        files,
-        createdAt: deletedAt,
-      }));
+      await store.versions.publish(
+        portal.id,
+        () => ({
+          prototypeId: portal.id,
+          number: 1,
+          files,
+          createdAt: deletedAt,
+        }),
+        held,
+        ALL,
+      );
       await store.access.update(clients.slug, (access) =>
         grant(access, owner, viewer, { scope: "space" }),
       );

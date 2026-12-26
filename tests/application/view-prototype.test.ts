@@ -14,6 +14,7 @@ import {
   type Space,
 } from "../../src/domain/space.ts";
 import { parseManifest } from "../../src/domain/version.ts";
+import { held } from "../contracts/store.ts";
 import { unwrap } from "../unwrap.ts";
 import { inMemoryStore } from "./in-memory-store.ts";
 
@@ -76,12 +77,17 @@ async function setup(published = 2) {
     prototypes: [hero, pricing, orphan],
   });
   for (let number = 1; number <= published; number += 1) {
-    await store.versions.publish(hero.id, () => ({
-      prototypeId: hero.id,
-      number,
-      files,
-      createdAt: at(number),
-    }));
+    await store.versions.publish(
+      hero.id,
+      () => ({
+        prototypeId: hero.id,
+        number,
+        files,
+        createdAt: at(number),
+      }),
+      held,
+      LIMITS.versionsPerPrototype + 1,
+    );
   }
   const useCase = viewPrototype(store);
   return {
@@ -123,12 +129,12 @@ describe("ViewPrototype", () => {
   });
 
   test("shows as many of the latest versions as the limits list, and no more", async () => {
-    const { viewAs } = await setup(LIMITS.versionsListed + 1);
+    const { viewAs } = await setup(LIMITS.versionsPerPrototype + 1);
 
     const viewed = unwrap(await viewAs(owner));
 
-    expect(viewed.versions).toHaveLength(LIMITS.versionsListed);
-    expect(viewed.versions.at(0)?.number).toBe(LIMITS.versionsListed + 1);
+    expect(viewed.versions).toHaveLength(LIMITS.versionsPerPrototype);
+    expect(viewed.versions.at(0)?.number).toBe(LIMITS.versionsPerPrototype + 1);
     expect(viewed.versions.at(-1)?.number).toBe(2);
   });
 

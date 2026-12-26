@@ -15,6 +15,7 @@ import {
   parseSpaceSlug,
   type Space,
 } from "../../src/domain/space.ts";
+import { parseManifest } from "../../src/domain/version.ts";
 import { contentOf } from "../contracts/prototype-file-store.ts";
 import { unwrap } from "../unwrap.ts";
 import { inMemoryStore } from "./in-memory-store.ts";
@@ -66,7 +67,7 @@ describe("Sweep", () => {
 
     const swept = await useCase.execute();
 
-    expect(swept).toEqual({ prototypes: 1 });
+    expect(swept).toEqual({ prototypes: 1, contents: 0 });
     expect(await store.files.missing(hero.id, [page])).toEqual([page]);
     expect(await store.files.missing(pricing.id, [page])).toEqual([]);
     expect(await store.files.missing(kept.id, [page])).toEqual([]);
@@ -87,6 +88,7 @@ describe("Sweep", () => {
     const useCase = sweep({
       ...store,
       files: {
+        ...store.files,
         removeAll: async () => {
           throw failure;
         },
@@ -99,6 +101,59 @@ describe("Sweep", () => {
       ok: false,
       error: "prototype-id-taken",
     });
+  });
+
+  test("removes the contents claimed long enough ago that no version uses, and keeps the others", async () => {
+    const { store, useCase } = setup();
+    const old = contentOf(new TextEncoder().encode("old"));
+    const recent = contentOf(new TextEncoder().encode("recent"));
+    const used = contentOf(new TextEncoder().encode("used"));
+    for (const content of [old, recent, used]) {
+      store.upload(hero.id, content);
+    }
+    store.upload(pricing.id, old);
+    await store.versions.claim(hero.id, [old.hash, used.hash], ago(WAIT));
+    await store.versions.claim(hero.id, [recent.hash], ago(WAIT - 1));
+    await store.versions.publish(
+      hero.id,
+      () => ({
+        prototypeId: hero.id,
+        number: 1,
+        files: unwrap(parseManifest([{ path: "index.html", ...used }])),
+        createdAt: now,
+      }),
+      async () => true,
+      LIMITS.versionsPerPrototype,
+    );
+
+    const swept = await useCase.execute();
+
+    expect(swept).toEqual({ prototypes: 0, contents: 1 });
+    expect(
+      await store.files.missing(hero.id, [old, recent, used, page]),
+    ).toEqual([old]);
+    expect(await store.files.missing(pricing.id, [old])).toEqual([]);
+  });
+
+  test("keeps written down a content the storage did not remove, and fails as the storage did", async () => {
+    const { store, useCase } = setup();
+    await store.versions.claim(hero.id, [page.hash], ago(WAIT));
+    const failure = new Error("storage is down");
+    const failing = sweep({
+      ...store,
+      files: {
+        ...store.files,
+        remove: async () => {
+          throw failure;
+        },
+      },
+      clock: { now: () => now },
+    });
+
+    await expect(failing.execute()).rejects.toBe(failure);
+    expect(await store.files.missing(hero.id, [page])).toEqual([]);
+    expect(await useCase.execute()).toEqual({ prototypes: 0, contents: 1 });
+    expect(await store.files.missing(hero.id, [page])).toEqual([page]);
   });
 
   test("removes the sessions that are over and keeps the others", async () => {

@@ -19,6 +19,7 @@ import type {
 } from "../../domain/session.ts";
 import type { Space, SpaceName, SpaceSlug } from "../../domain/space.ts";
 import type {
+  ContentHash,
   PrototypeVersion,
   VersionFile,
   VersionSummary,
@@ -119,9 +120,7 @@ export interface PrototypeFileStore {
   // Those of contents that the prototype does not hold, in the order given. A
   // content is held once it was uploaded for this prototype with exactly this
   // size and the store itself computed this hash from it. What another
-  // prototype holds does not count. A content reported as held stays held
-  // long enough for the publication that follows: the store removes a
-  // content that no version uses only after a grace period.
+  // prototype holds does not count.
   missing(
     prototypeId: PrototypeId,
     contents: readonly VersionFile[],
@@ -143,6 +142,14 @@ export interface PrototypeFileStore {
   // rest left in place, when the storage keeps something that cannot be
   // removed.
   removeAll(prototypeId: PrototypeId): Promise<void>;
+  // Removes the contents with these hashes that the prototype holds,
+  // whatever their size, and nothing else. Removing what is not there is
+  // no failure, so it can be asked again. Rejects, with some of them left
+  // in place, when the storage fails.
+  remove(
+    prototypeId: PrototypeId,
+    hashes: readonly ContentHash[],
+  ): Promise<void>;
   // The bytes of a content. The caller has checked that a version of the
   // prototype has a file with this content.
   read(
@@ -160,18 +167,58 @@ export interface PrototypeVersionRepository {
     prototypeId: PrototypeId,
     most: number,
   ): Promise<readonly VersionSummary[]>;
+  // Writes down that the storage may come to hold contents with these
+  // hashes for the prototype through upload targets counted from an
+  // instant, so that sweep leaves them alone until none of those targets
+  // can still work, and finds them afterwards. An instant already written
+  // down for a content stays when it is later. False, and nothing stored,
+  // when no prototype has this id. No sweep of the prototype interleaves
+  // with it.
+  claim(
+    prototypeId: PrototypeId,
+    hashes: readonly ContentHash[],
+    from: Date,
+  ): Promise<boolean>;
   // Asks next which version follows the prototype's latest, and resolves to
   // its answer. next answers either with a version numbered one above the
-  // latest, 1 for a first version, which is then stored, or with a version
-  // that has the latest's number, which means nothing changes and nothing is
-  // stored. Two publications of one prototype never store the same number:
-  // when another one got in first, next is asked again with the new latest.
-  // next is pure, so asking it again is safe. undefined, with next not asked
-  // and nothing stored, when no prototype has this id.
+  // latest, 1 for a first version, or with a version that has the latest's
+  // number, which means nothing changes and nothing is stored. Two
+  // publications of one prototype never store the same number: when
+  // another one got in first, next is asked again with the new latest.
+  // next is pure, so asking it again is safe.
+  //
+  // A version to store is first shown to held, which tells whether the
+  // storage holds its contents: files-missing, and nothing stored, when it
+  // does not. From before held is asked until the version is stored, no
+  // sweep removes a content of the prototype. The prototype then keeps its
+  // keep latest versions and loses the others in the same step. The
+  // contents of those are written down as claim does, from the instant the
+  // new version was created at, for sweep to remove those that no version
+  // uses any more.
+  //
+  // prototype-not-found, with neither next nor held asked and nothing
+  // stored, when no prototype has this id.
   publish(
     prototypeId: PrototypeId,
     next: (latest: PrototypeVersion | undefined) => PrototypeVersion,
-  ): Promise<PrototypeVersion | undefined>;
+    held: (version: PrototypeVersion) => Promise<boolean>,
+    keep: number,
+  ): Promise<Result<PrototypeVersion, "prototype-not-found" | "files-missing">>;
+  // Looks at the contents written down for an instant at or before since,
+  // one prototype at a time: hands remove the hashes of those that no
+  // version of the prototype uses, then forgets them all. While remove
+  // works, no publication, claim or deletion of that prototype
+  // interleaves. Resolves to how many contents it handed over. A
+  // prototype that a publication, a claim or another sweep holds at that
+  // moment is left for the next sweep. Rejects as remove does, and keeps
+  // what it was looking at written down.
+  sweep(
+    since: Date,
+    remove: (
+      prototypeId: PrototypeId,
+      hashes: readonly ContentHash[],
+    ) => Promise<void>,
+  ): Promise<number>;
 }
 
 export interface SessionRepository {

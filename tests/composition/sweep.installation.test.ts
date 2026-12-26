@@ -93,7 +93,7 @@ describe("sweepOnce", () => {
   test("tells how many deleted prototypes lost their files, and lets go of the database", async () => {
     const { swept, connections, reported } = await sweeping();
 
-    expect(await swept).toEqual({ prototypes: 1 });
+    expect(await swept).toEqual({ prototypes: 1, contents: 0 });
     expect(await connections()).toBe(0);
     expect(await deletions()).toEqual([]);
     expect(reported).toEqual([]);
@@ -120,7 +120,7 @@ describe("sweep", () => {
 
     expect(ended).toMatchObject({ code: 0, signal: null, said: { error: "" } });
     expect(recordsOf(ended.said.out)).toMatchObject([
-      { level: "info", msg: "draftbox swept", prototypes: 1 },
+      { level: "info", msg: "draftbox swept", prototypes: 1, contents: 0 },
     ]);
     expect((await root.fetch(file, { method: "HEAD" })).status).toBe(404);
     expect(await deletions()).toEqual([]);

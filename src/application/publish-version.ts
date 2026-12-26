@@ -1,3 +1,4 @@
+import { LIMITS } from "../domain/limits.ts";
 import { contentsOf, versionAfter } from "../domain/version.ts";
 import { ownerManifest } from "./owner-manifest.ts";
 import type {
@@ -20,26 +21,23 @@ export function publishVersion(deps: {
     async execute(command) {
       const manifest = await ownerManifest(deps, command);
       if (!manifest.ok) return manifest;
-      const missing = await deps.files.missing(
-        command.prototypeId,
-        contentsOf(manifest.value),
-      );
-      if (missing.length > 0) {
-        return { ok: false, error: "files-missing" };
-      }
       const publication = {
         prototypeId: command.prototypeId,
         files: manifest.value,
         createdAt: deps.clock.now(),
       };
-      const version = await deps.versions.publish(
+      return deps.versions.publish(
         command.prototypeId,
         (latest) => versionAfter(latest, publication),
+        async (version) => {
+          const missing = await deps.files.missing(
+            version.prototypeId,
+            contentsOf(version.files),
+          );
+          return missing.length === 0;
+        },
+        LIMITS.versionsPerPrototype,
       );
-      // Deleted since the actor was known to own it.
-      return version === undefined
-        ? { ok: false, error: "prototype-not-found" }
-        : { ok: true, value: version };
     },
   };
 }

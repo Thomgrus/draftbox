@@ -93,7 +93,7 @@ export async function assemble(
 export async function sweepOnce(
   config: SweepConfig,
   report: (error: unknown) => void,
-): Promise<{ readonly prototypes: number }> {
+): Promise<{ readonly prototypes: number; readonly contents: number }> {
   const postgres = openPostgres(config.database, DATABASE_PATIENCE, report);
   try {
     return await sweep({

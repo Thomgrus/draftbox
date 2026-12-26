@@ -43,6 +43,13 @@
       "when": 1798235598453,
       "tag": "0005_create_deleted_prototypes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798289549824,
+      "tag": "0006_create_loose_contents",
+      "breakpoints": true
     }
   ]
 }

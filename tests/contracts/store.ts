@@ -22,7 +22,7 @@ import {
   parseSpaceSlug,
   type Space,
 } from "../../src/domain/space.ts";
-import { parseManifest } from "../../src/domain/version.ts";
+import { parseContentHash, parseManifest } from "../../src/domain/version.ts";
 import { unwrap } from "../unwrap.ts";
 
 // The repositories of one storage, which see each other's writes.
@@ -73,16 +73,24 @@ export const portal = prototypeOf("p3aaaaaaaaaa", clients, "Portal");
 // The answer of a limit that nothing reaches.
 export const always = () => true;
 
+// The answer of a storage that holds every content of a version.
+export const held = async () => true;
+
+// A number of versions to keep that nothing reaches.
+export const ALL = 1000;
+
 export const deletedAt = new Date("2026-04-01T12:00:00.321Z");
+const hash = unwrap(parseContentHash("a".repeat(64)));
 export const files = unwrap(
-  parseManifest([{ path: "index.html", hash: "a".repeat(64), size: 120 }]),
+  parseManifest([{ path: "index.html", hash, size: 120 }]),
 );
 export const visit = unwrap(parseSessionId("a".repeat(64)));
 export const atHero = unwrap(parsePrototypeSessionId("b".repeat(64)));
 export const atPricing = unwrap(parsePrototypeSessionId("c".repeat(64)));
 
-// A storage where two prototypes of a space each have a version, someone
-// they are shared with and a prototype session at their address.
+// A storage where two prototypes of a space each have a version, a content
+// claimed, someone they are shared with and a prototype session at their
+// address.
 export async function inUse(open: OpenStore) {
   const store = await open();
   await store.spaces.insert(landing, owner, always);
@@ -96,12 +104,18 @@ export async function inUse(open: OpenStore) {
     [pricing, atPricing],
   ] as const) {
     await store.prototypes.insert(prototype, always);
-    await store.versions.publish(prototype.id, () => ({
-      prototypeId: prototype.id,
-      number: 1,
-      files,
-      createdAt: deletedAt,
-    }));
+    await store.versions.publish(
+      prototype.id,
+      () => ({
+        prototypeId: prototype.id,
+        number: 1,
+        files,
+        createdAt: deletedAt,
+      }),
+      held,
+      ALL,
+    );
+    await store.versions.claim(prototype.id, [hash], deletedAt);
     await store.prototypeSessions.insert(session, {
       sessionId: visit,
       prototypeId: prototype.id,

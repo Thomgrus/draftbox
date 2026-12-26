@@ -12,6 +12,7 @@ import {
   parseSpaceName,
   parseSpaceSlug,
   type Space,
+  type SpaceSlug,
 } from "../../src/domain/space.ts";
 import { unwrap } from "../unwrap.ts";
 import { inMemoryStore } from "./in-memory-store.ts";
@@ -110,6 +111,37 @@ describe.each([
     expect(await useCases[useCase](actor, prototype)).toEqual(notFound);
   });
 
+  test("refuses a prototype deleted once the actor was known to own it, as a missing prototype", async () => {
+    const store = inMemoryStore({
+      spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+      prototypes: [hero],
+    });
+    store.upload(hero.id, content(page));
+    const deps = {
+      ...store,
+      access: {
+        async find(slug: SpaceSlug) {
+          const access = await store.access.find(slug);
+          await store.prototypes.delete(hero.id, () => now);
+          return access;
+        },
+      },
+      clock: { now: () => now },
+    };
+    const useCases = {
+      prepareAs: prepareVersion(deps),
+      publishAs: publishVersion(deps),
+    };
+
+    const result = await useCases[useCase].execute({
+      actor: owner,
+      prototypeId: hero.id,
+      files: [page],
+    });
+
+    expect(result).toEqual(notFound);
+  });
+
   test("refuses files that do not make a version", async () => {
     const { upload, ...useCases } = setup();
     upload(hero, style);
@@ -117,35 +149,6 @@ describe.each([
     const result = await useCases[useCase](owner, hero, [style]);
 
     expect(result).toEqual({ ok: false, error: "missing-entry-page" });
-  });
-});
-
-describe("PublishVersion", () => {
-  test("publishes nothing for a prototype deleted while its files were looked for", async () => {
-    const store = inMemoryStore({
-      spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
-      prototypes: [hero],
-    });
-    store.upload(hero.id, content(page));
-    const publish = publishVersion({
-      ...store,
-      files: {
-        async missing(...asked) {
-          const missing = await store.files.missing(...asked);
-          await store.prototypes.delete(hero.id, () => now);
-          return missing;
-        },
-      },
-      clock: { now: () => now },
-    });
-
-    const published = await publish.execute({
-      actor: owner,
-      prototypeId: hero.id,
-      files: [page],
-    });
-
-    expect(published).toEqual(notFound);
   });
 });
 

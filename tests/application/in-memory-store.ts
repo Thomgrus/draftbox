@@ -26,6 +26,7 @@ import type {
 } from "../../src/domain/session.ts";
 import type { Space, SpaceSlug } from "../../src/domain/space.ts";
 import type {
+  ContentHash,
   PrototypeVersion,
   VersionSummary,
 } from "../../src/domain/version.ts";
@@ -82,6 +83,41 @@ export function inMemoryStore(
     `${prototypeId}/${hash}/${size}`;
   // The versions of each prototype, the latest last.
   const versions = new Map<PrototypeId, PrototypeVersion[]>();
+  // The contents the sweep is to look at for each prototype, and since
+  // when.
+  const loose = new Map<PrototypeId, Map<ContentHash, Date>>();
+  function loosen(
+    prototypeId: PrototypeId,
+    hashes: Iterable<ContentHash>,
+    since: Date,
+  ) {
+    const known = loose.get(prototypeId) ?? new Map<ContentHash, Date>();
+    for (const hash of hashes) {
+      const already = known.get(hash);
+      known.set(
+        hash,
+        already !== undefined && already > since ? already : since,
+      );
+    }
+    loose.set(prototypeId, known);
+  }
+  // A step that holds a prototype waits here for the one that held it
+  // before: a step that asks something in its middle stays one step.
+  const holds = new Map<PrototypeId, Promise<unknown>>();
+  function holding<T>(prototypeId: PrototypeId, step: () => Promise<T>) {
+    const done = (holds.get(prototypeId) ?? Promise.resolve()).then(
+      async () => {
+        try {
+          return await step();
+        } finally {
+          if (holds.get(prototypeId) === over) holds.delete(prototypeId);
+        }
+      },
+    );
+    const over = done.catch(() => {});
+    holds.set(prototypeId, over);
+    return done;
+  }
   const sessions = new Map<SessionId, Session>();
   const prototypeSessions = new Map<PrototypeSessionId, PrototypeSession>();
   const passes = new Map<PassId, Pass>();
@@ -106,6 +142,7 @@ export function inMemoryStore(
       entry.access = { ...entry.access, prototypeViewers: shares };
     }
     versions.delete(id);
+    loose.delete(id);
     for (const [held, session] of prototypeSessions) {
       if (session.prototypeId === id) prototypeSessions.delete(held);
     }
@@ -232,6 +269,15 @@ export function inMemoryStore(
           if (key.startsWith(`${prototypeId}/`)) uploaded.delete(key);
         }
       },
+      async remove(prototypeId, hashes) {
+        for (const key of uploaded.keys()) {
+          if (
+            hashes.some((hash) => key.startsWith(`${prototypeId}/${hash}/`))
+          ) {
+            uploaded.delete(key);
+          }
+        }
+      },
       async read(prototypeId, content) {
         const bytes = uploaded.get(keyOf(prototypeId, content));
         if (bytes === undefined) throw new Error("content not held");
@@ -245,15 +291,63 @@ export function inMemoryStore(
           .toReversed()
           .slice(0, most)
           .map(summaryOf),
-      async publish(prototypeId, next) {
-        if (!prototypes.some((p) => p.id === prototypeId)) return undefined;
-        const held = versions.get(prototypeId) ?? [];
-        const latest = held.at(-1);
-        const version = next(latest);
-        if (version.number !== latest?.number) {
-          versions.set(prototypeId, [...held, version]);
+      claim: (prototypeId, hashes, from) =>
+        holding(prototypeId, async () => {
+          if (!prototypes.some((p) => p.id === prototypeId)) return false;
+          loosen(prototypeId, hashes, from);
+          return true;
+        }),
+      publish: (prototypeId, next, held, keep) =>
+        holding(prototypeId, async () => {
+          if (!prototypes.some((p) => p.id === prototypeId)) {
+            return { ok: false, error: "prototype-not-found" };
+          }
+          const stored = versions.get(prototypeId) ?? [];
+          const latest = stored.at(-1);
+          const version = next(latest);
+          if (version.number === latest?.number) {
+            return { ok: true, value: version };
+          }
+          if (!(await held(version))) {
+            return { ok: false, error: "files-missing" };
+          }
+          const all = [...stored, version];
+          const kept = all.filter(
+            (each) => each.number > version.number - keep,
+          );
+          versions.set(prototypeId, kept);
+          const dropped = all
+            .filter((each) => !kept.includes(each))
+            .flatMap((each) => [...each.files.values()]);
+          loosen(
+            prototypeId,
+            dropped.map(({ hash }) => hash),
+            version.createdAt,
+          );
+          return { ok: true, value: version };
+        }),
+      async sweep(since, remove) {
+        let swept = 0;
+        for (const prototypeId of [...loose.keys()]) {
+          if (holds.has(prototypeId)) continue;
+          swept += await holding(prototypeId, async () => {
+            const known =
+              loose.get(prototypeId) ?? new Map<ContentHash, Date>();
+            const due = [...known]
+              .filter(([, at]) => at <= since)
+              .map(([hash]) => hash);
+            const used = new Set(
+              (versions.get(prototypeId) ?? []).flatMap((version) =>
+                [...version.files.values()].map(({ hash }) => hash),
+              ),
+            );
+            const unused = due.filter((hash) => !used.has(hash));
+            if (unused.length > 0) await remove(prototypeId, unused);
+            for (const hash of due) known.delete(hash);
+            return unused.length;
+          });
         }
-        return version;
+        return swept;
       },
     },
     sessions: {

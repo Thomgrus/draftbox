@@ -4,6 +4,7 @@ import type {
   Clock,
   PrototypeFileStore,
   PrototypeRepository,
+  PrototypeVersionRepository,
   SpaceAccessRepository,
 } from "./ports/driven.ts";
 import type { PrepareVersion } from "./ports/driving.ts";
@@ -12,6 +13,7 @@ export function prepareVersion(deps: {
   readonly prototypes: Pick<PrototypeRepository, "findById">;
   readonly access: Pick<SpaceAccessRepository, "find">;
   readonly files: Pick<PrototypeFileStore, "missing" | "uploadTarget">;
+  readonly versions: Pick<PrototypeVersionRepository, "claim">;
   readonly clock: Clock;
 }): PrepareVersion {
   return {
@@ -22,10 +24,17 @@ export function prepareVersion(deps: {
       const from = deps.clock.now();
       const manifest = await ownerManifest(deps, command);
       if (!manifest.ok) return manifest;
-      const missing = await deps.files.missing(
+      const contents = contentsOf(manifest.value);
+      // Before the storage is asked: what it then has stays, and what is
+      // uploaded to a target is known to the sweep.
+      const claimed = await deps.versions.claim(
         command.prototypeId,
-        contentsOf(manifest.value),
+        contents.map(({ hash }) => hash),
+        from,
       );
+      // Deleted since the actor was known to own it.
+      if (!claimed) return { ok: false, error: "prototype-not-found" };
+      const missing = await deps.files.missing(command.prototypeId, contents);
       const uploads = await Promise.all(
         missing.map(async (content) => ({
           content,

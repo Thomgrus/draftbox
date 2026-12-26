@@ -6,13 +6,15 @@ import type {
   PassRepository,
   PrototypeFileStore,
   PrototypeRepository,
+  PrototypeVersionRepository,
   SessionRepository,
 } from "./ports/driven.ts";
 import type { Sweep } from "./ports/driving.ts";
 
 export function sweep(deps: {
   readonly prototypes: Pick<PrototypeRepository, "sweep">;
-  readonly files: Pick<PrototypeFileStore, "removeAll">;
+  readonly files: Pick<PrototypeFileStore, "removeAll" | "remove">;
+  readonly versions: Pick<PrototypeVersionRepository, "sweep">;
   readonly sessions: Pick<SessionRepository, "deleteDead">;
   readonly passes: Pick<PassRepository, "deleteIssuedBy">;
   readonly clock: Clock;
@@ -24,10 +26,14 @@ export function sweep(deps: {
       // they come back, and most never do: only this removes them.
       await deps.sessions.deleteDead(deadSince(now));
       await deps.passes.deleteIssuedBy(expiredSince(now));
-      const prototypes = await deps.prototypes.sweep(sweptSince(now), (id) =>
+      const since = sweptSince(now);
+      const prototypes = await deps.prototypes.sweep(since, (id) =>
         deps.files.removeAll(id),
       );
-      return { prototypes };
+      const contents = await deps.versions.sweep(since, (id, hashes) =>
+        deps.files.remove(id, hashes),
+      );
+      return { prototypes, contents };
     },
   };
 }

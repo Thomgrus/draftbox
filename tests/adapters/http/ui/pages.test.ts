@@ -19,6 +19,7 @@ import { parsePrototypeId } from "../../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../../src/domain/space.ts";
 import { parseManifest } from "../../../../src/domain/version.ts";
 import { inMemoryStore } from "../../../application/in-memory-store.ts";
+import { ALL, held } from "../../../contracts/store.ts";
 import { signIn } from "../../../signed-in.ts";
 import { unwrap } from "../../../unwrap.ts";
 import { PAGE_HEADERS } from "../expected-headers.ts";
@@ -692,12 +693,17 @@ describe("the page of a prototype", () => {
             })),
           ),
         );
-        await made.store.versions.publish(first, () => ({
-          prototypeId: first,
-          number: index + 1,
-          files,
-          createdAt: new Date(Date.UTC(2026, 3, index + 1, 12)),
-        }));
+        await made.store.versions.publish(
+          first,
+          () => ({
+            prototypeId: first,
+            number: index + 1,
+            files,
+            createdAt: new Date(Date.UTC(2026, 3, index + 1, 12)),
+          }),
+          held,
+          ALL,
+        );
       }
     };
     const shareWith = (email: string) =>
