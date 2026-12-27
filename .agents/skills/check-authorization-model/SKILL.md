@@ -17,10 +17,10 @@ nothing: the model says in which states one would be answered. TLC checks
 it with `mise run model`, which is part of `mise run check`.
 
 Of this, the authorization server is built, with its storage and the page
-that asks the person. `/mcp`, the consent that gives deleting and the page
-of connected agents are not: for them, the model is the design the code is
-to follow, and one of its rules is a proposal that nobody has decided on,
-marked below.
+that asks the person, and `/mcp`, with the tools that read. The consent that
+gives deleting and the page of connected agents are not: for them, the model
+is the design the code is to follow, and one of its rules is a proposal that
+nobody has decided on, marked below.
 
 ## What is checked
 
@@ -130,8 +130,8 @@ choice than a constant says changes the constant first, in
 | FinishRefresh | `Refresh`, `ConsumeOnce` | the same file, as for a code | Adapter `consume`, then `upsert` of each token |
 | Forget | `KeepUsed` | `src/adapters/postgres/authorization-records.ts`, which `src/application/sweep.ts` runs: it removes a row past its time and no other. `ttl` in `server.ts`, from `src/domain/limits.ts`: a refresh token ends when its grant does, and an access token no later | `ttl.RefreshToken` giving what is left of the grant |
 | Revoke | `Revokes` | the same adapter: `destroy` of a grant removes it and, with it, its rows. The page of connected agents and its use case are not built yet | Adapter `destroy` of the grant. `revokeGrantPolicy` changes nothing here: the adapter removes the grant whenever the provider revokes its tokens |
-| Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | not built yet: the check of the token on `/mcp`. `src/domain/agent.ts`, which exists: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing and for a space take a person alone | the row of the access token: its audience, its scope |
-| A browser route answering a token | `ApiCookieOnly` | `src/adapters/http/api.ts` and the pages, which exist and read the cookie only | none |
+| Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | `src/adapters/mcp/server.ts`: `verified` takes the token from the `Authorization` header alone, at each request, asks `given` of `src/adapters/authorization-server/server.ts` for it and compares its audience. `src/adapters/mcp/tools.ts`: each tool runs through `needing`, which names its scope. `src/domain/agent.ts`: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing and for a space take a person alone | `AccessToken.find`, which reads the row of the token: past its time or gone with its grant, there is none |
+| A browser route answering a token | `ApiCookieOnly` | `src/adapters/http/api.ts` and the pages, which read the cookie only: `tests/composition/mcp.database.test.ts` sends them a token | none |
 | Leak, Plant | `Theft` | none: what the rogue does | none |
 
 Each step of the model is one indivisible step. A change that splits one,
@@ -148,10 +148,14 @@ are refused for want of it, or stored and removed with it.
 The steps of the storage, PresentCode to Revoke, were last read against
 the code on top of commit `9149ccc`. SignIn, SignOut, Request, Approve
 with the plain gesture and the lifetimes of Forget were last read against
-the code on top of commit `7d024de`. The others, the gesture for deleting,
-Answers and the page that revokes, were last confirmed against the design
-alone, with no code to read, on top of commit `f427a7d`. Move these
-forward only after reading the steps against the code at the new commit.
+the code on top of commit `7d024de`, and Answers with the browser routes on
+top of commit `a54f0cb`. The others, the gesture for deleting and the page
+that revokes, were last confirmed against the design alone, with no code to
+read, on top of commit `f427a7d`. Move these forward only after reading the
+steps against the code at the new commit.
+
+Answers is two reads in the code, the token and then the rights: a grant
+revoked between them has that one call answered, as if it had come before.
 
 Approve is the request that gives the code. The page before it stores no
 grant, only the answer of the person on the request that waits: signing out

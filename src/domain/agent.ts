@@ -60,7 +60,7 @@ export type AgentScope = (typeof AGENT_SCOPES)[number];
 
 // What the consent that connects an agent gives. Deleting is not among
 // them: it takes a consent of its own, about deleting alone.
-const CONNECTING_SCOPES = [
+export const CONNECTING_SCOPES = [
   "read",
   "publish",
 ] as const satisfies readonly AgentScope[];

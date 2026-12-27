@@ -1,414 +1,48 @@
-import { hash } from "node:crypto";
-import { request } from "node:http";
 import { inspect } from "node:util";
-import { Pool } from "pg";
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  inject,
-  test,
-  vi,
-} from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { AuthorizationServerFailure } from "../../src/adapters/authorization-server/server.ts";
 import {
   AUTHORIZATION,
   AUTHORIZATION_METADATA,
   TOKEN,
 } from "../../src/adapters/http/authorization-addresses.ts";
-import { listen } from "../../src/adapters/node/server.ts";
-import {
-  postgresAuthorizationAdapter,
-  WITHOUT_UNSTORED_KINDS,
-} from "../../src/adapters/postgres/authorization-adapter.ts";
-import { postgresDatabase } from "../../src/adapters/postgres/database.ts";
-import { postgresStore } from "../../src/adapters/postgres/store.ts";
-import { agentAuthorization } from "../../src/composition/agents.ts";
-import { parseConfig } from "../../src/composition/config.ts";
-import { draftbox } from "../../src/composition/draftbox.ts";
 import {
   APPLICATION_HEADERS,
   PAGE_HEADERS,
 } from "../adapters/http/expected-headers.ts";
-import { inMemoryIdentityProvider } from "../application/in-memory-identity-provider.ts";
-import { inMemoryStore } from "../application/in-memory-store.ts";
-import { freePort } from "../run-resources.ts";
-import { unwrap } from "../unwrap.ts";
-
-// The whole application on a server of Node, as an installation runs it
-// behind what encrypts for it, with the authorization server on Postgres:
-// what a client of OAuth and the browser of a person get from it.
-
-const APP = "https://draftbox.example";
-const MCP = `${APP}/mcp`;
-const CLIENT = "https://agent.example/oauth/client.json";
-const REDIRECT = "http://127.0.0.1:7777/callback";
-const owner = "owner@example.com";
-// What the server keeps in a browser: what it knows it by, a request that
-// waits for an answer, and one to come back to.
-const REMEMBERED = "__Host-authorization-session";
-const QUESTION = "__Secure-authorization-question";
-const RESUMED = "__Secure-authorization-resumed";
-const VERIFIER = "v".repeat(43);
-const CHALLENGE = hash("sha256", VERIFIER, "base64url");
-
-const pool = new Pool({ connectionString: inject("databaseUrl") });
-const database = postgresDatabase(pool);
-const store = postgresStore(database);
-const identity = inMemoryIdentityProvider();
-const kept = postgresAuthorizationAdapter(database);
-// The documents that clients publish, each at the address that is its id.
-const documents = new Map<string, unknown>();
-
-const configAt = (origin: string) =>
-  unwrap(
-    parseConfig({
-      DRAFTBOX_ORIGIN: origin,
-      DRAFTBOX_PROTOTYPES_DOMAIN: "prototypes.example",
-      DRAFTBOX_CREATORS: owner,
-      DATABASE_URL: inject("databaseUrl"),
-      DRAFTBOX_STORAGE_ENDPOINT: "https://storage.example",
-      DRAFTBOX_STORAGE_REGION: "region",
-      DRAFTBOX_STORAGE_BUCKET: "bucket",
-      DRAFTBOX_STORAGE_ACCESS_KEY_ID: "key-id",
-      DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: "key-secret",
-      DRAFTBOX_OIDC_ISSUER: "https://accounts.example",
-      DRAFTBOX_OIDC_CLIENT_ID: "client-id",
-      DRAFTBOX_OIDC_CLIENT_SECRET: "client-secret",
-    }),
-  );
-type Answer = {
-  readonly status: number;
-  readonly headers: Record<string, string | string[] | undefined>;
-  readonly location: string;
-  readonly body: string;
-};
-
-// Stands for the network between the server and the clients: the library
-// reaches no address of this machine.
-vi.stubGlobal("fetch", async (input: string | URL | Request) => {
-  const document = documents.get(String(input));
-  return document === undefined
-    ? new Response(null, { status: 404 })
-    : Response.json(document);
-});
-
-const stops: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  await Promise.all(stops.splice(0).map((stop) => stop()));
-});
-
-// The application as it listens, with what it reported and the routes it
-// told of, and what a client that speaks in the clear to it gets, having
-// named the host of the application as what encrypts in front of it would.
-async function serverWith(overrides: {
-  // Where the application answers, APP unless told.
-  readonly origin?: string;
-  // What the authorization server keeps things of a kind with.
-  readonly storage?: (kind: string) => Partial<ReturnType<typeof kept>>;
-}) {
-  const { origin = APP } = overrides;
-  const reported: unknown[] = [];
-  const routed: string[] = [];
-  const server = await agentAuthorization(
-    origin,
-    {
-      store,
-      authorization: {
-        storage: (kind) => ({ ...kept(kind), ...overrides.storage?.(kind) }),
-        features: WITHOUT_UNSTORED_KINDS,
-      },
-    },
-    (error) => reported.push(error),
-  );
-  const app = draftbox(configAt(origin), {
-    ...store,
-    files: inMemoryStore().files,
-    identity: identity.provider,
-    authorizationServer: server,
-    assets: new Map(),
-    report: (error) => reported.push(error),
-    ready: async () => true,
-    routed: (route) => routed.push(route),
-  });
-  const port = await freePort();
-  const { stop } = await listen(
-    app,
-    { host: "127.0.0.1", port },
-    { grace: 1000, report: (error) => reported.push(error) },
-  );
-  stops.push(stop);
-  function send(
-    method: string,
-    path: string,
-    headers: Record<string, string>,
-    body?: string,
-  ): Promise<Answer> {
-    return new Promise((resolve, reject) => {
-      const sent = request(
-        {
-          host: "127.0.0.1",
-          port,
-          method,
-          path,
-          headers: { ...headers, host: new URL(origin).host },
-        },
-        (answer) => {
-          let text = "";
-          answer.setEncoding("utf8");
-          answer.on("data", (chunk) => {
-            text += chunk;
-          });
-          answer.on("end", () =>
-            resolve({
-              status: answer.statusCode ?? 0,
-              headers: answer.headers,
-              location: answer.headers.location ?? "",
-              body: text,
-            }),
-          );
-          answer.on("error", reject);
-        },
-      );
-      sent.on("error", reject);
-      sent.end(body);
-    });
-  }
-  return { send, reported, routed };
-}
-
-let send: Awaited<ReturnType<typeof serverWith>>["send"];
-let reported: unknown[];
-let routed: string[];
-
-afterAll(() => pool.end());
-
-beforeEach(async () => {
-  ({ send, reported, routed } = await serverWith({}));
-  documents.clear();
-  documents.set(CLIENT, {
-    client_id: CLIENT,
-    client_name: "Example Agent",
-    application_type: "native",
-    redirect_uris: ["http://127.0.0.1/callback"],
-    grant_types: ["authorization_code", "refresh_token"],
-    response_types: ["code"],
-    token_endpoint_auth_method: "none",
-  });
-  await pool.query(
-    `TRUNCATE authorization_grants, authorization_tokens,
-       authorization_sessions, sessions CASCADE`,
-  );
-});
-
-// A browser: it keeps the cookies it is told to, each for the paths it is
-// for, and shows them where they belong. Its requests reach the
-// application of this run, until something routes them to another
-// instance of it.
-function browser(app = APP) {
-  let reach = send;
-  const jar = new Map<string, { value: string; path: string }>();
-  function keep(set: readonly string[]) {
-    for (const cookie of set) {
-      const [pair = "", ...attributes] = cookie.split("; ");
-      const name = pair.slice(0, pair.indexOf("="));
-      const value = pair.slice(name.length + 1);
-      const at = attributes.find((one) => /^path=/i.test(one));
-      const path = at === undefined ? "/" : at.slice(5);
-      // What a browser holds a name that begins so to, or takes nothing.
-      const given = attributes.map((one) => one.toLowerCase());
-      if (/^__(Host|Secure)-/.test(name)) expect(given).toContain("secure");
-      if (name.startsWith("__Host-")) {
-        expect(path).toBe("/");
-        expect(given.filter((one) => one.startsWith("domain="))).toEqual([]);
-      }
-      if (value === "") jar.delete(`${name} ${path}`);
-      else jar.set(`${name} ${path}`, { value, path });
-    }
-  }
-  // What it shows at a path, as a Cookie header spells it.
-  function cookiesFor(path: string) {
-    const { pathname } = new URL(path, app);
-    return [...jar]
-      .filter(([, { path: at }]) => pathname.startsWith(at))
-      .map(([key, { value }]) => `${key.split(" ", 1).join("")}=${value}`);
-  }
-  async function go(
-    path: string,
-    form?: Record<string, string>,
-  ): Promise<Answer> {
-    const cookies = cookiesFor(path);
-    const answer = await reach(
-      form === undefined ? "GET" : "POST",
-      path.replace(app, ""),
-      {
-        ...(cookies.length > 0 && { cookie: cookies.join("; ") }),
-        ...(form !== undefined && {
-          origin: app,
-          "content-type": "application/x-www-form-urlencoded",
-        }),
-      },
-      form && new URLSearchParams(form).toString(),
-    );
-    keep([answer.headers["set-cookie"] ?? []].flat());
-    return answer;
-  }
-  return {
-    go,
-    keep,
-    routeTo(instance: typeof send) {
-      reach = instance;
-    },
-    cookiesFor: (path: string) => cookiesFor(path).join("; "),
-    // Follows where it is sent for as long as that is at the application.
-    async follow(path: string): Promise<Answer> {
-      let answer = await go(path);
-      while (
-        answer.status === 303 &&
-        new URL(answer.location, app).origin === app
-      ) {
-        answer = await go(answer.location);
-      }
-      return answer;
-    },
-    // Signs in at the identity provider, from where the application sent
-    // it there, and comes back.
-    async signIn(sent: string, email: string) {
-      const back = await identity.prove(sent, { email });
-      return go(`/sign-in/callback?${back}`);
-    },
-    forget(name: string) {
-      for (const key of jar.keys()) {
-        if (key.startsWith(`${name} `)) jar.delete(key);
-      }
-    },
-    names: () => [...jar.keys()],
-  };
-}
-
-const asking = (overrides: Record<string, string> = {}) =>
-  `${AUTHORIZATION}?${new URLSearchParams({
-    client_id: CLIENT,
-    redirect_uri: REDIRECT,
-    response_type: "code",
-    scope: "read publish",
-    resource: MCP,
-    state: "s1",
-    code_challenge: CHALLENGE,
-    code_challenge_method: "S256",
-    ...overrides,
-  })}`;
-
-async function token(form: Record<string, string>) {
-  const answer = await send(
-    "POST",
-    TOKEN,
-    { "content-type": "application/x-www-form-urlencoded" },
-    new URLSearchParams({ client_id: CLIENT, ...form }).toString(),
-  );
-  return { ...answer, json: JSON.parse(answer.body) };
-}
-
-// Goes from the address a client sent the browser to, to the page that
-// asks, signing in on the way as someone when the application asks to.
-async function asked(
-  person: ReturnType<typeof browser>,
-  as: string,
-  overrides?: Record<string, string>,
-) {
-  const sent = await person.follow(asking(overrides));
-  if (!sent.location.startsWith("memory:")) return sent;
-  const back = await person.signIn(sent.location, as);
-  return person.follow(back.location);
-}
-
-// What the page that asks sends its form to.
-const formOf = (page: Answer) =>
-  /<form class="choice" method="post" action="([^"]+)"/.exec(page.body)?.[1] ??
-  "";
-
-// Where the page that answers a form sends the browser on to by itself.
-const nextOf = (page: Answer) =>
-  /<meta http-equiv="refresh" content="0; url=([^"]+)"/.exec(page.body)?.[1] ??
-  "";
-
-// Answers the page that asks, and goes on to where the client is sent.
-async function decided(
-  person: ReturnType<typeof browser>,
-  page: Answer,
-  decision: "allow" | "refuse",
-) {
-  const answered = await person.go(formOf(page), { decision });
-  return person.follow(nextOf(answered));
-}
-
-// What the client is sent, at the address it asked for.
-function sentTo(answer: Answer) {
-  const url = new URL(answer.location);
-  const sent = url.searchParams;
-  return {
-    status: answer.status,
-    at: `${url.origin}${url.pathname}`,
-    code: sent.get("code"),
-    error: sent.get("error"),
-    state: sent.get("state"),
-    iss: sent.get("iss"),
-  };
-}
-
-// A client whose document says this, at an address of its own: the
-// server reads the document of a client once and remembers it.
-let clients = 0;
-function clientWith(properties: Record<string, unknown>) {
-  clients += 1;
-  const id = `https://agent.example/clients/${clients}.json`;
-  documents.set(id, { client_id: id, ...properties });
-  return id;
-}
-
-const exchange = (code: string) =>
-  token({
-    grant_type: "authorization_code",
-    code,
-    code_verifier: VERIFIER,
-    redirect_uri: REDIRECT,
-  });
-
-const refresh = (refresh_token: string) =>
-  token({ grant_type: "refresh_token", refresh_token });
-
-// Has someone connect the client, and gives the tokens it gets.
-async function connected(
-  as: string,
-  person = browser(),
-  overrides?: Record<string, string>,
-) {
-  const page = await asked(person, as, overrides);
-  const { code } = sentTo(await decided(person, page, "allow"));
-  const tokens = await exchange(code ?? "");
-  expect(tokens.status).toBe(200);
-  return tokens.json;
-}
-
-async function stored(kind: string) {
-  const { rows } = await pool.query(
-    `SELECT payload, expires_at FROM authorization_tokens
-       WHERE kind = $1 ORDER BY expires_at`,
-    [kind],
-  );
-  return rows;
-}
-
-async function grants() {
-  const { rows } = await pool.query(
-    "SELECT id, payload, expires_at FROM authorization_grants",
-  );
-  return rows;
-}
-
-const closeSessions = () => pool.query("TRUNCATE sessions CASCADE");
+import {
+  APP,
+  asked,
+  asking,
+  browser,
+  CLIENT,
+  clientWith,
+  closeSessions,
+  connected,
+  decided,
+  documents,
+  exchange,
+  formOf,
+  grants,
+  kept,
+  MCP,
+  nextOf,
+  owner,
+  pool,
+  QUESTION,
+  REDIRECT,
+  REMEMBERED,
+  RESUMED,
+  refresh,
+  reported,
+  routed,
+  send,
+  sentTo,
+  serverWith,
+  stored,
+  token,
+  VERIFIER,
+} from "./agent-authorization.ts";
 
 describe("what the authorization server tells of itself", () => {
   test("tells a client where to ask and what it takes, under the name of the application, and nothing of what it does not do", async () => {
@@ -1559,28 +1193,34 @@ describe("what goes wrong in the authorization server", () => {
     },
   );
 
-  test("is reported with none of the lines of its message when that was changed since", async () => {
-    const { send, reported } = await serverWith({
-      storage: () => ({
-        find() {
-          const thrown = new RangeError(MESSAGE);
-          // Written when it is first read, and kept.
-          expect(thrown.stack).toContain(MESSAGE);
-          thrown.message = "changed";
-          return Promise.reject(thrown);
-        },
-      }),
-    });
+  test.each([
+    ["changed", "changed"],
+    ["emptied", ""],
+  ])(
+    "is reported with none of the lines of its message when that was %s since",
+    async (_, message) => {
+      const { send, reported } = await serverWith({
+        storage: () => ({
+          find() {
+            const thrown = new RangeError(MESSAGE);
+            // Written when it is first read, and kept.
+            expect(thrown.stack).toContain(MESSAGE);
+            thrown.message = message;
+            return Promise.reject(thrown);
+          },
+        }),
+      });
 
-    await send("GET", asking(), { cookie: `${REMEMBERED}=s1` });
+      await send("GET", asking(), { cookie: `${REMEMBERED}=s1` });
 
-    expect(reported).toHaveLength(1);
-    // The brackets are those of an error with no line of a call.
-    expect(inspect(reported[0])).toBe(
-      "[AuthorizationServerFailure: RangeError]",
-    );
-    expect(inspect(reported[0])).not.toContain("owner");
-  });
+      expect(reported).toHaveLength(1);
+      // The brackets are those of an error with no line of a call.
+      expect(inspect(reported[0])).toBe(
+        "[AuthorizationServerFailure: RangeError]",
+      );
+      expect(inspect(reported[0])).not.toContain("owner");
+    },
+  );
 
   test.each([
     ["for the request", "Interaction"],

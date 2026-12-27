@@ -103,15 +103,16 @@ test("reads the document of no client when nothing can keep it to public address
   });
   const { ask, reported } = await serving();
 
-  const client = encodeURIComponent("https://agent.example/client.json");
-  const sent = await ask("GET", `/authorize?client_id=${client}`);
+  for (const name of ["one", "two"]) {
+    const client = encodeURIComponent(`https://agent.example/${name}.json`);
+    const sent = await ask("GET", `/authorize?client_id=${client}`);
+    expect(sent.location).toBe("/failed");
+  }
 
-  expect(sent.location).toBe("/failed");
   expect(read).not.toHaveBeenCalled();
-  // Not the fault of the client, as the library has it.
-  expect(new Set(reported.map((error) => error instanceof Unguarded))).toEqual(
-    new Set([true]),
-  );
+  // Not the fault of the client, as the library has it, and told once,
+  // however many ask.
+  expect(reported).toEqual([expect.any(Unguarded)]);
   expect(String(reported[0])).toMatch(
     /no document of an agent is read.*NODE_USE_ENV_PROXY/,
   );
