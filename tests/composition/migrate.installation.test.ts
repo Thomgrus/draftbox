@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { describe, expect, inject, onTestFinished, test } from "vitest";
 import {
   freshDatabase,
+  LET_GO,
   schemaTables,
   writtenMigrations,
 } from "../adapters/postgres/fresh.ts";
@@ -60,7 +61,7 @@ describe("migrate", () => {
     ]);
     expect(await database.tables()).toEqual(schemaTables());
     expect(await database.migrations()).toBe(await writtenMigrations());
-    expect(await database.connections()).toBe(0);
+    await expect.poll(database.connections, LET_GO).toBe(0);
   });
 
   test("leaves a database that is up to date as it is, and ends", async () => {
