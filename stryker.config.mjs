@@ -29,11 +29,15 @@ const excluded = [
 // the first, until one fails.
 const groups = [
   ["src/adapters/http/ui/**/*.ts", "src/adapters/http/ui/**/*.tsx"],
-  ["src/domain/serving.ts", "src/domain/version.ts"],
+  ["src/domain/serving.ts", "src/domain/space.ts", "src/domain/version.ts"],
   ["src/domain/prototype.ts"],
-  ["src/domain/agent.ts", "src/domain/session.ts"],
+  ["src/domain/agent.ts"],
+  [
+    "src/adapters/http/**/*.ts",
+    "src/adapters/mcp/**/*.ts",
+    "src/domain/session.ts",
+  ],
   ["src/domain/**/*.ts"],
-  ["src/adapters/http/**/*.ts", "src/adapters/mcp/**/*.ts"],
   ["src/adapters/**/*.ts"],
 ];
 
