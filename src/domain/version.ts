@@ -1,3 +1,4 @@
+import type { ClientId } from "./agent.ts";
 import type { Brand } from "./brand.ts";
 import { LIMITS } from "./limits.ts";
 import {
@@ -51,6 +52,9 @@ export type PrototypeVersion = {
   readonly number: number;
   readonly files: Manifest;
   readonly createdAt: Date;
+  // The client of the agent that published it for the owner of its space,
+  // undefined when the owner published it themselves.
+  readonly client: ClientId | undefined;
 };
 
 // What a list of versions tells of one: how many files it has and how
@@ -60,6 +64,7 @@ export type VersionSummary = {
   readonly createdAt: Date;
   readonly files: number;
   readonly size: number;
+  readonly client: ClientId | undefined;
 };
 
 const ENTRY_PAGE = "index.html";
@@ -171,6 +176,7 @@ export function versionAfter(
     readonly prototypeId: PrototypeId;
     readonly files: Manifest;
     readonly createdAt: Date;
+    readonly client: ClientId | undefined;
   },
 ): PrototypeVersion {
   if (latest !== undefined && sameFiles(latest.files, publication.files)) {

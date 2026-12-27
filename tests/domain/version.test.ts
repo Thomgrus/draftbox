@@ -165,7 +165,12 @@ describe("versionAfter", () => {
   const site = [file("index.html", 10, hashA), file("css/site.css", 20, hashB)];
 
   function publication(entries: typeof site, createdAt: Date) {
-    return { prototypeId, files: unwrap(parseManifest(entries)), createdAt };
+    return {
+      prototypeId,
+      files: unwrap(parseManifest(entries)),
+      createdAt,
+      client: undefined,
+    };
   }
 
   const first = versionAfter(undefined, publication(site, january));

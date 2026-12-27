@@ -11,6 +11,12 @@ import { publishVersion } from "../../../src/application/publish-version.ts";
 import { revokeAccess } from "../../../src/application/revoke-access.ts";
 import { viewPrototype } from "../../../src/application/view-prototype.ts";
 import { viewSpace } from "../../../src/application/view-space.ts";
+import {
+  type AgentScope,
+  allowed,
+  parseClientId,
+} from "../../../src/domain/agent.ts";
+import { parseEmail } from "../../../src/domain/email.ts";
 import { LIMITS } from "../../../src/domain/limits.ts";
 import { parsePrototypeId } from "../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../src/domain/space.ts";
@@ -105,7 +111,7 @@ function setup(overrides: Overrides = {}) {
       body: { label: "Hero v2" },
     });
   }
-  return { api, call, seeded, reported, session, upload: store.upload };
+  return { api, call, seeded, reported, session, store, upload: store.upload };
 }
 
 function refusal(status: number, code: string) {
@@ -796,6 +802,32 @@ describe("a prototype", () => {
         versions: [{ number: 1, createdAt: now, files: 1, size: 120 }],
       },
     });
+  });
+
+  test("is told with nothing of the client a version was published through", async () => {
+    const { call, seeded, store } = setup();
+    await seeded();
+    const id = unwrap(parsePrototypeId(prototypeId));
+    const agent = {
+      person: unwrap(parseEmail(owner)),
+      client: unwrap(parseClientId("https://agent.example/client.json")),
+      scopes: new Set<AgentScope>(["publish"]),
+    };
+    store.upload(id, page);
+    await publishVersion({
+      ...store,
+      clock: { now: () => new Date(now) },
+    }).execute({
+      actor: unwrap(allowed(agent, "publish")),
+      prototypeId: id,
+      files: [page],
+    });
+
+    const { body } = await call("GET", prototype);
+
+    expect(body.versions).toEqual([
+      { number: 1, createdAt: now, files: 1, size: 120 },
+    ]);
   });
 
   test("is told with the versions it keeps: a publication past as many as the limits say drops the oldest", async () => {

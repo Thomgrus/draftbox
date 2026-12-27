@@ -300,9 +300,11 @@ export function httpApi(
     return answer(200, {
       ...prototypeBody(prototype),
       viewers,
-      versions: versions.map((version) => ({
-        ...version,
-        createdAt: version.createdAt.toISOString(),
+      versions: versions.map(({ number, createdAt, files, size }) => ({
+        number,
+        createdAt: createdAt.toISOString(),
+        files,
+        size,
       })),
     });
   });

@@ -60,6 +60,7 @@ async function setup() {
         prototypeId: prototype.id,
         files: unwrap(parseManifest([home, docs])),
         createdAt: new Date("2026-03-01T00:00:00Z"),
+        client: undefined,
       }),
     );
   }

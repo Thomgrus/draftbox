@@ -16,6 +16,7 @@ import {
   sum,
 } from "drizzle-orm";
 import type { PrototypeVersionRepository } from "../../application/ports/driven.ts";
+import { type ClientId, parseClientId } from "../../domain/agent.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import {
   manifestOf,
@@ -31,6 +32,10 @@ import {
   prototypeVersions,
   versionFiles,
 } from "./schema.ts";
+
+function storedClient(client: string | null): ClientId | undefined {
+  return client === null ? undefined : stored(parseClientId(client));
+}
 
 // Either the database or a transaction of it.
 type Reader = Pick<Database, "query">;
@@ -51,6 +56,7 @@ async function latestOf(
     number: latest.number,
     createdAt: latest.createdAt,
     files: stored(manifestOf(latest.files)),
+    client: storedClient(latest.client),
   };
 }
 
@@ -97,13 +103,14 @@ export function postgresPrototypeVersionRepository(
 ): PrototypeVersionRepository {
   return {
     latest: (prototypeId) => latestOf(database, prototypeId),
-    recent: (prototypeId, most) =>
-      database
+    async recent(prototypeId, most) {
+      const versions = await database
         .select({
           number: prototypeVersions.number,
           createdAt: prototypeVersions.createdAt,
           files: count(),
           size: sum(versionFiles.size).mapWith(Number),
+          client: prototypeVersions.client,
         })
         .from(prototypeVersions)
         // A version has files: at least its entry page.
@@ -117,7 +124,12 @@ export function postgresPrototypeVersionRepository(
         .where(eq(prototypeVersions.prototypeId, prototypeId))
         .groupBy(prototypeVersions.prototypeId, prototypeVersions.number)
         .orderBy(desc(prototypeVersions.number))
-        .limit(most),
+        .limit(most);
+      return versions.map((version) => ({
+        ...version,
+        client: storedClient(version.client),
+      }));
+    },
     claim: (prototypeId, hashes, from) =>
       database.transaction(async (transaction) => {
         if ((await hold(transaction, prototypeId)) === undefined) {
@@ -169,10 +181,10 @@ export function postgresPrototypeVersionRepository(
         if (held.removal !== seen || removing > 0) {
           return { ok: false, error: "files-missing" };
         }
-        const { number, createdAt } = version;
+        const { number, createdAt, client } = version;
         await transaction
           .insert(prototypeVersions)
-          .values({ prototypeId, number, createdAt });
+          .values({ prototypeId, number, createdAt, client });
         await transaction.insert(versionFiles).values(
           [...version.files].map(([path, file]) => ({
             prototypeId,
