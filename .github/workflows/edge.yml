@@ -1,0 +1,19 @@
+name: edge
+
+# The image of the last commit on main, tagged edge and with the commit.
+# A commit pushed while another is published waits; one pushed after it
+# takes its place, and the one it replaces gets no image of its own.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  image:
+    uses: ./.github/workflows/image.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write

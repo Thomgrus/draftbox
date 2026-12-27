@@ -14,11 +14,18 @@ export type TelemetrySettings = {
   readonly serviceName: string;
 };
 
+// The commands that go by a service of their own, the application by
+// draftbox.
+const SERVICES = new Map<string | undefined, string>([
+  ["sweep", "draftbox-sweep"],
+  ["migrate", "draftbox-migrate"],
+]);
+
 // OpenTelemetry takes a value of blanks for no value, and true in any case.
 const given = (value: string | undefined) => value?.trim() || undefined;
 
 // Whether the process sends what it records, and how: the command at entry
-// is the sweep or the application. Nothing is sent unless
+// is the sweep, the migrations or the application. Nothing is sent unless
 // OTEL_EXPORTER_OTLP_ENDPOINT says where, which the endpoint of each signal
 // only refines, nor when OpenTelemetry is disabled. A file of OpenTelemetry
 // would replace every setting read here, and is refused.
@@ -32,9 +39,9 @@ export function parseTelemetrySettings(
   const endpoint = given(env.OTEL_EXPORTER_OTLP_ENDPOINT);
   const disabled = given(env.OTEL_SDK_DISABLED)?.toLowerCase() === "true";
   if (endpoint === undefined || disabled) return { ok: true, value: undefined };
-  const sweep = entry !== undefined && basename(entry, ".js") === "sweep";
+  const command = entry === undefined ? undefined : basename(entry, ".js");
   return {
     ok: true,
-    value: { serviceName: sweep ? "draftbox-sweep" : "draftbox" },
+    value: { serviceName: SERVICES.get(command) ?? "draftbox" },
   };
 }
