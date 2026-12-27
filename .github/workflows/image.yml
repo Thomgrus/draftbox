@@ -16,6 +16,14 @@ on:
         type: string
         required: false
         default: ""
+      ref:
+        description: >-
+          The commit that a release tags, which the run of a later push may
+          release. Without it, the commit of the run, which the image is
+          then also tagged with.
+        type: string
+        required: false
+        default: ""
 
 permissions: {}
 
@@ -39,13 +47,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       # A registry takes names in lower case alone, and the image is dated
-      # by its commit, so that the same commit builds the same image.
+      # by its commit, so that the same commit builds the same image. The
+      # commit is read from what is checked out, which may not be the
+      # commit of the run that metadata-action would name.
       - id: image
         run: |
           echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-          echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          epoch="$(git log -1 --pretty=%ct)"
+          echo "SOURCE_DATE_EPOCH=$epoch" >> "$GITHUB_ENV"
+          created="$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)"
+          echo "created=$created" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         env:
@@ -63,9 +78,11 @@ jobs:
             type=semver,pattern={{major}},value=${{ inputs.version }},enable=${{ inputs.version != '' && !startsWith(inputs.version, '0.') }}
             type=raw,value=latest,enable=${{ inputs.version != '' && !contains(inputs.version, '-') }}
           labels: |
-            org.opencontainers.image.created={{commit_date 'YYYY-MM-DDTHH:mm:ss.SSS[Z]'}}
+            org.opencontainers.image.created=${{ steps.image.outputs.created }}
+            org.opencontainers.image.revision=${{ steps.image.outputs.revision }}
           annotations: |
-            org.opencontainers.image.created={{commit_date 'YYYY-MM-DDTHH:mm:ss.SSS[Z]'}}
+            org.opencontainers.image.created=${{ steps.image.outputs.created }}
+            org.opencontainers.image.revision=${{ steps.image.outputs.revision }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -85,6 +102,9 @@ jobs:
           provenance: mode=max
           sbom: true
           outputs: type=image,push=true,rewrite-timestamp=true
+      # Signed for the run, whose workflows built the image: it names the
+      # commit of the run, which for a release that a later push made is
+      # not the commit built. The revision of the image names that one.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ steps.image.outputs.name }}

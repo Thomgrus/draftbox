@@ -35,15 +35,13 @@ jobs:
 
   image:
     needs: release-please
-    # image.yml builds the commit of this run. A run that a later push
-    # started may release the commit before it, and would publish the wrong
-    # one under its version.
-    if: >-
-      needs.release-please.outputs.release_created == 'true' &&
-      needs.release-please.outputs.sha == github.sha
+    if: needs.release-please.outputs.release_created == 'true'
     uses: ./.github/workflows/image.yml
     with:
       version: ${{ needs.release-please.outputs.version }}
+      # The commit released, not the commit of this run: a run that a later
+      # push started may release the pull request merged before it.
+      ref: ${{ needs.release-please.outputs.sha }}
     permissions:
       contents: read
       packages: write
