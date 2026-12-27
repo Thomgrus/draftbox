@@ -6,6 +6,12 @@ import { DatabaseError, Pool } from "pg";
 import { z } from "zod";
 import * as schema from "../../../src/adapters/postgres/schema.ts";
 
+// How long the connections of what let go of the database are waited for:
+// Postgres shows each a moment after its client closed it. Less than the
+// time after which a pool closes by itself one that it was left with, so
+// that a pool nobody closed is still found out.
+export const LET_GO = { timeout: 5_000 };
+
 const NONE = new Set(["42P01", "3F000"]);
 
 // A database of its own, with nothing in it, on the Postgres at url, under
