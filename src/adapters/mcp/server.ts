@@ -117,10 +117,18 @@ export function agentServer(
       }
       try {
         const { auth, agent } = await verified(request);
+        const caught: Error[] = [];
         const handler = createMcpHandler(() => toolsFor(agent, deps), {
           maxRequestBodySize: MAX_BODY_SIZE,
+          onerror: (error) => caught.push(error),
         });
-        return await handler.fetch(request, { authInfo: auth });
+        const answer = await handler.fetch(request, { authInfo: auth });
+        // The library tells of each request it refuses too, which is the
+        // fault of the client: it answers its own with this status alone.
+        if (answer.status === 500) {
+          for (const error of caught) deps.report(error);
+        }
+        return answer;
       } catch (error) {
         if (!(error instanceof OAuthError)) throw error;
         return bearerAuthChallengeResponse(error, {

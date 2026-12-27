@@ -2,7 +2,7 @@ import type { Brand } from "./brand.ts";
 import type { Email } from "./email.ts";
 import { LIMITS } from "./limits.ts";
 import type { Result } from "./result.ts";
-import { isPlainText } from "./text.ts";
+import { isSeenText } from "./text.ts";
 
 // What an authorization server knows a client by: printable ASCII, as
 // OAuth has it (RFC 6749, appendix A.1).
@@ -31,17 +31,11 @@ export type ClientName = Brand<string, "ClientName">;
 // Persian, the scripts of India and many emoji are spelled with.
 const FORMATTING = /(?![\u200c\u200d])\p{Cf}/u;
 
-// A letter, a digit, a sign or an emoji, but none of those that Unicode
-// has shown as nothing, or as the blank of braille.
-const VISIBLE =
-  /(?![\p{Default_Ignorable_Code_Point}\u2800])[\p{L}\p{N}\p{P}\p{S}]/u;
-
 function isClientName(input: string): input is ClientName {
   return (
     input.length <= LIMITS.clientNameLength &&
-    isPlainText(input) &&
-    !FORMATTING.test(input) &&
-    VISIBLE.test(input)
+    isSeenText(input) &&
+    !FORMATTING.test(input)
   );
 }
 

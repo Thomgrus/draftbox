@@ -46,6 +46,7 @@ describe("parsePrototypeLabel", () => {
 
   test.each([
     ["a whitespace-only label", "   "],
+    ["a label that shows nothing", "\u3164"],
     ["more than 100 characters", "a".repeat(101)],
   ])("rejects %s", (_, input) => {
     expect(parsePrototypeLabel(input)).toEqual({

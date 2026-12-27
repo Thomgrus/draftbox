@@ -13,7 +13,7 @@ exports[`the tools > are described to a model that knows nothing else of draftbo
         "openWorldHint": false,
         "readOnlyHint": true,
       },
-      "description": "Lists the spaces the person can open: first those they own, then those that others shared with them, the newest first in each. Gives 50 at most: when the answer has nextPage, call again with it as page for the rest.",
+      "description": "Lists the spaces the person can open: first those they own, then those that others shared with them, the newest first in each. Gives 50 at most: when the answer has nextPage, call again with it as page for the rest. The list may move between two calls.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {

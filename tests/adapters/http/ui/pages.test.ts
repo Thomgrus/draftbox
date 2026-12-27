@@ -1862,6 +1862,29 @@ describe("the settings of a space", () => {
     expect(after.body).toContain("<h1>Clients</h1>");
   });
 
+  // A letter of Korean that no one sees.
+  test.each([
+    ["a space", "/spaces", "name"],
+    ["a space renamed", SETTINGS, "name"],
+    ["a prototype", `${SPACE}/prototypes`, "label"],
+  ])(
+    "take no name that shows nothing for %s, and say what to enter",
+    async (_, path, field) => {
+      const { ask } = await withSpace();
+
+      const answer = await ask(path, {
+        method: "POST",
+        as: owner,
+        form: { [field]: "\u3164" },
+      });
+
+      expect(answer.status).toBe(422);
+      expect(answer.body).toContain(
+        `<a id="refusal" href="#${field}">Enter a ${field} of 1 to 100 characters,`,
+      );
+    },
+  );
+
   test("do not rename the space to what is no name: the page says what to enter, keeps what was sent and the name the space has", async () => {
     const { ask } = await withSpace();
     const refused = { method: "POST", as: owner, form: { name: 'a\t"b"' } };

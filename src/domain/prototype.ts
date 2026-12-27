@@ -2,7 +2,7 @@ import type { Brand } from "./brand.ts";
 import { LIMITS } from "./limits.ts";
 import type { Result } from "./result.ts";
 import type { SpaceSlug } from "./space.ts";
-import { isPlainText } from "./text.ts";
+import { isSeenText } from "./text.ts";
 
 export type PrototypeId = Brand<string, "PrototypeId">;
 
@@ -48,11 +48,7 @@ export function parsePrototypeId(
 }
 
 function isPrototypeLabel(input: string): input is PrototypeLabel {
-  return (
-    input.length > 0 &&
-    input.length <= LIMITS.prototypeLabelLength &&
-    isPlainText(input)
-  );
+  return input.length <= LIMITS.prototypeLabelLength && isSeenText(input);
 }
 
 export function parsePrototypeLabel(

@@ -6,6 +6,7 @@ import {
   StreamableHTTPClientTransport,
   UnauthorizedError,
 } from "@modelcontextprotocol/client";
+import { McpServer } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { MCP_METADATA } from "../../src/adapters/http/authorization-addresses.ts";
@@ -349,7 +350,7 @@ describe("a call that no token which stands comes with", () => {
 });
 
 describe("an agent that the person did not allow to read", () => {
-  test("is told so before a tool runs, and what to ask the person for", async () => {
+  test("is told so before a tool runs, and what to ask the person for, with what it has", async () => {
     const token = await tokenOf(owner, { scope: "publish" });
 
     for (const name of ["list_spaces", "view_space", "view_prototype"]) {
@@ -358,7 +359,7 @@ describe("an agent that the person did not allow to read", () => {
       expect(answer.status).toBe(403);
       const challenge = String(answer.headers["www-authenticate"]);
       expect(challenge).toMatch(/^Bearer error="insufficient_scope", /);
-      expect(challenge).toContain('scope="read"');
+      expect(challenge).toContain('scope="read publish"');
       expect(challenge).toContain(METADATA);
       expect(challenge).toContain(
         'error_description="The person has not allowed this application to do this."',
@@ -802,6 +803,53 @@ describe("what goes wrong while an agent is answered", () => {
       }),
     );
     expect(broken.reported).toEqual([new RangeError(SECRET)]);
+  });
+
+  // What the library calls once it has a server, and answers for when it
+  // fails.
+  test.each(["auto", "legacy"] as const)(
+    "in the library is reported, and told to the client with no detail (%s)",
+    async (mode) => {
+      const client = await agentWith(await tokenOf(owner), {
+        versionNegotiation: { mode },
+      });
+      const connect = vi
+        .spyOn(McpServer.prototype, "connect")
+        .mockImplementationOnce(failing);
+
+      const called = client.callTool({ name: "list_spaces" });
+
+      await expect(called).rejects.toThrow("Internal server error");
+      await expect(called).rejects.not.toThrow(SECRET);
+      connect.mockRestore();
+      expect(reported).toEqual([new RangeError(SECRET)]);
+    },
+  );
+
+  test("in what a client sends is its own fault, and is not reported", async () => {
+    const headers = {
+      ...bearer(await tokenOf(owner)),
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    };
+    const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
+    const old = { "mcp-protocol-version": "1999-01-01" };
+    const now = { "mcp-protocol-version": "2026-07-28" };
+
+    const ask = async (body: string, others: Record<string, string> = {}) =>
+      (await send("POST", "/mcp", { ...headers, ...others }, body)).status;
+
+    expect([
+      await ask("{"),
+      await ask("[]"),
+      await ask(JSON.stringify({ jsonrpc: "1.0" })),
+      await ask(JSON.stringify(Array(101).fill(ping))),
+      await ask(JSON.stringify(ping), { accept: "text/html" }),
+      await ask(JSON.stringify(ping), { "content-type": "text/plain" }),
+      await ask(JSON.stringify(ping), old),
+      await ask(JSON.stringify(ping), now),
+    ]).toEqual([400, 400, 400, 400, 406, 415, 400, 400]);
+    expect(reported).toEqual([]);
   });
 
   test("while the token is read is reported, and is not a refusal of the token", async () => {

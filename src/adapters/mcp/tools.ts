@@ -139,7 +139,12 @@ function needing<Scope extends AgentScope>(
     scopeChallenge: (): ScopeChallenge | undefined =>
       actor.ok
         ? undefined
-        : { scopes: [scope], errorDescription: REFUSALS[actor.error] },
+        : {
+            // With those it has: a client may ask for what is named here
+            // and for nothing else.
+            scopes: [scope, ...agent.scopes],
+            errorDescription: REFUSALS[actor.error],
+          },
     answering:
       <Input, Output>(
         run: (actor: Allowed<Scope>, input: Input) => Promise<Told<Output>>,
@@ -181,7 +186,8 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
         "Lists the spaces the person can open: first those they own, then " +
         "those that others shared with them, the newest first in each. Gives " +
         `${LIMITS.spacesPerAgentAnswer} at most: when the answer has ` +
-        "nextPage, call again with it as page for the rest.",
+        "nextPage, call again with it as page for the rest. The list may " +
+        "move between two calls.",
       inputSchema: z.object({
         page: z
           .int()
