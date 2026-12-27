@@ -90,6 +90,14 @@ vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
     : Response.json(document);
 });
 
+type Server = Awaited<ReturnType<typeof agentAuthorization>>;
+
+// Tokens that stand on every application of a test beside those that its
+// authorization server gave, and what each is for: a test that is not about
+// getting one spares itself the way there, and spares it the mutants of all
+// that is on that way.
+export const standing = new Map<string, Awaited<ReturnType<Server["given"]>>>();
+
 const stops: (() => Promise<void>)[] = [];
 afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
@@ -128,7 +136,10 @@ export async function serverWith(overrides: {
     ...overrides.store,
     files,
     identity: identity.provider,
-    authorizationServer: server,
+    authorizationServer: {
+      ...server,
+      given: async (token) => standing.get(token) ?? server.given(token),
+    },
     assets: new Map(),
     report: (error) => reported.push(error),
     ready: async () => true,
@@ -189,6 +200,7 @@ afterAll(() => pool.end());
 beforeEach(async () => {
   ({ send, reported, routed } = await serverWith({}));
   documents.clear();
+  standing.clear();
   documents.set(CLIENT, {
     client_id: CLIENT,
     client_name: "Example Agent",

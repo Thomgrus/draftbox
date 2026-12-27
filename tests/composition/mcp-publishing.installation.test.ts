@@ -28,7 +28,7 @@ import {
   store,
 } from "./agent-authorization.ts";
 import { environment } from "./installation.ts";
-import { agentWith, bearer, call, tokenOf } from "./mcp-client.ts";
+import { agentWith, bearer, call, tokenFor, tokenOf } from "./mcp-client.ts";
 
 // What an agent writes through /mcp, as the client of the library that the
 // server is made with sends it: from the application on a server of Node to
@@ -47,6 +47,9 @@ const page = {
 };
 const style = { path: "css/site.css", text: "h1 { color: teal }" };
 const site = [page, style];
+
+// What the application waits for between two tries comes at once.
+vi.mock("node:timers/promises", () => ({ setTimeout: async () => {} }));
 
 const PATIENCE = 5000;
 let files: PrototypeFileStore;
@@ -82,13 +85,12 @@ beforeEach(async () => {
   await store.prototypes.insert(portal, always);
 });
 
-// The client of an agent that the person allowed to publish, and no more,
-// on an application that keeps files in the storage of the run.
-async function publisher(overrides: Parameters<typeof serverWith>[0] = {}) {
-  const server = await serverWith({ files, ...overrides });
-  const client = await agentWith(await tokenOf(owner, { scope: "publish" }), {
-    to: () => server.send,
-  });
+type Application = Awaited<ReturnType<typeof serverWith>>;
+
+// The tools that write, as the client of an agent that has a token calls
+// them on an application.
+async function agentOn({ send }: Application, token: string) {
+  const client = await agentWith(token, { to: () => send });
   const tool = (name: string) => async (args: Record<string, unknown>) => {
     const { content, isError, structuredContent } = await client.callTool({
       name,
@@ -98,11 +100,18 @@ async function publisher(overrides: Parameters<typeof serverWith>[0] = {}) {
   };
   const publish = tool("publish_text_files");
   return {
-    ...server,
     create: tool("create_prototype"),
     publish: (given: unknown = site, prototype: string = hero.id) =>
       publish({ prototype, files: given }),
   };
+}
+
+// An application that keeps files in the storage of the run, and an agent
+// that the person allowed to publish there, and no more.
+async function publisher(overrides: Parameters<typeof serverWith>[0] = {}) {
+  const application = await serverWith({ files, ...overrides });
+  const agent = await agentOn(application, tokenFor(owner, ["publish"]));
+  return { ...application, ...agent };
 }
 
 const refusal = (text: unknown) => ({
@@ -111,39 +120,45 @@ const refusal = (text: unknown) => ({
   content: [{ type: "text", text }],
 });
 
-// What the owner is served at an address of a prototype, going there with a
-// browser that knows neither the application nor the prototype.
-async function opened(address: string) {
-  const { host, pathname } = new URL(address);
-  const { send: ask } = await serverWith({ files });
+// What the owner is served at the addresses of a site, having gone there
+// with a browser that knew neither the application nor the site.
+async function visitor({ send }: Application, siteUrl: string) {
+  const { host, origin } = new URL(siteUrl);
   let cookie = "";
-  async function go(path: string) {
-    const answer = await ask("GET", path, {
+  async function go(address: string) {
+    const answer = await send("GET", address.replace(origin, ""), {
       host,
       cookie,
       "sec-fetch-mode": "navigate",
       "sec-fetch-dest": "document",
     });
-    cookie = [answer.headers["set-cookie"] ?? []]
-      .flat()
-      .map((one) => one.split(";", 1).join(""))
-      .join("; ");
+    const { "set-cookie": set } = answer.headers;
+    if (set !== undefined) {
+      cookie = [set]
+        .flat()
+        .map((one) => one.split(";", 1).join(""))
+        .join("; ");
+    }
     return answer;
   }
-  const left = await go(pathname);
+  const left = await go(siteUrl);
   const someone = browser();
   const sent = await someone.follow(left.location);
   const back = await someone.signIn(sent.location, owner);
-  const { location } = await go(back.location.replace(`https://${host}`, ""));
-  const { status, headers, body } = await go(new URL(location).pathname);
-  return { status, type: headers["content-type"], body };
+  await go(back.location);
+  return async (path: string) => {
+    const { status, headers, body } = await go(`${origin}/${path}`);
+    return { status, type: headers["content-type"], body };
+  };
 }
 
 const recent = (id = hero.id) => store.versions.recent(id, 9);
 
 describe("an agent that the person allowed to publish, and no more", () => {
-  test("creates a prototype and publishes a site there, which its address serves", async () => {
-    const { create, publish, reported } = await publisher();
+  test("creates a prototype and publishes a site there, which its address serves, whole, until the next", async () => {
+    const application = await serverWith({ files });
+    const token = await tokenOf(owner, { scope: "publish" });
+    const { create, publish } = await agentOn(application, token);
 
     const created = await create({ space: landing.slug, name: " Pricing " });
     const [prototype] = (
@@ -152,6 +167,7 @@ describe("an agent that the person allowed to publish, and no more", () => {
     const { id, label, createdAt } = present(prototype);
     const siteUrl = `https://${id}.prototypes.example/`;
     const published = await publish(site, id);
+    const served = await visitor(application, siteUrl);
 
     expect(label).toBe("Pricing");
     expect(created).toMatchObject({
@@ -164,20 +180,27 @@ describe("an agent that the person allowed to publish, and no more", () => {
       },
     });
     expect(published.structuredContent).toEqual({ version: 1, siteUrl });
-    expect(await opened(siteUrl)).toEqual({
+    expect(await served("")).toEqual({
       status: 200,
       type: "text/html; charset=utf-8",
       body: page.text,
     });
-    expect(await opened(`${siteUrl}css/site.css`)).toEqual({
+    expect(await served(style.path)).toEqual({
       status: 200,
       type: "text/css; charset=utf-8",
       body: style.text,
     });
+
+    const next = await publish([{ ...page, text: "<h1>Next</h1>" }], id);
+
+    expect(next.structuredContent).toEqual({ version: 2, siteUrl });
+    expect(await served("")).toMatchObject({ body: "<h1>Next</h1>" });
+    expect(await served(style.path)).toMatchObject({ status: 404 });
     expect(await recent(id)).toMatchObject([
+      { number: 2, files: 1, client: CLIENT },
       { number: 1, files: 2, client: CLIENT },
     ]);
-    expect(reported).toEqual([]);
+    expect(application.reported).toEqual([]);
   });
 
   test("makes one version of the same files sent twice, at once or not", async () => {
@@ -193,21 +216,6 @@ describe("an agent that the person allowed to publish, and no more", () => {
       expect(each.structuredContent).toMatchObject({ version: 2 });
     }
     expect(await recent()).toHaveLength(2);
-  });
-
-  test("replaces the whole site with the next version", async () => {
-    const { publish } = await publisher();
-    await publish();
-
-    const next = { ...page, text: "<h1>Next</h1>" };
-    const published = await publish([next]);
-
-    const siteUrl = `https://${hero.id}.prototypes.example/`;
-    expect(published.structuredContent).toEqual({ version: 2, siteUrl });
-    expect(await opened(siteUrl)).toMatchObject({ body: next.text });
-    expect(await opened(`${siteUrl}css/site.css`)).toMatchObject({
-      status: 404,
-    });
   });
 
   test("says nothing of a site on the console, in a report or in the name of a route", async () => {
@@ -369,13 +377,20 @@ describe("what an agent is refused", () => {
   });
 
   test("is a name that a prototype cannot have, and one prototype too many", async () => {
-    const { create } = await publisher();
-    const named = await create({ space: landing.slug, name: " " });
-    for (let held = 1; held < LIMITS.prototypesPerSpace; held += 1) {
-      const id = `z${String(held).padStart(11, "0")}`;
-      await store.prototypes.insert(prototypeOf(id, landing), always);
-    }
+    // As if the space held as many as it may.
+    const { create } = await publisher({
+      store: {
+        prototypes: {
+          ...store.prototypes,
+          insert: (prototype, mayAdd) =>
+            store.prototypes.insert(prototype, () =>
+              mayAdd(LIMITS.prototypesPerSpace),
+            ),
+        },
+      },
+    });
 
+    const named = await create({ space: landing.slug, name: " " });
     const more = await create({ space: landing.slug, name: "Pricing" });
 
     expect([named.content, more.content]).toMatchInlineSnapshot(`
@@ -395,9 +410,7 @@ describe("what an agent is refused", () => {
       ]
     `);
     expect([named.isError, more.isError]).toEqual([true, true]);
-    expect(await store.prototypes.findBySpace(landing.slug)).toHaveLength(
-      LIMITS.prototypesPerSpace,
-    );
+    expect(await store.prototypes.findBySpace(landing.slug)).toHaveLength(1);
   });
 });
 

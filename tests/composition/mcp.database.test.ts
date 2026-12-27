@@ -51,6 +51,7 @@ import {
   NAMED,
   reaching,
   type Send,
+  tokenFor,
   tokenOf,
 } from "./mcp-client.ts";
 
@@ -615,7 +616,7 @@ describe("the rights of an agent", () => {
   });
 
   test("end with the grant, on a client that is connected", async () => {
-    const client = await agentOf(owner);
+    const client = await agentWith(await tokenOf(owner));
     await client.callTool({ name: "list_spaces" });
 
     await pool.query("DELETE FROM authorization_grants");
@@ -654,7 +655,7 @@ describe("how agents are answered", () => {
     ["the current version", "auto", "2026-07-28"],
     ["the version before", "legacy", "2025-11-25"],
   ] as const)("to a client of %s of the protocol", async (_, mode, version) => {
-    const client = await agentWith(await tokenOf(owner), {
+    const client = await agentWith(tokenFor(owner), {
       versionNegotiation: { mode },
     });
 
@@ -675,7 +676,7 @@ describe("how agents are answered", () => {
   test.each(["GET", "DELETE"])(
     "with no stream and no session: %s is not taken",
     async (method) => {
-      const answer = await send(method, "/mcp", bearer(await tokenOf(owner)));
+      const answer = await send(method, "/mcp", bearer(tokenFor(owner)));
 
       expect(answer.status).toBe(405);
       expect(answer.headers).toMatchObject({ allow: "POST" });
@@ -691,7 +692,7 @@ describe("how agents are answered", () => {
   });
 
   test("on no page, of the application or not, with a token or not", async () => {
-    const token = await tokenOf(owner);
+    const token = tokenFor(owner);
 
     for (const origin of [APP, "https://elsewhere.example", "null"]) {
       expect((await call({ origin })).status).toBe(403);
@@ -703,7 +704,7 @@ describe("how agents are answered", () => {
   });
 
   test("with what is read on this call alone, kept by nobody", async () => {
-    const answer = await call(bearer(await tokenOf(owner)));
+    const answer = await call(bearer(tokenFor(owner)));
 
     expect(answer.status).toBe(200);
     expect(answer.headers).toMatchObject({
@@ -715,7 +716,7 @@ describe("how agents are answered", () => {
 
   test("with a refusal of what is too long to be a call", async () => {
     const headers = {
-      ...bearer(await tokenOf(owner)),
+      ...bearer(tokenFor(owner)),
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
     };
@@ -759,7 +760,7 @@ describe("what goes wrong while an agent is answered", () => {
     const broken = await serverWith({
       store: { spaces: { ...store.spaces, findBySlugs: failing } },
     });
-    const client = await agentWith(await tokenOf(owner), {
+    const client = await agentWith(tokenFor(owner), {
       to: () => broken.send,
     });
 
@@ -787,7 +788,7 @@ describe("what goes wrong while an agent is answered", () => {
   test.each(["auto", "legacy"] as const)(
     "in the library is reported, and told to the client with no detail (%s)",
     async (mode) => {
-      const client = await agentWith(await tokenOf(owner), {
+      const client = await agentWith(tokenFor(owner), {
         versionNegotiation: { mode },
       });
       const connect = vi
@@ -805,7 +806,7 @@ describe("what goes wrong while an agent is answered", () => {
 
   test("in what a client sends is its own fault, and is not reported", async () => {
     const headers = {
-      ...bearer(await tokenOf(owner)),
+      ...bearer(tokenFor(owner)),
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
     };

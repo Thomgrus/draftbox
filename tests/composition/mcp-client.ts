@@ -4,7 +4,16 @@ import {
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import { expect } from "vitest";
-import { APP, browser, connected, MCP, send } from "./agent-authorization.ts";
+import type { AgentScope } from "../../src/domain/agent.ts";
+import {
+  APP,
+  browser,
+  CLIENT,
+  connected,
+  MCP,
+  send,
+  standing,
+} from "./agent-authorization.ts";
 
 // The client of the library that the server of /mcp is made with, as an
 // agent runs it, and what the tests of /mcp send without it.
@@ -58,7 +67,23 @@ export const tokenOf = async (
 ): Promise<string> =>
   (await connected(email, browser(), overrides)).access_token;
 
-export const agentOf = async (email: string) => agentWith(await tokenOf(email));
+// A token that stands for someone, with nobody having asked for it.
+export function tokenFor(
+  person: string,
+  scopes: readonly AgentScope[] = ["read", "publish"],
+): string {
+  const token = `standing-${standing.size}`;
+  standing.set(token, {
+    person,
+    client: CLIENT,
+    scopes,
+    audience: MCP,
+    expiresAt: Date.now() / 1000 + 60,
+  });
+  return token;
+}
+
+export const agentOf = (email: string) => agentWith(tokenFor(email));
 
 // A call of a tool with nothing of a client but what the protocol asks for.
 export const call = (
