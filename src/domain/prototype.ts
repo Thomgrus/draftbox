@@ -2,7 +2,7 @@ import type { Brand } from "./brand.ts";
 import { LIMITS } from "./limits.ts";
 import type { Result } from "./result.ts";
 import type { SpaceSlug } from "./space.ts";
-import { isSeenText } from "./text.ts";
+import { isPlainText } from "./text.ts";
 
 export type PrototypeId = Brand<string, "PrototypeId">;
 
@@ -47,8 +47,14 @@ export function parsePrototypeId(
     : { ok: false, error: "invalid-prototype-id" };
 }
 
+// Each stored prototype is read through this: a label that was taken once
+// has to be taken for good.
 function isPrototypeLabel(input: string): input is PrototypeLabel {
-  return input.length <= LIMITS.prototypeLabelLength && isSeenText(input);
+  return (
+    input.length > 0 &&
+    input.length <= LIMITS.prototypeLabelLength &&
+    isPlainText(input)
+  );
 }
 
 export function parsePrototypeLabel(

@@ -27,6 +27,13 @@ describe("parsePrototypeId", () => {
 });
 
 describe("parsePrototypeLabel", () => {
+  test("accepts a label that shows nothing, as stored prototypes may have one", () => {
+    expect(parsePrototypeLabel("\u3164")).toEqual({
+      ok: true,
+      value: "\u3164",
+    });
+  });
+
   test.each([
     ["a control character", "Hero\u0000v2"],
     ["ill-formed Unicode", "Hero\uD800v2"],
@@ -46,7 +53,6 @@ describe("parsePrototypeLabel", () => {
 
   test.each([
     ["a whitespace-only label", "   "],
-    ["a label that shows nothing", "\u3164"],
     ["more than 100 characters", "a".repeat(101)],
   ])("rejects %s", (_, input) => {
     expect(parsePrototypeLabel(input)).toEqual({

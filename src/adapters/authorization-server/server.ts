@@ -204,8 +204,10 @@ export class AuthorizationServerFailure extends Error {
     super(thrown.name);
     // The lines of the calls come after its message, which may have some
     // that look like theirs. One that was changed since they were written
-    // is not found there: nothing tells where they begin, and none is kept.
-    // An empty message is found anywhere, and may be one that was changed.
+    // is not found there, as a rule: nothing tells where they begin, and
+    // none is kept. One that was cut short still is, and the lines that were
+    // cut are kept with the calls. An empty message is found anywhere, and
+    // may be one that was changed.
     const { message } = thrown;
     const [, ...after] = `${thrown.stack}`.split(message);
     const calls = after

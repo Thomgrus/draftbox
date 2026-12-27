@@ -32,6 +32,10 @@ describe("parseSpaceName", () => {
     });
   });
 
+  test("accepts a name that shows nothing, as stored spaces may have one", () => {
+    expect(parseSpaceName("\u3164")).toEqual({ ok: true, value: "\u3164" });
+  });
+
   test("trims and accepts up to 100 characters", () => {
     expect(parseSpaceName(` ${"a".repeat(100)} `)).toEqual({
       ok: true,
@@ -41,7 +45,6 @@ describe("parseSpaceName", () => {
 
   test.each([
     ["a whitespace-only name", "   "],
-    ["a name that shows nothing", "\u3164"],
     ["more than 100 characters", "a".repeat(101)],
   ])("rejects %s", (_, input) => {
     expect(parseSpaceName(input)).toEqual({

@@ -11,6 +11,8 @@ describe("asSeen", () => {
     ["letters that show nothing", "a\u3164\u115fb", "ab"],
     ["marks of an annotation", "a\ufff9b\ufffac\ufffbd", "abcd"],
     ["the blank of braille", "a\u2800b", "ab"],
+    ["ends of lines and of paragraphs", "a\u2028b\u2029c", "abc"],
+    ["controls of the format of hieroglyphs", "𓀀\u{13430}𓀁\u{1343f}", "𓀀𓀁"],
     [
       "joiners between letters that do not join",
       "a\u200cb\u200d夏\u200c",
@@ -36,6 +38,11 @@ describe("asSeen", () => {
   test.each([
     ["what any language writes", "Été 夏 صيف <b>&amp;</b>\u00a0!"],
     ["the joiner of Persian", "می\u200cخواهم کتاب\u200cها"],
+    ["the joiner of the letters added to Arabic", "\u08a0\u200cم"],
+    [
+      "the signs of numbers of Arabic, Syriac and Kaithi",
+      "\u0600۱ \u06dd۲ \u070fܐ \u08e2۳ \u{110bd}१",
+    ],
     ["the joiners of Devanagari", "क्\u200dष क्\u200cष"],
     ["the joiner of Bengali before its virama", "র\u200d্যাব"],
     ["the joiners of Malayalam and Sinhala", "ന്\u200d ශ්\u200dරී"],
@@ -57,8 +64,8 @@ describe("asSeen", () => {
 
   const SHOWN = ["a", "1", "夏", "ی", "خ", "क", "्", "👩", "💻", "❤", "🏴"];
   const HIDDEN = [
-    ..."\u200c\u200d\ufe0e\ufe0f\ufe00\u200b\u202e\u061c\u3164\u2800\ufff9",
-    ..."\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e007f}\u{e0100}",
+    ..."\u200c\u200d\ufe0e\ufe0f\ufe00\u200b\u202e\u061c\u3164\u2800\ufff9\u2028",
+    ..."\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e007f}\u{e0100}\u{13430}",
   ];
   const shown = fc.constantFrom(...SHOWN);
   const hidden = fc.array(fc.constantFrom(...HIDDEN), { maxLength: 12 });

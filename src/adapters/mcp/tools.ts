@@ -28,7 +28,7 @@ import {
   type Space,
   type SpaceSlug,
 } from "../../domain/space.ts";
-import { asSeen } from "../../domain/text.ts";
+import { asSeen, isSeenText } from "../../domain/text.ts";
 
 // What the tools ask, and the addresses that they give a person to open.
 export type ToolDeps = {
@@ -103,16 +103,21 @@ const PrototypeOutput = z.object({
   createdAt: When,
 });
 
+// A name as the person sees it or, when they see nothing of it, what else
+// they can tell what has it by.
+const named = (name: string, otherwise: string) =>
+  isSeenText(name) ? asSeen(name) : otherwise;
+
 const spaceOutput = ({ addresses }: ToolDeps, space: Space) => ({
   slug: space.slug,
-  name: asSeen(space.name),
+  name: named(space.name, space.slug),
   url: addresses.space(space.slug),
   createdAt: space.createdAt.toISOString(),
 });
 
 const prototypeOutput = ({ addresses }: ToolDeps, prototype: Prototype) => ({
   id: prototype.id,
-  name: asSeen(prototype.label),
+  name: named(prototype.label, prototype.id),
   siteUrl: addresses.site(prototype.id),
   createdAt: prototype.createdAt.toISOString(),
 });

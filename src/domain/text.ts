@@ -10,16 +10,20 @@ const ACTING = [
   String.raw`(?<=\p{ExtPict})\ufe0e`,
   // Between two emoji, one joiner (UAX 29, GB11).
   String.raw`(?<=\p{ExtPict}[\p{EMod}\ufe0f]?)\u200d(?=\p{ExtPict})`,
-  // After a letter or a mark of Arabic and its neighbours, or of a script of
-  // India, from Devanagari to Sinhala, one joiner.
-  String.raw`(?<=[[\u0620-\u07ff\u0900-\u0dff]&&[\p{L}\p{M}]])[\u200c\u200d]`,
+  // After a letter or a mark, from Arabic to the scripts of India and
+  // Sinhala, one joiner.
+  String.raw`(?<=[[\u0620-\u0dff]&&[\p{L}\p{M}]])[\u200c\u200d]`,
 ].join("|");
 
+// Of the characters that Unicode has format others, those that show: the
+// signs that Arabic, Syriac and Kaithi write numbers and the like under.
+const SIGNS = String.raw`[\u0600-\u08ff\u{110bd}\u{110cd}]`;
+
 // Those characters: what Unicode has a program ignore when it cannot show
-// it, the marks of an annotation and the blank of braille. In $1, where one
-// acts.
+// it, what formats others, what ends a line, and the blank of braille. In
+// $1, where one acts.
 const UNSEEN = new RegExp(
-  String.raw`(${ACTING})|[\p{DI}\ufff9-\ufffb\u2800]`,
+  String.raw`(${ACTING})|[\p{DI}[\p{Cf}--${SIGNS}]\p{Zl}\p{Zp}\u2800]`,
   "gv",
 );
 
@@ -39,7 +43,7 @@ export function isPlainText(input: string): boolean {
 // nothing.
 const SEEN = /[[\p{L}\p{N}\p{P}\p{S}]--[\p{DI}\u2800]]/v;
 
-// Such text that someone can also see something of: a name is one.
+// Such text that someone can also see something of.
 export function isSeenText(input: string): boolean {
   return isPlainText(input) && SEEN.test(input);
 }

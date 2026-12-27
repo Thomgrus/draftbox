@@ -503,6 +503,33 @@ describe("the tools", () => {
     expect(JSON.stringify(viewed)).not.toMatch(/[\u202e\u{e0000}-\u{e007f}]/u);
   });
 
+  // Such names were taken before anything looked at what they show.
+  test("give the slug or the id of what has a name that shows nothing", async () => {
+    const blank = space("b1a2b1a2b1a2", "\u3164");
+    const accent = prototypeOf("p6aaaaaaaaaa", blank, "\u0301");
+    await store.spaces.insert(blank, stranger, always);
+    await store.prototypes.insert(accent, always);
+    await share(blank, stranger, person);
+    const [client, its] = [await agentOf(owner), await agentOf(stranger)];
+
+    const listed = await client.callTool({ name: "list_spaces" });
+    const viewed = await its.callTool({
+      name: "view_prototype",
+      arguments: { prototype: accent.id },
+    });
+
+    expect(listed.structuredContent).toMatchObject({
+      spaces: [
+        { slug: landing.slug, name: landing.name },
+        { slug: blank.slug, name: blank.slug },
+      ],
+    });
+    expect(viewed.structuredContent).toMatchObject({
+      space: { name: blank.slug },
+      prototype: { name: accent.id },
+    });
+  });
+
   test("list the spaces a page at a time, those of the person first", async () => {
     const others = Array.from({ length: LIMITS.spacesPerAgentAnswer }, (_, i) =>
       space(`z${String(i).padStart(11, "0")}`, `Space ${i}`),

@@ -124,7 +124,8 @@ export function agentServer(
         });
         const answer = await handler.fetch(request, { authInfo: auth });
         // The library tells of each request it refuses too, which is the
-        // fault of the client: it answers its own with this status alone.
+        // fault of the client. It tells nothing of an answer of a tool that
+        // is not what the tool says it gives, which only the client learns.
         if (answer.status === 500) {
           for (const error of caught) deps.report(error);
         }

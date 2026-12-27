@@ -1,7 +1,7 @@
 import type { Brand } from "./brand.ts";
 import { LIMITS } from "./limits.ts";
 import type { Result } from "./result.ts";
-import { isSeenText } from "./text.ts";
+import { isPlainText } from "./text.ts";
 
 export type SpaceSlug = Brand<string, "SpaceSlug">;
 
@@ -27,8 +27,14 @@ export function parseSpaceSlug(
     : { ok: false, error: "invalid-space-slug" };
 }
 
+// Each stored space is read through this: a name that was taken once has to
+// be taken for good.
 function isSpaceName(input: string): input is SpaceName {
-  return input.length <= LIMITS.spaceNameLength && isSeenText(input);
+  return (
+    input.length > 0 &&
+    input.length <= LIMITS.spaceNameLength &&
+    isPlainText(input)
+  );
 }
 
 export function parseSpaceName(
