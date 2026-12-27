@@ -5,6 +5,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -235,5 +236,125 @@ export const passes = pgTable(
       sql`${table.challenge} ~ '^[0-9a-f]{64}$'`,
     ),
     index("passes_session_id").on(table.sessionId),
+  ],
+);
+
+// What the authorization server stores, for the agents that call for
+// someone. The payload of a row is whatever the server hands over, which it
+// reads back and checks itself, and each row goes once its time is over.
+
+// An object, as the check of each table has it.
+const payload = () =>
+  jsonb().$type<{ readonly [key: string]: unknown }>().notNull();
+const expiresAt = () =>
+  timestamp("expires_at", { withTimezone: true }).notNull();
+
+// What one approval gives one client. Its id is no secret: nothing is
+// answered to whoever sends it, and the codes and tokens made from it name
+// it.
+export const authorizationGrants = pgTable(
+  "authorization_grants",
+  {
+    id: text().primaryKey(),
+    payload: payload(),
+    expiresAt: expiresAt(),
+  },
+  (table) => [
+    check("authorization_grants_id_present", sql`${table.id} <> ''`),
+    check(
+      "authorization_grants_payload_object",
+      sql`jsonb_typeof(${table.payload}) = 'object'`,
+    ),
+    index("authorization_grants_expires_at").on(table.expiresAt),
+  ],
+);
+
+// A code or a token made from a grant. Whoever sends its id is answered, so
+// the row has the SHA-256 of the id and never the id: what leaks from the
+// database opens nothing. It cannot be stored without its grant, and goes
+// with it.
+export const authorizationTokens = pgTable(
+  "authorization_tokens",
+  {
+    kind: text({
+      enum: ["AuthorizationCode", "AccessToken", "RefreshToken"],
+    }).notNull(),
+    id: text().notNull(),
+    payload: payload(),
+    // Read from the payload, so that the two cannot differ.
+    grantId: text("grant_id")
+      .notNull()
+      .generatedAlwaysAs(sql`(payload ->> 'grantId')`)
+      .references(() => authorizationGrants.id, { onDelete: "cascade" }),
+    expiresAt: expiresAt(),
+    // When it was exchanged for tokens, which it is once. A refresh token
+    // stays until its time is over, so that it is known when it comes back.
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.kind, table.id] }),
+    check(
+      "authorization_tokens_kind_known",
+      sql`${table.kind} IN ('AuthorizationCode', 'AccessToken', 'RefreshToken')`,
+    ),
+    check(
+      "authorization_tokens_id_format",
+      sql`${table.id} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "authorization_tokens_payload_object",
+      sql`jsonb_typeof(${table.payload}) = 'object'`,
+    ),
+    // The server writes the id in what it hands over.
+    check(
+      "authorization_tokens_payload_without_id",
+      sql`NOT ${table.payload} ? 'jti'`,
+    ),
+    index("authorization_tokens_grant_id").on(table.grantId),
+    index("authorization_tokens_expires_at").on(table.expiresAt),
+  ],
+);
+
+// What the authorization server keeps of a browser: its session there,
+// which is not the one of the application, and each request it is asking
+// the person about. The browser sends the id in a cookie, so the row has
+// the SHA-256 of it.
+export const authorizationSessions = pgTable(
+  "authorization_sessions",
+  {
+    kind: text({ enum: ["Session", "Interaction"] }).notNull(),
+    id: text().notNull(),
+    payload: payload(),
+    // What the tokens of a session name it by. A request has none. Read
+    // from the payload, so that the two cannot differ.
+    uid: text().generatedAlwaysAs(sql`(payload ->> 'uid')`),
+    expiresAt: expiresAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.kind, table.id] }),
+    check(
+      "authorization_sessions_kind_known",
+      sql`${table.kind} IN ('Session', 'Interaction')`,
+    ),
+    check(
+      "authorization_sessions_id_format",
+      sql`${table.id} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "authorization_sessions_payload_object",
+      sql`jsonb_typeof(${table.payload}) = 'object'`,
+    ),
+    check(
+      "authorization_sessions_payload_without_id",
+      sql`NOT ${table.payload} ? 'jti'`,
+    ),
+    // A request names the session of its browser, and the server writes
+    // the cookie of that session along.
+    check(
+      "authorization_sessions_payload_without_cookie",
+      sql`NOT coalesce(${table.payload} -> 'session' ? 'cookie', false)`,
+    ),
+    index("authorization_sessions_uid").on(table.uid),
+    index("authorization_sessions_expires_at").on(table.expiresAt),
   ],
 );

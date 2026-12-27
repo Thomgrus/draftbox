@@ -319,6 +319,14 @@ export interface PassRepository {
   deleteIssuedBy(at: Date): Promise<void>;
 }
 
+// What the authorization server stores for the agents that call for
+// someone: grants, their codes and tokens, and what it keeps of a browser.
+// The server reads and writes it by itself.
+export interface AuthorizationRecords {
+  // Deletes each of them whose time is over, on the clock of the storage.
+  deleteExpired(): Promise<void>;
+}
+
 export interface SessionTokens {
   // A token that nobody can guess.
   draw(): SessionToken;

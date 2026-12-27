@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type {
+  AuthorizationRecords,
   PassRepository,
   PrototypeFileStore,
   PrototypeRepository,
@@ -62,6 +63,7 @@ export function inMemoryStore(
   readonly sessions: SessionRepository;
   readonly prototypeSessions: PrototypeSessionRepository;
   readonly passes: PassRepository;
+  readonly authorization: AuthorizationRecords;
   // Stands for the browser sending one content to storage, which works out
   // the hash and the size itself.
   readonly upload: (
@@ -471,6 +473,8 @@ export function inMemoryStore(
         }
       },
     },
+    // The authorization server stores nothing here.
+    authorization: { async deleteExpired() {} },
     age(milliseconds) {
       clock += milliseconds;
     },

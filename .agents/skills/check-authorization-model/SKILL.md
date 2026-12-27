@@ -16,9 +16,10 @@ approval gives one client. A call to `/mcp` is no step, since it changes
 nothing: the model says in which states one would be answered. TLC checks
 it with `mise run model`, which is part of `mise run check`.
 
-Nothing of this is built yet. The model is the design the code is to
-follow, and four of its rules are proposals that nobody has decided on:
-they are marked below.
+Of this, only the storage of the authorization server is built, and nothing
+uses it yet. For the rest, the model is the design the code is to follow,
+and two of its rules are proposals that nobody has decided on: they are
+marked below.
 
 ## What is checked
 
@@ -61,13 +62,13 @@ the model breaks without each.
   rogue takes it and both go on. Replaced with the old one only refused
   (`ReuseUndetected.cfg`), the rogue uses it first, the agent is refused,
   and the rogue goes on.
-- `ConsumeOnce`, a proposal: using a code or a refresh token up is one
+- `ConsumeOnce`: using a code or a refresh token up is one
   write that fails when another request used it first, and that failure
   ends the grant. Without it, the agent sends its code twice at once, both
   are found good before either is used up, and both get tokens
   (`CodeRaced.cfg`). The same goes for the agent and the rogue sending one
   refresh token at once (`ConsumeRaced.cfg`).
-- `KeepUsed`, a proposal: a refresh token that was used stays known for as
+- `KeepUsed`: a refresh token that was used stays known for as
   long as its grant lives. Without it (`UsedForgotten.cfg`), the rogue uses
   a refresh token, the database forgets it, and the agent sending it is
   told it does not exist: nothing ends the grant.
@@ -108,10 +109,10 @@ person coming back.
 
 ## Does a change touch it
 
-It does when it changes what a step of the model stands for. No step is
-built: each line says where it is to live, what of `oidc-provider` carries
-it, and the constants of the model that say how it behaves. Whoever builds
-one puts its files in the place of "not built yet". Whoever makes another
+It does when it changes what a step of the model stands for. Each line
+says where a step lives or is to live, what of `oidc-provider` carries it,
+and the constants of the model that say how it behaves. Whoever builds one
+puts its files in the place of "not built yet". Whoever makes another
 choice than a constant says changes the constant first, in
 `model/Authorization.cfg` and `model/TwoGrants.cfg`, and runs the check.
 
@@ -122,12 +123,12 @@ choice than a constant says changes the constant first, in
 | Request | none | not built yet: the configuration of the provider, in an adapter of its own | `features.clientIdMetadataDocument` (`ack: "draft-03"`, `allowFetch`, `allowClient`), `features.resourceIndicators.getResourceServerInfo` with `/mcp` as the one resource |
 | Approve | `CheckSession`, `AskEachTime` | not built yet: the consent page and the check before it | `interactions.policy`: a `Check` added to the `login` prompt that reads the session of the application, and the `consent` prompt. `loadExistingGrant` returning the grant of `ctx.oidc.result.consent` and no other. The page saves the `Grant` and shows the host of the client and the host the answer goes to |
 | Approve with the gesture for deleting | `StepUp` | not built yet: the step-up consent | a scope of its own in `getResourceServerInfo`, left out of the grant unless that consent gave it |
-| PresentCode | `Pkce`, `CodeOnce` | not built yet: the storage of the provider in `src/adapters/postgres` | the `authorization_code` grant with `pkce`: it checks the verifier, then reads `consumed`, and revokes on a second use. Adapter `find` |
-| FinishCode | `ConsumeOnce`, `CodeOnce`, `Revokes` | the same storage, not built yet | Adapter `consume`, written here so that it fails when the row is already consumed, and `upsert` |
-| PresentRefresh | `Refresh` | the same storage, not built yet | the `refresh_token` grant with `rotateRefreshToken: true` and `issueRefreshToken`: a consumed token revokes the grant |
-| FinishRefresh | `Refresh`, `ConsumeOnce` | the same storage, not built yet | Adapter `consume`, as for a code, and `upsert` |
-| Forget | `KeepUsed` | not built yet: what removes rows past their time | `ttl.RefreshToken` no shorter than what is left of `ttl.Grant`, and nothing removed before its time |
-| Revoke | `Revokes` | not built yet: the page of connected agents and its use case | Adapter `destroy` of the grant, with every row of a code or a token tied to the row of its grant in the database. `revokeGrantPolicy` |
+| PresentCode | `Pkce`, `CodeOnce` | `src/adapters/postgres/authorization-adapter.ts`: `find`, and `revokeByGrantId`, which removes the grant and, with it, its rows. The configuration that has the provider ask for it is not built yet | the `authorization_code` grant with `pkce`: it checks the verifier, then reads `consumed`, and revokes on a second use |
+| FinishCode | `ConsumeOnce`, `CodeOnce`, `Revokes` | the same file: `consume` is one statement that uses the row up or, when it is used or gone, removes the grant and fails with `InvalidGrant`, which the provider answers the request with. `upsert` of a token fails the same way once its grant is gone: `authorization_tokens` in `schema.ts` ties each row to its grant | Adapter `consume`, then `upsert` of each token |
+| PresentRefresh | `Refresh` | the same file, as for a code. The configuration is not built yet | the `refresh_token` grant with `rotateRefreshToken: true` and `issueRefreshToken`: a consumed token revokes the grant |
+| FinishRefresh | `Refresh`, `ConsumeOnce` | the same file, as for a code | Adapter `consume`, then `upsert` of each token |
+| Forget | `KeepUsed` | `src/adapters/postgres/authorization-records.ts`, which `src/application/sweep.ts` runs: it removes a row past its time and no other. The lifetimes are not built yet | `ttl.RefreshToken` no shorter than what is left of `ttl.Grant` |
+| Revoke | `Revokes` | the same adapter: `destroy` of a grant removes it and, with it, its rows. The page of connected agents and its use case are not built yet | Adapter `destroy` of the grant. `revokeGrantPolicy` changes nothing here: the adapter removes the grant whenever the provider revokes its tokens |
 | Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | not built yet: the check of the token on `/mcp`. `src/domain/agent.ts`, which exists: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing and for a space take a person alone | the row of the access token: its audience, its scope |
 | A browser route answering a token | `ApiCookieOnly` | `src/adapters/http/api.ts` and the pages, which exist and read the cookie only | none |
 | Leak, Plant | `Theft` | none: what the rogue does | none |
@@ -137,9 +138,17 @@ for instance a revocation that removes the tokens and the grant in two
 transactions, or that joins two, for instance a refresh token read and used
 up in one statement, is a change to the model first.
 
-Last confirmed against the design alone, with no code to read, on top of
-commit `f427a7d`. Move this forward only after reading the steps above
-against the code at the new commit.
+FinishCode and FinishRefresh are the one step the code does in several
+writes: the provider uses the row up, then stores each token. Whatever
+comes between them, a revocation or a request that ends the grant, leaves
+what the model has when it comes after: the grant is gone, and the tokens
+are refused for want of it, or stored and removed with it.
+
+The steps of the storage, PresentCode to Revoke, were last read against
+the code on top of commit `9149ccc`. The others were last confirmed
+against the design alone, with no code to read, on top of commit
+`f427a7d`. Move these forward only after reading the steps against the
+code at the new commit.
 
 ## Run it
 

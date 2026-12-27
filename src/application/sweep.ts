@@ -3,6 +3,7 @@ import { expiredSince } from "../domain/pass.ts";
 import { sweptSince } from "../domain/prototype.ts";
 import { deadSince } from "../domain/session.ts";
 import type {
+  AuthorizationRecords,
   Clock,
   PassRepository,
   PrototypeFileStore,
@@ -42,16 +43,19 @@ export function sweep(deps: {
   readonly versions: Pick<PrototypeVersionRepository, "sweep">;
   readonly sessions: Pick<SessionRepository, "deleteDead">;
   readonly passes: Pick<PassRepository, "deleteIssuedBy">;
+  readonly authorization: AuthorizationRecords;
   readonly clock: Clock;
   readonly stopwatch: Stopwatch;
 }): Sweep {
   return {
     async execute() {
       const now = deps.clock.now();
-      // A session that is over and a pass that expired are refused when
-      // they come back, and most never do: only this removes them.
+      // A session that is over, a pass that expired and what the
+      // authorization server stored for a time that is over are refused
+      // when they come back, and most never do: only this removes them.
       await deps.sessions.deleteDead(deadSince(now));
       await deps.passes.deleteIssuedBy(expiredSince(now));
+      await deps.authorization.deleteExpired();
       const since = sweptSince(now);
       const deleted = await deps.prototypes.sweep(since, (id) =>
         deps.files.removeAll(id),
