@@ -16,7 +16,7 @@
 ## Skip
 
 - Formatting, import order and unused code: Biome and knip fail the checks on them.
-- `pnpm-lock.yaml`, `mise.lock` and `db/drizzle`: they are generated.
+- `pnpm-lock.yaml`, `mise.lock`, `db/drizzle`, `CHANGELOG.md` and `.release-please-manifest.json`: they are generated.
 
 ## Evidence
 
