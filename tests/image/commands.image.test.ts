@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -20,6 +21,12 @@ import { freshDatabase, schemaTables } from "../adapters/postgres/fresh.ts";
 import { APP, environment, recordsOf } from "../composition/installation.ts";
 import { otlpReceiver, sendingTo } from "../composition/otlp-receiver.ts";
 import { freePort, temporaryDirectory } from "../run-resources.ts";
+
+// What the image tells of how it runs.
+const ImageConfig = z.object({
+  Env: z.array(z.string()),
+  ExposedPorts: z.record(z.string(), z.object({})),
+});
 
 // What mise run image builds.
 const IMAGE = "draftbox:local";
@@ -168,15 +175,25 @@ describe("the image", () => {
     ]);
   });
 
-  test("answers by default, says that it can serve, shows a page, and stops when told", async () => {
+  test("answers by default from outside the container at the port it exposes, says that it can serve, shows a page, and stops when told", async () => {
     const database = await migrated();
-    const port = await freePort();
     const env = {
       ...(await environment(world.issuer)),
       DATABASE_URL: database.url,
-      PORT: String(port),
       NODE_EXTRA_CA_CERTS: TRUSTED,
     };
+    const config = ImageConfig.parse(
+      JSON.parse(
+        (await docker(["image", "inspect", "--format={{json .Config}}", IMAGE]))
+          .said.out,
+      ),
+    );
+    // Where the image says that it listens, and an address of this machine
+    // that is not its loopback: one that only it reached would not do.
+    const port = config.Env.find((each) => each.startsWith("PORT="))?.slice(5);
+    const outside = Object.values(networkInterfaces())
+      .flat()
+      .find((each) => each?.family === "IPv4" && !each.internal)?.address;
     const name = `draftbox-${randomUUID()}`;
     onTestFinished(async () => {
       await docker(["rm", "--force", name]);
@@ -203,7 +220,12 @@ describe("the image", () => {
         body: string;
       }>((resolve, reject) => {
         request(
-          { port, path, headers: { host: new URL(APP).host } },
+          {
+            host: outside,
+            port,
+            path,
+            headers: { host: new URL(APP).host },
+          },
           (response) => {
             let body = "";
             response.setEncoding("utf8");
@@ -235,6 +257,7 @@ describe("the image", () => {
     const status = await docker(["wait", name]);
     const logs = await docker(["logs", name]);
 
+    expect(config.ExposedPorts).toEqual({ [`${port}/tcp`]: {} });
     expect(live?.status).toBe(200);
     expect(ready.status).toBe(200);
     expect(page).toMatchObject({ status: 200, type: /^text\/html/u });

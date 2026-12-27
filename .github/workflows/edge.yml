@@ -1,6 +1,8 @@
 name: edge
 
-# The image of each commit on main, tagged edge and with the commit.
+# The image of the last commit on main, tagged edge and with the commit.
+# A commit pushed while another is published waits; one pushed after it
+# takes its place, and the one it replaces gets no image of its own.
 on:
   push:
     branches: [main]

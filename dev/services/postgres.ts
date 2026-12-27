@@ -3,10 +3,15 @@ import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import { migrate } from "../../src/adapters/postgres/migrations.ts";
 import { parseDatabaseUrl } from "../../src/adapters/postgres/settings.ts";
+import { LIMITS } from "../../src/domain/limits.ts";
 
-// How long the Postgres just started has to take a connection, in
-// milliseconds.
-const PATIENCE = 10_000;
+// How long the Postgres just started has to take a connection, and for the
+// rest as an installation migrates, in milliseconds.
+const TIMES = {
+  patience: 10_000,
+  wait: LIMITS.migrationWaitTime,
+  lock: LIMITS.migrationLockTime,
+};
 
 // Starts a Postgres on this machine, with the migrations applied, that
 // keeps its data in directory. Unless the data is lasting, stopping it
@@ -52,7 +57,7 @@ export async function startPostgres(at: {
   }
   starting = false;
   try {
-    await migrate(parsed.value, PATIENCE);
+    await migrate(parsed.value, TIMES, (error) => console.error(error));
   } catch (error) {
     await stop();
     throw error;

@@ -23,7 +23,7 @@ description = "Install the locked package dependencies."
 run = "pnpm install --frozen-lockfile"
 
 [tasks.lint]
-description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, check comment width, check that every page is in the feature map of verify-draftbox, check that the schema has its migrations, lint the Dockerfile with hadolint and check that the image builds with the Node and pnpm of mise.toml."
+description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, check comment width, check that every page is in the feature map of verify-draftbox, check that the schema has its migrations, lint the Dockerfile with hadolint, check that the image builds with the Node and pnpm of mise.toml, and that no production dependency is made for one platform or builds itself on install."
 depends = ["install"]
 run = [
   "pnpm exec biome check",
@@ -37,6 +37,7 @@ run = [
   'test -z "$(git ls-files --others --exclude-standard db/drizzle)"',
   "hadolint Dockerfile",
   "node lint/image-toolchain.ts",
+  "node lint/image-dependencies.ts",
 ]
 
 [tasks."lint:commit"]
@@ -99,8 +100,11 @@ depends = ["install"]
 run = "pnpm exec vitest run --config vitest.image.config.ts"
 
 [tasks."image:scan"]
-description = "Look for known vulnerabilities in what the image that mise run image built holds, with Grype. Fails on one of high or critical severity that a newer version fixes: the others are listed."
-run = "grype docker:draftbox:local --fail-on high --only-fixed"
+description = "Look for known vulnerabilities in what the image that mise run image built holds, with Grype: lists every one, then fails on one of high or critical severity that a newer version fixes. One that nothing fixes yet cannot be acted on in a pull request, and would hold every one up."
+run = [
+  "grype docker:draftbox:local",
+  "grype docker:draftbox:local --only-fixed --fail-on high --quiet",
+]
 
 [tasks.dev]
 description = "Run the whole application on this machine at https://draftbox.localhost:8443, with a Postgres, a storage and an identity provider of its own, where anyone signs in as the address they type and owner@example.com may create spaces. Data is kept in .dev between runs. First has mkcert add an authority of its own to what this machine and its browsers trust, so that they take its certificate: it asks for the rights it needs, and does nothing when the authority is there already."

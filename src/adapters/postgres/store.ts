@@ -49,7 +49,7 @@ export function postgresStore(database: Database, now?: () => SQL) {
 
 // A pool whose connections, asked for by a transaction of Drizzle, fail as
 // pgFailure tells: Drizzle lets that failure through as pg threw it.
-class Connections extends Pool {
+export class Connections extends Pool {
   override connect(): Promise<PoolClient>;
   override connect(callback: Parameters<Pool["connect"]>[0]): void;
   override connect(callback?: Parameters<Pool["connect"]>[0]) {

@@ -2,28 +2,41 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
-import { Pool } from "pg";
+import { DatabaseError, Pool } from "pg";
 import { z } from "zod";
 import * as schema from "../../../src/adapters/postgres/schema.ts";
+
+const NONE = new Set(["42P01", "3F000"]);
 
 // A database of its own, with nothing in it, on the Postgres at url, under
 // a name that nothing else uses. Resolves to its address, at which each
 // connection goes by the name it gives, and to how many are open there,
-// what it holds and how to let go of it.
+// what they wait for, what it holds and how to let go of it.
 export async function freshDatabase(url: string) {
   const name = `draftbox_${randomUUID().replaceAll("-", "_")}`;
   const server = new Pool({ connectionString: url });
   await server.query(`CREATE DATABASE ${name}`);
   const address = new URL(url);
   address.pathname = `/${name}`;
-  const pool = new Pool({ connectionString: address.href });
+  const unnamed = address.href;
+  const pool = new Pool({ connectionString: unnamed });
   address.searchParams.set("application_name", name);
   return {
     url: address.href,
+    // Its address, for connections that go by no name.
+    unnamed,
     // The connections to it of whoever goes by its name.
     async connections() {
       const { rows } = await server.query(
         "SELECT pid FROM pg_stat_activity WHERE application_name = $1",
+        [name],
+      );
+      return rows.length;
+    },
+    // How many of those connections wait for a lock.
+    async waiting() {
+      const { rows } = await server.query(
+        "SELECT pid FROM pg_stat_activity WHERE application_name = $1 AND wait_event_type = 'Lock'",
         [name],
       );
       return rows.length;
@@ -43,7 +56,13 @@ export async function freshDatabase(url: string) {
     async migrations() {
       const { rows } = await pool
         .query("SELECT hash FROM drizzle.__drizzle_migrations")
-        .catch(() => ({ rows: [] }));
+        .catch((error: unknown) => {
+          // No schema or no table of migrations: none was applied.
+          if (error instanceof DatabaseError && NONE.has(error.code ?? "")) {
+            return { rows: [] };
+          }
+          throw error;
+        });
       return rows.length;
     },
     async close() {

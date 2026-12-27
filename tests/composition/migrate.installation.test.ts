@@ -10,8 +10,11 @@ import {
 } from "../adapters/postgres/fresh.ts";
 import { freePort, temporaryDirectory } from "../run-resources.ts";
 import { recordsOf, UNHANDLED } from "./installation.ts";
+import { otlpReceiver, sendingTo } from "./otlp-receiver.ts";
 
 const ENTRY = resolve("dist/composition/migrate.js");
+// Found from anywhere, as the entry is.
+const PRELOAD = resolve("dist/composition/telemetry.js");
 const PASSWORD = "secret-of-the-test";
 
 async function fresh() {
@@ -23,10 +26,13 @@ async function fresh() {
 // Runs the command as an installation does, with nothing in its
 // environment but what is given, to its end, from a directory of its own:
 // it finds the migrations wherever it is run from.
-async function run(env: Record<string, string | undefined>) {
+async function run(
+  env: Record<string, string | undefined>,
+  preload: readonly string[] = [],
+) {
   const elsewhere = await temporaryDirectory("draftbox-migrate-");
   onTestFinished(() => rm(elsewhere, { recursive: true, force: true }));
-  const child = spawn(process.execPath, [ENTRY], {
+  const child = spawn(process.execPath, [...preload, ENTRY], {
     cwd: elsewhere,
     env,
     stdio: ["ignore", "pipe", "pipe"],
@@ -97,7 +103,7 @@ describe("migrate", () => {
       {
         level: "fatal",
         msg: "draftbox cannot migrate",
-        err: { type: "QueryFailure" },
+        err: { type: "ConnectionFailure" },
       },
     ]);
     expect(ended.said.out).not.toContain(PASSWORD);
@@ -119,6 +125,26 @@ describe("migrate", () => {
         msg: "draftbox fails",
         err: { type: "Error", message: "nothing awaits this" },
       },
+    ]);
+  });
+});
+
+describe("migrate, with telemetry", () => {
+  test("sends its records as a service of its own before it ends", async () => {
+    const database = await fresh();
+    const receiver = await otlpReceiver();
+
+    const ended = await run(
+      { DATABASE_URL: database.url, ...sendingTo(receiver) },
+      ["--import", PRELOAD],
+    );
+
+    expect(ended).toMatchObject({ code: 0, signal: null, said: { error: "" } });
+    expect(receiver.logs()).toEqual([
+      expect.objectContaining({
+        service: "draftbox-migrate",
+        body: "draftbox migrated",
+      }),
     ]);
   });
 });

@@ -1,8 +1,9 @@
 import { openLogger } from "../adapters/log/logger.ts";
 import { DEFAULT_LOG_LEVEL, parseLogLevel } from "../adapters/log/settings.ts";
-import { exit } from "../adapters/node/exit.ts";
+import { end, exit } from "../adapters/node/exit.ts";
 import { migrate } from "../adapters/postgres/migrations.ts";
 import { parseDatabaseUrl } from "../adapters/postgres/settings.ts";
+import { LIMITS } from "../domain/limits.ts";
 
 // Brings the database that DATABASE_URL names up to date, as a command of
 // its own: an installation runs it before a version of the application
@@ -35,9 +36,18 @@ if (!level.ok) {
   fail(url.error);
 } else {
   try {
-    await migrate(url.value, PATIENCE);
+    await migrate(
+      url.value,
+      {
+        patience: PATIENCE,
+        wait: LIMITS.migrationWaitTime,
+        lock: LIMITS.migrationLockTime,
+      },
+      (error) => log.error({ err: error }, "draftbox reports an error"),
+    );
     log.info("draftbox migrated");
   } catch (error) {
     fail(error);
   }
 }
+await end();
