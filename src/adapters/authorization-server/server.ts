@@ -79,8 +79,8 @@ type Question = {
     // What the client calls itself, in the document its id is the address
     // of: nothing vouches for it.
     readonly name: ClientName | undefined;
-    // The host of that document.
-    readonly host: string;
+    // That address.
+    readonly describedAt: URL;
   };
   // What the consent would give.
   readonly scopes: readonly ConnectingScope[];
@@ -562,7 +562,7 @@ export async function authorizationServer(deps: {
             client && {
               client: {
                 name: client.clientName,
-                host: new URL(asked.client_id).host,
+                describedAt: new URL(asked.client_id),
               },
               scopes: connecting(asked.scope),
             }

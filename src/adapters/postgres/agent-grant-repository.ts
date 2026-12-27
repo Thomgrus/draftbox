@@ -31,7 +31,10 @@ export function postgresAgentGrantRepository(
     async usableOf(person) {
       const grants = authorizationGrants;
       const tokens = authorizationTokens;
-      // A code or a refresh token gives others until the grant ends.
+      // What a refresh token gives lasts until the grant ends. So does
+      // what a code gives, but to a client that takes no refresh token: for
+      // the minute of its code, it is told until later than its access
+      // token will last.
       const ends = sql`max(CASE ${tokens.kind}
         WHEN 'AccessToken' THEN ${tokens.expiresAt}
         ELSE ${grants.expiresAt} END)`;

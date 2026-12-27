@@ -1,24 +1,12 @@
 // What the pages tell of a client that acts, or would act, for someone:
-// who it is, as far as that is known, and what it can do.
-import type { AgentScope, ClientName } from "../../../../domain/agent.ts";
+// where it is described, and what it can do.
+import type { AgentScope } from "../../../../domain/agent.ts";
 import {
   agentDeletes,
-  agentDescribedAt,
-  agentName,
-  agentNameUnchecked,
-  agentNoName,
   agentPublishes,
   agentReads,
   type Message,
 } from "../messages.ts";
-import type { Language } from "../preferences.ts";
-
-export type Client = {
-  // What the client calls itself: nothing vouches for it.
-  readonly name: ClientName | undefined;
-  // The host of the document that describes the client.
-  readonly host: string;
-};
 
 // What each scope lets a client do, in plain words.
 export const DOES = {
@@ -27,27 +15,21 @@ export const DOES = {
   delete: agentDeletes,
 } satisfies Record<AgentScope, Message>;
 
-// The first facts of a list of them: the name of a client, for what it is
-// worth, and where it is described.
-export function ClientFacts(props: {
-  readonly language: Language;
-  readonly client: Client;
-}) {
-  const { language, client } = props;
+// The address of the document that describes a client, which is its id, as
+// the document is read there: two clients never share it, whatever they
+// call themselves. The scheme is always the same, and left out.
+export function addressOf({ host, pathname, search }: URL) {
+  return { host, rest: `${pathname}${search}` };
+}
+
+// That address, its host first to see: whoever holds the host answers for
+// the client, and the rest tells it from others of the same host.
+export function ClientAddress(props: { readonly describedAt: URL }) {
+  const { host, rest } = addressOf(props.describedAt);
   return (
     <>
-      <dt>{agentName[language]}</dt>
-      {client.name === undefined ? (
-        <dd>{agentNoName[language]}</dd>
-      ) : (
-        <dd>
-          {/* Whatever direction its characters ask for stays in it. */}
-          <bdi>{client.name}</bdi>
-          <small>{agentNameUnchecked[language]}</small>
-        </dd>
-      )}
-      <dt>{agentDescribedAt[language]}</dt>
-      <dd>{client.host}</dd>
+      <strong>{host}</strong>
+      <small>{rest}</small>
     </>
   );
 }

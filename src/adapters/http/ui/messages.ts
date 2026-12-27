@@ -660,21 +660,25 @@ export const agentsDetail = {
   fr: "Vous avez autorisé ces applications à utiliser draftbox pour vous. Elles le peuvent encore après votre déconnexion, jusqu’à la fin de leur accès ou jusqu’à ce que vous le révoquiez.",
 } satisfies Message;
 
+export const agentsNamesUnchecked = {
+  en: "They choose their names, and nothing vouches for them: go by the address under each.",
+  fr: "Elles choisissent leur nom, et rien ne le garantit : fiez-vous à l’adresse qui le suit.",
+} satisfies Message;
+
 export const noAgents = {
   en: "No application can use draftbox for you. One that you allow shows here.",
   fr: "Aucune application ne peut utiliser draftbox pour vous. Celles que vous autorisez s’affichent ici.",
 } satisfies Message;
 
-export const agentCan = { en: "It can", fr: "Elle peut" } satisfies Message;
-
+// Each before a day.
 export const agentLastAllowed = {
-  en: "You last allowed it on",
-  fr: "Vous l’avez autorisée pour la dernière fois le",
+  en: "Last allowed on",
+  fr: "Dernière autorisation le",
 } satisfies Message;
 
 export const agentUntil = {
-  en: "Its access ends on",
-  fr: "Son accès prend fin le",
+  en: "Access ends on",
+  fr: "Fin de l’accès le",
 } satisfies Message;
 
 export const revokeAccess = {

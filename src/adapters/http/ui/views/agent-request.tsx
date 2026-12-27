@@ -1,11 +1,15 @@
-import type { ConnectingScope } from "../../../../domain/agent.ts";
+import type { ClientName, ConnectingScope } from "../../../../domain/agent.ts";
 import type { Email } from "../../../../domain/email.ts";
 import { LIMITS } from "../../../../domain/limits.ts";
 import {
   agentAccount,
   agentAnswerGoesTo,
   agentAsksTo,
+  agentDescribedAt,
   agentKeepsFor,
+  agentName,
+  agentNameUnchecked,
+  agentNoName,
   agentOnThisComputer,
   agentOnThisComputerDetail,
   agentRequestTitle,
@@ -13,12 +17,17 @@ import {
   refuse,
 } from "../messages.ts";
 import { agentRequestPath } from "../routes.ts";
-import { type Client, ClientFacts, DOES } from "./client.tsx";
+import { ClientAddress, DOES } from "./client.tsx";
 import { type Frame, Layout } from "./layout.tsx";
 
 // What a client asks of someone, as the page that asks them shows it.
 export type AgentRequest = {
-  readonly client: Client;
+  readonly client: {
+    // What the client calls itself: nothing vouches for it.
+    readonly name: ClientName | undefined;
+    // The address of the document that describes the client.
+    readonly describedAt: URL;
+  };
   // What saying yes gives, of what the client asks.
   readonly scopes: readonly ConnectingScope[];
 };
@@ -47,11 +56,25 @@ export function AgentRequestPage(props: {
 }) {
   const { frame, request, redirect } = props;
   const { language } = frame;
+  const { client } = request;
   return (
     <Layout frame={frame} title={agentRequestTitle}>
       <h1>{agentRequestTitle[language]}</h1>
       <dl class="facts">
-        <ClientFacts language={language} client={request.client} />
+        <dt>{agentName[language]}</dt>
+        {client.name === undefined ? (
+          <dd>{agentNoName[language]}</dd>
+        ) : (
+          <dd>
+            {/* Whatever direction its characters ask for stays in it. */}
+            <bdi>{client.name}</bdi>
+            <small>{agentNameUnchecked[language]}</small>
+          </dd>
+        )}
+        <dt>{agentDescribedAt[language]}</dt>
+        <dd>
+          <ClientAddress describedAt={client.describedAt} />
+        </dd>
         <dt>{agentAnswerGoesTo[language]}</dt>
         <dd>{redirect.to}</dd>
         <dt>{agentAccount[language]}</dt>

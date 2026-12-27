@@ -164,7 +164,9 @@ describe("connecting an agent", () => {
     });
     expect(page.body).toContain("<bdi>Example Agent</bdi>");
     expect(page.body).toContain("Nothing vouches for this name");
-    expect(page.body).toContain("<dd>agent.example</dd>");
+    expect(page.body).toContain(
+      "<dd><strong>agent.example</strong><small>/oauth/client.json</small></dd>",
+    );
     expect(page.body).toContain("<dd>127.0.0.1:7777</dd>");
     expect(page.body).toContain(`<dd>${owner}</dd>`);
     expect(page.body).toContain("an application on this computer");
@@ -1266,13 +1268,32 @@ describe("the applications that a person allowed", () => {
   // described.
   async function shown(person: ReturnType<typeof browser>) {
     const { body } = await person.go("/agents");
-    const each =
-      /<bdi>([^<]*)<\/bdi>.*?<dt>It is described at<\/dt><dd>([^<]*)</g;
+    const each = /<bdi>([^<]*)<\/bdi><\/h2><p class="hint"><strong>([^<]*)</g;
     return [...body.matchAll(each)].map(([, name, host]) => [name, host]);
   }
 
   const revoked = (person: ReturnType<typeof browser>, client = CLIENT) =>
     person.go("/agents/revocation", { client });
+
+  // What /mcp answers a call with a token.
+  const called = async (token: string) => {
+    const { status } = await send(
+      "POST",
+      "/mcp",
+      {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${token}`,
+      },
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "list_spaces", arguments: {} },
+      }),
+    );
+    return status;
+  };
 
   test("are shown to them, and can do nothing more once revoked, whatever they hold and however many times they were allowed", async () => {
     const person = browser();
@@ -1280,18 +1301,17 @@ describe("the applications that a person allowed", () => {
     const second = await connected(owner, person);
     const page = await asked(person, owner);
     const { code } = sentTo(await decided(person, page, "allow"));
-    const access = kept("AccessToken");
 
     const before = await shown(person);
-    const usable = await access.find(first.access_token);
+    const usable = [first, second].map((each) => called(each.access_token));
+    expect(await Promise.all(usable)).toEqual([200, 200]);
     const answer = await revoked(person);
 
     expect(before).toEqual([["Example Agent", "agent.example"]]);
-    expect(usable).toMatchObject({ accountId: owner, clientId: CLIENT });
     expect(answer).toMatchObject({ status: 303, location: "/agents" });
     expect(await shown(person)).toEqual([]);
     for (const tokens of [first, second]) {
-      expect(await access.find(tokens.access_token)).toBeUndefined();
+      expect(await called(tokens.access_token)).toBe(401);
       expect(await refresh(tokens.refresh_token)).toMatchObject({
         status: 400,
         json: { error: "invalid_grant" },

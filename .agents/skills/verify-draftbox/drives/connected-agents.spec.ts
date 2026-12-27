@@ -1,8 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
+import { clientAnsweredAt } from "../../../../dev/agent.ts";
 import { agentOpenedAt } from "../../../../e2e/agent.ts";
 import { capture, signInAs } from "../drive.ts";
 
-const MINE = "Example Agent (agent.example)";
+const REDIRECT = "com.example.agent:/callback";
+// What the buttons call the one that is revoked.
+const MINE = `Example Agent (${clientAnsweredAt(REDIRECT).replace("https://", "")})`;
 
 // Has an agent ask who is signed in, who allows, and get its tokens.
 async function allow(page: Page, agent: ReturnType<typeof agentOpenedAt>) {
@@ -29,7 +32,7 @@ test("someone finds the applications they allowed, revokes one, and it can do no
   ).toBeVisible();
   await capture(page, "connected-agents-none");
 
-  const agent = agentOpenedAt("com.example.agent:/callback");
+  const agent = agentOpenedAt(REDIRECT);
   const { refresh_token } = await allow(page, agent);
   await allow(
     page,
@@ -38,7 +41,8 @@ test("someone finds the applications they allowed, revokes one, and it can do no
       "The assistant that writes the notes of every meeting, draws them as pages and sends them to the team",
     ),
   );
-  await allow(page, agentOpenedAt("com.example.sketch:/callback", "Sketch"));
+  // Of the same name, on the same host.
+  await allow(page, agentOpenedAt("com.example.other:/callback"));
   await page.goto("/");
   await page.getByRole("link", { name: "Applications" }).click();
   await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(3);
@@ -51,7 +55,7 @@ test("someone finds the applications they allowed, revokes one, and it can do no
   await capture(page, "connected-agents-revoking");
   await page.getByRole("button", { name: `Revoke ${MINE}` }).click();
   await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(2);
-  await expect(page.getByText("Example Agent")).toBeHidden();
+  await expect(page.getByLabel(`Revoke access: ${MINE}`)).toBeHidden();
   await capture(page, "connected-agents-revoked");
   // A second view of what was stored: the agent gets no more tokens.
   const refreshed = await page.request.post("/oauth/token", {

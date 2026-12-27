@@ -480,18 +480,18 @@
 
   .agents li {
     display: block;
+    overflow-wrap: anywhere;
   }
 
-  .agents .facts {
-    margin-bottom: 1rem;
+  .agents li > * {
+    margin: 0 0 0.25rem;
   }
 
-  .agents .facts dt:first-child {
-    margin-top: 0;
+  .agents strong {
+    color: var(--ink);
   }
 
   .agents time {
-    color: inherit;
     font-size: inherit;
   }
 

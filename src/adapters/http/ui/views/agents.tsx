@@ -1,9 +1,10 @@
 import { AGENT_SCOPES } from "../../../../domain/agent.ts";
 import type { AgentGrant } from "../../../../domain/agent-grant.ts";
 import {
-  agentCan,
   agentLastAllowed,
+  agentNoName,
   agentsDetail,
+  agentsNamesUnchecked,
   agentsTitle,
   agentUntil,
   type Message,
@@ -16,7 +17,7 @@ import {
 } from "../messages.ts";
 import type { Language } from "../preferences.ts";
 import { AGENT_REVOCATION } from "../routes.ts";
-import { ClientFacts, DOES } from "./client.tsx";
+import { addressOf, ClientAddress, DOES } from "./client.tsx";
 import { type Frame, Layout } from "./layout.tsx";
 import { dayOf } from "./parts.tsx";
 
@@ -35,28 +36,35 @@ function Agent(props: {
   readonly agent: AgentGrant;
 }) {
   const { language, agent } = props;
-  const { host } = new URL(agent.client);
-  // What a screen reader tells its buttons by, apart from their line.
-  const named = agent.name === undefined ? host : `${agent.name} (${host})`;
+  const describedAt = new URL(agent.client);
+  const { host, rest } = addressOf(describedAt);
+  const address = `${host}${rest}`;
+  // What a screen reader tells its buttons by, apart from their entry.
+  const named =
+    agent.name === undefined ? address : `${agent.name} (${address})`;
   return (
     <li>
-      <dl class="facts">
-        <ClientFacts language={language} client={{ name: agent.name, host }} />
-        <dt>{agentCan[language]}</dt>
-        {AGENT_SCOPES.filter((scope) => agent.scopes.has(scope)).map(
-          (scope) => (
-            <dd>{DOES[scope][language]}</dd>
-          ),
+      <h2>
+        {agent.name === undefined ? (
+          agentNoName[language]
+        ) : (
+          // Whatever direction its characters ask for stays in it.
+          <bdi>{agent.name}</bdi>
         )}
-        <dt>{agentLastAllowed[language]}</dt>
-        <dd>
-          <Day language={language} date={agent.allowedAt} />
-        </dd>
-        <dt>{agentUntil[language]}</dt>
-        <dd>
-          <Day language={language} date={agent.endsAt} />
-        </dd>
-      </dl>
+      </h2>
+      <p class="hint">
+        <ClientAddress describedAt={describedAt} />
+      </p>
+      <p>
+        {AGENT_SCOPES.filter((scope) => agent.scopes.has(scope))
+          .map((scope) => DOES[scope][language])
+          .join(" ")}
+      </p>
+      <p class="hint">
+        {agentLastAllowed[language]}{" "}
+        <Day language={language} date={agent.allowedAt} />.{" "}
+        {agentUntil[language]} <Day language={language} date={agent.endsAt} />.
+      </p>
       <details>
         <summary aria-label={revokeAccessOf(named)[language]}>
           {revokeAccess[language]}
@@ -94,6 +102,7 @@ export function AgentsPage(props: {
       ) : (
         <>
           <p>{say(agentsDetail)}</p>
+          <p>{say(agentsNamesUnchecked)}</p>
           <ul class="list agents">
             {agents.map((agent) => (
               <Agent language={language} agent={agent} />

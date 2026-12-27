@@ -83,7 +83,11 @@ export function agentGrantRepositoryContract(open: OpenAgentGrants): void {
     });
 
     test.each([
-      ["a code, until the grant ends", "AuthorizationCode", 2 * HOUR],
+      [
+        "a code, until the grant ends, the latest it can lead to",
+        "AuthorizationCode",
+        2 * HOUR,
+      ],
       ["a refresh token, until the grant ends", "RefreshToken", 2 * HOUR],
       ["an access token, until that ends", "AccessToken", 60],
     ] as const)(

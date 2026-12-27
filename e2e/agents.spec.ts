@@ -14,16 +14,18 @@ const WORDS = {
     refuse: "Refuse",
     goOn: "Go on",
     open: "Open the application",
-    revokeAccess: "Revoke access: Example Agent (agent.example)",
-    revoke: "Revoke Example Agent (agent.example)",
+    revokeAccess:
+      "Revoke access: Example Agent (agent.example/oauth/client.json)",
+    revoke: "Revoke Example Agent (agent.example/oauth/client.json)",
   },
   "fr-FR": {
     allow: "Autoriser",
     refuse: "Refuser",
     goOn: "Continuer",
     open: "Ouvrir l’application",
-    revokeAccess: "Révoquer l’accès : Example Agent (agent.example)",
-    revoke: "Révoquer Example Agent (agent.example)",
+    revokeAccess:
+      "Révoquer l’accès : Example Agent (agent.example/oauth/client.json)",
+    revoke: "Révoquer Example Agent (agent.example/oauth/client.json)",
   },
 };
 

@@ -2620,7 +2620,10 @@ describe("the request of an agent", () => {
   }
 
   const question = {
-    client: { name: clientNameOf("Example Agent"), host: "agent.example" },
+    client: {
+      name: clientNameOf("Example Agent"),
+      describedAt: new URL("https://agent.example/client.json"),
+    },
     scopes: ["read"],
   } as const;
 
@@ -2684,6 +2687,9 @@ describe("the request of an agent", () => {
         '<button class="button" type="submit" name="decision" value="refuse">Refuse</button>',
     );
     expect(page.body).not.toContain("on this computer");
+    expect(page.body).toContain(
+      "<dd><strong>agent.example</strong><small>/client.json</small></dd>",
+    );
     expect(page.body).toContain("<li>See your spaces");
     expect(page.body).not.toContain("<li>Create prototypes");
     expect(page.body).not.toContain("http-equiv");
@@ -3007,20 +3013,19 @@ describe("the applications that someone allowed", () => {
     const french = await ask("/agents", { as: owner, ...FRENCH });
 
     expect(page.body).toContain(
-      "<dt>The name it gives itself</dt><dd><bdi>Example Agent</bdi><small>Nothing vouches for this name: anyone can choose it.</small></dd>" +
-        "<dt>It is described at</dt><dd>agent.example</dd>" +
-        "<dt>It can</dt>" +
-        "<dd>See your spaces, your prototypes and their versions, but not who they are shared with.</dd>" +
-        "<dd>Create prototypes and publish versions in your spaces.</dd>" +
-        '<dt>You last allowed it on</dt><dd><time datetime="2026-03-05T23:30:00.000Z">March 5, 2026</time></dd>' +
-        `<dt>Its access ends on</dt><dd><time datetime="${ends.toISOString().slice(0, 10)}`,
+      "<li><h2><bdi>Example Agent</bdi></h2>" +
+        '<p class="hint"><strong>agent.example</strong><small>/client.json</small></p>' +
+        "<p>See your spaces, your prototypes and their versions, but not who they are shared with. Create prototypes and publish versions in your spaces.</p>" +
+        '<p class="hint">Last allowed on <time datetime="2026-03-05T23:30:00.000Z">March 5, 2026</time>. ' +
+        `Access ends on <time datetime="${ends.toISOString().slice(0, 10)}`,
     );
     expect(page.body).toContain("They can go on after you sign out");
-    expect(french.body).toContain("<dt>Elle peut</dt><dd>Voir vos espaces");
+    expect(page.body.match(/nothing vouches for/g)).toHaveLength(1);
+    expect(french.body).toContain("<p>Voir vos espaces");
     expect(french.body).toContain(
-      '<dt>Vous l’avez autorisée pour la dernière fois le</dt><dd><time datetime="2026-03-05T23:30:00.000Z">5 mars 2026</time></dd>' +
-        "<dt>Son accès prend fin le</dt>",
+      'Dernière autorisation le <time datetime="2026-03-05T23:30:00.000Z">5 mars 2026</time>. Fin de l’accès le <time',
     );
+    expect(french.body).toContain("rien ne le garantit");
     expect(french.body).toContain("encore après votre déconnexion");
   });
 
@@ -3033,12 +3038,12 @@ describe("the applications that someone allowed", () => {
     const page = await ask("/agents", { as: owner });
     const french = await ask("/agents", { as: owner, ...FRENCH });
 
-    expect(page.body).toContain("<dd>It gives no name that can be shown.</dd>");
+    expect(page.body).toContain("<h2>It gives no name that can be shown.</h2>");
+    expect(page.body).toContain("<p>Delete your prototypes.</p>");
     expect(page.body).toContain(
-      "<dt>It can</dt><dd>Delete your prototypes.</dd><dt>",
+      'aria-label="Revoke agent.example/client.json"',
     );
-    expect(page.body).toContain('aria-label="Revoke agent.example"');
-    expect(french.body).toContain("<dd>Supprimer vos prototypes.</dd>");
+    expect(french.body).toContain("<p>Supprimer vos prototypes.</p>");
   });
 
   test("are asked about in the page before they are revoked, each by a button that says which", async () => {
@@ -3049,27 +3054,57 @@ describe("the applications that someone allowed", () => {
     const french = await ask("/agents", { as: owner, ...FRENCH });
 
     expect(page.body).toContain(
-      '<details><summary aria-label="Revoke access: Example Agent (agent.example)">Revoke access</summary>' +
+      '<details><summary aria-label="Revoke access: Example Agent (agent.example/client.json)">Revoke access</summary>' +
         "<p>It loses its access at once, on every device where you connected it. To use it again, connect it again from the application itself.</p>" +
         `<form method="post" action="/agents/revocation"><input type="hidden" name="client" value="${AGENT}"/>` +
-        '<button class="button danger" type="submit" aria-label="Revoke Example Agent (agent.example)">Revoke</button></form></details>',
+        '<button class="button danger" type="submit" aria-label="Revoke Example Agent (agent.example/client.json)">Revoke</button></form></details>',
     );
     expect(french.body).toContain(
-      '<summary aria-label="Révoquer l’accès : Example Agent (agent.example)">Révoquer l’accès</summary><p>Elle perd son accès aussitôt',
+      '<summary aria-label="Révoquer l’accès : Example Agent (agent.example/client.json)">Révoquer l’accès</summary><p>Elle perd son accès aussitôt',
     );
     expect(french.body).toContain(
-      'aria-label="Révoquer Example Agent (agent.example)">Révoquer</button>',
+      'aria-label="Révoquer Example Agent (agent.example/client.json)">Révoquer</button>',
     );
   });
 
   // The hosts that a page tells of, in its order.
   const hostsOf = ({ body }: { body: string }) =>
-    [...body.matchAll(/described at<\/dt><dd>([^<]*)</g)].map(([, at]) => at);
+    [...body.matchAll(/<p class="hint"><strong>([^<]*)</g)].map(([, at]) => at);
 
   const revoking = (client: string) => ({
     method: "POST",
     as: owner,
     form: { client },
+  });
+
+  test("are told apart by their addresses and their buttons when they share a host and a name", async () => {
+    const { ask, store } = setup();
+    const ids = [
+      "https://host.example/a/client.json",
+      "https://host.example/b/client.json",
+      "https://host.example/b/client.json?for=a",
+    ];
+    for (const id of ids) {
+      await store.allow(allowed({ client: unwrap(parseClientId(id)) }));
+    }
+
+    const { body } = await ask("/agents", { as: owner });
+
+    const told = (each: RegExp) => [...body.matchAll(each)].map(([, at]) => at);
+    const rest = ["/a/client.json", "/b/client.json", "/b/client.json?for=a"];
+    expect(told(/<strong>host\.example<\/strong><small>([^<]*)</g)).toEqual(
+      rest,
+    );
+    for (const button of ["Revoke access:", "Revoke"]) {
+      expect(
+        told(
+          new RegExp(
+            `aria-label="${button} Example Agent \\(host\\.example([^)]*)\\)"`,
+            "g",
+          ),
+        ),
+      ).toEqual(rest);
+    }
   });
 
   test("are one for each, however many times it was allowed, and revoked all at once", async () => {
