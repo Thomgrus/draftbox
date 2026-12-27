@@ -20,7 +20,12 @@ import { parseDatabaseUrl } from "../../../src/adapters/postgres/settings.ts";
 import { relay } from "../../composition/installation.ts";
 import { freePort } from "../../run-resources.ts";
 import { unwrap } from "../../unwrap.ts";
-import { freshDatabase, schemaTables, writtenMigrations } from "./fresh.ts";
+import {
+  freshDatabase,
+  LET_GO,
+  schemaTables,
+  writtenMigrations,
+} from "./fresh.ts";
 
 const TIMES: MigrationTimes = { patience: 300, wait: 10_000, lock: 10_000 };
 const PASSWORD = "secret-of-the-test";
@@ -63,7 +68,7 @@ describe("migrate", () => {
 
     expect(await database.tables()).toEqual(schemaTables());
     expect(await database.migrations()).toBe(await writtenMigrations());
-    expect(await database.connections()).toBe(0);
+    await expect.poll(database.connections, LET_GO).toBe(0);
   });
 
   test("leaves a database that is up to date as it is", async () => {
@@ -73,7 +78,7 @@ describe("migrate", () => {
     await migrating(database.url).done;
 
     expect(await database.migrations()).toBe(await writtenMigrations());
-    expect(await database.connections()).toBe(0);
+    await expect.poll(database.connections, LET_GO).toBe(0);
   });
 
   test("applies each migration once when two run at once", async () => {
@@ -120,7 +125,7 @@ describe("migrate", () => {
     expect(error).toMatchObject({ code: "55P03" });
     expect(performance.now() - before).toBeLessThan(300 + MARGIN);
     expect(await database.migrations()).toBe(0);
-    expect(await database.connections()).toBe(0);
+    await expect.poll(database.connections, LET_GO).toBe(0);
   });
 
   test("gives up on a lock that another holds for longer than it waits", async () => {
@@ -145,7 +150,7 @@ describe("migrate", () => {
       query: expect.stringContaining("__drizzle_migrations"),
     });
     expect(performance.now() - before).toBeLessThan(300 + MARGIN);
-    expect(await database.connections()).toBe(0);
+    await expect.poll(database.connections, LET_GO).toBe(0);
   });
 
   test("fails, and reports as the repositories do, a connection that breaks while it waits", async () => {

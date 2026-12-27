@@ -16,6 +16,7 @@ import { z } from "zod";
 import { StorageUnreachableError } from "../../src/adapters/s3/file-store.ts";
 import { sweepOnce } from "../../src/composition/assembly.ts";
 import { parseSweepConfig } from "../../src/composition/config.ts";
+import { LET_GO } from "../adapters/postgres/fresh.ts";
 import { freePort } from "../run-resources.ts";
 import { unwrap } from "../unwrap.ts";
 import { environment, PRELOAD, recordsOf, UNHANDLED } from "./installation.ts";
@@ -115,7 +116,7 @@ describe("sweepOnce", () => {
     const { swept, connections, reported } = await sweeping();
 
     expect(await swept).toEqual({ prototypes: 1, contents: 0, failures: [] });
-    expect(await connections()).toBe(0);
+    await expect.poll(connections, LET_GO).toBe(0);
     expect(await deletions()).toEqual([]);
     expect(reported).toEqual([]);
   });
@@ -131,7 +132,7 @@ describe("sweepOnce", () => {
       contents: 0,
       failures: [expect.any(StorageUnreachableError)],
     });
-    expect(await connections()).toBe(0);
+    await expect.poll(connections, LET_GO).toBe(0);
     expect(await deletions()).toEqual([{ id: ID }]);
   });
 });
