@@ -6,8 +6,8 @@
 (* rogue, which has a client of its own, starts requests under either   *)
 (* name, and takes a code or a refresh token of the agent. A grant is   *)
 (* what one approval gives one client. A call to /mcp is no step: it    *)
-(* changes nothing, so the model says in which states one would be      *)
-(* answered.                                                            *)
+(* changes nothing that is followed here, so the model says in which    *)
+(* states one would be answered.                                        *)
 EXTENDS Naturals
 
 CONSTANTS

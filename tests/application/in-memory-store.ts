@@ -86,6 +86,16 @@ export function inMemoryStore(
   const uploaded = new Map<string, Uint8Array<ArrayBuffer>>();
   const keyOf = (prototypeId: PrototypeId, { hash, size }: StoredContent) =>
     `${prototypeId}/${hash}/${size}`;
+  const at = ({ url }: UploadTarget) => url.slice("memory:".length);
+  // What storage does of bytes sent to a target: whether it took them.
+  function take(target: UploadTarget, bytes: Uint8Array): boolean {
+    const key = at(target);
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    const taken =
+      key.endsWith(`/${hash}/${bytes.length}`) && !uploaded.has(key);
+    if (taken) uploaded.set(key, new Uint8Array(bytes));
+    return taken;
+  }
   // The versions of each prototype, the latest last.
   const versions = new Map<PrototypeId, PrototypeVersion[]>();
   // The contents the sweep is to look at for each prototype: since when,
@@ -284,6 +294,13 @@ export function inMemoryStore(
         method: "PUT",
         headers: {},
       }),
+      async send(uploads) {
+        for (const { target, bytes } of uploads) {
+          if (!take(target, bytes) && !uploaded.has(at(target))) {
+            throw new Error("content not taken");
+          }
+        }
+      },
       async removeAll(prototypeId) {
         for (const key of uploaded.keys()) {
           if (key.startsWith(`${prototypeId}/`)) uploaded.delete(key);
@@ -481,13 +498,6 @@ export function inMemoryStore(
     upload(prototypeId, content, bytes = new Uint8Array(content.size)) {
       uploaded.set(keyOf(prototypeId, content), bytes);
     },
-    async send(target, bytes) {
-      const key = target.url.slice("memory:".length);
-      const hash = createHash("sha256").update(bytes).digest("hex");
-      const taken =
-        key.endsWith(`/${hash}/${bytes.length}`) && !uploaded.has(key);
-      if (taken) uploaded.set(key, new Uint8Array(bytes));
-      return taken;
-    },
+    send: async (target, bytes) => take(target, bytes),
   };
 }

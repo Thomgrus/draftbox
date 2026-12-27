@@ -1,6 +1,5 @@
 import {
   Client,
-  type ClientOptions,
   type OAuthClientProvider,
   type OAuthTokens,
   StreamableHTTPClientTransport,
@@ -44,6 +43,16 @@ import {
   serverWith,
   store,
 } from "./agent-authorization.ts";
+import {
+  agentOf,
+  agentWith,
+  bearer,
+  call,
+  NAMED,
+  reaching,
+  type Send,
+  tokenOf,
+} from "./mcp-client.ts";
 
 // What an agent gets from /mcp, as the client of the library that the
 // server is made with reads it: the whole way of a request, from the
@@ -84,80 +93,6 @@ beforeEach(async () => {
     await store.prototypes.insert(prototype, always);
   }
 });
-
-type Send = typeof send;
-
-// Requests of the web, answered by an instance of the application.
-const reaching =
-  (to: () => Send) => async (url: string | URL, init?: RequestInit) => {
-    const asked = new Request(url, init);
-    const { origin, pathname, search } = new URL(asked.url);
-    expect(origin).toBe(APP);
-    const answer = await to()(
-      asked.method,
-      `${pathname}${search}`,
-      Object.fromEntries(asked.headers),
-      await asked.text(),
-    );
-    return new Response(answer.body === "" ? null : answer.body, {
-      status: answer.status,
-      headers: Object.entries(answer.headers).map(([name, value]) => [
-        name,
-        String(value),
-      ]),
-    });
-  };
-
-const NAMED = { name: "example-agent", version: "1" };
-
-// The client of an agent that has a token, connected to /mcp.
-async function agentWith(
-  token: string,
-  {
-    to = () => send,
-    versionNegotiation = { mode: "auto" },
-  }: { to?: () => Send } & Pick<ClientOptions, "versionNegotiation"> = {},
-) {
-  const client = new Client(NAMED, { versionNegotiation });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(MCP), {
-      authProvider: { token: async () => token },
-      fetch: reaching(to),
-    }),
-  );
-  return client;
-}
-
-const tokenOf = async (
-  email: string,
-  overrides?: Record<string, string>,
-): Promise<string> =>
-  (await connected(email, browser(), overrides)).access_token;
-
-const agentOf = async (email: string) => agentWith(await tokenOf(email));
-
-// A call of a tool with nothing of a client but what the protocol asks for.
-const call = (
-  headers: Record<string, string>,
-  { path = "/mcp", name = "list_spaces", to = send } = {},
-) =>
-  to(
-    "POST",
-    path,
-    {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      ...headers,
-    },
-    JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name, arguments: {} },
-    }),
-  );
-
-const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
 // Where a refusal says to look for what gives tokens.
 const METADATA = `resource_metadata="${APP}${MCP_METADATA}"`;
@@ -371,17 +306,32 @@ describe("an agent that the person did not allow to read", () => {
 });
 
 describe("the tools", () => {
-  test("are three that only read, and that nothing changes while a client is there", async () => {
+  test("are three that only read and two that write, which nothing changes while a client is there", async () => {
     const client = await agentOf(owner);
 
     const { tools } = await client.listTools();
     const { closed } = await client.listen({ toolsListChanged: true });
 
-    const annotations = { readOnlyHint: true, openWorldHint: false };
-    expect(tools).toMatchObject([
-      { name: "list_spaces", annotations },
-      { name: "view_space", annotations },
-      { name: "view_prototype", annotations },
+    const reading = { readOnlyHint: true, openWorldHint: false };
+    const writing = {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    };
+    expect(
+      tools.map(({ name, annotations }) => ({ name, annotations })),
+    ).toEqual([
+      { name: "list_spaces", annotations: reading },
+      { name: "view_space", annotations: reading },
+      { name: "view_prototype", annotations: reading },
+      {
+        name: "create_prototype",
+        annotations: { ...writing, idempotentHint: false },
+      },
+      {
+        name: "publish_text_files",
+        annotations: { ...writing, idempotentHint: true },
+      },
     ]);
     // No connection waits for what never comes.
     expect(await closed).toBe("graceful");
@@ -606,15 +556,15 @@ describe("the tools", () => {
       spaces: [...spaces],
       prototypes: [...prototypes],
     }).toMatchInlineSnapshot(`
-        {
-          "prototypes": [
-            "[{"type":"text","text":"The person owns no prototype with this id: there may be none, or it is in a space of someone else, whose versions only its owner sees. Call view_space on a space they own for the ids of its prototypes."}]",
-          ],
-          "spaces": [
-            "[{"type":"text","text":"The person can open no space with this slug: there may be none, or it is not shared with them, or no longer. Call list_spaces for the slugs of those they can open."}]",
-          ],
-        }
-      `);
+      {
+        "prototypes": [
+          "[{"type":"text","text":"The person owns no prototype with this id: there may be none, or it is in a space of someone else, whose versions only its owner sees and publishes. Call view_space on a space they own for the ids of its prototypes."}]",
+        ],
+        "spaces": [
+          "[{"type":"text","text":"The person can open no space with this slug: there may be none, or it is not shared with them, or no longer. Call list_spaces for the slugs of those they can open."}]",
+        ],
+      }
+    `);
     expect(reported).toEqual([]);
   });
 
@@ -709,7 +659,7 @@ describe("how agents are answered", () => {
     });
 
     expect(client.getNegotiatedProtocolVersion()).toBe(version);
-    expect((await client.listTools()).tools).toHaveLength(3);
+    expect((await client.listTools()).tools).toHaveLength(5);
     expect(await client.callTool({ name: "list_spaces" })).toMatchObject({
       structuredContent: { spaces: [{ slug: landing.slug }] },
     });
@@ -774,8 +724,8 @@ describe("how agents are answered", () => {
       return said + " ".repeat(length - said.length);
     };
 
-    const most = await send("POST", "/mcp", headers, long(64 * 1024));
-    const more = await send("POST", "/mcp", headers, long(64 * 1024 + 1));
+    const most = await send("POST", "/mcp", headers, long(1024 * 1024));
+    const more = await send("POST", "/mcp", headers, long(1024 * 1024 + 1));
 
     expect(most.status).toBe(200);
     expect(more.status).toBe(413);

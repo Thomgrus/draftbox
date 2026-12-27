@@ -103,21 +103,27 @@ export function s3FileStore(
   const bucket = new URL(endpoint);
   bucket.pathname = `${directory}/${settings.bucket}`;
 
-  async function ask(
-    address: URL,
-    request: { method?: string; headers?: Record<string, string> } = {},
+  async function patiently(
+    request: Request | string,
+    init: RequestInit = {},
   ): Promise<Response> {
-    const signed = await signer.sign(address, request);
     const waiting = new AbortController();
     const timer = setTimeout(() => waiting.abort(), patience);
     try {
-      return await fetch(signed, { signal: waiting.signal });
+      return await fetch(request, { ...init, signal: waiting.signal });
     } catch (cause) {
       throw new StorageUnreachableError(cause);
     } finally {
       // The answer has started: its body may take as long as it needs.
       clearTimeout(timer);
     }
+  }
+
+  async function ask(
+    address: URL,
+    request: { method?: string; headers?: Record<string, string> } = {},
+  ): Promise<Response> {
+    return patiently(await signer.sign(address, request));
   }
 
   // Lets go of the connection without waiting for the rest of the answer.
@@ -160,7 +166,7 @@ export function s3FileStore(
         "X-Amz-Expires",
         String(LIMITS.uploadTime / 1000),
       );
-      // What the browser has to send. The storage checks the bytes against
+      // What the sender has to send. The storage checks the bytes against
       // the checksum, and keeps the type with the object: were it left to
       // the sender, the object would say what the sender likes about itself.
       const headers = {
@@ -179,6 +185,16 @@ export function s3FileStore(
         },
       });
       return { url: signed.url, method: "PUT", headers };
+    },
+    async send(uploads) {
+      await inBatches(uploads, async ({ target, bytes }) => {
+        const { url, method, headers } = target;
+        const answer = await patiently(url, { method, headers, body: bytes });
+        // 412: a content is there already, which the storage keeps.
+        if (!answer.ok && answer.status !== 412) await refused(answer);
+        // Read to its end, which lets go of the connection.
+        await answer.arrayBuffer();
+      });
     },
     async removeAll(prototypeId) {
       const listing = new URL(bucket);

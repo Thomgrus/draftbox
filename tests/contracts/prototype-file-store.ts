@@ -187,6 +187,53 @@ export function prototypeFileStoreContract(
       );
     });
 
+    test("holds the contents it sent to their targets itself, more than it asks storage about at once", async () => {
+      const { files } = await open();
+      const sent = Array.from({ length: 40 }, (_, index) =>
+        bytesOf(`file ${index}`),
+      );
+      const contents = sent.map((bytes) => contentOf(bytes));
+      const uploads = await Promise.all(
+        sent.map(async (bytes) => ({
+          target: await files.uploadTarget(
+            hero.id,
+            contentOf(bytes),
+            new Date(),
+          ),
+          bytes,
+        })),
+      );
+
+      await files.send(uploads);
+      await files.send([]);
+
+      expect(await files.missing(hero.id, [...contents, page])).toEqual([page]);
+      expect(
+        await textOf(await files.read(hero.id, contentOf(bytesOf("file 7")))),
+      ).toBe("file 7");
+    });
+
+    test("sends a content it holds already to no effect, and does not fail", async () => {
+      const { files, send } = await open();
+      const target = await files.uploadTarget(hero.id, page, new Date());
+      await send(target, PAGE);
+
+      await files.send([{ target, bytes: PAGE }]);
+
+      expect(await textOf(await files.read(hero.id, page))).toBe(
+        "<h1>Hero</h1>",
+      );
+    });
+
+    test("rejects when storage does not take the bytes it sends, and does not hold them", async () => {
+      const { files } = await open();
+      const target = await files.uploadTarget(hero.id, page, new Date());
+
+      await expect(files.send([{ target, bytes: OTHER }])).rejects.toThrow();
+
+      expect(await files.missing(hero.id, [page])).toEqual([page]);
+    });
+
     test("removes everything a prototype holds, and nothing of another", async () => {
       const { files, send } = await open();
       const contents = Array.from({ length: 40 }, (_, index) =>

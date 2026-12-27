@@ -14,6 +14,7 @@ import type {
   ListSpaceAccess,
   ListSpacesSharedWithMe,
   PrepareVersion,
+  PublishTexts,
   PublishVersion,
   RenameSpace,
   RevokeAccess,
@@ -339,6 +340,7 @@ describe("who may run a use case", () => {
     expectTypeOf<ActorOf<CreatePrototype>>().toEqualTypeOf<Publisher>();
     expectTypeOf<ActorOf<PrepareVersion>>().toEqualTypeOf<Publisher>();
     expectTypeOf<ActorOf<PublishVersion>>().toEqualTypeOf<Publisher>();
+    expectTypeOf<ActorOf<PublishTexts>>().toEqualTypeOf<Publisher>();
     expectTypeOf<ActorOf<DeletePrototype>>().toEqualTypeOf<Actor<"delete">>();
   });
 

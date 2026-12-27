@@ -119,8 +119,9 @@ Tell(c) ==
     /\ UNCHANGED
         <<proto, versions, todo, stored, claimed, loose, marked, asked, look>>
 
-\* A browser sends a content to a target. The storage asks the database
-\* nothing: it takes the content as long as the target works.
+\* A browser sends a content to a target, or the application does for an
+\* agent. The storage asks the database nothing: it takes the content as
+\* long as the target works.
 Upload(c) ==
     /\ c \in claimed
     /\ stored' = stored \union {c}
