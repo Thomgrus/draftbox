@@ -194,6 +194,7 @@ describe("the image", () => {
     const outside = Object.values(networkInterfaces())
       .flat()
       .find((each) => each?.family === "IPv4" && !each.internal)?.address;
+    if (outside === undefined) throw new Error("no address but loopback");
     const name = `draftbox-${randomUUID()}`;
     onTestFinished(async () => {
       await docker(["rm", "--force", name]);

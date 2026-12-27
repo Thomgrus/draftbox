@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { readMigrationFiles } from "drizzle-orm/migrator";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate as applyMigrations } from "drizzle-orm/node-postgres/migrator";
 import { pgFailure, withoutValues } from "./failure.ts";
@@ -37,27 +38,36 @@ function scrubbed(error: unknown): unknown {
   return kept === error ? pgFailure(error) : kept;
 }
 
-// Applies the migrations that the database at url has not seen yet, on a
-// connection of its own that it lets go of: an installation may allow
-// few. Fails as the repositories do, when the connection does not come in
-// time, another migration does not end in time, or Postgres refuses a
-// migration or the lock it waits for. Tells report, as well, of the
-// connection breaking while in use.
+// Applies the migrations in folder that the database at url has not seen
+// yet, on a connection of its own that it lets go of: an installation may
+// allow few. Fails as the repositories do, when the connection does not
+// come in time, another migration does not end in time, or Postgres
+// refuses a migration or the lock it waits for; and without naming a file
+// when it cannot read the migrations. Tells report, as well, of the
+// connection breaking.
 export async function migrate(
   url: DatabaseUrl,
   times: MigrationTimes,
   report: (error: unknown) => void,
+  folder = MIGRATIONS,
 ): Promise<void> {
-  const pool = new Connections({
-    connectionString: url,
-    connectionTimeoutMillis: times.patience,
-    max: 1,
-  });
   try {
+    readMigrationFiles({ migrationsFolder: folder });
+  } catch {
+    throw new Error("draftbox cannot read its migrations");
+  }
+  const pool = new Connections(
+    {
+      connectionString: url,
+      connectionTimeoutMillis: times.patience,
+      max: 1,
+    },
+    report,
+  );
+  try {
+    // Fails as pgFailure tells: Connections sees to it.
     const client = await pool.connect();
-    // Released, then the pool ended, with nothing awaited in between: the
-    // connection never waits idle in the pool, which would tell the pool of
-    // a break instead.
+    // The pool hears of a break only once the connection is back in it.
     client.on("error", (error) => report(pgFailure(error)));
     try {
       // Postgres waits for an advisory lock as for any other, as long as
@@ -66,14 +76,12 @@ export async function migrate(
       await client.query(timeout, [`${times.wait}ms`]);
       await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK]);
       await client.query(timeout, [`${times.lock}ms`]);
-      await applyMigrations(drizzle({ client }), {
-        migrationsFolder: MIGRATIONS,
-      });
+      await applyMigrations(drizzle({ client }), { migrationsFolder: folder });
+    } catch (error) {
+      throw scrubbed(error);
     } finally {
       client.release();
     }
-  } catch (error) {
-    throw scrubbed(error);
   } finally {
     await pool.end();
   }

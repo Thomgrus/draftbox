@@ -36,6 +36,8 @@ const forbidden = new Set(
 const directories = pnpm("list", "--prod", "--depth", "Infinity", "--parseable")
   .split("\n")
   .filter((line) => line !== "" && line !== process.cwd());
+// An output pnpm reshaped would otherwise pass for one that lists nothing.
+if (directories.length === 0) throw new Error("pnpm lists no dependency");
 
 function report(name: string, reasons: readonly string[]): void {
   console.error(

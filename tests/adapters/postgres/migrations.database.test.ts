@@ -1,5 +1,8 @@
 import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { inspect } from "node:util";
 import { Client } from "pg";
@@ -41,12 +44,13 @@ async function holder(url: string) {
 }
 
 // Runs migrate, and keeps what it reports.
-function migrating(url: string, times = TIMES) {
+function migrating(url: string, times = TIMES, folder?: string) {
   const reported: unknown[] = [];
   const done = migrate(
     unwrap(parseDatabaseUrl(url)),
     times,
     (error) => void reported.push(error),
+    folder,
   );
   return { done, reported };
 }
@@ -170,6 +174,33 @@ describe("migrate", () => {
     expect(error).toMatchObject({ code: "ECONNREFUSED", port });
     expect(inspect(error, { depth: Infinity, showHidden: true })).not.toContain(
       PASSWORD,
+    );
+  });
+
+  test("fails as Postgres refuses the connection", async () => {
+    const database = await fresh();
+    const elsewhere = new URL(database.url);
+    elsewhere.pathname = "/draftbox_nowhere";
+
+    const error = await migrating(elsewhere.href).done.catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(PostgresRefusal);
+    expect(error).toMatchObject({ code: "3D000" });
+  });
+
+  test("fails before it connects, and names no file, without migrations to read", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "draftbox-migrations-"));
+    onTestFinished(() => rm(folder, { recursive: true }));
+    const port = await freePort();
+    const nowhere = `postgres://postgres:${PASSWORD}@127.0.0.1:${port}/postgres`;
+
+    const error = await migrating(nowhere, TIMES, folder).done.catch(
+      (e: unknown) => e,
+    );
+
+    expect(error).toEqual(new Error("draftbox cannot read its migrations"));
+    expect(inspect(error, { depth: Infinity, showHidden: true })).not.toContain(
+      folder,
     );
   });
 
