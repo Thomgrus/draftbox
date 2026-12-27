@@ -1,7 +1,8 @@
 import type { SQL } from "drizzle-orm";
 import { Pool, type PoolClient } from "pg";
+import { postgresAuthorizationRecords } from "./authorization-records.ts";
 import { type Database, postgresDatabase } from "./database.ts";
-import { pgFailure, withoutValues } from "./failure.ts";
+import { guarded, pgFailure } from "./failure.ts";
 import { postgresPassRepository } from "./pass-repository.ts";
 import { postgresPrototypeRepository } from "./prototype-repository.ts";
 import { postgresPrototypeSessionRepository } from "./prototype-session-repository.ts";
@@ -11,30 +12,9 @@ import type { DatabaseUrl } from "./settings.ts";
 import { postgresSpaceAccessRepository } from "./space-access-repository.ts";
 import { postgresSpaceRepository } from "./space-repository.ts";
 
-// What guarded takes: methods that return a promise, and nothing else.
-type Methods<T> = {
-  readonly [K in keyof T]: (...args: never[]) => Promise<unknown>;
-};
-
-// The repository, each of whose methods fails as withoutValues tells.
-function guarded<T extends Methods<T>>(repository: T): T {
-  // Methods<T> holds what each entry is, which Object.entries cannot carry.
-  const members: object = repository;
-  const methods = Object.entries(members).map(([name, method]) => [
-    name,
-    async (...args: unknown[]) => {
-      try {
-        return await method(...args);
-      } catch (error) {
-        throw withoutValues(error);
-      }
-    },
-  ]);
-  return { ...repository, ...Object.fromEntries(methods) };
-}
-
 // The repositories of one database, which see each other's writes. now is
-// what postgresPrototypeVersionRepository takes.
+// what postgresPrototypeVersionRepository and postgresAuthorizationRecords
+// take.
 export function postgresStore(database: Database, now?: () => SQL) {
   return {
     spaces: guarded(postgresSpaceRepository(database)),
@@ -44,6 +24,7 @@ export function postgresStore(database: Database, now?: () => SQL) {
     sessions: guarded(postgresSessionRepository(database)),
     prototypeSessions: guarded(postgresPrototypeSessionRepository(database)),
     passes: guarded(postgresPassRepository(database)),
+    authorization: guarded(postgresAuthorizationRecords(database, now)),
   };
 }
 
