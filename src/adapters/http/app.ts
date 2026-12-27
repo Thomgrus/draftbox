@@ -5,6 +5,8 @@ import type {
   ServePrototypeFile,
 } from "../../application/ports/driving.ts";
 import { httpApi } from "./api.ts";
+import { authorizationEndpoints, type Exchange } from "./authorization.ts";
+import { isAuthorizationAddress } from "./authorization-addresses.ts";
 import { PROBE_PATHS, probes } from "./probes.ts";
 import { SIGN_IN_PATHS, signInPages } from "./sign-in.ts";
 import { prototypeSite } from "./site.ts";
@@ -15,11 +17,13 @@ import { pages } from "./ui/pages.tsx";
 // origin, each prototype's site at its subdomain of the prototypes domain,
 // and the probes of an orchestrator at any host but those subdomains. The
 // host of origin is expected to be neither the prototypes domain nor under
-// it.
+// it. The authorization server answers at the host of origin too, on the
+// exchange of a request that a server of Node took.
 export function httpApp(
   deps: Parameters<typeof httpApi>[0] &
     Parameters<typeof signInPages>[0] &
     Parameters<typeof pages>[0] &
+    Parameters<typeof authorizationEndpoints>[0] &
     Parameters<typeof probes>[0] & {
       readonly servePrototypeFile: ServePrototypeFile;
       readonly resolvePrototypeSession: ResolvePrototypeSession;
@@ -27,15 +31,16 @@ export function httpApp(
       readonly redeemPass: RedeemPass;
       readonly prototypesDomain: string;
     },
-): (request: Request) => Promise<Response> {
+): (request: Request, exchange?: Exchange) => Promise<Response> {
   const host = new URL(deps.origin).hostname;
   const api = httpApi(deps);
   const signIn = signInPages(deps);
   const ui = pages(deps);
+  const authorization = authorizationEndpoints(deps);
   const site = prototypeSite({ ...deps, domain: deps.prototypesDomain });
   const probe = probes(deps);
   const prototypes = `.${deps.prototypesDomain}`;
-  return (request) => {
+  return (request, exchange) => {
     const { hostname, pathname } = new URL(request.url);
     // An orchestrator asks at the address of the instance, by no name of
     // the application. A prototype's site keeps every path for its files.
@@ -44,6 +49,11 @@ export function httpApp(
     }
     if (hostname !== host) return site(request);
     if (pathname.startsWith("/api/")) return api(request);
-    return SIGN_IN_PATHS.includes(pathname) ? signIn(request) : ui(request);
+    if (isAuthorizationAddress(pathname)) {
+      return authorization(request, exchange);
+    }
+    return SIGN_IN_PATHS.includes(pathname)
+      ? signIn(request)
+      : ui(request, exchange);
   };
 }

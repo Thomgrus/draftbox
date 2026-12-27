@@ -66,11 +66,11 @@ export default {
       to: { path: "node_modules/drizzle-orm/" },
     },
     {
-      name: "only-the-postgres-adapter-imports-oidc-provider",
+      name: "only-two-adapters-import-oidc-provider",
       comment:
-        "Only src/adapters/postgres may import oidc-provider, for the storage it gives the authorization server. Fix the root cause: what sets the server up and mounts it belongs to an adapter of its own, to be named here when it is written, and a use case knows nothing of it.",
+        "Only src/adapters/authorization-server, which sets the authorization server up, and src/adapters/postgres, for the storage it gives that server, may import oidc-provider. Fix the root cause: what the pages ask of the server goes through what src/adapters/authorization-server answers with, which src/composition passes in, and a use case knows nothing of it.",
       severity: "error",
-      from: { pathNot: "^src/adapters/postgres/" },
+      from: { pathNot: "^src/adapters/(authorization-server|postgres)/" },
       to: { path: "node_modules/oidc-provider/" },
     },
     {

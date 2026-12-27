@@ -32,15 +32,19 @@ import {
 import type { Space } from "../../../domain/space.ts";
 import { parseSpaceSlug, type SpaceSlug } from "../../../domain/space.ts";
 import { prototypeTarget, WHOLE_SPACE } from "../access-targets.ts";
+import { type Exchange, exchangeOf } from "../authorization.ts";
 import { PrototypeInput, SpaceInput } from "../inputs.ts";
 import { pageAt, pagePathOf } from "../page-path.ts";
 import { originAt } from "../pass-addresses.ts";
 import { type Routed, telling } from "../routed.ts";
 import { mayChange } from "../same-origin.ts";
-import { pageHeaders } from "../secure-headers.ts";
+import { pageHeaders, sourceOf } from "../secure-headers.ts";
 import { signedIn, signOut } from "../session-cookie.ts";
 import { STATUS } from "../statuses.ts";
 import {
+  agentRequestFailedDetail,
+  agentRequestOverDetail,
+  agentRequestOverTitle,
   failedDetail,
   failedTitle,
   type Message,
@@ -61,7 +65,10 @@ import {
   themeOf,
 } from "./preferences.ts";
 import {
+  AGENT_REQUEST,
+  AGENT_REQUEST_FAILED,
   ASSET,
+  agentRequestPath,
   HOME,
   PREFERENCES,
   PROTOTYPE,
@@ -84,6 +91,7 @@ import {
   spaceSettingsPath,
 } from "./routes.ts";
 import { AccessPage } from "./views/access.tsx";
+import { type AgentRequest, AgentRequestPage } from "./views/agent-request.tsx";
 import { PrototypeDeletionPage, SpaceDeletionPage } from "./views/deletion.tsx";
 import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
@@ -125,6 +133,9 @@ function versionOf(assets: Assets): string {
   return createHash("sha256").update(told).digest("hex").slice(0, 16);
 }
 
+// The button of the page that asks whether a client may act for someone.
+const DecisionInput = z.object({ decision: z.enum(["allow", "refuse"]) });
+
 // Who to let into a space.
 const AccessInput = z.object({ email: z.string() });
 
@@ -138,9 +149,13 @@ const refusalStatus = (why: AccessRefusal) =>
   STATUS[why === "own-address" ? "invalid-email" : why];
 
 type Env = {
+  Bindings: Partial<Exchange>;
   Variables: LanguageVariables & {
     // Set by the page that publishes a version, which runs a script.
     publishes?: true;
+    // Set by the page that asks whether a client may act for someone: the
+    // address that the answer is sent on to.
+    answersTo?: string;
   };
 };
 
@@ -162,6 +177,24 @@ export function pages(deps: {
   readonly grantAccess: GrantAccess;
   readonly revokeAccess: RevokeAccess;
   readonly renameSpace: RenameSpace;
+  // What gives an agent its tokens, for the requests in progress that it
+  // has a browser ask someone about. What it answers with resolves to where
+  // the browser goes on.
+  readonly authorizationServer: {
+    readonly pending: (
+      exchange: Exchange,
+      uid: string,
+      person: Email,
+    ) => Promise<
+      | { readonly asks: false; readonly goOn: () => Promise<string> }
+      | ({
+          readonly asks: true;
+          readonly allow: () => Promise<string>;
+          readonly refuse: () => Promise<string>;
+        } & AgentRequest)
+      | undefined
+    >;
+  };
   // The domain each prototype has its site at a subdomain of.
   readonly prototypesDomain: string;
   readonly origin: string;
@@ -173,7 +206,7 @@ export function pages(deps: {
   // Told each error that a request ends on without an answer of its own.
   readonly report: (error: unknown) => void;
   readonly routed?: Routed | undefined;
-}): (request: Request) => Promise<Response> {
+}): (request: Request, exchange?: Exchange) => Promise<Response> {
   const version = versionOf(deps.assets);
   const served = new Map(
     [...deps.assets].map(([name, bytes]) => {
@@ -206,7 +239,7 @@ export function pages(deps: {
 
   async function problem(
     c: Context<Env>,
-    status: 403 | 404 | 500,
+    status: 400 | 403 | 404 | 500,
     title: Message,
     detail: Message,
   ) {
@@ -419,14 +452,24 @@ export function pages(deps: {
     );
   }
 
+  // The page of a request of a client that is over, that began in another
+  // browser or that is someone else's to answer: which, it does not tell.
+  const over = (c: Context<Env>) =>
+    problem(c, 404, agentRequestOverTitle, agentRequestOverDetail);
+
   const app = new Hono<Env>();
   app.use(telling(deps.routed));
   const plain = pageHeaders();
-  const publishing = pageHeaders(deps.uploads);
+  const publishing = pageHeaders({ uploads: deps.uploads });
   app.use(async (c, next) => {
     await plain(c, next);
     // Said again, for the one page that runs a script.
     if (c.var.publishes) await publishing(c, async () => {});
+    // And for the one whose form ends at another origin.
+    const { answersTo } = c.var;
+    if (answersTo !== undefined) {
+      await pageHeaders({ answers: sourceOf(answersTo) })(c, async () => {});
+    }
   });
   app.get(ASSET, (c) => {
     const asset = served.get(c.req.param("name"));
@@ -706,6 +749,53 @@ export function pages(deps: {
     return deleted.ok ? c.redirect(HOME, 303) : c.notFound();
   });
 
+  // The request of a client that the address names, for actor, if it waits
+  // for them on this browser.
+  async function requested(c: Context<Env>, uid: string, actor: Email) {
+    const exchange = exchangeOf(c.env);
+    return exchange && deps.authorizationServer.pending(exchange, uid, actor);
+  }
+
+  app.get(AGENT_REQUEST, async (c) => {
+    const set = await frame(c);
+    // Back here once signed in: the request waits meanwhile.
+    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
+    const uid = c.req.param("uid");
+    const pending = await requested(c, uid, set.actor);
+    if (pending === undefined) return over(c);
+    if (!pending.asks) return c.redirect(await pending.goOn(), 303);
+    c.set("answersTo", pending.redirect.address);
+    return c.html(
+      <AgentRequestPage
+        frame={set}
+        uid={uid}
+        person={set.actor}
+        request={pending}
+      />,
+    );
+  });
+
+  app.post(AGENT_REQUEST, async (c) => {
+    const { actor } = await frame(c);
+    const uid = c.req.param("uid");
+    // Back to the page that asks, once signed in.
+    if (actor === undefined) {
+      return c.redirect(signInFor(agentRequestPath(uid)), 303);
+    }
+    const input = DecisionInput.safeParse(await c.req.parseBody());
+    if (!input.success) return c.body(null, 400);
+    const pending = await requested(c, uid, actor);
+    // An answer is given to a question.
+    if (!pending?.asks) return over(c);
+    return c.redirect(await pending[input.data.decision](), 303);
+  });
+
+  // Where the authorization server sends a browser that it cannot send
+  // back to the client that asked.
+  app.get(AGENT_REQUEST_FAILED, (c) =>
+    problem(c, 400, agentRequestOverTitle, agentRequestFailedDetail),
+  );
+
   app.post(PREFERENCES, async (c) => {
     const input = PreferencesInput.safeParse(await c.req.parseBody());
     if (!input.success) return c.body(null, 400);
@@ -730,5 +820,5 @@ export function pages(deps: {
     return c.redirect(HOME, 303);
   });
 
-  return async (request) => app.fetch(request);
+  return async (request, exchange) => app.fetch(request, exchange ?? {});
 }

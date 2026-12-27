@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { createServer as createEncryptedServer } from "node:https";
 import { connect, createServer } from "node:net";
 import { Client } from "pg";
 import {
@@ -14,7 +15,7 @@ import {
 } from "vitest";
 import { assemble, run } from "../../src/composition/assembly.ts";
 import { parseConfig } from "../../src/composition/config.ts";
-import { startProvider } from "../adapters/oidc/provider.ts";
+import { certificate, startProvider } from "../adapters/oidc/provider.ts";
 import { freePort } from "../run-resources.ts";
 import { unwrap } from "../unwrap.ts";
 import { APP, environment, OWNER, PROTOTYPES, relay } from "./installation.ts";
@@ -326,6 +327,90 @@ describe("run", () => {
     // The space does not exist: what matters is that the request is read.
     expect((await answer).split("\r\n", 1)).toEqual(["HTTP/1.1 404 Not Found"]);
     expect(reported).toEqual([]);
+  });
+
+  test("tells an agent where to ask to act for someone, under the name of the installation, and keeps what it is asked nowhere but in the database", async () => {
+    // The library says so on the console when it keeps things in memory.
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => void said.mockRestore());
+    const { port, reported, start } = await listening();
+    const { stop } = await start();
+    onTestFinished(stop);
+    const socket = connect(port, "127.0.0.1");
+    onTestFinished(() => void socket.destroy());
+    const answer = answerOn(socket);
+
+    socket.write(
+      [
+        "GET /.well-known/oauth-authorization-server HTTP/1.1",
+        `Host: ${new URL(APP).host}`,
+        "Connection: close",
+        "",
+        "",
+      ].join("\r\n"),
+    );
+
+    const [head = "", body = ""] = (await answer).split("\r\n\r\n");
+    expect(head.split("\r\n", 1)).toEqual(["HTTP/1.1 200 OK"]);
+    expect(body).toContain(`"issuer":"${APP}"`);
+    expect(body).toContain(`"token_endpoint":"${APP}/oauth/token"`);
+    expect(said.mock.calls).toEqual([]);
+    expect(reported).toEqual([]);
+  });
+
+  test("reads the document of no client on this machine, which any client could name to have it ask there", async () => {
+    const at = await freePort();
+    const document = `https://127.0.0.1:${at}/client.json`;
+    let asked = 0;
+    const publisher = createEncryptedServer(
+      await certificate(),
+      (_, answer) => {
+        asked += 1;
+        answer.setHeader("content-type", "application/json");
+        answer.end(
+          JSON.stringify({
+            client_id: document,
+            redirect_uris: ["https://agent.example/callback"],
+            token_endpoint_auth_method: "none",
+          }),
+        );
+      },
+    );
+    publisher.listen(at, "127.0.0.1");
+    await once(publisher, "listening");
+    onTestFinished(() => {
+      publisher.closeAllConnections();
+      publisher.close();
+    });
+    const { port, start } = await listening();
+    const { stop } = await start();
+    onTestFinished(stop);
+    const socket = connect(port, "127.0.0.1");
+    onTestFinished(() => void socket.destroy());
+    const answer = answerOn(socket);
+    const reached = await fetch(document);
+
+    socket.write(
+      [
+        `GET /oauth/authorize?${new URLSearchParams({
+          client_id: document,
+          redirect_uri: "https://agent.example/callback",
+          response_type: "code",
+          scope: "read",
+          code_challenge: "c".repeat(43),
+          code_challenge_method: "S256",
+        })} HTTP/1.1`,
+        `Host: ${new URL(APP).host}`,
+        "Connection: close",
+        "",
+        "",
+      ].join("\r\n"),
+    );
+
+    expect(await answer).toMatch(/\r\nlocation: \/agents\/requests\r\n/i);
+    // This test alone was answered.
+    expect(reached.status).toBe(200);
+    expect(asked).toBe(1);
   });
 
   test("says that it cannot serve once it stops, and goes on answering until its drain is over", async () => {

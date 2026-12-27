@@ -59,6 +59,10 @@ export function draftbox(
     readonly prototypeSessions: PrototypeSessionRepository;
     readonly passes: PassRepository;
     readonly identity: IdentityProvider;
+    // What gives an agent its tokens.
+    readonly authorizationServer: Parameters<
+      typeof httpApp
+    >[0]["authorizationServer"];
     // The files the pages load, each under its name.
     readonly assets: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
     readonly report: (error: unknown) => void;
@@ -67,7 +71,7 @@ export function draftbox(
     // Told the route of each request, for its telemetry.
     readonly routed?: Routed | undefined;
   },
-): (request: Request) => Promise<Response> {
+): ReturnType<typeof httpApp> {
   const deps = {
     ...adapters,
     clock: systemClock,
@@ -82,6 +86,7 @@ export function draftbox(
     report: adapters.report,
     ready: adapters.ready,
     routed: adapters.routed,
+    authorizationServer: adapters.authorizationServer,
     resolveSession: resolveSession(deps),
     resolvePrototypeSession: resolvePrototypeSession(deps),
     closeSession: closeSession(deps),

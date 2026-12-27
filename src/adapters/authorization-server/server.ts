@@ -1,0 +1,444 @@
+import { generateKeyPair } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Http2ServerRequest, Http2ServerResponse } from "node:http2";
+import { BlockList, SocketAddress } from "node:net";
+import { promisify } from "node:util";
+import Provider, {
+  type Adapter,
+  type Configuration,
+  errors,
+  type InteractionResults,
+  interactionPolicy,
+} from "oidc-provider";
+import { z } from "zod";
+import {
+  AGENT_SCOPES,
+  type ClientName,
+  type ConnectingScope,
+  clientNameOf,
+  connecting,
+} from "../../domain/agent.ts";
+import type { Email } from "../../domain/email.ts";
+import { LIMITS } from "../../domain/limits.ts";
+
+// What Node made of a request, and what it gives to answer it: the
+// authorization server reads the one and answers on the other by itself.
+type Exchange = {
+  readonly incoming: IncomingMessage | Http2ServerRequest;
+  readonly outgoing: ServerResponse | Http2ServerResponse;
+};
+
+// Where the authorization server answers, where it sends a browser and what
+// its tokens are for, each a path under the origin.
+export type AuthorizationPaths = {
+  // Where the server tells what it is and where it answers. The library
+  // answers there for a server named by an origin, whatever this says.
+  readonly metadata: string;
+  // Where a client sends the browser of the person it asks to act for.
+  readonly authorization: string;
+  // Where a client exchanges a code or a refresh token for tokens.
+  readonly token: string;
+  // Where the person is asked about the request the server knows by uid.
+  readonly asking: (uid: string) => string;
+  // Where a browser is told that its request cannot go on.
+  readonly failed: string;
+  // The one resource that a token opens.
+  readonly resource: string;
+};
+
+// A request to act for someone that waits, on the browser that began it,
+// for whoever is signed in there.
+export type Pending =
+  // Nothing to ask them: goes on, and resolves to where the browser does.
+  | { readonly asks: false; readonly goOn: () => Promise<string> }
+  | {
+      readonly asks: true;
+      readonly client: {
+        // What the client calls itself, in the document its id is the
+        // address of: nothing vouches for it.
+        readonly name: ClientName | undefined;
+        // The host of that document.
+        readonly host: string;
+      };
+      readonly redirect: {
+        // The address the answer is sent to.
+        readonly address: string;
+        // Who gets it there: a host or, for an address that no host is
+        // asked at, the scheme that an application answers to.
+        readonly to: string;
+        // Whether that is on the computer of the browser.
+        readonly local: boolean;
+      };
+      // What the consent would give, of what the client asks.
+      readonly scopes: readonly ConnectingScope[];
+      // Each resolves to where the browser goes on.
+      readonly allow: () => Promise<string>;
+      readonly refuse: () => Promise<string>;
+    };
+
+const Scope = z.string().optional();
+
+// What the library has read by the time it asks for these: the params of
+// the request that waits for a consent, the client of a request it took,
+// what it gives a grant for, and the grant of a refresh token it makes.
+// Read here as what is told at a boundary, so that a library that would no
+// longer do so is found out.
+const Asked = z.object({
+  client_id: z.string(),
+  redirect_uri: z.string(),
+  scope: Scope,
+});
+const Described = z.object({ clientName: z.string().optional() });
+const Allowed = z.object({
+  account: z.object({ accountId: z.string() }),
+  client: z.object({ clientId: z.string() }),
+  params: z.object({ scope: Scope }),
+});
+const Lasting = z.object({ exp: z.number(), remainingTTL: z.number() });
+
+// What a consent gives, of the scopes a client asks for. Nothing to one
+// that asks for an ID token: the library refuses a request whose openid
+// scope is not given, whatever else is.
+const giving = (asked: string | undefined): readonly ConnectingScope[] =>
+  asked?.split(" ").includes("openid") ? [] : connecting(asked);
+
+// The addresses that a computer reaches itself at, with those of no host in
+// particular, which many systems take for it.
+const LOOPBACKS = new BlockList();
+LOOPBACKS.addSubnet("127.0.0.0", 8);
+LOOPBACKS.addAddress("0.0.0.0");
+LOOPBACKS.addAddress("::1", "ipv6");
+LOOPBACKS.addAddress("::", "ipv6");
+
+// Whether a host, as a URL spells it, is the computer that asks for it.
+function isLoopback(host: string): boolean {
+  const address = SocketAddress.parse(host);
+  return address === undefined
+    ? /(^|\.)localhost\.?$/.test(host)
+    : LOOPBACKS.check(address);
+}
+
+// Who gets an answer that is sent to an address.
+function receiver(address: string) {
+  const { protocol, host, hostname } = new URL(address);
+  // An address of another scheme is opened by an application that the
+  // computer has for it, whatever the rest of the address says.
+  return ["https:", "http:"].includes(protocol)
+    ? { address, to: host, local: isLoopback(hostname) }
+    : { address, to: protocol, local: true };
+}
+
+const seconds = (milliseconds: number) => milliseconds / 1000;
+
+// The key that the library asks for, to sign the ID tokens of an OpenID
+// provider. None is made here, and no token, code or cookie is signed, so
+// the key is drawn when the process starts, never leaves it and needs no
+// keeping: without one, the library would take a key that everyone can
+// read in its sources. Of the kind that a client is taken to expect
+// unless its document says otherwise, or the library refuses the client.
+async function unusedKey() {
+  const { privateKey } = await promisify(generateKeyPair)("rsa", {
+    modulusLength: 2048,
+  });
+  return privateKey.export({ format: "jwk" });
+}
+
+// What the discovery document tells of, among what the library writes
+// there: what a client needs to ask for a code and for tokens. The rest
+// describes an OpenID provider, which this server is not.
+const TOLD = [
+  "issuer",
+  "authorization_endpoint",
+  "token_endpoint",
+  "response_types_supported",
+  "grant_types_supported",
+  "token_endpoint_auth_methods_supported",
+  "code_challenge_methods_supported",
+  "authorization_response_iss_parameter_supported",
+  "client_id_metadata_document_supported",
+] as const;
+
+// The authorization server went wrong while it answered: its name for
+// what was thrown and nothing of what it held, which may be a value of the
+// request.
+export class AuthorizationServerFailure extends Error {
+  constructor(thrown: Error) {
+    super(thrown.name);
+  }
+}
+
+class Unguarded extends Error {}
+
+// The library keeps its reading of a document to public addresses with a
+// dispatcher of its own and, when the process has it make none, a proxy
+// for one, reads on without. No document is read then.
+const guardedFetch: NonNullable<Configuration["fetch"]> = async (
+  address,
+  options = {},
+) => {
+  if (options.dispatcher === undefined) throw new Unguarded();
+  return fetch(address, options);
+};
+
+// What stops a request on a browser where nobody is signed in: the name of
+// it for the library, and what a client that asks for no page is told.
+const SIGNED_OUT = "the person is not signed in at the application";
+
+// The authorization server that gives an agent tokens for one resource:
+// oidc-provider, set up as a server of OAuth 2 alone. A client is known by
+// the address of the document that describes it, proves with PKCE that it
+// began the request it ends, and holds no secret. The person is asked each
+// time, as who is signed in at the application when asked: what the
+// library remembers of a browser decides nothing.
+export async function authorizationServer(deps: {
+  // Where the application answers: what the server names itself.
+  readonly origin: string;
+  readonly paths: AuthorizationPaths;
+  // What every answer says to a browser besides its content.
+  readonly headers: ReadonlyMap<string, string>;
+  readonly storage: (kind: string) => Adapter;
+  // What the library is to leave out, for the storage to hold all it
+  // stores.
+  readonly features: Configuration["features"];
+  // Who the cookies of a request show is signed in at the application,
+  // as its Cookie header spells them.
+  readonly signedIn: (
+    cookies: string | undefined,
+  ) => Promise<Email | undefined>;
+  // Told of what goes wrong while the server answers. Never throws.
+  readonly report: (error: unknown) => void;
+}): Promise<{
+  // Answers a request at one of its own addresses.
+  readonly answer: (exchange: Exchange) => Promise<void>;
+  // The request that the browser of the exchange began and the server
+  // knows by uid, for the person signed in there, or undefined when it
+  // began none such that still waits, or when it was put to someone else.
+  readonly pending: (
+    exchange: Exchange,
+    uid: string,
+    person: Email,
+  ) => Promise<Pending | undefined>;
+}> {
+  const { origin, paths } = deps;
+  const { protocol, host } = new URL(origin);
+  const resource = `${origin}${paths.resource}`;
+
+  const signedInAt = (request: Exchange["incoming"]) =>
+    deps.signedIn(request.headers.cookie);
+
+  // Before anything else, the page is to tell who is there: findAccount
+  // knows no one but who is signed in at the application.
+  const policy = interactionPolicy.base();
+  const signedOut = new interactionPolicy.Check(
+    SIGNED_OUT,
+    SIGNED_OUT,
+    (ctx) => ctx.oidc.account === undefined,
+  );
+  policy.unshift(new interactionPolicy.Prompt({ name: SIGNED_OUT }, signedOut));
+
+  const provider = new Provider(origin, {
+    adapter: deps.storage,
+    clients: [],
+    jwks: { keys: [await unusedKey()] },
+    // No scope of the library's own, openid first: no ID token is made.
+    scopes: [],
+    claims: {},
+    features: {
+      ...deps.features,
+      devInteractions: { enabled: false },
+      rpInitiatedLogout: { enabled: false },
+      userinfo: { enabled: false },
+      clientIdMetadataDocument: { enabled: true, ack: "draft-03" },
+      resourceIndicators: {
+        enabled: true,
+        defaultResource: () => resource,
+        getResourceServerInfo(_, indicator) {
+          if (indicator !== resource) throw new errors.InvalidTarget();
+          return {
+            scope: AGENT_SCOPES.join(" "),
+            accessTokenFormat: "opaque",
+            accessTokenTTL: seconds(LIMITS.accessTokenAge),
+          };
+        },
+      },
+    },
+    fetch: guardedFetch,
+    clientAuthMethods: ["none"],
+    // No page of another origin reads what the token endpoint answers.
+    clientBasedCORS: () => false,
+    responseTypes: ["code"],
+    pkce: { required: () => true },
+    routes: { authorization: paths.authorization, token: paths.token },
+    interactions: {
+      policy,
+      url: (_, interaction) => paths.asking(interaction.uid),
+    },
+    // At the authorization endpoint, an account is who is signed in at the
+    // application when the browser asks, and again when it comes back for
+    // the code: what the library remembers of the browser is no proof of
+    // who uses it now. A code or a token stands for the person by itself,
+    // whether they are still signed in or not.
+    async findAccount(ctx, id, token) {
+      if (token === undefined && (await signedInAt(ctx.req)) !== id) {
+        return undefined;
+      }
+      // The library insists on the claims of an ID token, and makes none.
+      // Stryker disable next-line ObjectLiteral,ArrowFunction: never called
+      return { accountId: id, claims: () => ({ sub: id }) };
+    },
+    // A grant is made of the answer that this request got on its page, in
+    // the request that gives its code, and nothing is given for a consent
+    // of another time.
+    async loadExistingGrant({ oidc }) {
+      if (oidc.result?.consent === undefined) return undefined;
+      const { account, client, params } = Allowed.parse(oidc);
+      const grant = new provider.Grant({ ...account, ...client });
+      const scopes = new Set<string>(giving(params.scope));
+      grant.addResourceScope(resource, [...scopes]);
+      // What is not given is settled too: the library asks again for a
+      // scope that the grant says nothing of.
+      grant.rejectResourceScope(
+        resource,
+        AGENT_SCOPES.filter((scope) => !scopes.has(scope)),
+      );
+      await grant.save();
+      return grant;
+    },
+    ttl: {
+      Interaction: seconds(LIMITS.authorizationTime),
+      // What the library remembers of a browser serves one request, from
+      // the page that tells it who is there to the code.
+      Session: seconds(LIMITS.authorizationTime),
+      AuthorizationCode: seconds(LIMITS.authorizationCodeTime),
+      AccessToken: seconds(LIMITS.accessTokenAge),
+      Grant: seconds(LIMITS.agentGrantAge),
+      // Each ends when its grant does, the first and those that replace
+      // it alike: none is known for less time than its grant lives, and
+      // none carries it past its end.
+      RefreshToken(ctx, token) {
+        const grant = Lasting.parse(ctx.oidc.entities.Grant);
+        token.exp = grant.exp;
+        return grant.remainingTTL;
+      },
+    },
+    rotateRefreshToken: true,
+    issueRefreshToken: (_, client) => client.grantTypeAllowed("refresh_token"),
+    // The tokens of an agent live as long as its grant, whatever becomes
+    // of the browser that the person approved it on.
+    expiresWithSession: () => false,
+    // Asked by what would rather have a page than JSON. The token endpoint
+    // answers a client, which reads JSON whatever it says it takes. A
+    // browser that cannot be sent back to the client is told so by a page
+    // of the application, which names nothing of the request.
+    renderError(ctx, told) {
+      if (ctx.path === paths.token) {
+        ctx.body = told;
+        return;
+      }
+      ctx.redirect(paths.failed);
+      ctx.status = 303;
+    },
+  });
+  // The address a request is taken to have come at is the one the
+  // application answers at, whatever stands in front of it says: the
+  // library reads it in these two headers, which are set here.
+  provider.proxy = true;
+
+  // What the library answers with an error of its own, and what escapes it,
+  // which it would write on the console.
+  provider.on("server_error", (_, error) => {
+    deps.report(new AuthorizationServerFailure(error));
+  });
+  provider.onerror = (error) => {
+    deps.report(new AuthorizationServerFailure(error));
+  };
+
+  provider.use(async (ctx, next) => {
+    for (const [name, value] of deps.headers) ctx.set(name, value);
+    // The library does not go from one person to another within what it
+    // remembers of a browser: it is made to forget anyone but who is signed
+    // in. When nobody is, a request that goes on waits for the person it
+    // was put to, and one that begins is for whoever signs in.
+    if (ctx.path.startsWith(paths.authorization)) {
+      const person = await signedInAt(ctx.req);
+      const remembered = await provider.Session.get(ctx);
+      const goesOn = ctx.path !== paths.authorization;
+      if (
+        remembered.accountId !== person &&
+        !(goesOn && person === undefined)
+      ) {
+        await remembered.destroy();
+      }
+    }
+    await next();
+    // The library has no option to leave out what it writes there.
+    if (ctx.path === paths.metadata) {
+      const written = z.record(z.string(), z.unknown()).parse(ctx.body);
+      ctx.body = {
+        ...Object.fromEntries(TOLD.map((name) => [name, written[name]])),
+        scopes_supported: AGENT_SCOPES,
+        // The library also answers in a form that a script sends, which
+        // the headers above let no page run: a client that asks for it
+        // against what is told here leaves the person on an empty page.
+        response_modes_supported: ["query"],
+      };
+    }
+  });
+
+  const callback = provider.callback();
+
+  // The request in progress that the browser of an exchange began, or
+  // undefined when it began none that still waits.
+  async function interaction({ incoming, outgoing }: Exchange) {
+    try {
+      return await provider.interactionDetails(incoming, outgoing);
+    } catch (error) {
+      if (error instanceof errors.SessionNotFound) return undefined;
+      throw error;
+    }
+  }
+
+  return {
+    async answer({ incoming, outgoing }) {
+      incoming.headers["x-forwarded-proto"] = protocol.slice(0, -1);
+      incoming.headers["x-forwarded-host"] = host;
+      await callback(incoming, outgoing);
+    },
+
+    async pending(exchange, uid, person) {
+      const found = await interaction(exchange);
+      if (found?.uid !== uid) return undefined;
+      const known = found.session?.accountId;
+      if (known !== undefined && known !== person) return undefined;
+
+      const { incoming, outgoing } = exchange;
+      const resolve = (result: InteractionResults) =>
+        provider.interactionResult(incoming, outgoing, result);
+      const refuse = () => resolve({ error: "access_denied" });
+      if (found.prompt.name !== "consent") {
+        const login = { accountId: person };
+        return { asks: false, goOn: () => resolve({ login }) };
+      }
+
+      const asked = Asked.parse(found.params);
+      const scopes = giving(asked.scope);
+      // Nothing is asked that a consent can give: there is no question.
+      if (scopes.length === 0) return { asks: false, goOn: refuse };
+
+      const client = Described.parse(
+        await provider.Client.find(asked.client_id),
+      );
+      return {
+        asks: true,
+        client: {
+          name: clientNameOf(client.clientName),
+          host: new URL(asked.client_id).host,
+        },
+        redirect: receiver(asked.redirect_uri),
+        scopes,
+        allow: () => resolve({ consent: {} }),
+        refuse,
+      };
+    },
+  };
+}

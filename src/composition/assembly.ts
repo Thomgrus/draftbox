@@ -11,6 +11,7 @@ import { systemClock } from "../adapters/system/clock.ts";
 import { systemStopwatch } from "../adapters/system/stopwatch.ts";
 import type { Sweep } from "../application/ports/driving.ts";
 import { sweep } from "../application/sweep.ts";
+import { agentAuthorization } from "./agents.ts";
 import type { Config, SweepConfig } from "./config.ts";
 import { draftbox } from "./draftbox.ts";
 
@@ -42,7 +43,7 @@ export async function assemble(
   // Told the route of each request, for its telemetry.
   routed?: Routed,
 ): Promise<{
-  readonly answer: (request: Request) => Promise<Response>;
+  readonly answer: ReturnType<typeof draftbox>;
   // From then on, the application says that it cannot serve, so that what
   // routes requests to it stops, and goes on answering them.
   readonly withdraw: () => void;
@@ -58,6 +59,11 @@ export async function assemble(
   );
   const postgres = openPostgres(config.database, DATABASE_PATIENCE, report);
   await postgres.ask();
+  const authorizationServer = await agentAuthorization(
+    config.origin,
+    postgres,
+    report,
+  );
   let withdrawn = false;
   // Nearly every request reads the database, a session to begin with. The
   // storage and the identity provider serve a part of the application
@@ -82,6 +88,7 @@ export async function assemble(
       ...postgres.store,
       files: s3FileStore(config.storage, STORAGE_PATIENCE),
       identity,
+      authorizationServer,
       assets,
       report,
       ready,

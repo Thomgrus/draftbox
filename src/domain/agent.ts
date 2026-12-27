@@ -2,6 +2,7 @@ import type { Brand } from "./brand.ts";
 import type { Email } from "./email.ts";
 import { LIMITS } from "./limits.ts";
 import type { Result } from "./result.ts";
+import { isPlainText } from "./text.ts";
 
 // What an authorization server knows a client by: printable ASCII, as
 // OAuth has it (RFC 6749, appendix A.1).
@@ -21,8 +22,49 @@ export function parseClientId(
     : { ok: false, error: "invalid-client-id" };
 }
 
+// What a client calls itself, when that can be shown to the person it
+// asks as it is: a name, and no more. Nothing vouches for it.
+export type ClientName = Brand<string, "ClientName">;
+
+function isClientName(input: string): input is ClientName {
+  return (
+    input.length > 0 &&
+    input.length <= LIMITS.clientNameLength &&
+    isPlainText(input)
+  );
+}
+
+// The name a client gives itself, or undefined when it gives none that
+// can be shown.
+export function clientNameOf(
+  input: string | undefined,
+): ClientName | undefined {
+  const name = input?.trim() ?? "";
+  return isClientName(name) ? name : undefined;
+}
+
 // What a person can let an agent do for them. None includes another.
-export type AgentScope = "read" | "publish" | "delete";
+export const AGENT_SCOPES = ["read", "publish", "delete"] as const;
+export type AgentScope = (typeof AGENT_SCOPES)[number];
+
+// What the consent that connects an agent gives. Deleting is not among
+// them: it takes a consent of its own, about deleting alone.
+const CONNECTING_SCOPES = [
+  "read",
+  "publish",
+] as const satisfies readonly AgentScope[];
+export type ConnectingScope = (typeof CONNECTING_SCOPES)[number];
+
+// Of the scopes a client asks for, as OAuth spells them in one string if it
+// asks for any, those that the consent that connects an agent gives, each
+// once. What the client asks beyond them, a scope that takes another
+// consent or one that is unknown, is left out.
+export function connecting(
+  asked: string | undefined,
+): readonly ConnectingScope[] {
+  const names = new Set(asked?.split(" "));
+  return CONNECTING_SCOPES.filter((scope) => names.has(scope));
+}
 
 // A program that acts for a person, through a client, with the scopes that
 // person gave it. It is no actor: nothing takes it before allowed has

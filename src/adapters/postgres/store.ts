@@ -1,5 +1,9 @@
 import type { SQL } from "drizzle-orm";
 import { Pool, type PoolClient, type PoolConfig } from "pg";
+import {
+  postgresAuthorizationAdapter,
+  WITHOUT_UNSTORED_KINDS,
+} from "./authorization-adapter.ts";
 import { postgresAuthorizationRecords } from "./authorization-records.ts";
 import { type Database, postgresDatabase } from "./database.ts";
 import { guarded, pgFailure } from "./failure.ts";
@@ -61,8 +65,16 @@ export function openPostgres(
     { connectionString: url, connectionTimeoutMillis: patience },
     report,
   );
+  const database = postgresDatabase(pool);
   return {
-    store: postgresStore(postgresDatabase(pool)),
+    store: postgresStore(database),
+    // What oidc-provider stores, by the kind of each thing, and what it is
+    // to leave out for this to hold all it stores: its adapter and
+    // features options.
+    authorization: {
+      storage: postgresAuthorizationAdapter(database),
+      features: WITHOUT_UNSTORED_KINDS,
+    },
     // Fails when the database does not answer a query. One that asks for
     // nothing still goes there and back: a connection kept from before is
     // no proof that the database is still there.

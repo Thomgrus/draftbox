@@ -4,6 +4,7 @@ import { systemClock } from "../../src/adapters/system/clock.ts";
 import { parseConfig } from "../../src/composition/config.ts";
 import { draftbox } from "../../src/composition/draftbox.ts";
 import { APPLICATION_HEADERS } from "../adapters/http/expected-headers.ts";
+import { noAuthorizationServer } from "../adapters/http/no-authorization-server.ts";
 import { inMemoryIdentityProvider } from "../application/in-memory-identity-provider.ts";
 import { inMemoryStore } from "../application/in-memory-store.ts";
 import { signIn } from "../signed-in.ts";
@@ -65,6 +66,7 @@ function setup(
     {
       ...store,
       identity: identity.provider,
+      authorizationServer: noAuthorizationServer,
       assets: new Map(),
       report: (error) => reported.push(error),
       ready,
