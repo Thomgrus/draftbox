@@ -184,6 +184,10 @@ const guardedFetch: NonNullable<Configuration["fetch"]> = async (
 // it for the library, and what a client that asks for no page is told.
 const SIGNED_OUT = "the person is not signed in at the application";
 
+// What the library stops a request for until it is told who is there:
+// that, and a client that asks for the person to sign in.
+const WHO_IS_THERE = [SIGNED_OUT, "login"];
+
 // The authorization server that gives an agent tokens for one resource:
 // oidc-provider, set up as a server of OAuth 2 alone. A client is known by
 // the address of the document that describes it, proves with PKCE that it
@@ -241,7 +245,7 @@ export async function authorizationServer(deps: {
     clients: [],
     jwks: { keys: [await unusedKey()] },
     // No scope of the library's own, openid first: no ID token is made.
-    scopes: [],
+    scopes: new Set(),
     claims: {},
     features: {
       ...deps.features,
@@ -263,11 +267,12 @@ export async function authorizationServer(deps: {
       },
     },
     fetch: guardedFetch,
+    // Of a client that proves nothing of who it is, the library insists that
+    // it proves with PKCE that it began the request.
     clientAuthMethods: ["none"],
     // No page of another origin reads what the token endpoint answers.
     clientBasedCORS: () => false,
     responseTypes: ["code"],
-    pkce: { required: () => true },
     routes: { authorization: paths.authorization, token: paths.token },
     interactions: {
       policy,
@@ -359,16 +364,11 @@ export async function authorizationServer(deps: {
     // remembers of a browser: it is made to forget anyone but who is signed
     // in. When nobody is, a request that goes on waits for the person it
     // was put to, and one that begins is for whoever signs in.
-    if (ctx.path.startsWith(paths.authorization)) {
-      const person = await signedInAt(ctx.req);
-      const remembered = await provider.Session.get(ctx);
-      const goesOn = ctx.path !== paths.authorization;
-      if (
-        remembered.accountId !== person &&
-        !(goesOn && person === undefined)
-      ) {
-        await remembered.destroy();
-      }
+    const person = await signedInAt(ctx.req);
+    const remembered = await provider.Session.get(ctx);
+    const begins = ctx.path === paths.authorization;
+    if (remembered.accountId !== person && (begins || person !== undefined)) {
+      await remembered.destroy();
     }
     await next();
     // The library has no option to leave out what it writes there.
@@ -415,7 +415,7 @@ export async function authorizationServer(deps: {
       const resolve = (result: InteractionResults) =>
         provider.interactionResult(incoming, outgoing, result);
       const refuse = () => resolve({ error: "access_denied" });
-      if (found.prompt.name !== "consent") {
+      if (WHO_IS_THERE.includes(found.prompt.name)) {
         const login = { accountId: person };
         return { asks: false, goOn: () => resolve({ login }) };
       }

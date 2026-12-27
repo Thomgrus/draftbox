@@ -587,6 +587,17 @@ describe("connecting an agent", () => {
     );
   });
 
+  test("asks whoever is signed in, for a client that asks for them to sign in first", async () => {
+    const person = browser();
+    await connected(owner, person);
+
+    const page = await person.follow(asking({ prompt: "login" }));
+    const sent = sentTo(await decided(person, page, "allow"));
+
+    expect(page.body).toContain(`<dd>${owner}</dd>`);
+    expect(await exchange(sent.code ?? "")).toMatchObject({ status: 200 });
+  });
+
   test("lets someone answer two requests that wait at once on their browser", async () => {
     const person = browser();
     const first = await asked(person, owner);
