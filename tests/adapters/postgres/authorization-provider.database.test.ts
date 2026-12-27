@@ -15,7 +15,11 @@ import {
   vi,
 } from "vitest";
 import { z } from "zod";
-import { postgresAuthorizationAdapter } from "../../../src/adapters/postgres/authorization-adapter.ts";
+import {
+  NotStoredError,
+  postgresAuthorizationAdapter,
+  WITHOUT_UNSTORED_KINDS,
+} from "../../../src/adapters/postgres/authorization-adapter.ts";
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 
 // oidc-provider itself, set up for this test alone, on the storage: what
@@ -31,8 +35,10 @@ const REDIRECT = "http://127.0.0.1:7777/callback";
 const ACCOUNT = "owner@example.com";
 const VERIFIER = "v".repeat(43);
 
+const storage = postgresAuthorizationAdapter(postgresDatabase(pool));
 const provider = new Provider("http://localhost", {
-  adapter: postgresAuthorizationAdapter(postgresDatabase(pool)),
+  adapter: storage,
+  features: WITHOUT_UNSTORED_KINDS,
   clients: [
     {
       client_id: CLIENT,
@@ -47,7 +53,7 @@ const provider = new Provider("http://localhost", {
   issueRefreshToken: () => true,
 });
 const server = createServer(provider.callback());
-let endpoint: string;
+let origin: string;
 
 beforeAll(async () => {
   // The provider warns, on standard error, that its keys are those of a
@@ -56,7 +62,7 @@ beforeAll(async () => {
   const { port }: AddressInfo = z
     .object({ port: z.number(), address: z.string(), family: z.string() })
     .parse(server.address());
-  endpoint = `http://127.0.0.1:${port}/token`;
+  origin = `http://127.0.0.1:${port}`;
 });
 
 afterAll(async () => {
@@ -100,7 +106,7 @@ const Tokens = z.object({
 });
 
 async function ask(form: Record<string, string>) {
-  const response = await fetch(endpoint, {
+  const response = await fetch(`${origin}/token`, {
     method: "POST",
     body: new URLSearchParams({ client_id: CLIENT, ...form }),
   });
@@ -154,9 +160,54 @@ describe("oidc-provider on the Postgres authorization adapter", () => {
     const { rows: kept } = await pool.query(
       "SELECT json_agg(t)::text AS all FROM authorization_tokens t",
     );
-    for (const secret of [code, access_token, refresh_token, rotated]) {
+    for (const secret of [
+      code,
+      access_token,
+      refresh_token,
+      rotated.access_token,
+      rotated.refresh_token,
+    ]) {
       expect(kept[0].all).not.toContain(secret);
     }
+  });
+
+  test("tells no client of what it would store in a kind that is not kept", async () => {
+    const response = await fetch(`${origin}/.well-known/openid-configuration`);
+
+    const told = z.record(z.string(), z.unknown()).parse(await response.json());
+    expect(told).toHaveProperty("token_endpoint");
+    expect(told).not.toHaveProperty("pushed_authorization_request_endpoint");
+    expect(told).not.toHaveProperty("dpop_signing_alg_values_supported");
+  });
+
+  test("reads of a session found by its uid whose it is and what it granted, and cannot store or destroy it", async () => {
+    const iat = Math.floor(Date.now() / 1000);
+    await storage("Session").upsert(
+      "cookie-1",
+      {
+        jti: "cookie-1",
+        kind: "Session",
+        uid: "u1",
+        iat,
+        exp: iat + 3600,
+        accountId: ACCOUNT,
+        authorizations: { [CLIENT]: { sid: "s1", grantId: "g1" } },
+      },
+      3600,
+    );
+
+    const session = await provider.Session.findByUid("u1");
+
+    // What the provider reads of one: when it resumes a request, and when
+    // it checks a token that ends with its session.
+    expect(session).toMatchObject({ accountId: ACCOUNT, uid: "u1" });
+    expect(session?.grantIdFor(CLIENT)).toBe("g1");
+    await expect(session?.save(3600)).rejects.toBeInstanceOf(NotStoredError);
+    await expect(session?.destroy()).rejects.toBeInstanceOf(NotStoredError);
+    const { rows: kept } = await pool.query(
+      "SELECT count(*)::int AS sessions FROM authorization_sessions",
+    );
+    expect(kept).toEqual([{ sessions: 1 }]);
   });
 
   test("ends the grant when a refresh token that was used comes back", async () => {

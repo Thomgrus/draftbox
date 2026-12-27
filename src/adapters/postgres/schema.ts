@@ -301,11 +301,11 @@ export const authorizationTokens = pgTable(
       "authorization_tokens_id_format",
       sql`${table.id} ~ '^[0-9a-f]{64}$'`,
     ),
-    // The server writes the id in what it hands over.
     check(
       "authorization_tokens_payload_object",
       sql`jsonb_typeof(${table.payload}) = 'object'`,
     ),
+    // The server writes the id in what it hands over.
     check(
       "authorization_tokens_payload_without_id",
       sql`NOT ${table.payload} ? 'jti'`,

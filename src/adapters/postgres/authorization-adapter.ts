@@ -1,6 +1,11 @@
 import { hash } from "node:crypto";
 import { and, eq, gt, isNull, notExists, type SQL, sql } from "drizzle-orm";
-import { type Adapter, type AdapterPayload, errors } from "oidc-provider";
+import {
+  type Adapter,
+  type AdapterPayload,
+  type Configuration,
+  errors,
+} from "oidc-provider";
 import type { Database } from "./database.ts";
 import { guarded, PostgresRefusal, withoutValues } from "./failure.ts";
 import {
@@ -28,6 +33,20 @@ const nothing: Adapter = {
   revokeByGrantId: refuse,
 };
 
+// What oidc-provider does unless it is told not to, and stores in kinds
+// that are not kept here: a configuration that uses this storage takes
+// these as they are.
+export const WITHOUT_UNSTORED_KINDS = {
+  pushedAuthorizationRequests: { enabled: false },
+  dPoP: { enabled: false },
+} satisfies Configuration["features"];
+
+// What a session found by its uid is handed back under, for want of its
+// id, which no row has: nothing is stored or destroyed under it, so that
+// the server cannot go on with a session it found that way as if it were
+// the one of a browser.
+const NO_ID = "found by its uid";
+
 // What Postgres names the refusal of a row that depends on one it does not
 // have.
 const FOREIGN_KEY_VIOLATION = "23503";
@@ -47,11 +66,10 @@ const hashed = (id: string) => hash("sha256", id, "hex");
 
 type Stored = { readonly payload: { readonly [key: string]: unknown } };
 
-// What the server handed over, with the id that the row leaves out. A row
-// found another way than by its id is handed back without it.
+// What the server handed over, with the id that the row leaves out.
 function handed(
   row: Stored | undefined,
-  id: string | undefined,
+  id: string,
 ): AdapterPayload | undefined {
   return row && { ...row.payload, jti: id };
 }
@@ -205,6 +223,7 @@ export function postgresAuthorizationAdapter(
     return {
       ...nothing,
       async upsert(id, { jti: _, session, ...rest }, expiresIn) {
+        if (id === NO_ID) throw new NotStoredError();
         const payload = { ...rest, session: session && withoutCookie(session) };
         const expiresAt = end(expiresIn);
         await database
@@ -228,9 +247,10 @@ export function postgresAuthorizationAdapter(
           .from(authorizationSessions)
           .where(and(ofKind, eq(authorizationSessions.uid, uid), live()))
           .limit(1);
-        return handed(row, undefined);
+        return handed(row, NO_ID);
       },
       async destroy(id) {
+        if (id === NO_ID) throw new NotStoredError();
         await database.delete(authorizationSessions).where(at(id));
       },
     };

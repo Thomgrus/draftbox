@@ -1,4 +1,5 @@
 import { hash } from "node:crypto";
+import { inspect } from "node:util";
 import { sql } from "drizzle-orm";
 import { errors } from "oidc-provider";
 import { Pool } from "pg";
@@ -8,9 +9,11 @@ import {
   describe,
   expect,
   inject,
+  onTestFinished,
   test,
   vi,
 } from "vitest";
+import { z } from "zod";
 import {
   NotStoredError,
   postgresAuthorizationAdapter,
@@ -243,19 +246,38 @@ describe("Postgres authorization adapter", () => {
     expect(kept).toContain("u1");
   });
 
-  test("finds a session by its uid, without its id, among those of its kind", async () => {
+  test("finds a session by its uid, among those of its kind, under an id that is not its own", async () => {
     const session = { jti: "cookie-1", kind: "Session", uid: "u1" };
     await sessions.upsert("cookie-1", session, HOUR);
     await interactions.upsert("cookie-2", { jti: "cookie-2", uid: "u2" }, HOUR);
 
     expect(await sessions.findByUid("u1")).toEqual({
-      kind: "Session",
-      uid: "u1",
+      ...session,
+      jti: expect.not.stringContaining("cookie-1"),
     });
     expect(await sessions.findByUid("u2")).toBeUndefined();
     expect(await sessions.findByUid("cookie-1")).toBeUndefined();
     expect(await interactions.findByUid("u2")).toMatchObject({ uid: "u2" });
     expect(await interactions.findByUid("u1")).toBeUndefined();
+  });
+
+  test("stores and destroys nothing under the id of a session found by its uid", async () => {
+    const session = { jti: "cookie-1", kind: "Session", uid: "u1" };
+    await sessions.upsert("cookie-1", session, HOUR);
+    const found = await sessions.findByUid("u1");
+    const id = z.string().parse(found?.jti);
+
+    const asked = await Promise.allSettled([
+      sessions.upsert(id, { ...found, accountId: "owner@example.com" }, HOUR),
+      sessions.destroy(id),
+    ]);
+
+    for (const each of asked) {
+      expect(each).toMatchObject({ reason: expect.any(NotStoredError) });
+    }
+    expect(await sessions.find(id)).toBeUndefined();
+    expect(await sessions.find("cookie-1")).toEqual(session);
+    expect(await rows()).toEqual({ grants: 0, tokens: 0, sessions: 1 });
   });
 
   test("replaces what it has of a session that is stored again, and its end", async () => {
@@ -321,14 +343,17 @@ describe("Postgres authorization adapter", () => {
     await grants.upsert("g1", grantOf("g1"), HOUR);
 
     const refused = await Promise.allSettled([
-      grants.upsert("g2", grantOf("g2")),
+      grants.upsert("grant-two", { ...grantOf("grant-two"), scope: "told" }),
       accessTokens.upsert("secret-1", under("g1", "secret-1", "AccessToken")),
-      sessions.upsert("cookie-1", { jti: "cookie-1", uid: "u1" }),
+      sessions.upsert("cookie-1", { jti: "cookie-1", uid: "uid-one" }),
     ]);
 
     for (const each of refused) {
       expect(each).toMatchObject({ reason: expect.any(PostgresRefusal) });
-      expect(JSON.stringify(each)).not.toMatch(/g2|secret-1|cookie-1|u1/);
+      // Everything the error holds, as a logger would write it.
+      expect(inspect(each, { depth: Infinity, showHidden: true })).not.toMatch(
+        /grant-two|told|secret-1|cookie-1|uid-one|owner@example\.com/,
+      );
     }
     expect(await rows()).toEqual({ grants: 1, tokens: 0, sessions: 0 });
   });
@@ -533,6 +558,76 @@ describe("Sweep, on Postgres", () => {
     });
     expect(await leftOf("g3", mixed)).toEqual({ ...NONE, grant: true });
     expect(await interactions.find("cookie-2")).toBeDefined();
+  });
+
+  test("ends two sweeps at once of many rows, with what is past its time gone and nothing else", async () => {
+    const MANY = 40;
+    for (let n = 0; n < MANY; n++) {
+      await granted(`over-${n}`);
+      await sessions.upsert(`cookie-${n}`, { jti: `cookie-${n}` }, HOUR);
+    }
+    const mixed = await granted("mixed");
+    await grants.upsert("mixed", grantOf("mixed"), 2 * HOUR);
+    const kept = await granted("kept");
+    await grants.upsert("kept", grantOf("kept"), 2 * HOUR);
+    for (const [storage, id, kind] of [
+      [codes, kept.code, "AuthorizationCode"],
+      [accessTokens, kept.access, "AccessToken"],
+      [refreshTokens, kept.refresh, "RefreshToken"],
+    ] as const) {
+      await storage.upsert(id, under("kept", id, kind), 2 * HOUR);
+    }
+    await sessions.upsert("cookie-kept", { jti: "cookie-kept" }, 2 * HOUR);
+    const second = new Pool({ connectionString: inject("databaseUrl") });
+    onTestFinished(() => second.end());
+    const other = sweep({
+      ...postgresStore(postgresDatabase(second), now),
+      files: { removeAll: unused, remove: unused },
+      clock: { now: () => instant },
+      stopwatch: { elapsed: () => 0 },
+    });
+    after(HOUR);
+
+    await Promise.all([useCase.execute(), other.execute()]);
+
+    expect(await rows()).toEqual({ grants: 2, tokens: 3, sessions: 1 });
+    after(0);
+    expect(await leftOf("kept", kept)).toEqual(ALL);
+    expect(await leftOf("mixed", mixed)).toEqual({ ...NONE, grant: true });
+    expect(await sessions.find("cookie-kept")).toBeDefined();
+  });
+
+  test("leaves a row that something else holds to it, without waiting", async () => {
+    const ids = await granted("g1");
+    await grants.upsert("g1", grantOf("g1"), 2 * HOUR);
+    await sessions.upsert("cookie-1", { jti: "cookie-1" }, HOUR);
+    await sessions.upsert("cookie-2", { jti: "cookie-2" }, HOUR);
+    const holder = await elsewhere.connect();
+    onTestFinished(async () => {
+      await holder.query("ROLLBACK");
+      holder.release();
+    });
+    await holder.query("BEGIN");
+    await holder.query(
+      "SELECT FROM authorization_tokens WHERE id = $1 FOR UPDATE",
+      [sha256(ids.refresh)],
+    );
+    await holder.query(
+      "SELECT FROM authorization_sessions WHERE id = $1 FOR UPDATE",
+      [sha256("cookie-2")],
+    );
+    after(HOUR);
+
+    await useCase.execute();
+
+    expect(await rows()).toEqual({ grants: 1, tokens: 1, sessions: 1 });
+    after(0);
+    expect(await leftOf("g1", ids)).toEqual({
+      ...NONE,
+      grant: true,
+      refresh: true,
+    });
+    expect(await sessions.find("cookie-2")).toBeDefined();
   });
 
   test("waits for whoever is removing a grant before it removes a token of it", async () => {
