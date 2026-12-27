@@ -74,9 +74,11 @@ function Choice(
 export function Layout(props: {
   readonly frame: Frame;
   readonly title: Message;
+  // Where the page sends the browser on to by itself, at the application.
+  readonly next?: string;
   readonly children: Child;
 }) {
-  const { frame } = props;
+  const { frame, next } = props;
   const say = (message: Message) => message[frame.language];
   return html`<!DOCTYPE html>${(
     <html lang={frame.language} data-theme={frame.theme}>
@@ -84,6 +86,9 @@ export function Layout(props: {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="color-scheme" content={frame.theme ?? "light dark"} />
+        {next === undefined ? null : (
+          <meta http-equiv="refresh" content={`0; url=${next}`} />
+        )}
         <title>{`${say(props.title)} · draftbox`}</title>
         <link rel="stylesheet" href={assetPath(frame.version, "styles.css")} />
         <link

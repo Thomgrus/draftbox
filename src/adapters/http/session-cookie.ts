@@ -141,17 +141,16 @@ export function passWantedCookie(wanted: PassWanted): string {
   });
 }
 
-// What the value of the cookie of this name that the request shows reads
-// as, or undefined when it shows none or several. A browser holds one
-// cookie of such a name at most: several come from something else, which
-// is not told which one would have counted. Hono's own reading keeps the
-// first of several without telling.
-function shown<T>(
-  request: Request,
+// What the value of the cookie of this name reads as, among those a Cookie
+// header spells, or undefined when it spells none or several. A browser
+// holds one cookie of such a name at most: several come from something
+// else, which is not told which one would have counted. Hono's own reading
+// keeps the first of several without telling.
+function among<T>(
+  cookies: string | null,
   name: string,
   read: (value: string) => T | undefined,
 ): T | undefined {
-  const cookies = request.headers.get("cookie");
   if (cookies === null) return undefined;
   const [only, ...others] = cookies
     .split(";")
@@ -159,6 +158,15 @@ function shown<T>(
     .filter((pair) => pair.startsWith(`${name}=`));
   if (only === undefined || others.length > 0) return undefined;
   return read(only.slice(name.length + 1));
+}
+
+// The same, among the cookies that the request shows.
+function shown<T>(
+  request: Request,
+  name: string,
+  read: (value: string) => T | undefined,
+): T | undefined {
+  return among(request.headers.get("cookie"), name, read);
 }
 
 // Reads a value as what it parses to, or as nothing when it does not
@@ -268,5 +276,15 @@ export async function signedIn(
   resolveSession: ResolveSession,
 ): Promise<Email | undefined> {
   const token = presentedToken(request);
+  return token === undefined ? undefined : resolveSession.execute({ token });
+}
+
+// The same, for a request known by its Cookie header alone, as what
+// answers on Node by itself reads it.
+export async function signedInWith(
+  cookies: string | undefined,
+  resolveSession: ResolveSession,
+): Promise<Email | undefined> {
+  const token = among(cookies ?? null, SESSION, valid(parseSessionToken));
   return token === undefined ? undefined : resolveSession.execute({ token });
 }

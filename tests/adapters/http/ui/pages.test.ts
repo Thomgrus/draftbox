@@ -1,4 +1,7 @@
+import { IncomingMessage, ServerResponse } from "node:http";
+import { Socket } from "node:net";
 import { describe, expect, test } from "vitest";
+import type { Exchange } from "../../../../src/adapters/http/authorization.ts";
 import { pages } from "../../../../src/adapters/http/ui/pages.tsx";
 import { canCreateSpace } from "../../../../src/application/can-create-space.ts";
 import { createPrototype } from "../../../../src/application/create-prototype.ts";
@@ -14,6 +17,7 @@ import { revokeAccess } from "../../../../src/application/revoke-access.ts";
 import { viewPrototype } from "../../../../src/application/view-prototype.ts";
 import { viewSpace } from "../../../../src/application/view-space.ts";
 import { grant } from "../../../../src/domain/access.ts";
+import { clientNameOf } from "../../../../src/domain/agent.ts";
 import { parseEmail } from "../../../../src/domain/email.ts";
 import { parsePrototypeId } from "../../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../../src/domain/space.ts";
@@ -23,6 +27,7 @@ import { publishIn } from "../../../contracts/store.ts";
 import { signIn } from "../../../signed-in.ts";
 import { unwrap } from "../../../unwrap.ts";
 import { PAGE_HEADERS, publishingPageHeaders } from "../expected-headers.ts";
+import { noAuthorizationServer } from "../no-authorization-server.ts";
 
 const ORIGIN = "https://draftbox.example";
 const owner = "owner@example.com";
@@ -44,6 +49,8 @@ type Asked = {
   readonly origin?: string | null;
   readonly from?: string;
   readonly form?: Record<string, string>;
+  // What Node made of the request, when a server of Node took it.
+  readonly exchange?: Exchange;
 };
 
 function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
@@ -91,6 +98,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     origin: ORIGIN,
     uploads: UPLOADS,
     assets: ASSETS,
+    authorizationServer: noAuthorizationServer,
     report: (error) => reported.push(error),
     ...overrides,
   });
@@ -116,6 +124,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
           body: new URLSearchParams(asked.form),
         }),
       }),
+      asked.exchange,
     );
     return {
       status: response.status,
@@ -2544,5 +2553,359 @@ describe("a page that fails", () => {
     expect(french.body).toContain(
       "<p>La page n’a pas pu être affichée. Réessayez dans un instant.</p>",
     );
+  });
+});
+
+describe("the request of an agent", () => {
+  const AT = "/agents/requests/u1";
+  const ON = "/oauth/authorize/u1";
+
+  function anExchange(): Exchange {
+    const incoming = new IncomingMessage(new Socket());
+    return { incoming, outgoing: new ServerResponse(incoming) };
+  }
+
+  const question = {
+    client: { name: clientNameOf("Example Agent"), host: "agent.example" },
+    scopes: ["read"],
+  } as const;
+
+  // The pages over an authorization server that has this waiting for the
+  // owner: a question, one that it cannot put any more, or nothing to ask
+  // them. With what it was asked for and told to do.
+  function asking(
+    waiting: typeof question | "no client" | "nothing to ask" | undefined,
+    local?: "listener" | "application",
+  ) {
+    const did: unknown[][] = [];
+    const exchange = anExchange();
+    const doing = (what: string, to: string) => async () => {
+      did.push([what]);
+      return to;
+    };
+    const made = setup({
+      authorizationServer: {
+        async pending(given, uid, person) {
+          did.push(["pending", given, uid, person]);
+          if (waiting === undefined || person !== owner) return undefined;
+          if (waiting === "nothing to ask") {
+            return { asks: false, goOn: doing("goOn", ON) };
+          }
+          return {
+            asks: true,
+            redirect: { to: "agent.example", local },
+            async question() {
+              did.push(["question"]);
+              return waiting === "no client" ? undefined : waiting;
+            },
+            allow: doing("allow", ON),
+            refuse: doing("refuse", "/refused"),
+          };
+        },
+      },
+    });
+    return { ...made, did, exchange };
+  }
+
+  const OVER = "<h1>This request cannot go on</h1>";
+
+  // Where a page sends the browser by itself, then where its button does.
+  const goesOnTo = ({ body }: { body: string }) => [
+    /<meta http-equiv="refresh" content="0; url=([^"]*)"\/>/.exec(body)?.[1],
+    /<a class="button" href="([^"]*)">/.exec(body)?.[1],
+  ];
+
+  test("asks who is signed in, when the request is theirs", async () => {
+    const { ask, did, exchange } = asking(question);
+
+    const page = await ask(AT, { as: owner, exchange });
+
+    expect(page.status).toBe(200);
+    expect(page.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      "cache-control": "no-store",
+    });
+    expect(page.body).toContain(
+      "<h1>Let an application use draftbox for you?</h1>",
+    );
+    expect(page.body).toContain(
+      `<form class="choice" method="post" action="${AT}">`,
+    );
+    expect(page.body).toContain(
+      '<button class="button" type="submit" name="decision" value="allow">Allow</button>' +
+        '<button class="button" type="submit" name="decision" value="refuse">Refuse</button>',
+    );
+    expect(page.body).not.toContain("on this computer");
+    expect(page.body).toContain("<li>See your spaces");
+    expect(page.body).not.toContain("<li>Create prototypes");
+    expect(page.body).not.toContain("http-equiv");
+    expect(did).toEqual([["pending", exchange, "u1", owner], ["question"]]);
+  });
+
+  test.each([
+    ["shown", {}],
+    ["answered", { method: "POST", form: { decision: "allow" } }],
+  ])(
+    "is over when it is %s on a request that no server of Node took",
+    async (_, how) => {
+      const { ask, did } = asking(question);
+
+      const page = await ask(AT, { as: owner, ...how });
+
+      expect(page.status).toBe(404);
+      expect(page.body).toContain(OVER);
+      expect(page.headers).toMatchObject(PAGE_HEADERS);
+      expect(did).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["shown", {}],
+    ["answered", { method: "POST", form: { decision: "allow" } }],
+  ])(
+    "is over when it is %s and the server has none waiting",
+    async (_, how) => {
+      const { ask, did, exchange } = asking(undefined);
+
+      const page = await ask(AT, { as: owner, ...how, exchange });
+
+      expect(page.status).toBe(404);
+      expect(page.body).toContain(OVER);
+      expect(did).toEqual([["pending", exchange, "u1", owner]]);
+    },
+  );
+
+  test("sends who is not signed in to sign in and back to the question, to see it and when they answer it", async () => {
+    const { ask, did, exchange } = asking(question);
+
+    const shown = await ask(AT, { exchange });
+    const answered = await ask(AT, {
+      method: "POST",
+      form: { decision: "allow" },
+      exchange,
+    });
+
+    const signIn = "/sign-in?return=%2Fagents%2Frequests%2Fu1";
+    expect(shown.status).toBe(303);
+    expect(shown.headers).toMatchObject({ location: signIn });
+    expect(answered.status).toBe(200);
+    expect(goesOnTo(answered)).toEqual([signIn, signIn]);
+    expect(did).toEqual([]);
+  });
+
+  test("goes on when there is nothing to ask who is signed in", async () => {
+    const { ask, did, exchange } = asking("nothing to ask");
+
+    const answer = await ask(AT, { as: owner, exchange });
+
+    expect(answer.status).toBe(303);
+    expect(answer.headers).toMatchObject({ location: ON });
+    expect(did).toEqual([["pending", exchange, "u1", owner], ["goOn"]]);
+  });
+
+  test("takes no answer when there is nothing to ask", async () => {
+    const { ask, did, exchange } = asking("nothing to ask");
+
+    const answered = await ask(AT, {
+      as: owner,
+      method: "POST",
+      form: { decision: "allow" },
+      exchange,
+    });
+
+    expect(answered.status).toBe(404);
+    expect(answered.body).toContain(OVER);
+    expect(did).toEqual([["pending", exchange, "u1", owner]]);
+  });
+
+  test.each([
+    ["shown", {}],
+    ["answered", { method: "POST", form: { decision: "refuse" } }],
+  ])(
+    "is over when it is %s to someone else than who it waits for",
+    async (_, how) => {
+      const { ask, did, exchange } = asking(question);
+
+      const page = await ask(AT, { as: outsider, ...how, exchange });
+
+      expect(page.status).toBe(404);
+      expect(page.body).toContain(OVER);
+      expect(page.body).not.toContain("Example Agent");
+      expect(page.headers["content-security-policy"]).toBe(
+        PAGE_HEADERS["content-security-policy"],
+      );
+      expect(did).toEqual([["pending", exchange, "u1", outsider]]);
+    },
+  );
+
+  test.each([
+    ["allow", ON],
+    ["refuse", "/refused"],
+  ])(
+    "takes %s for an answer, and goes on where the server says",
+    async (decision, on) => {
+      const { ask, did, exchange } = asking(question);
+
+      const answer = await ask(AT, {
+        as: owner,
+        method: "POST",
+        form: { decision },
+        exchange,
+      });
+
+      // A page, and no redirection: some browsers hold a form to its policy
+      // wherever its answer redirects them, and the client is elsewhere.
+      expect(answer.status).toBe(200);
+      expect(answer.headers).toMatchObject({
+        ...PAGE_HEADERS,
+        "cache-control": "no-store",
+      });
+      expect(answer.headers).not.toHaveProperty("location");
+      expect(goesOnTo(answer)).toEqual([on, on]);
+      expect(answer.body).toContain("<h1>One moment</h1>");
+      expect(answer.body).toContain(">Go on</a>");
+      expect(did).toEqual([["pending", exchange, "u1", owner], [decision]]);
+    },
+  );
+
+  test("goes on by itself to a program that listens on this computer", async () => {
+    const { ask, exchange } = asking(question, "listener");
+
+    const page = await ask(AT, { as: owner, exchange });
+    const answer = await ask(AT, {
+      as: owner,
+      method: "POST",
+      form: { decision: "allow" },
+      exchange,
+    });
+
+    expect(page.body).toContain("an application on this computer");
+    expect(goesOnTo(answer)).toEqual([ON, ON]);
+  });
+
+  test("keeps the link of a page that goes on by itself for one that has not", async () => {
+    const { ask, exchange } = asking(question);
+
+    const answer = await ask(AT, {
+      as: owner,
+      method: "POST",
+      form: { decision: "allow" },
+      exchange,
+    });
+
+    expect(answer.body).toMatch(
+      /<div class="late">.*opens by itself.*>Go on<\/a><\/div>/,
+    );
+  });
+
+  test.each([
+    ["English", {}, "One last step", "Open the application", "works once"],
+    [
+      "French",
+      FRENCH,
+      "Dernière étape",
+      "Ouvrir l’application",
+      "ne marche qu’une fois",
+    ],
+  ])(
+    "goes on to an application that the browser opens at a click alone, and says so in %s",
+    async (_, language, title, button, once) => {
+      const { ask, exchange } = asking(question, "application");
+
+      const page = await ask(AT, { as: owner, exchange });
+      const answer = await ask(AT, {
+        as: owner,
+        method: "POST",
+        form: { decision: "allow" },
+        exchange,
+        ...language,
+      });
+
+      expect(page.body).toContain("an application on this computer");
+      expect(answer.status).toBe(200);
+      expect(answer.headers).toMatchObject({
+        ...PAGE_HEADERS,
+        "cache-control": "no-store",
+      });
+      expect(goesOnTo(answer)).toEqual([undefined, ON]);
+      expect(answer.body).toContain(`<h1>${title}</h1>`);
+      expect(answer.body).toContain(`>${button}</a>`);
+      expect(answer.body).toContain(once);
+    },
+  );
+
+  test("says in French to who reads French that it goes on", async () => {
+    const { ask, exchange } = asking(question);
+
+    const answer = await ask(AT, {
+      as: owner,
+      method: "POST",
+      form: { decision: "allow" },
+      exchange,
+      ...FRENCH,
+    });
+
+    expect(answer.body).toContain("<h1>Un instant</h1>");
+    expect(answer.body).toContain("La page suivante s’ouvre d’elle-même.");
+    expect(answer.body).toContain(">Continuer</a>");
+  });
+
+  test("tells who is asked that the request cannot go on when the client cannot be described any more", async () => {
+    const { ask, exchange, reported } = asking("no client");
+
+    const page = await ask(AT, { as: owner, exchange });
+
+    expect(page.status).toBe(400);
+    expect(page.body).toContain(OVER);
+    expect(page.body).toContain("something that draftbox cannot answer");
+    expect(reported).toEqual([]);
+  });
+
+  test.each([
+    ["none", {}],
+    ["another word", { decision: "maybe" }],
+  ])("takes %s for no answer", async (_, form) => {
+    const { ask, did, exchange } = asking(question);
+
+    const answer = await ask(AT, {
+      as: owner,
+      method: "POST",
+      form,
+      exchange,
+    });
+
+    expect(answer.status).toBe(400);
+    expect(answer.body).toBe("");
+    expect(did).toEqual([]);
+  });
+
+  test("takes no answer that another site has the browser send", async () => {
+    const { ask, did, exchange } = asking(question);
+
+    const answer = await ask(AT, {
+      as: owner,
+      method: "POST",
+      form: { decision: "allow" },
+      origin: "https://elsewhere.example",
+      exchange,
+    });
+
+    expect(answer.status).toBe(403);
+    expect(did).toEqual([]);
+  });
+
+  test("tells a browser that was sent nowhere that its request cannot go on, in its language", async () => {
+    const { ask } = setup();
+
+    const page = await ask("/agents/requests");
+    const french = await ask("/agents/requests", FRENCH);
+
+    expect(page.status).toBe(400);
+    expect(page.headers).toMatchObject(PAGE_HEADERS);
+    expect(page.body).toContain(OVER);
+    expect(page.body).toContain(
+      "The application that sent you here asked for something that draftbox cannot answer",
+    );
+    expect(french.body).toContain("<h1>Cette demande ne peut pas aboutir</h1>");
   });
 });

@@ -578,3 +578,116 @@ export const missingEntryPage = {
   en: "The folder has no index.html file at its root.",
   fr: "Le dossier n’a pas de fichier index.html à sa racine.",
 } satisfies Message;
+
+export const agentRequestTitle = {
+  en: "Let an application use draftbox for you?",
+  fr: "Autoriser une application à utiliser draftbox pour vous ?",
+} satisfies Message;
+
+export const agentName = {
+  en: "The name it gives itself",
+  fr: "Le nom qu’elle se donne",
+} satisfies Message;
+
+export const agentNameUnchecked = {
+  en: "Nothing vouches for this name: anyone can choose it.",
+  fr: "Rien ne garantit ce nom : n’importe qui peut le choisir.",
+} satisfies Message;
+
+export const agentNoName = {
+  en: "It gives no name that can be shown.",
+  fr: "Elle ne donne aucun nom qui puisse être affiché.",
+} satisfies Message;
+
+export const agentDescribedAt = {
+  en: "It is described at",
+  fr: "Elle est décrite sur",
+} satisfies Message;
+
+export const agentAnswerGoesTo = {
+  en: "Your answer goes to",
+  fr: "Votre réponse est envoyée à",
+} satisfies Message;
+
+export const agentAccount = {
+  en: "It would act as",
+  fr: "Elle agirait en tant que",
+} satisfies Message;
+
+export const agentOnThisComputer = {
+  en: "Your answer goes to an application on this computer.",
+  fr: "Votre réponse est envoyée à une application sur cet ordinateur.",
+} satisfies Message;
+
+export const agentOnThisComputerDetail = {
+  en: "Any program running on it could have asked under this name. Allow only if you have just started this yourself.",
+  fr: "N’importe quel programme qui y tourne a pu faire cette demande sous ce nom. N’autorisez que si vous venez de la lancer vous-même.",
+} satisfies Message;
+
+export const agentAsksTo = {
+  en: "It asks to",
+  fr: "Elle demande à",
+} satisfies Message;
+
+export const agentReads = {
+  en: "See your spaces, your prototypes and their versions, but not who they are shared with.",
+  fr: "Voir vos espaces, vos prototypes et leurs versions, mais pas avec qui ils sont partagés.",
+} satisfies Message;
+
+export const agentPublishes = {
+  en: "Create prototypes and publish versions in your spaces.",
+  fr: "Créer des prototypes et publier des versions dans vos espaces.",
+} satisfies Message;
+
+// days is how long what a consent gives lasts at most.
+export const agentKeepsFor = (days: number) =>
+  ({
+    en: `If you allow it, it can do so for ${days} days at most.`,
+    fr: `Si vous l’autorisez, elle le pourra pendant ${days} jours au plus.`,
+  }) satisfies Message;
+
+export const allow = { en: "Allow", fr: "Autoriser" } satisfies Message;
+
+export const refuse = { en: "Refuse", fr: "Refuser" } satisfies Message;
+
+export const goingOnTitle = {
+  en: "One moment",
+  fr: "Un instant",
+} satisfies Message;
+
+export const goingOnDetail = {
+  en: "The next page opens by itself. If it does not, go on yourself.",
+  fr: "La page suivante s’ouvre d’elle-même. Si ce n’est pas le cas, continuez vous-même.",
+} satisfies Message;
+
+export const goOn = { en: "Go on", fr: "Continuer" } satisfies Message;
+
+export const openApplicationTitle = {
+  en: "One last step",
+  fr: "Dernière étape",
+} satisfies Message;
+
+export const openApplicationDetail = {
+  en: "The button takes your answer to the application on this computer that asked, and works once. If your browser asks whether to open it, accept. You can then close this page.",
+  fr: "Le bouton porte votre réponse à l’application de cet ordinateur qui l’a demandée, et ne marche qu’une fois. Si votre navigateur demande s’il faut l’ouvrir, acceptez. Vous pouvez ensuite fermer cette page.",
+} satisfies Message;
+
+export const openApplication = {
+  en: "Open the application",
+  fr: "Ouvrir l’application",
+} satisfies Message;
+
+export const agentRequestOverTitle = {
+  en: "This request cannot go on",
+  fr: "Cette demande ne peut pas aboutir",
+} satisfies Message;
+
+export const agentRequestOverDetail = {
+  en: "It is over, it did not start in this browser, or it is for someone else. Go back to the application that sent you here and start again.",
+  fr: "Elle est terminée, n’a pas commencé dans ce navigateur, ou s’adresse à quelqu’un d’autre. Retournez dans l’application qui vous a envoyé ici et recommencez.",
+} satisfies Message;
+
+export const agentRequestFailedDetail = {
+  en: "The application that sent you here asked for something that draftbox cannot answer, the request is over, or something went wrong. Go back to the application and start again.",
+  fr: "L’application qui vous a envoyé ici a fait une demande à laquelle draftbox ne peut pas répondre, la demande est terminée, ou une erreur s’est produite. Retournez dans l’application et recommencez.",
+} satisfies Message;

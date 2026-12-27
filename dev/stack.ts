@@ -170,7 +170,14 @@ try {
   // telemetry where to go.
   application = spawn(
     process.execPath,
-    ["--import", "./dist/composition/telemetry.js", "dist/composition/main.js"],
+    [
+      "--import",
+      "./dist/composition/telemetry.js",
+      // The one client that can ask to act for someone on this machine.
+      "--import",
+      import.meta.resolve("./known-agent.ts"),
+      "dist/composition/main.js",
+    ],
     {
       env: {
         PATH,

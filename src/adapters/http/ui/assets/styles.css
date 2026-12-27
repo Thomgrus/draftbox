@@ -196,6 +196,18 @@
     color: var(--soft);
   }
 
+  /* What is of use only when the page has not gone on by itself: hidden
+     until then, from a click, the keyboard and a screen reader alike. */
+  .late {
+    animation: late 0s 5s backwards;
+  }
+
+  @keyframes late {
+    from {
+      visibility: hidden;
+    }
+  }
+
   .preferences {
     display: flex;
     flex-wrap: wrap;
@@ -434,5 +446,40 @@
   .problem a {
     color: var(--alert);
     font-weight: 550;
+  }
+
+  /* What to know of something, each fact under what it is. */
+  .facts {
+    margin: 0 0 1.5rem;
+  }
+
+  .facts dt {
+    margin-top: 0.75rem;
+    color: var(--soft);
+    font-size: 0.875rem;
+  }
+
+  .facts dd {
+    margin: 0;
+    font-weight: 550;
+    overflow-wrap: anywhere;
+  }
+
+  .facts dd small {
+    display: block;
+    color: var(--soft);
+    font-weight: 400;
+  }
+
+  /* What to weigh before going on: told by more than its colour. */
+  .notice {
+    padding: 0.75rem 1rem;
+    border: 2px solid var(--alert);
+    border-radius: var(--radius);
+    background: var(--paper);
+  }
+
+  .notice strong {
+    display: block;
   }
 }

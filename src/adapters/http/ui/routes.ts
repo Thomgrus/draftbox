@@ -18,6 +18,9 @@ export const SPACE_ACCESS = "/spaces/:slug/access";
 export const SPACE_ACCESS_REMOVAL = "/spaces/:slug/access/removal";
 export const SPACE_SETTINGS = "/spaces/:slug/settings";
 export const SPACE_DELETION = "/spaces/:slug/deletion";
+// uid is what the authorization server knows a request by.
+export const AGENT_REQUEST = "/agents/requests/:uid";
+export const AGENT_REQUEST_FAILED = "/agents/requests";
 export const PREFERENCES = "/preferences";
 export const SIGN_OUT = "/sign-out";
 // A file may sit in a folder: its name is the rest of the address.
@@ -92,4 +95,10 @@ export function spaceSettingsPath(slug: SpaceSlug): string {
 // form is sent.
 export function spaceDeletionPath(slug: SpaceSlug): string {
   return `/spaces/${slug}/deletion`;
+}
+
+// Where someone is asked whether a client may act for them, and where the
+// form that answers is sent.
+export function agentRequestPath(uid: string): string {
+  return `/agents/requests/${uid}`;
 }

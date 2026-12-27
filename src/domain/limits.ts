@@ -6,6 +6,9 @@ export const LIMITS = {
   // OAuth sets no bound. A client may be known by the address of a
   // document that describes it, and an address is rarely taken past this.
   clientIdLength: 2048,
+  // What a client calls itself is shown to the person it asks: a name,
+  // not a text.
+  clientNameLength: 100,
   spaceNameLength: 100,
   prototypeLabelLength: 100,
   prototypeFilePathLength: 512,
@@ -67,6 +70,20 @@ export const LIMITS = {
   // application to the address of a prototype: two redirections, which no
   // one waits on.
   passTime: 60 * 1000,
+  // In milliseconds. How long someone has to answer a client that asks to
+  // act for them, each time the authorization server sends them to a page:
+  // the time to sign in, then as long again to read what is asked.
+  authorizationTime: 20 * 60 * 1000,
+  // In milliseconds. How long a client has to exchange the code it was
+  // sent for tokens: one request, which no one waits on.
+  authorizationCodeTime: 60 * 1000,
+  // In milliseconds. An access token is what a client shows at each call,
+  // and whoever reads one on its way uses it until it ends.
+  accessTokenAge: 15 * 60 * 1000,
+  // In milliseconds. What one consent gives ends this long after it was
+  // given, however much it is used: its refresh tokens end with it, and
+  // the client then asks the person again.
+  agentGrantAge: 30 * 24 * 60 * 60 * 1000,
   // In milliseconds. How long a migration of the database waits for
   // another one to end, then for each lock that the application holds.
   // Meanwhile every query of the application that needs that lock waits

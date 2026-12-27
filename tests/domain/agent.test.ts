@@ -1,9 +1,12 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
+  AGENT_SCOPES,
   type AgentScope,
   acting,
   allowed,
+  clientNameOf,
+  connecting,
   parseClientId,
 } from "../../src/domain/agent.ts";
 import { parseEmail } from "../../src/domain/email.ts";
@@ -68,5 +71,78 @@ describe("an actor", () => {
 
   test("has the rights of the person an agent acts for, through its client", () => {
     expect(acting(agent)).toStrictEqual({ person, client });
+  });
+});
+
+describe("clientNameOf", () => {
+  test.each([
+    ["a name", "Example Agent", "Example Agent"],
+    ["a name of one character", "a", "a"],
+    [
+      "a name between spaces, without them",
+      "  Example Agent\n",
+      "Example Agent",
+    ],
+    ["a name of 100 characters", "a".repeat(100), "a".repeat(100)],
+    ["a name in another script", "وكيل", "وكيل"],
+    ["a joiner that Persian is spelled with", "می\u200cخواهم", "می\u200cخواهم"],
+    ["a joiner that Hindi is spelled with", "क्\u200dष", "क्\u200dष"],
+    ["one emoji of several joined", "👩\u200d💻", "👩\u200d💻"],
+    ["a number", "7", "7"],
+    ["signs of punctuation", "!?", "!?"],
+  ])("shows %s", (_, input, name) => {
+    expect(clientNameOf(input)).toBe(name);
+  });
+
+  test.each([
+    ["none", undefined],
+    ["nothing", ""],
+    ["spaces alone", "   "],
+    ["a name of 101 characters", "a".repeat(101)],
+    ["a name on two lines", "Example\nAgent"],
+    ["joiners alone", "\u200c\u200d"],
+    ["a letter of Korean that shows nothing", "\u3164"],
+    ["the blank of braille", "\u2800"],
+    ["accents on no letter", "\u0301"],
+    ["a name with a space of no width", "Example\u2060Agent"],
+    ["a name that turns the direction round", "Example\u202etnegA"],
+    ["a name with words hidden in tags", "Agent\u{e0041}\u{e0042}"],
+  ])("shows nothing of %s", (_, input) => {
+    expect(clientNameOf(input)).toBeUndefined();
+  });
+});
+
+describe("connecting", () => {
+  test("gives reading and publishing, and nothing else", () => {
+    expect(connecting(AGENT_SCOPES.join(" "))).toEqual(["read", "publish"]);
+  });
+
+  test.each([
+    ["one scope alone", "publish", ["publish"]],
+    [
+      "scopes in another order, in its own",
+      "publish read",
+      ["read", "publish"],
+    ],
+    ["a scope asked twice, once", "read read", ["read"]],
+    ["deleting alone, nothing", "delete", []],
+    ["nothing, nothing", "", []],
+    ["no scope, reading alone", undefined, ["read"]],
+    ["a scope it does not know, nothing", "admin", []],
+    ["a name that holds the one of a scope, nothing", "reader read-all", []],
+    ["scopes that no space separates, nothing", "read,publish", []],
+  ])("gives of %s", (_, asked, given) => {
+    expect(connecting(asked)).toEqual(given);
+  });
+
+  test("gives no scope that was not asked for, whatever is asked", () => {
+    fc.assert(
+      fc.property(fc.array(fc.string()), (asked) => {
+        const given = connecting(asked.join(" "));
+
+        expect(given.every((one) => asked.includes(one))).toBe(true);
+        expect(given).not.toContain("delete");
+      }),
+    );
   });
 });

@@ -11,7 +11,7 @@ import { freePort, temporaryDirectory } from "../../run-resources.ts";
 const HOST = "127.0.0.1";
 const GRACE = 200;
 
-type Answer = (request: Request) => Promise<Response>;
+type Answer = Parameters<typeof listen>[0];
 
 const stops: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -88,6 +88,19 @@ describe("the server", () => {
       url: "http://hero.prototypes.example:8443/here?x=1",
       cookie: null,
     });
+  });
+
+  test("sends what was written on the exchange of a request, and nothing of the response that came with it", async () => {
+    const { port, reported } = await serving(async (_, { outgoing }) => {
+      outgoing.statusCode = 202;
+      outgoing.end("written");
+      return new Response("returned", { status: 500 });
+    });
+
+    const answer = await ask(port);
+
+    expect(answer).toEqual({ status: 202, body: "written" });
+    expect(reported).toEqual([]);
   });
 
   test("hands over the cookies of a request that sends them on several lines", async () => {

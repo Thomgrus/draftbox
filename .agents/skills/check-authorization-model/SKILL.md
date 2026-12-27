@@ -16,9 +16,10 @@ approval gives one client. A call to `/mcp` is no step, since it changes
 nothing: the model says in which states one would be answered. TLC checks
 it with `mise run model`, which is part of `mise run check`.
 
-Of this, only the storage of the authorization server is built, and nothing
-uses it yet. For the rest, the model is the design the code is to follow,
-and two of its rules are proposals that nobody has decided on: they are
+Of this, the authorization server is built, with its storage and the page
+that asks the person. `/mcp`, the consent that gives deleting and the page
+of connected agents are not: for them, the model is the design the code is
+to follow, and one of its rules is a proposal that nobody has decided on,
 marked below.
 
 ## What is checked
@@ -82,7 +83,7 @@ the model breaks without each.
   moment. With the session the authorization server keeps for itself
   (`ProviderSessionTrusted.cfg`), a grant is made after the person signed
   out.
-- `AskEachTime`, a proposal: each request is put to the person. With a
+- `AskEachTime`: each request is put to the person. With a
   request answered from an earlier grant for the same client
   (`ConsentRemembered.cfg`), the rogue names the client of the agent, has
   the answer sent to a port of the same machine, and gets a grant with no
@@ -99,7 +100,7 @@ the model breaks without each.
 - `ApiCookieOnly`: the routes of the browser do not look at a token.
   Looking at it (`TokenOnBrowserRoutes.cfg`), an agent shares a space.
 
-`SessionEnds = "nothing"` is a proposal too, and no rule: the end of a
+`SessionEnds = "nothing"` is a choice, and no rule: the end of a
 session leaves the grants of the person as they are.
 `AgentWorksSignedOut.cfg` is expected to break `IdleSignedOut`, and its
 trace is an agent that still works once the session is over. With
@@ -118,16 +119,16 @@ choice than a constant says changes the constant first, in
 
 | Step | Constants | Code | `oidc-provider` |
 | --- | --- | --- | --- |
-| SignIn, SignOut | `SessionEnds` | `src/application/open-session.ts`, `close-session.ts`, `resolve-session.ts`, which exist. What the end of a session does to grants is not built yet | none: the session of the application is not the one of the provider (`cookies`, `ttl.Session`), which the design never trusts |
+| SignIn, SignOut | `SessionEnds` | `src/application/open-session.ts`, `close-session.ts`, `resolve-session.ts`. The end of a session does nothing to grants: nothing in them reads the storage of the authorization server | `expiresWithSession` answering no: no token is tied to the session of the provider (`ttl.Session`), which lasts one request and which the design never trusts |
 | Lose | none | `src/application/revoke-access.ts`, `delete-space.ts`, `can-create-space.ts`, which exist | none |
-| Request | none | not built yet: the configuration of the provider, in an adapter of its own | `features.clientIdMetadataDocument` (`ack: "draft-03"`, `allowFetch`, `allowClient`), `features.resourceIndicators.getResourceServerInfo` with `/mcp` as the one resource |
-| Approve | `CheckSession`, `AskEachTime` | not built yet: the consent page and the check before it | `interactions.policy`: a `Check` added to the `login` prompt that reads the session of the application, and the `consent` prompt. `loadExistingGrant` returning the grant of `ctx.oidc.result.consent` and no other. The page saves the `Grant` and shows the host of the client and the host the answer goes to |
+| Request | none | `src/adapters/authorization-server/server.ts`, the configuration of the provider, which `src/adapters/http/authorization.ts` hands the requests of its addresses to | `features.clientIdMetadataDocument` (`ack: "draft-03"`, `allowFetch`, `allowClient`), `features.resourceIndicators.getResourceServerInfo` with `/mcp` as the one resource, `clientAuthMethods` and `responseTypes`, `extraParams.scope`, which leaves in the request the scopes that a consent gives and no other, `extraClientMetadata`, which drops the `scope` of a document: it neither gives nor takes any |
+| Approve | `CheckSession`, `AskEachTime`, `StepUp` | the same file, in the request that gives the code: `findAccount` knows no one but who is signed in at the application, and `loadExistingGrant` then stores the grant, of the answer given on the page. That answer is `allow` of `pending`, which `src/adapters/http/ui/pages.tsx` calls at `AGENT_REQUEST` for who is signed in there, before a page that sends the browser on to that request. `connecting` in `src/domain/agent.ts`: what a consent gives, never deleting | `interactions.policy`: a `Prompt` before the others, whose `Check` asks for an account, then the `consent` prompt. `loadExistingGrant` giving a grant for `ctx.oidc.result.consent` and none otherwise. The page shows the host of the client and the host the answer goes to |
 | Approve with the gesture for deleting | `StepUp` | not built yet: the step-up consent | a scope of its own in `getResourceServerInfo`, left out of the grant unless that consent gave it |
-| PresentCode | `Pkce`, `CodeOnce` | `src/adapters/postgres/authorization-adapter.ts`: `find`, and `revokeByGrantId`, which removes the grant and, with it, its rows. The configuration that has the provider ask for it is not built yet | the `authorization_code` grant with `pkce`: it checks the verifier, then reads `consumed`, and revokes on a second use |
+| PresentCode | `Pkce`, `CodeOnce` | `src/adapters/postgres/authorization-adapter.ts`: `find`, and `revokeByGrantId`, which removes the grant and, with it, its rows. `server.ts` takes public clients alone, which the provider asks for it | the `authorization_code` grant with `pkce`: it checks the verifier, then reads `consumed`, and revokes on a second use |
 | FinishCode | `ConsumeOnce`, `CodeOnce`, `Revokes` | the same file: `consume` is one statement that uses the row up or, when it is used or gone, removes the grant and fails with `InvalidGrant`, which the provider answers the request with. `upsert` of a token fails the same way once its grant is gone: `authorization_tokens` in `schema.ts` ties each row to its grant | Adapter `consume`, then `upsert` of each token |
-| PresentRefresh | `Refresh` | the same file, as for a code. The configuration is not built yet | the `refresh_token` grant with `rotateRefreshToken: true` and `issueRefreshToken`: a consumed token revokes the grant |
+| PresentRefresh | `Refresh` | the same file, as for a code, and `server.ts` | the `refresh_token` grant with `rotateRefreshToken: true` and `issueRefreshToken`: a consumed token revokes the grant |
 | FinishRefresh | `Refresh`, `ConsumeOnce` | the same file, as for a code | Adapter `consume`, then `upsert` of each token |
-| Forget | `KeepUsed` | `src/adapters/postgres/authorization-records.ts`, which `src/application/sweep.ts` runs: it removes a row past its time and no other. The lifetimes are not built yet | `ttl.RefreshToken` no shorter than what is left of `ttl.Grant` |
+| Forget | `KeepUsed` | `src/adapters/postgres/authorization-records.ts`, which `src/application/sweep.ts` runs: it removes a row past its time and no other. `ttl` in `server.ts`, from `src/domain/limits.ts`: a refresh token ends when its grant does, and an access token no later | `ttl.RefreshToken` giving what is left of the grant |
 | Revoke | `Revokes` | the same adapter: `destroy` of a grant removes it and, with it, its rows. The page of connected agents and its use case are not built yet | Adapter `destroy` of the grant. `revokeGrantPolicy` changes nothing here: the adapter removes the grant whenever the provider revokes its tokens |
 | Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | not built yet: the check of the token on `/mcp`. `src/domain/agent.ts`, which exists: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing and for a space take a person alone | the row of the access token: its audience, its scope |
 | A browser route answering a token | `ApiCookieOnly` | `src/adapters/http/api.ts` and the pages, which exist and read the cookie only | none |
@@ -145,10 +146,20 @@ what the model has when it comes after: the grant is gone, and the tokens
 are refused for want of it, or stored and removed with it.
 
 The steps of the storage, PresentCode to Revoke, were last read against
-the code on top of commit `9149ccc`. The others were last confirmed
-against the design alone, with no code to read, on top of commit
-`f427a7d`. Move these forward only after reading the steps against the
-code at the new commit.
+the code on top of commit `9149ccc`. SignIn, SignOut, Request, Approve
+with the plain gesture and the lifetimes of Forget were last read against
+the code on top of commit `7d024de`. The others, the gesture for deleting,
+Answers and the page that revokes, were last confirmed against the design
+alone, with no code to read, on top of commit `f427a7d`. Move these
+forward only after reading the steps against the code at the new commit.
+
+Approve is the request that gives the code. The page before it stores no
+grant, only the answer of the person on the request that waits: signing out
+between the two leaves nothing, and the same person signing in again on that
+browser, while the request waits, is not asked twice. It stores the grant,
+then its code, in two writes: whatever revokes the grant between them has
+the code refused for want of it, and a process that ends there leaves a
+grant that gives nothing.
 
 ## Run it
 

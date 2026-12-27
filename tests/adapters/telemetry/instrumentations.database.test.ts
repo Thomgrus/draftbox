@@ -311,6 +311,20 @@ describe("the metrics", () => {
 });
 
 describe("the instrumentation of fetch", () => {
+  test("records whole the address of a document, as one that describes an agent is told by nothing else", async () => {
+    const port = await serve();
+    const address = `http://127.0.0.1:${port}/agents/client.json?version=2`;
+
+    await fetch(address);
+
+    expect(spans()).toContainEqual(
+      expect.objectContaining({
+        kind: SpanKind.CLIENT,
+        attributes: expect.objectContaining({ "url.full": address }),
+      }),
+    );
+  });
+
   test("spells as REDACTED the signature of a signed address, and records no list of headers", async () => {
     const port = await serve();
     const signed = new URLSearchParams({
