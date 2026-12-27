@@ -16,6 +16,7 @@ import {
 import { assemble, run } from "../../src/composition/assembly.ts";
 import { parseConfig } from "../../src/composition/config.ts";
 import { certificate, startProvider } from "../adapters/oidc/provider.ts";
+import { LET_GO } from "../adapters/postgres/fresh.ts";
 import { freePort } from "../run-resources.ts";
 import { unwrap } from "../unwrap.ts";
 import { APP, environment, OWNER, PROTOTYPES, relay } from "./installation.ts";
@@ -297,7 +298,7 @@ describe("run", () => {
     expect((await answer).split("\r\n", 1)).toEqual(["HTTP/1.1 201 Created"]);
     await stopped;
     expect(during).toBeGreaterThan(0);
-    expect(await connections()).toBe(0);
+    await expect.poll(connections, LET_GO).toBe(0);
     expect(reported).toEqual([]);
   });
 
@@ -459,6 +460,6 @@ describe("run", () => {
 
     await expect(start()).rejects.toMatchObject({ code: "EADDRINUSE" });
 
-    expect(await connections()).toBe(0);
+    await expect.poll(connections, LET_GO).toBe(0);
   });
 });
