@@ -132,15 +132,20 @@ const seconds = (milliseconds: number) => milliseconds / 1000;
 
 // The key that the library asks for, to sign the ID tokens of an OpenID
 // provider. None is made here, and no token, code or cookie is signed, so
-// the key is drawn when the process starts, never leaves it and needs no
-// keeping: without one, the library would take a key that everyone can
+// the key is drawn once in the life of a process, never leaves it and needs
+// no keeping: without one, the library would take a key that everyone can
 // read in its sources. Of the kind that a client is taken to expect
 // unless its document says otherwise, or the library refuses the client.
-async function unusedKey() {
+async function drawKey() {
   const { privateKey } = await promisify(generateKeyPair)("rsa", {
     modulusLength: 2048,
   });
   return privateKey.export({ format: "jwk" });
+}
+let drawn: ReturnType<typeof drawKey> | undefined;
+function unusedKey() {
+  drawn ??= drawKey();
+  return drawn;
 }
 
 // What the discovery document tells of, among what the library writes
