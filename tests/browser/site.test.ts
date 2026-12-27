@@ -95,8 +95,8 @@ const chosen = fc.array(
   { maxLength: 8 },
 );
 
-test("whatever the files: they make a site when each comes in a folder, and then a file is kept unless a name after the folder's starts with a dot, under its composed path from the folder", () => {
-  fc.assert(
+test("whatever the files: they make a site when each comes in a folder, and then a file is kept unless a name after the folder's starts with a dot, under its composed path from the folder", async () => {
+  await fc.assert(
     fc.property(chosen, (told) => {
       const site = paths(siteIn(folder(...told)));
 

@@ -45,8 +45,8 @@ const client = unwrap(parseClientId("https://agent.example/client.json"));
 const scope = fc.constantFrom<AgentScope>("read", "publish", "delete");
 
 describe("allowed", () => {
-  test("lets an agent act with a scope it holds, and with no other", () => {
-    fc.assert(
+  test("lets an agent act with a scope it holds, and with no other", async () => {
+    await fc.assert(
       fc.property(fc.uniqueArray(scope), scope, (held, asked) => {
         const agent = { person, client, scopes: new Set(held) };
 
@@ -135,8 +135,8 @@ describe("connecting", () => {
     expect(connecting(asked)).toEqual(given);
   });
 
-  test("gives no scope that was not asked for, whatever is asked", () => {
-    fc.assert(
+  test("gives no scope that was not asked for, whatever is asked", async () => {
+    await fc.assert(
       fc.property(fc.array(fc.string()), (asked) => {
         const given = connecting(asked.join(" "));
 
