@@ -25,7 +25,8 @@ const excluded = [
 // takes, and the last shard the files that no group takes: whatever the
 // groups hold, each file runs in one shard. The groups only balance the time,
 // as measured on GitHub. The domain is split because it holds most of the
-// static mutants, each of which runs every test that imports its file.
+// static mutants, each of which runs the tests that import its file, from
+// the first, until one fails.
 const groups = [
   ["src/adapters/http/ui/**/*.ts", "src/adapters/http/ui/**/*.tsx"],
   ["src/domain/serving.ts", "src/domain/version.ts"],
