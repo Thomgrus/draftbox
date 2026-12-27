@@ -2,8 +2,8 @@ name: image
 
 # Publishes the image to the container registry of this repository, for
 # amd64 and arm64, with its SBOM and the provenance of its build, which
-# GitHub signs. edge.yml calls it for each commit on main; a release calls
-# it with the version it releases.
+# GitHub signs. edge.yml calls it for each commit on main; release.yml
+# calls it with the version it releases.
 on:
   workflow_call:
     inputs:

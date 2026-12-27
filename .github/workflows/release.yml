@@ -1,0 +1,51 @@
+name: release
+
+# Keeps open the pull request of the next release, from the commits on main
+# since the last one, and once a maintainer merges it, tags the release and
+# publishes its image. With the GITHUB_TOKEN alone: the checks of that pull
+# request wait for a maintainer to approve them, and the tag starts no
+# workflow, so the image is published from here.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  release-please:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # Pushes the branch of the release pull request, and tags.
+      contents: write
+      # Opens, updates and labels that pull request.
+      pull-requests: write
+    concurrency:
+      # Each run reads main as it is when it starts: two runs at once could
+      # both release the same merged pull request.
+      group: release-please
+      cancel-in-progress: false
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      version: ${{ steps.release.outputs.version }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+
+  image:
+    needs: release-please
+    # image.yml builds the commit of this run. A run that a later push
+    # started may release the commit before it, and would publish the wrong
+    # one under its version.
+    if: >-
+      needs.release-please.outputs.release_created == 'true' &&
+      needs.release-please.outputs.sha == github.sha
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ needs.release-please.outputs.version }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
