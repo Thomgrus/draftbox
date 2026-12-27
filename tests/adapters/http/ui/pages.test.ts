@@ -3077,7 +3077,7 @@ describe("the applications that someone allowed", () => {
     form: { client },
   });
 
-  test("are told apart by their addresses and their buttons when they share a host and a name", async () => {
+  test("are told apart by their addresses and their buttons when they share a host and a name, and each button revokes its own", async () => {
     const { ask, store } = setup();
     const ids = [
       "https://host.example/a/client.json",
@@ -3090,21 +3090,23 @@ describe("the applications that someone allowed", () => {
 
     const { body } = await ask("/agents", { as: owner });
 
-    const told = (each: RegExp) => [...body.matchAll(each)].map(([, at]) => at);
-    const rest = ["/a/client.json", "/b/client.json", "/b/client.json?for=a"];
-    expect(told(/<strong>host\.example<\/strong><small>([^<]*)</g)).toEqual(
-      rest,
+    // Where each entry says it is described, what its two buttons are
+    // called, and what the second one posts.
+    const entries = body.split("<li>").slice(1);
+    const at = 'host\\.example([^<)"]*)';
+    const each = [
+      `<strong>host\\.example</strong><small>([^<]*)<`,
+      `aria-label="Revoke access: Example Agent \\(${at}\\)"`,
+      `name="client" value="https://${at}"`,
+      `aria-label="Revoke Example Agent \\(${at}\\)"`,
+    ].map((one) => new RegExp(one));
+    expect(
+      entries.map((entry) => each.map((one) => one.exec(entry)?.[1])),
+    ).toEqual(
+      ["/a/client.json", "/b/client.json", "/b/client.json?for=a"].map(
+        (rest) => [rest, rest, rest, rest],
+      ),
     );
-    for (const button of ["Revoke access:", "Revoke"]) {
-      expect(
-        told(
-          new RegExp(
-            `aria-label="${button} Example Agent \\(host\\.example([^)]*)\\)"`,
-            "g",
-          ),
-        ),
-      ).toEqual(rest);
-    }
   });
 
   test("are one for each, however many times it was allowed, and revoked all at once", async () => {

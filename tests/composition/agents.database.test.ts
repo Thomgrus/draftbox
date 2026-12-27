@@ -1373,10 +1373,14 @@ describe("the applications that a person allowed", () => {
     expect(await shown(person)).toEqual([["Example Agent", "agent.example"]]);
   });
 
-  test("are never one whose address is too long to name it by", async () => {
+  test.each([
+    ["is too long", "https://agent.example/".padEnd(2049, "a")],
+    [
+      "is that of another, spelled otherwise",
+      CLIENT.replace(".example", ".example:443"),
+    ],
+  ])("are never one whose address %s", async (_, id) => {
     const person = browser();
-    const start = "https://agent.example/";
-    const id = start + "a".repeat(2049 - start.length);
     documents.set(id, { client_id: id, redirect_uris: [REDIRECT] });
 
     const page = await asked(person, owner, { client_id: id });

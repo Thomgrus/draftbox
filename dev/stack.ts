@@ -161,6 +161,11 @@ try {
     redirectUri: `${ORIGIN}/sign-in/callback`,
     // Whoever signs in is who they say they are.
     account: (id) => ({ email: id, verified: true }),
+    // Its pages ask the network for a font, and show once they have it.
+    first(context, next) {
+      context.set("content-security-policy", "style-src 'unsafe-inline'");
+      return next();
+    },
   });
   started.push(provider);
   unlessTold();

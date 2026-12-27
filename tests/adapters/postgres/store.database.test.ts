@@ -950,24 +950,18 @@ describe("Postgres store", () => {
     });
   });
 
-  test("stores for a version no client that the domain would not read back", async () => {
+  test("stores for a version no client of an address longer than the domain takes", async () => {
     const store = await open();
     await store.spaces.insert(landing, owner, always);
     await store.prototypes.insert(hero, always);
     await publishIn(store, hero.id, () => first);
     const record = (client: string) =>
       pool.query("UPDATE prototype_versions SET client = $1", [client]);
-    const longest = "c".repeat(2048);
+    const longest = "https://agent.example/".padEnd(2048, "c");
 
-    for (const client of ["", "\u001fclient", "client\u007f", "clïent"]) {
-      await expect(record(client)).rejects.toMatchObject({
-        constraint: "prototype_versions_client_format",
-      });
-    }
     await expect(record(`${longest}c`)).rejects.toMatchObject({
-      constraint: "prototype_versions_client_format",
+      constraint: "prototype_versions_client_length",
     });
-    await record(" ~");
     await record(longest);
 
     expect((await store.versions.latest(hero.id))?.client).toBe(longest);

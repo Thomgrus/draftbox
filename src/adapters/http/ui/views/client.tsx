@@ -15,9 +15,9 @@ export const DOES = {
   delete: agentDeletes,
 } satisfies Record<AgentScope, Message>;
 
-// The address of the document that describes a client, which is its id, as
-// the document is read there: two clients never share it, whatever they
-// call themselves. The scheme is always the same, and left out.
+// The address of the document that describes a client, which is its id: two
+// clients never share it, whatever they call themselves. The scheme is
+// always the same, and left out.
 export function addressOf({ host, pathname, search }: URL) {
   return { host, rest: `${pathname}${search}` };
 }

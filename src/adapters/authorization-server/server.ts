@@ -331,8 +331,9 @@ export async function authorizationServer(deps: {
       clientIdMetadataDocument: {
         enabled: true,
         ack: "draft-03",
-        // The document of an address that the application could not name an
-        // agent by is not read, and nobody is asked about it.
+        // The library takes any spelling of an address. The document of one
+        // that the application could not name an agent by is not read, and
+        // nobody is asked about it.
         allowFetch: (_, id) => parseClientId(id).ok,
       },
       resourceIndicators: {

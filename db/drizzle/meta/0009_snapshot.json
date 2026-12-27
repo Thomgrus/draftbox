@@ -1,5 +1,5 @@
 {
-  "id": "6e213134-38ca-4d2e-b2f6-fd12ea8e2656",
+  "id": "6b3c6e34-7929-4bc0-905a-5232548e4694",
   "prevId": "2e5b3921-22ee-4d5d-926b-40c7c659f6e2",
   "version": "7",
   "dialect": "postgresql",
@@ -650,9 +650,9 @@
           "name": "prototype_versions_number_positive",
           "value": "\"prototype_versions\".\"number\" >= 1"
         },
-        "prototype_versions_client_format": {
-          "name": "prototype_versions_client_format",
-          "value": "\"prototype_versions\".\"client\" ~ '^[ -~]+$' AND char_length(\"prototype_versions\".\"client\") <= 2048"
+        "prototype_versions_client_length": {
+          "name": "prototype_versions_client_length",
+          "value": "char_length(\"prototype_versions\".\"client\") <= 2048"
         }
       },
       "isRLSEnabled": false
