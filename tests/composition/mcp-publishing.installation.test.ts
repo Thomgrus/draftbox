@@ -56,16 +56,11 @@ let files: PrototypeFileStore;
 // The storage of the run, asked with a key that it refuses.
 let refusing: PrototypeFileStore;
 
+let env: Awaited<ReturnType<typeof environment>>;
+
 beforeAll(async () => {
   reached.add(new URL(inject("storage").endpoint).origin);
-  const env = await environment("https://accounts.example");
-  const storeWith = (different: Record<string, string>) =>
-    s3FileStore(
-      unwrap(parseConfig({ ...env, ...different })).storage,
-      PATIENCE,
-    );
-  files = storeWith({});
-  refusing = storeWith({ DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: "other" });
+  env = await environment("https://accounts.example");
 });
 
 const empty = () => pool.query("TRUNCATE spaces CASCADE");
@@ -73,6 +68,14 @@ const empty = () => pool.query("TRUNCATE spaces CASCADE");
 afterAll(empty);
 
 beforeEach(async () => {
+  // Not once for all: a mutant that runs outside of a test runs every test.
+  const storeWith = (different: Record<string, string>) =>
+    s3FileStore(
+      unwrap(parseConfig({ ...env, ...different })).storage,
+      PATIENCE,
+    );
+  files = storeWith({});
+  refusing = storeWith({ DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: "other" });
   await empty();
   // Whatever a test before published is not there for the next.
   for (const { id } of [hero, portal]) await files.removeAll(id);
