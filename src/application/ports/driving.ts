@@ -148,7 +148,8 @@ export interface DeletePrototype {
 // Removes what nothing uses any more: the files of the prototypes deleted
 // long enough ago that no upload can still add to them, the contents that
 // no version of a prototype uses and that no upload can still add, the
-// sessions that are over and the passes that expired. It can run at any
+// sessions that are over, the passes that expired and what the
+// authorization server stored for a time that is over. It can run at any
 // time, any number of times, and more than once at a time. What the
 // storage did not remove of a prototype stays for the next run, and the
 // others are still gone through.
