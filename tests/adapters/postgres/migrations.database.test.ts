@@ -1,0 +1,225 @@
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { inspect } from "node:util";
+import { Client } from "pg";
+import { describe, expect, inject, onTestFinished, test } from "vitest";
+import {
+  ConnectionFailure,
+  PostgresRefusal,
+} from "../../../src/adapters/postgres/failure.ts";
+import {
+  MIGRATION_LOCK,
+  type MigrationTimes,
+  migrate,
+} from "../../../src/adapters/postgres/migrations.ts";
+import { parseDatabaseUrl } from "../../../src/adapters/postgres/settings.ts";
+import { relay } from "../../composition/installation.ts";
+import { freePort } from "../../run-resources.ts";
+import { unwrap } from "../../unwrap.ts";
+import { freshDatabase, schemaTables, writtenMigrations } from "./fresh.ts";
+
+const TIMES: MigrationTimes = { patience: 300, wait: 10_000, lock: 10_000 };
+const PASSWORD = "secret-of-the-test";
+// What a test allows on top of a wait, for a busy machine.
+const MARGIN = 2_000;
+
+async function fresh() {
+  const database = await freshDatabase(inject("databaseUrl"));
+  onTestFinished(() => database.close());
+  return { ...database, url: unwrap(parseDatabaseUrl(database.url)) };
+}
+
+// A connection of its own to the database at url, which Postgres lets go
+// of with whatever locks it holds when the test ends.
+async function holder(url: string) {
+  const client = new Client({ connectionString: url });
+  client.on("error", () => {});
+  await client.connect();
+  onTestFinished(() => client.end());
+  return client;
+}
+
+// Runs migrate, and keeps what it reports.
+function migrating(url: string, times = TIMES, folder?: string) {
+  const reported: unknown[] = [];
+  const done = migrate(
+    unwrap(parseDatabaseUrl(url)),
+    times,
+    (error) => void reported.push(error),
+    folder,
+  );
+  return { done, reported };
+}
+
+describe("migrate", () => {
+  test("brings a database that has seen none up to the schema, and lets go of it", async () => {
+    const database = await fresh();
+
+    await migrating(database.url).done;
+
+    expect(await database.tables()).toEqual(schemaTables());
+    expect(await database.migrations()).toBe(await writtenMigrations());
+    expect(await database.connections()).toBe(0);
+  });
+
+  test("leaves a database that is up to date as it is", async () => {
+    const database = await fresh();
+    await migrating(database.url).done;
+
+    await migrating(database.url).done;
+
+    expect(await database.migrations()).toBe(await writtenMigrations());
+    expect(await database.connections()).toBe(0);
+  });
+
+  test("applies each migration once when two run at once", async () => {
+    const database = await fresh();
+
+    const both = await Promise.allSettled([
+      migrating(database.url).done,
+      migrating(database.url).done,
+    ]);
+
+    expect(both).toEqual([
+      { status: "fulfilled", value: undefined },
+      { status: "fulfilled", value: undefined },
+    ]);
+    expect(await database.tables()).toEqual(schemaTables());
+    expect(await database.migrations()).toBe(await writtenMigrations());
+  });
+
+  test("waits for another migration to end", async () => {
+    const database = await fresh();
+    const other = await holder(database.unnamed);
+    await other.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK]);
+
+    const { done } = migrating(database.url);
+    while ((await database.waiting()) === 0) await delay(20);
+    await other.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK]);
+    await done;
+
+    expect(await database.migrations()).toBe(await writtenMigrations());
+  });
+
+  test("gives up on another migration that does not end in time, and applies nothing", async () => {
+    const database = await fresh();
+    const other = await holder(database.unnamed);
+    await other.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK]);
+    const before = performance.now();
+
+    const error = await migrating(database.url, {
+      ...TIMES,
+      wait: 300,
+    }).done.catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(PostgresRefusal);
+    expect(error).toMatchObject({ code: "55P03" });
+    expect(performance.now() - before).toBeLessThan(300 + MARGIN);
+    expect(await database.migrations()).toBe(0);
+    expect(await database.connections()).toBe(0);
+  });
+
+  test("gives up on a lock that another holds for longer than it waits", async () => {
+    const database = await fresh();
+    await migrating(database.url).done;
+    const application = await holder(database.unnamed);
+    await application.query("BEGIN");
+    await application.query(
+      "LOCK TABLE drizzle.__drizzle_migrations IN ACCESS EXCLUSIVE MODE",
+    );
+    const before = performance.now();
+
+    const error = await migrating(database.url, {
+      ...TIMES,
+      lock: 300,
+    }).done.catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(PostgresRefusal);
+    // With the statement that waited, as the repositories tell it.
+    expect(error).toMatchObject({
+      code: "55P03",
+      query: expect.stringContaining("__drizzle_migrations"),
+    });
+    expect(performance.now() - before).toBeLessThan(300 + MARGIN);
+    expect(await database.connections()).toBe(0);
+  });
+
+  test("fails, and reports as the repositories do, a connection that breaks while it waits", async () => {
+    const database = await fresh();
+    const other = await holder(database.unnamed);
+    await other.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK]);
+    const between = await relay(new URL(database.url));
+    onTestFinished(() => between.close());
+
+    const { done, reported } = migrating(between.url);
+    while ((await database.waiting()) === 0) await delay(20);
+    between.silence();
+    const error = await done.catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ConnectionFailure);
+    expect(reported).toEqual([expect.any(ConnectionFailure)]);
+  });
+
+  test("fails when the database does not answer, without its password", async () => {
+    const port = await freePort();
+    const nowhere = `postgres://postgres:${PASSWORD}@127.0.0.1:${port}/postgres`;
+
+    const error = await migrating(nowhere).done.catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ConnectionFailure);
+    expect(error).toMatchObject({ code: "ECONNREFUSED", port });
+    expect(inspect(error, { depth: Infinity, showHidden: true })).not.toContain(
+      PASSWORD,
+    );
+  });
+
+  test("fails as Postgres refuses the connection", async () => {
+    const database = await fresh();
+    const elsewhere = new URL(database.url);
+    elsewhere.pathname = "/draftbox_nowhere";
+
+    const error = await migrating(elsewhere.href).done.catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(PostgresRefusal);
+    expect(error).toMatchObject({ code: "3D000" });
+  });
+
+  test("fails before it connects, and names no file, without migrations to read", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "draftbox-migrations-"));
+    onTestFinished(() => rm(folder, { recursive: true }));
+    const port = await freePort();
+    const nowhere = `postgres://postgres:${PASSWORD}@127.0.0.1:${port}/postgres`;
+
+    const error = await migrating(nowhere, TIMES, folder).done.catch(
+      (e: unknown) => e,
+    );
+
+    expect(error).toEqual(new Error("draftbox cannot read its migrations"));
+    expect(inspect(error, { depth: Infinity, showHidden: true })).not.toContain(
+      folder,
+    );
+  });
+
+  test("gives up on a database that takes too long to answer", async () => {
+    const silent = createServer(() => {});
+    silent.listen(0, "127.0.0.1");
+    await once(silent, "listening");
+    onTestFinished(() => void silent.close());
+    const address = silent.address();
+    if (address === null || typeof address === "string") throw new Error();
+    const there = `postgres://postgres:postgres@127.0.0.1:${address.port}/postgres`;
+    const before = performance.now();
+
+    const error = await migrating(there).done.catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ConnectionFailure);
+    expect(error).toMatchObject({
+      message: expect.stringContaining("timeout"),
+    });
+    expect(performance.now() - before).toBeLessThan(TIMES.patience + MARGIN);
+  });
+});

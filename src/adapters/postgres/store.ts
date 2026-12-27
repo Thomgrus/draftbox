@@ -1,5 +1,5 @@
 import type { SQL } from "drizzle-orm";
-import { Pool, type PoolClient } from "pg";
+import { Pool, type PoolClient, type PoolConfig } from "pg";
 import { postgresAuthorizationRecords } from "./authorization-records.ts";
 import { type Database, postgresDatabase } from "./database.ts";
 import { guarded, pgFailure } from "./failure.ts";
@@ -29,8 +29,15 @@ export function postgresStore(database: Database, now?: () => SQL) {
 }
 
 // A pool whose connections, asked for by a transaction of Drizzle, fail as
-// pgFailure tells: Drizzle lets that failure through as pg threw it.
-class Connections extends Pool {
+// pgFailure tells: Drizzle lets that failure through as pg threw it. Tells
+// report of a connection that breaks while it waits in the pool: left
+// untold, that would stop the whole process.
+export class Connections extends Pool {
+  constructor(config: PoolConfig, report: (error: unknown) => void) {
+    super(config);
+    this.on("error", (error) => report(pgFailure(error)));
+  }
+
   override connect(): Promise<PoolClient>;
   override connect(callback: Parameters<Pool["connect"]>[0]): void;
   override connect(callback?: Parameters<Pool["connect"]>[0]) {
@@ -44,17 +51,16 @@ class Connections extends Pool {
 // The repositories of the database at an address, which connects when it
 // is first asked and gives up on a connection it does not get within
 // patience milliseconds. Tells report of a connection that breaks while it
-// waits to be used: left untold, that would stop the whole process.
+// waits to be used.
 export function openPostgres(
   url: DatabaseUrl,
   patience: number,
   report: (error: unknown) => void,
 ) {
-  const pool = new Connections({
-    connectionString: url,
-    connectionTimeoutMillis: patience,
-  });
-  pool.on("error", (error) => report(pgFailure(error)));
+  const pool = new Connections(
+    { connectionString: url, connectionTimeoutMillis: patience },
+    report,
+  );
   return {
     store: postgresStore(postgresDatabase(pool)),
     // Fails when the database does not answer a query. One that asks for

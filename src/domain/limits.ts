@@ -67,4 +67,12 @@ export const LIMITS = {
   // application to the address of a prototype: two redirections, which no
   // one waits on.
   passTime: 60 * 1000,
+  // In milliseconds. How long a migration of the database waits for
+  // another one to end, then for each lock that the application holds.
+  // Meanwhile every query of the application that needs that lock waits
+  // behind it, so a migration that cannot have it at once fails and is
+  // tried again: one written to expand, then contract, a schema needs no
+  // lock for long.
+  migrationWaitTime: 60 * 1000,
+  migrationLockTime: 5 * 1000,
 } as const;
