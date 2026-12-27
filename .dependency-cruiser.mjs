@@ -66,6 +66,14 @@ export default {
       to: { path: "node_modules/drizzle-orm/" },
     },
     {
+      name: "only-the-postgres-adapter-imports-oidc-provider",
+      comment:
+        "Only src/adapters/postgres may import oidc-provider, for the storage it gives the authorization server. Fix the root cause: what sets the server up and mounts it belongs to an adapter of its own, to be named here when it is written, and a use case knows nothing of it.",
+      severity: "error",
+      from: { pathNot: "^src/adapters/postgres/" },
+      to: { path: "node_modules/oidc-provider/" },
+    },
+    {
       name: "only-the-http-adapter-imports-hono",
       comment:
         "Only src/adapters/http may import hono. Fix the root cause: the HTTP adapter is where a request is routed, and a use case knows nothing of requests.",

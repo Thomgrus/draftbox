@@ -81,7 +81,7 @@ depends = ["build"]
 run = "node --import ./dist/composition/telemetry.js dist/composition/main.js"
 
 [tasks.sweep]
-description = "Remove once what nothing uses any more, on the database and the storage that the environment names: the files of prototypes deleted long enough ago, the sessions that are over and the passes that expired. An installation runs the same command on a schedule."
+description = "Remove once what nothing uses any more, on the database and the storage that the environment names: the files of prototypes deleted long enough ago, the sessions that are over, the passes that expired and what the authorization server stored for a time that is over. An installation runs the same command on a schedule."
 depends = ["build"]
 run = "node --import ./dist/composition/telemetry.js dist/composition/sweep.js"
 
