@@ -622,8 +622,10 @@ describe("main, with telemetry", () => {
       expect(await ended).toEqual({ code: 0, signal: null });
       const urls = (await readFile(loaded, "utf8")).split("\n");
       return {
+        // Besides its API, which does nothing by itself: the library that
+        // agents are answered with loads it whether it tells anything or not.
         openTelemetry: urls.filter((url) =>
-          /\/(@opentelemetry|import-in-the-middle)\//.test(url),
+          /\/(@opentelemetry\/(?!api\/)|import-in-the-middle\/)/.test(url),
         ),
         records: recordsOf(said.out),
       };

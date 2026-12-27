@@ -47,6 +47,8 @@ export function parsePrototypeId(
     : { ok: false, error: "invalid-prototype-id" };
 }
 
+// Each stored prototype is read through this: a label that was taken once
+// has to be taken for good.
 function isPrototypeLabel(input: string): input is PrototypeLabel {
   return (
     input.length > 0 &&

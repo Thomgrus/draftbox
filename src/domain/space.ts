@@ -27,6 +27,8 @@ export function parseSpaceSlug(
     : { ok: false, error: "invalid-space-slug" };
 }
 
+// Each stored space is read through this: a name that was taken once has to
+// be taken for good.
 function isSpaceName(input: string): input is SpaceName {
   return (
     input.length > 0 &&

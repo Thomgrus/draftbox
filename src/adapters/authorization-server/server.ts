@@ -85,11 +85,22 @@ type Question = {
   readonly scopes: readonly ConnectingScope[];
 };
 
+// What an access token was given for, in the words of the server.
+type GivenToken = {
+  readonly person: string;
+  readonly client: string;
+  readonly scopes: readonly string[];
+  // The address of the one resource it opens.
+  readonly audience: string;
+  // In seconds since the epoch.
+  readonly expiresAt: number;
+};
+
 // What the library has read by the time it asks for these: the params of
 // the request that waits for a consent, the client of a request it took,
-// what it gives a grant for, and the grant of a token it makes. Read here
-// as what is told at a boundary, so that a library that would no longer do
-// so is found out.
+// what it gives a grant for, the grant of a token it makes, and an access
+// token it finds. Read here as what is told at a boundary, so that a library
+// that would no longer do so is found out.
 const Asked = z.object({
   client_id: z.string(),
   redirect_uri: z.string(),
@@ -102,6 +113,13 @@ const Allowed = z.object({
   params: z.object({ scope: z.string() }),
 });
 const Lasting = z.object({ exp: z.number(), remainingTTL: z.number() });
+const Given = z.object({
+  accountId: z.string(),
+  clientId: z.string(),
+  scope: z.string(),
+  aud: z.string(),
+  exp: z.number(),
+});
 
 // The addresses that a computer reaches itself at, with those of no host in
 // particular, which many systems take for it.
@@ -186,13 +204,16 @@ export class AuthorizationServerFailure extends Error {
     super(thrown.name);
     // The lines of the calls come after its message, which may have some
     // that look like theirs. One that was changed since they were written
-    // is not found there: nothing tells where they begin, and none is kept.
+    // is not found there, as a rule: nothing tells where they begin, and
+    // none is kept. One that was cut short still is, and the lines that were
+    // cut are kept with the calls. An empty message is found anywhere, and
+    // may be one that was changed.
     const { message } = thrown;
     const [, ...after] = `${thrown.stack}`.split(message);
     const calls = after
       .join(message)
       .split("\n")
-      .filter((line) => line.startsWith("    at "));
+      .filter((line) => message !== "" && line.startsWith("    at "));
     this.stack = [`AuthorizationServerFailure: ${thrown.name}`, ...calls].join(
       "\n",
     );
@@ -210,6 +231,10 @@ export class Unguarded extends Error {
     );
   }
 }
+
+// Told once in the life of a process, in which nothing changes it: anyone
+// can make the library try, twice for each request.
+let unguardedTold = false;
 
 // What stops a request on a browser where nobody is signed in: the name of
 // it for the library, and what a client that asks for no page is told.
@@ -265,6 +290,11 @@ export async function authorizationServer(deps: {
     uid: string,
     person: Email,
   ) => Promise<Pending | undefined>;
+  // What an access token was given for, by the token itself, or undefined
+  // when none that still stands goes by it. The storage keeps no token
+  // without its grant, and none is made to outlive it: one that is found
+  // belongs to a grant that lives.
+  readonly given: (token: string) => Promise<GivenToken | undefined>;
 }> {
   const { origin, paths } = deps;
   const { protocol, host } = new URL(origin);
@@ -314,7 +344,8 @@ export async function authorizationServer(deps: {
         // The library takes whatever is thrown here for a document that
         // could not be read, which is the fault of whoever publishes it.
         const unguarded = new Unguarded();
-        deps.report(unguarded);
+        if (!unguardedTold) deps.report(unguarded);
+        unguardedTold = true;
         throw unguarded;
       }
       return fetch(address, options);
@@ -520,6 +551,19 @@ export async function authorizationServer(deps: {
         },
         allow: () => resolve({ consent: {} }),
         refuse: () => resolve({ error: "access_denied" }),
+      };
+    },
+
+    async given(value) {
+      const token = await provider.AccessToken.find(value);
+      if (token === undefined) return undefined;
+      const { accountId, clientId, scope, aud, exp } = Given.parse(token);
+      return {
+        person: accountId,
+        client: clientId,
+        scopes: scope.split(" "),
+        audience: aud,
+        expiresAt: exp,
       };
     },
   };

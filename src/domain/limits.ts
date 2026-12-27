@@ -70,6 +70,9 @@ export const LIMITS = {
   // application to the address of a prototype: two redirections, which no
   // one waits on.
   passTime: 60 * 1000,
+  // How many spaces an agent is given in one answer. Anyone may share a
+  // space with someone, so the whole list of them has no bound.
+  spacesPerAgentAnswer: 50,
   // In milliseconds. How long someone has to answer a client that asks to
   // act for them, each time the authorization server sends them to a page:
   // the time to sign in, then as long again to read what is asked.
