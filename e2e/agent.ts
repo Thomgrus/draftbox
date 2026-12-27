@@ -41,14 +41,20 @@ function requestOf(id: string, redirect: string) {
       code_verifier: verifier,
       redirect_uri: redirect,
     }),
+    // What it sends with a refresh token to get others.
+    refreshing: (token: string) => ({
+      client_id: id,
+      grant_type: "refresh_token",
+      refresh_token: token,
+    }),
   };
 }
 
 // The client of dev/agent.ts as an application that a computer opens at an
 // address of a scheme of its own. No computer has it: what a browser hands
-// over goes nowhere.
-export const agentOpenedAt = (redirect: string) =>
-  requestOf(clientAnsweredAt(redirect), redirect);
+// over goes nowhere. It may call itself something else.
+export const agentOpenedAt = (redirect: string, name?: string) =>
+  requestOf(clientAnsweredAt(redirect, name), redirect);
 
 // The client of dev/agent.ts as one runs on this computer: it listens on
 // a port of its own for the answer, and proves with the code it gets that

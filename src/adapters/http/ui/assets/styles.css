@@ -88,8 +88,9 @@
 
   .bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1rem;
+    gap: 0.5rem 1rem;
     padding: 0.75rem 1.25rem;
     background: var(--paper);
     border-bottom: 1px solid var(--line);
@@ -159,8 +160,14 @@
   }
 
   /* An address is one long word. */
-  main p {
+  main p,
+  .who span {
     overflow-wrap: anywhere;
+  }
+
+  /* The address beside it breaks first. */
+  .who button {
+    flex-shrink: 0;
   }
 
   .choice {
@@ -469,6 +476,30 @@
     display: block;
     color: var(--soft);
     font-weight: 400;
+  }
+
+  .agents li {
+    display: block;
+  }
+
+  .agents .facts {
+    margin-bottom: 1rem;
+  }
+
+  .agents .facts dt:first-child {
+    margin-top: 0;
+  }
+
+  .agents time {
+    color: inherit;
+    font-size: inherit;
+  }
+
+  .agents summary {
+    width: fit-content;
+    color: var(--alert);
+    font-weight: 550;
+    cursor: pointer;
   }
 
   /* What to weigh before going on: told by more than its colour. */

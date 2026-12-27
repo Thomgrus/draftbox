@@ -18,6 +18,7 @@ import {
   type ConnectingScope,
   clientNameOf,
   connecting,
+  parseClientId,
 } from "../../domain/agent.ts";
 import type { Email } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
@@ -95,10 +96,12 @@ const Asked = z.object({
   redirect_uri: z.string(),
   scope: z.string(),
 });
-const Described = z.object({ clientName: z.string().optional() });
+const Described = z.object({
+  clientName: z.string().optional().transform(clientNameOf),
+});
 const Allowed = z.object({
   account: z.object({ accountId: z.string() }),
-  client: z.object({ clientId: z.string() }),
+  client: Described.extend({ clientId: z.string() }),
   params: z.object({ scope: z.string() }),
 });
 const Lasting = z.object({ exp: z.number(), remainingTTL: z.number() });
@@ -295,7 +298,13 @@ export async function authorizationServer(deps: {
       devInteractions: { enabled: false },
       rpInitiatedLogout: { enabled: false },
       userinfo: { enabled: false },
-      clientIdMetadataDocument: { enabled: true, ack: "draft-03" },
+      clientIdMetadataDocument: {
+        enabled: true,
+        ack: "draft-03",
+        // The document of an address that the application could not name an
+        // agent by is not read, and nobody is asked about it.
+        allowFetch: (_, id) => parseClientId(id).ok,
+      },
       resourceIndicators: {
         enabled: true,
         defaultResource: () => resource,
@@ -375,7 +384,7 @@ export async function authorizationServer(deps: {
     async loadExistingGrant({ oidc }) {
       if (oidc.result?.consent === undefined) return undefined;
       const { account, client, params } = Allowed.parse(oidc);
-      const grant = new provider.Grant({ ...account, ...client });
+      const grant = new Grant({ ...account, ...client });
       grant.addResourceScope(resource, params.scope);
       await grant.save();
       return grant;
@@ -410,6 +419,16 @@ export async function authorizationServer(deps: {
       ctx.status = 303;
     },
   });
+  // A grant that also keeps the name its client went by when the person
+  // allowed it, under the name of the class that the library knows grants
+  // by: a client may change its document whenever it wants.
+  class Grant extends provider.Grant {
+    static override readonly IN_PAYLOAD = [
+      ...provider.Grant.IN_PAYLOAD,
+      "clientName",
+    ];
+  }
+
   // The address a request is taken to have come at is the one the
   // application answers at, whatever stands in front of it says: the
   // library reads it in these two headers, which are set here.
@@ -511,7 +530,7 @@ export async function authorizationServer(deps: {
           return (
             client && {
               client: {
-                name: clientNameOf(client.clientName),
+                name: client.clientName,
                 host: new URL(asked.client_id).host,
               },
               scopes: connecting(asked.scope),

@@ -8,6 +8,7 @@ import {
 } from "oidc-provider";
 import type { Database } from "./database.ts";
 import { guarded, PostgresRefusal, withoutValues } from "./failure.ts";
+import { removeGrants } from "./grant-removal.ts";
 import {
   authorizationGrants,
   authorizationSessions,
@@ -99,11 +100,8 @@ export function postgresAuthorizationAdapter(
   const end = (expiresIn: number | undefined) =>
     sql`${now()} + make_interval(secs => ${expiresIn ?? null})`;
 
-  async function revoke(grantId: string): Promise<void> {
-    await database
-      .delete(authorizationGrants)
-      .where(eq(authorizationGrants.id, grantId));
-  }
+  const revoke = (grantId: string) =>
+    removeGrants(database, eq(authorizationGrants.id, grantId));
 
   const grants: Adapter = {
     ...nothing,

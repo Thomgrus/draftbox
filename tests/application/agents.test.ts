@@ -10,6 +10,7 @@ import type {
   DeletePrototype,
   DeleteSpace,
   GrantAccess,
+  ListAllowedAgents,
   ListMySpaces,
   ListSpaceAccess,
   ListSpacesSharedWithMe,
@@ -17,6 +18,7 @@ import type {
   PublishVersion,
   RenameSpace,
   RevokeAccess,
+  RevokeAgent,
   ViewPrototype,
   ViewPrototypeVersions,
   ViewSpace,
@@ -317,7 +319,7 @@ type ActorOf<UseCase extends { execute(input: never): unknown }> = Parameters<
 >[0]["actor"];
 
 describe("who may run a use case", () => {
-  test("is a person alone for sharing and for what is done to a space", () => {
+  test("is a person alone for sharing, for agents and for what is done to a space", () => {
     expectTypeOf<ActorOf<CreateSpace>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<CanCreateSpace>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<RenameSpace>>().toEqualTypeOf<Email>();
@@ -326,6 +328,8 @@ describe("who may run a use case", () => {
     expectTypeOf<ActorOf<RevokeAccess>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<ListSpaceAccess>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<ViewPrototype>>().toEqualTypeOf<Email>();
+    expectTypeOf<ActorOf<ListAllowedAgents>>().toEqualTypeOf<Email>();
+    expectTypeOf<ActorOf<RevokeAgent>>().toEqualTypeOf<Email>();
     expectTypeOf<Allowed<AgentScope>>().not.toExtend<Email>();
   });
 

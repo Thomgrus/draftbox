@@ -2,6 +2,7 @@ import { html } from "hono/html";
 import type { Child } from "hono/jsx";
 import type { Email } from "../../../../domain/email.ts";
 import {
+  agentsNav,
   language,
   type Message,
   signOut,
@@ -18,7 +19,7 @@ import {
   type Look,
   type Theme,
 } from "../preferences.ts";
-import { assetPath, HOME, PREFERENCES, SIGN_OUT } from "../routes.ts";
+import { AGENTS, assetPath, HOME, PREFERENCES, SIGN_OUT } from "../routes.ts";
 
 // What every page is set in, whatever it shows.
 export type Frame = {
@@ -106,10 +107,13 @@ export function Layout(props: {
             draft<span>box</span>
           </a>
           {frame.actor === undefined ? null : (
-            <form class="who" method="post" action={SIGN_OUT}>
-              <span>{frame.actor}</span>
-              <button type="submit">{say(signOut)}</button>
-            </form>
+            <>
+              <a href={AGENTS}>{say(agentsNav)}</a>
+              <form class="who" method="post" action={SIGN_OUT}>
+                <span>{frame.actor}</span>
+                <button type="submit">{say(signOut)}</button>
+              </form>
+            </>
           )}
         </header>
         <main id="main">{props.children}</main>

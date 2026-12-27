@@ -1,5 +1,7 @@
 import { describe } from "vitest";
+import { inMemoryAgentGrants } from "../application/in-memory-agent-grants.ts";
 import { inMemoryStore } from "../application/in-memory-store.ts";
+import { agentGrantRepositoryContract } from "./agent-grant-repository.ts";
 import { passRepositoryContract } from "./pass-repository.ts";
 import { prototypeFileStoreContract } from "./prototype-file-store.ts";
 import { prototypeRepositoryContract } from "./prototype-repository.ts";
@@ -21,4 +23,15 @@ describe("in-memory store", () => {
   prototypeSessionRepositoryContract(open);
   passRepositoryContract(open);
   prototypeFileStoreContract(open);
+  agentGrantRepositoryContract(async () => {
+    const start = new Date("2026-03-01T12:00:00Z");
+    let instant = start;
+    return {
+      ...inMemoryAgentGrants(() => instant),
+      after(seconds) {
+        instant = new Date(start.getTime() + seconds * 1000);
+      },
+      start,
+    };
+  });
 });

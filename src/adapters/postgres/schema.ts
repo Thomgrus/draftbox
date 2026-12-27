@@ -257,6 +257,14 @@ export const authorizationGrants = pgTable(
   {
     id: text().primaryKey(),
     payload: payload(),
+    // Who gave it, and to which client. Read from the payload, so that they
+    // cannot differ.
+    accountId: text("account_id")
+      .notNull()
+      .generatedAlwaysAs(sql`(payload ->> 'accountId')`),
+    clientId: text("client_id")
+      .notNull()
+      .generatedAlwaysAs(sql`(payload ->> 'clientId')`),
     expiresAt: expiresAt(),
   },
   (table) => [
@@ -265,6 +273,7 @@ export const authorizationGrants = pgTable(
       "authorization_grants_payload_object",
       sql`jsonb_typeof(${table.payload}) = 'object'`,
     ),
+    index("authorization_grants_account_id").on(table.accountId),
     index("authorization_grants_expires_at").on(table.expiresAt),
   ],
 );

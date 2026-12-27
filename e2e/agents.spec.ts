@@ -14,12 +14,16 @@ const WORDS = {
     refuse: "Refuse",
     goOn: "Go on",
     open: "Open the application",
+    revokeAccess: "Revoke access: Example Agent (agent.example)",
+    revoke: "Revoke Example Agent (agent.example)",
   },
   "fr-FR": {
     allow: "Autoriser",
     refuse: "Refuser",
     goOn: "Continuer",
     open: "Ouvrir l’application",
+    revokeAccess: "Révoquer l’accès : Example Agent (agent.example)",
+    revoke: "Révoquer Example Agent (agent.example)",
   },
 };
 
@@ -92,6 +96,42 @@ for (const locale of ["en-GB", "fr-FR"] as const) {
       expect(opened.protocol).toBe("com.example.agent:");
       expect(opened.searchParams.get("state")).toBe("begun");
       expect(tokens.status()).toBe(200);
+    });
+
+    test("someone who revokes an agent they allowed finds it gone from a page that everyone can use, and its tokens are refused", async ({
+      page,
+      request,
+    }) => {
+      const agent = await startAgent();
+      const person = `revokes-${locale}@example.com`.toLowerCase();
+      await page.goto(agent.asking);
+      await prove(page, person);
+      await page.getByRole("button", { name: WORDS[locale].allow }).click();
+      await expect(page.getByText(ANSWERED)).toBeVisible();
+      await agent.stop();
+      const tokens = await request.post("/oauth/token", {
+        form: agent.exchanging(agent.answers[0]?.get("code") ?? ""),
+      });
+      const { refresh_token } = await tokens.json();
+
+      await page.goto("/");
+      await page.getByRole("link", { name: "Applications" }).click();
+      await expect(page.getByText("Example Agent")).toBeVisible();
+      await page.getByLabel(WORDS[locale].revokeAccess).click();
+      const revoke = page.getByRole("button", { name: WORDS[locale].revoke });
+      await expect(revoke).toBeVisible();
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      await revoke.click();
+      await expect(page.getByText("Example Agent")).toBeHidden();
+      const none = await new AxeBuilder({ page }).analyze();
+      const refreshed = await request.post("/oauth/token", {
+        form: agent.refreshing(refresh_token),
+      });
+
+      expect(violations).toEqual([]);
+      expect(none.violations).toEqual([]);
+      expect(refreshed.status()).toBe(400);
+      expect(await refreshed.json()).toMatchObject({ error: "invalid_grant" });
     });
 
     test("someone who refuses sends the agent back with nothing", async ({

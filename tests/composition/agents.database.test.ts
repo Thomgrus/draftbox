@@ -1620,3 +1620,108 @@ describe("the routes that the telemetry is told", () => {
     );
   });
 });
+
+describe("the applications that a person allowed", () => {
+  // What their page tells of each, in its order: its name, and where it is
+  // described.
+  async function shown(person: ReturnType<typeof browser>) {
+    const { body } = await person.go("/agents");
+    const each =
+      /<bdi>([^<]*)<\/bdi>.*?<dt>It is described at<\/dt><dd>([^<]*)</g;
+    return [...body.matchAll(each)].map(([, name, host]) => [name, host]);
+  }
+
+  const revoked = (person: ReturnType<typeof browser>, client = CLIENT) =>
+    person.go("/agents/revocation", { client });
+
+  test("are shown to them, and can do nothing more once revoked, whatever they hold and however many times they were allowed", async () => {
+    const person = browser();
+    const first = await connected(owner, person);
+    const second = await connected(owner, person);
+    const page = await asked(person, owner);
+    const { code } = sentTo(await decided(person, page, "allow"));
+    const access = kept("AccessToken");
+
+    const before = await shown(person);
+    const usable = await access.find(first.access_token);
+    const answer = await revoked(person);
+
+    expect(before).toEqual([["Example Agent", "agent.example"]]);
+    expect(usable).toMatchObject({ accountId: owner, clientId: CLIENT });
+    expect(answer).toMatchObject({ status: 303, location: "/agents" });
+    expect(await shown(person)).toEqual([]);
+    for (const tokens of [first, second]) {
+      expect(await access.find(tokens.access_token)).toBeUndefined();
+      expect(await refresh(tokens.refresh_token)).toMatchObject({
+        status: 400,
+        json: { error: "invalid_grant" },
+      });
+    }
+    expect(await exchange(code ?? "")).toMatchObject({
+      status: 400,
+      json: { error: "invalid_grant" },
+    });
+    expect(await grants()).toEqual([]);
+  });
+
+  test("can be connected again once revoked", async () => {
+    const person = browser();
+    await connected(owner, person);
+    await revoked(person);
+
+    const again = await connected(owner, person);
+
+    expect(await refresh(again.refresh_token)).toMatchObject({ status: 200 });
+    expect(await shown(person)).toHaveLength(1);
+  });
+
+  test("go on for others who allowed the same, and so do the others they allowed", async () => {
+    const other = clientWith({
+      client_name: "Another Agent",
+      application_type: "native",
+      redirect_uris: [REDIRECT],
+      grant_types: ["authorization_code", "refresh_token"],
+    });
+    const person = browser();
+    const guest = browser();
+    await connected(owner, person);
+    const theirs = await connected("guest@example.com", guest);
+    const page = await asked(person, owner, { client_id: other });
+    const { code } = sentTo(await decided(person, page, "allow"));
+
+    await revoked(person);
+    const goesOn = await token({
+      client_id: other,
+      grant_type: "authorization_code",
+      code: code ?? "",
+      code_verifier: VERIFIER,
+      redirect_uri: REDIRECT,
+    });
+
+    expect(goesOn.status).toBe(200);
+    expect(await shown(person)).toEqual([["Another Agent", "agent.example"]]);
+    expect(await refresh(theirs.refresh_token)).toMatchObject({ status: 200 });
+    expect(await shown(guest)).toEqual([["Example Agent", "agent.example"]]);
+  });
+
+  test("keep the name they had when they were allowed, whatever they call themselves since", async () => {
+    const person = browser();
+    await connected(owner, person);
+
+    documents.set(CLIENT, { client_id: CLIENT, client_name: "Your bank" });
+
+    expect(await shown(person)).toEqual([["Example Agent", "agent.example"]]);
+  });
+
+  test("are never one whose address is too long to name it by", async () => {
+    const person = browser();
+    const start = "https://agent.example/";
+    const id = start + "a".repeat(2049 - start.length);
+    documents.set(id, { client_id: id, redirect_uris: [REDIRECT] });
+
+    const page = await asked(person, owner, { client_id: id });
+
+    expect(page.status).toBe(400);
+    expect(formOf(page)).toBe("");
+  });
+});

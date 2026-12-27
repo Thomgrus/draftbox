@@ -10,20 +10,23 @@ import { createSpace } from "../../../../src/application/create-space.ts";
 import { deletePrototype } from "../../../../src/application/delete-prototype.ts";
 import { deleteSpace } from "../../../../src/application/delete-space.ts";
 import { grantAccess } from "../../../../src/application/grant-access.ts";
+import { listAllowedAgents } from "../../../../src/application/list-allowed-agents.ts";
 import { listMySpaces } from "../../../../src/application/list-my-spaces.ts";
 import { listSpaceAccess } from "../../../../src/application/list-space-access.ts";
 import { listSpacesSharedWithMe } from "../../../../src/application/list-spaces-shared-with-me.ts";
 import { renameSpace } from "../../../../src/application/rename-space.ts";
 import { revokeAccess } from "../../../../src/application/revoke-access.ts";
+import { revokeAgent } from "../../../../src/application/revoke-agent.ts";
 import { viewPrototype } from "../../../../src/application/view-prototype.ts";
 import { viewSpace } from "../../../../src/application/view-space.ts";
 import { grant } from "../../../../src/domain/access.ts";
-import { clientNameOf } from "../../../../src/domain/agent.ts";
+import { clientNameOf, parseClientId } from "../../../../src/domain/agent.ts";
 import { parseEmail } from "../../../../src/domain/email.ts";
 import { parsePrototypeId } from "../../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../../src/domain/space.ts";
 import { parseManifest } from "../../../../src/domain/version.ts";
 import { inMemoryStore } from "../../../application/in-memory-store.ts";
+import type { Allowed } from "../../../contracts/agent-grant-repository.ts";
 import { publishIn } from "../../../contracts/store.ts";
 import { signIn } from "../../../signed-in.ts";
 import { unwrap } from "../../../unwrap.ts";
@@ -95,6 +98,8 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     grantAccess: grantAccess(store),
     revokeAccess: revokeAccess(store),
     renameSpace: renameSpace(store),
+    listAllowedAgents: listAllowedAgents(store),
+    revokeAgent: revokeAgent(store),
     prototypesDomain: "prototypes.example",
     origin: ORIGIN,
     uploads: UPLOADS,
@@ -193,6 +198,7 @@ describe("the home page", () => {
       '<a class="button main" href="/sign-in">Sign in</a>',
     );
     expect(home.body).not.toContain('action="/sign-out"');
+    expect(home.body).not.toContain('href="/agents"');
     expect(home.body).not.toContain("You are signed in");
   });
 
@@ -239,7 +245,7 @@ describe("the home page", () => {
     const french = await ask("/", { as: owner, ...FRENCH });
 
     expect(english.body).toContain(
-      '<form class="who" method="post" action="/sign-out"><span>owner@example.com</span><button type="submit">Sign out</button></form>',
+      '<a href="/agents">Applications</a><form class="who" method="post" action="/sign-out"><span>owner@example.com</span><button type="submit">Sign out</button></form>',
     );
     expect(english.body).not.toContain('href="/sign-in"');
     expect(french.body).toContain(
@@ -2952,6 +2958,207 @@ describe("the request of an agent", () => {
   });
 });
 
+describe("the applications that someone allowed", () => {
+  const AGENT = "https://agent.example/client.json";
+  const DAY = 24 * 60 * 60;
+
+  const allowed = (overrides: Partial<Allowed> = {}): Allowed => ({
+    person: unwrap(parseEmail(owner)),
+    client: unwrap(parseClientId(AGENT)),
+    name: clientNameOf("Example Agent"),
+    scopes: new Set(["publish", "read"]),
+    allowedAt: new Date("2026-03-05T23:30:00Z"),
+    lasts: 30 * DAY,
+    holds: [{ kind: "RefreshToken", lasts: 30 * DAY }],
+    ...overrides,
+  });
+
+  test("are none at first, and the page says so, in both languages", async () => {
+    const { ask } = setup();
+
+    const english = await ask("/agents", { as: owner });
+    const french = await ask("/agents", { as: owner, ...FRENCH });
+
+    expect(english.status).toBe(200);
+    expect(english.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      "cache-control": "no-store",
+    });
+    expect(english.body).toContain(
+      "<title>Connected applications · draftbox</title>",
+    );
+    expect(english.body).toContain("<h1>Connected applications</h1>");
+    expect(english.body).toContain(
+      '<p class="none">No application can use draftbox for you.',
+    );
+    expect(english.body).not.toContain("<li>");
+    expect(french.body).toContain("<h1>Applications connectées</h1>");
+    expect(french.body).toContain(
+      '<p class="none">Aucune application ne peut utiliser draftbox pour vous.',
+    );
+  });
+
+  test("are told by the name they give themselves, where they are described, what they can do, since when and until when", async () => {
+    const { ask, store } = setup();
+    await store.allow(allowed());
+    const ends = new Date(Date.now() + 30 * DAY * 1000);
+
+    const page = await ask("/agents", { as: owner });
+    const french = await ask("/agents", { as: owner, ...FRENCH });
+
+    expect(page.body).toContain(
+      "<dt>The name it gives itself</dt><dd><bdi>Example Agent</bdi><small>Nothing vouches for this name: anyone can choose it.</small></dd>" +
+        "<dt>It is described at</dt><dd>agent.example</dd>" +
+        "<dt>It can</dt>" +
+        "<dd>See your spaces, your prototypes and their versions, but not who they are shared with.</dd>" +
+        "<dd>Create prototypes and publish versions in your spaces.</dd>" +
+        '<dt>You last allowed it on</dt><dd><time datetime="2026-03-05T23:30:00.000Z">March 5, 2026</time></dd>' +
+        `<dt>Its access ends on</dt><dd><time datetime="${ends.toISOString().slice(0, 10)}`,
+    );
+    expect(page.body).toContain("They can go on after you sign out");
+    expect(french.body).toContain("<dt>Elle peut</dt><dd>Voir vos espaces");
+    expect(french.body).toContain(
+      '<dt>Vous l’avez autorisée pour la dernière fois le</dt><dd><time datetime="2026-03-05T23:30:00.000Z">5 mars 2026</time></dd>' +
+        "<dt>Son accès prend fin le</dt>",
+    );
+    expect(french.body).toContain("encore après votre déconnexion");
+  });
+
+  test("are told by where they are described when they give no name, and to delete when they can", async () => {
+    const { ask, store } = setup();
+    await store.allow(
+      allowed({ name: undefined, scopes: new Set(["delete"]) }),
+    );
+
+    const page = await ask("/agents", { as: owner });
+    const french = await ask("/agents", { as: owner, ...FRENCH });
+
+    expect(page.body).toContain("<dd>It gives no name that can be shown.</dd>");
+    expect(page.body).toContain(
+      "<dt>It can</dt><dd>Delete your prototypes.</dd><dt>",
+    );
+    expect(page.body).toContain('aria-label="Revoke agent.example"');
+    expect(french.body).toContain("<dd>Supprimer vos prototypes.</dd>");
+  });
+
+  test("are asked about in the page before they are revoked, each by a button that says which", async () => {
+    const { ask, store } = setup();
+    await store.allow(allowed());
+
+    const page = await ask("/agents", { as: owner });
+    const french = await ask("/agents", { as: owner, ...FRENCH });
+
+    expect(page.body).toContain(
+      '<details><summary aria-label="Revoke access: Example Agent (agent.example)">Revoke access</summary>' +
+        "<p>It loses its access at once, on every device where you connected it. To use it again, connect it again from the application itself.</p>" +
+        `<form method="post" action="/agents/revocation"><input type="hidden" name="client" value="${AGENT}"/>` +
+        '<button class="button danger" type="submit" aria-label="Revoke Example Agent (agent.example)">Revoke</button></form></details>',
+    );
+    expect(french.body).toContain(
+      '<summary aria-label="Révoquer l’accès : Example Agent (agent.example)">Révoquer l’accès</summary><p>Elle perd son accès aussitôt',
+    );
+    expect(french.body).toContain(
+      'aria-label="Révoquer Example Agent (agent.example)">Révoquer</button>',
+    );
+  });
+
+  // The hosts that a page tells of, in its order.
+  const hostsOf = ({ body }: { body: string }) =>
+    [...body.matchAll(/described at<\/dt><dd>([^<]*)</g)].map(([, at]) => at);
+
+  const revoking = (client: string) => ({
+    method: "POST",
+    as: owner,
+    form: { client },
+  });
+
+  test("are one for each, however many times it was allowed, and revoked all at once", async () => {
+    const { ask, store } = setup();
+    const other = unwrap(parseClientId("https://other.example/client.json"));
+    const later = new Date("2026-03-07T00:00:00Z");
+    await store.allow(allowed());
+    await store.allow(allowed({ client: other }));
+    await store.allow(allowed({ allowedAt: later, scopes: new Set(["read"]) }));
+
+    const before = await ask("/agents", { as: owner });
+    const revoked = await ask("/agents/revocation", revoking(AGENT));
+    const after = await ask("/agents", { as: owner });
+
+    expect(hostsOf(before)).toEqual(["agent.example", "other.example"]);
+    expect(before.body).toContain("March 7, 2026");
+    expect(revoked.status).toBe(303);
+    expect(revoked.headers).toMatchObject({ location: "/agents" });
+    expect(hostsOf(after)).toEqual(["other.example"]);
+  });
+
+  test("are those of who is signed in alone: one that is someone else's, over or unknown is answered as one that was revoked, and nothing changes", async () => {
+    const { ask, store } = setup();
+    const guest = unwrap(parseEmail("guest@example.com"));
+    const over = "https://over.example/client.json";
+    await store.allow(allowed({ person: guest }));
+    await store.allow(
+      allowed({ client: unwrap(parseClientId(over)), holds: [] }),
+    );
+    const mine = "https://mine.example/client.json";
+    await store.allow(allowed({ client: unwrap(parseClientId(mine)) }));
+
+    const shown = await ask("/agents", { as: owner });
+    const answers = [
+      await ask("/agents/revocation", revoking(AGENT)),
+      await ask("/agents/revocation", revoking(over)),
+      await ask("/agents/revocation", revoking("https://no.example/a.json")),
+    ];
+    const done = await ask("/agents/revocation", revoking(mine));
+
+    expect(hostsOf(shown)).toEqual(["mine.example"]);
+    expect(answers).toEqual([done, done, done]);
+    expect(done.status).toBe(303);
+    expect(hostsOf(await ask("/agents", { as: guest }))).toEqual([
+      "agent.example",
+    ]);
+  });
+
+  test.each([
+    ["names none", {}],
+    ["names what no application goes by", { client: "" }],
+  ])("are left as they are by a form that %s", async (_, form) => {
+    const { ask, store } = setup();
+    await store.allow(allowed());
+
+    const answer = await ask("/agents/revocation", {
+      method: "POST",
+      as: owner,
+      form,
+    });
+
+    expect(answer.status).toBe(400);
+    expect(answer.body).toBe("");
+    expect(hostsOf(await ask("/agents", { as: owner }))).toHaveLength(1);
+  });
+
+  test("are left as they are by a form that another site has the browser send, and by who is not signed in", async () => {
+    const { ask, store } = setup();
+    await store.allow(allowed());
+
+    const elsewhere = await ask("/agents/revocation", {
+      ...revoking(AGENT),
+      origin: "https://elsewhere.example",
+    });
+    const unsigned = await ask("/agents/revocation", {
+      method: "POST",
+      form: { client: AGENT },
+    });
+    const shown = await ask("/agents");
+
+    const signIn = "/sign-in?return=%2Fagents";
+    expect(elsewhere.status).toBe(403);
+    expect(goesOnTo(unsigned)).toEqual([signIn, signIn]);
+    expect(shown.status).toBe(303);
+    expect(shown.headers).toMatchObject({ location: signIn });
+    expect(hostsOf(await ask("/agents", { as: owner }))).toHaveLength(1);
+  });
+});
+
 describe("a form sent once the session is over", () => {
   // A space, a prototype and a request that are there.
   const there = new Map([
@@ -3032,6 +3239,7 @@ describe("a form sent once the session is over", () => {
       [`${SPACE}/access/removal`]: `${SPACE}/access`,
       [`${SPACE}/settings`]: `${SPACE}/settings`,
       [`${SPACE}/deletion`]: `${SPACE}/deletion`,
+      "/agents/revocation": "/agents",
       "/agents/requests/u1": "/agents/requests/u1",
     });
   });

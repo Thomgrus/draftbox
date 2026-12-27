@@ -1,0 +1,3 @@
+ALTER TABLE "authorization_grants" ADD COLUMN "account_id" text GENERATED ALWAYS AS ((payload ->> 'accountId')) STORED NOT NULL;--> statement-breakpoint
+ALTER TABLE "authorization_grants" ADD COLUMN "client_id" text GENERATED ALWAYS AS ((payload ->> 'clientId')) STORED NOT NULL;--> statement-breakpoint
+CREATE INDEX "authorization_grants_account_id" ON "authorization_grants" USING btree ("account_id");
