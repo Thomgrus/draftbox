@@ -106,9 +106,14 @@ function tlc(
   classes: string,
 ): Promise<string> {
   const { promise, resolve, reject } = Promise.withResolvers<string>();
+  // TLC unpacks the modules of its library where Java keeps temporary
+  // files, under their own names: two runs sharing that folder read
+  // each other's half-written files.
+  const own = mkdtempSync(join(tmpdir(), "tlc-"));
   execFile(
     "java",
     [
+      `-Djava.io.tmpdir=${own}`,
       // Each run is over in seconds: a Java that starts fast gets there
       // sooner than one that ends up running fast.
       "-XX:+UseSerialGC",
@@ -118,13 +123,14 @@ function tlc(
       tools,
       "tlc2.TLC",
       "-metadir",
-      mkdtempSync(join(tmpdir(), "tlc-")),
+      own,
       "-config",
       `${configuration}.cfg`,
       `${module}.tla`,
     ],
     { cwd: import.meta.dirname, encoding: "utf8" },
     (error, stdout) => {
+      rmSync(own, { recursive: true, force: true });
       // TLC ends with a status of its own when the model breaks, which is
       // read from what it says. Java that did not start has no status.
       if (error !== null && typeof error.code !== "number") reject(error);
