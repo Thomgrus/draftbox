@@ -561,3 +561,70 @@ test("someone who may not create spaces is offered no way to", async ({
   await expect(page.getByText("You have no space yet.")).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
 });
+
+// Ends the session of whoever is signed in, here and at the identity
+// provider, while the page they are on stays open.
+const endSession = (page: Page) => page.context().clearCookies();
+
+test("someone whose session is over when they create a space signs in again, comes back to the form, and finds no space created", async ({
+  page,
+}) => {
+  const heard = complaints(page);
+  await page.goto("/sign-in");
+  await prove(page, "owner@example.com");
+  await page.getByRole("textbox", { name: "Name" }).fill("Never created");
+  await endSession(page);
+
+  await page.getByRole("button", { name: "Create the space" }).click();
+  await prove(page, "owner@example.com");
+
+  await expect(page).toHaveURL(`${APP}/`);
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("");
+  await expect(page.getByRole("link", { name: "Never created" })).toHaveCount(
+    0,
+  );
+  expect(heard).toEqual([]);
+});
+
+test("someone whose session is over when they delete a prototype signs in again, and is asked again before it is deleted", async ({
+  page,
+}) => {
+  const { complaints, discard } = await onPrototypePage(page, "Drafts");
+  await page.getByRole("link", { name: "Delete the prototype" }).click();
+  await expect(page).toHaveURL(/\/deletion$/);
+  const question = page.url();
+  await endSession(page);
+
+  await page.getByRole("button", { name: "Delete the prototype" }).click();
+  await prove(page, "owner@example.com");
+
+  // The question is asked of a prototype that is still there.
+  await expect(page).toHaveURL(question);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Delete Hero?",
+  );
+  await page.getByRole("button", { name: "Delete the prototype" }).click();
+  await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
+  await expect(
+    page.getByText("This space has no prototype yet."),
+  ).toBeVisible();
+  expect(complaints).toEqual([]);
+
+  await discard();
+});
+
+test("someone whose session is over when they choose a language signs in again, and comes back to the page in that language", async ({
+  page,
+}) => {
+  const { discard } = await onPrototypePage(page, "Drafts");
+  const prototype = page.url();
+  await endSession(page);
+
+  await page.getByRole("button", { name: "Français" }).click();
+  await prove(page, "owner@example.com");
+
+  await expect(page).toHaveURL(prototype);
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+
+  await discard();
+});

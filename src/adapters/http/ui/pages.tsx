@@ -84,12 +84,12 @@ import {
   SPACE_PROTOTYPES,
   SPACE_SETTINGS,
   SPACES,
-  signInFor,
   spaceAccessPath,
   spaceDeletionPath,
   spacePath,
   spaceSettingsPath,
 } from "./routes.ts";
+import { toSignIn } from "./to-sign-in.tsx";
 import { AccessPage } from "./views/access.tsx";
 import {
   type AgentRequest,
@@ -532,7 +532,7 @@ export function pages(deps: {
 
   app.post(SPACES, async (c) => {
     const set = await frame(c);
-    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
+    if (set.actor === undefined) return toSignIn(c, set, set.path);
     const input = SpaceInput.safeParse(await c.req.parseBody());
     if (!input.success) return c.body(null, 400);
     const { name } = input.data;
@@ -549,7 +549,7 @@ export function pages(deps: {
     const slug = parseSpaceSlug(c.req.param("slug"));
     if (!slug.ok) return c.notFound();
     return set.actor === undefined
-      ? c.redirect(signInFor(set.path), 303)
+      ? toSignIn(c, set, set.path)
       : space(c, set, set.actor, slug.value);
   });
 
@@ -559,7 +559,7 @@ export function pages(deps: {
     if (!slug.ok) return c.notFound();
     // Back to the page of the form, once signed in.
     if (set.actor === undefined) {
-      return c.redirect(signInFor(spacePath(slug.value)), 303);
+      return toSignIn(c, set, spacePath(slug.value));
     }
     const input = PrototypeInput.safeParse(await c.req.parseBody());
     if (!input.success) return c.body(null, 400);
@@ -579,7 +579,7 @@ export function pages(deps: {
 
   app.get(PROTOTYPE, async (c) => {
     const set = await frame(c);
-    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
+    if (set.actor === undefined) return toSignIn(c, set, set.path);
     const { slug, id } = c.req.param();
     return prototypePage(c, set, set.actor, slug, id);
   });
@@ -591,7 +591,7 @@ export function pages(deps: {
     if (at === undefined) return c.notFound();
     const { space, target } = at;
     const page = prototypePath(space, target.prototypeId);
-    if (set.actor === undefined) return c.redirect(signInFor(page), 303);
+    if (set.actor === undefined) return toSignIn(c, set, page);
     const { actor } = set;
     // Not even the form is read for anyone but the owner, so that what
     // they send tells them nothing of what exists.
@@ -609,7 +609,7 @@ export function pages(deps: {
     if (at === undefined) return c.notFound();
     const { space, target } = at;
     const page = prototypePath(space, target.prototypeId);
-    if (set.actor === undefined) return c.redirect(signInFor(page), 303);
+    if (set.actor === undefined) return toSignIn(c, set, page);
     // As for the form that shares it.
     if ((await owned(set.actor, space, target.prototypeId)) === undefined) {
       return c.notFound();
@@ -619,7 +619,7 @@ export function pages(deps: {
 
   app.get(PROTOTYPE_DELETION, async (c) => {
     const set = await frame(c);
-    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
+    if (set.actor === undefined) return toSignIn(c, set, set.path);
     const at = named(c.req.param("slug"), c.req.param("id"));
     if (at === undefined) return c.notFound();
     const found = await owned(set.actor, at.space, at.target.prototypeId);
@@ -638,7 +638,7 @@ export function pages(deps: {
     const set = await frame(c);
     // Back to the page that asks, once signed in.
     if (set.actor === undefined) {
-      return c.redirect(signInFor(new URL(c.req.url).pathname), 303);
+      return toSignIn(c, set, new URL(c.req.url).pathname);
     }
     const at = named(c.req.param("slug"), c.req.param("id"));
     if (at === undefined) return c.notFound();
@@ -658,7 +658,7 @@ export function pages(deps: {
     const slug = parseSpaceSlug(c.req.param("slug"));
     if (!slug.ok) return c.notFound();
     return set.actor === undefined
-      ? c.redirect(signInFor(set.path), 303)
+      ? toSignIn(c, set, set.path)
       : access(c, set, set.actor, slug.value);
   });
 
@@ -667,7 +667,7 @@ export function pages(deps: {
     const slug = parseSpaceSlug(c.req.param("slug"));
     if (!slug.ok) return c.notFound();
     const page = spaceAccessPath(slug.value);
-    if (set.actor === undefined) return c.redirect(signInFor(page), 303);
+    if (set.actor === undefined) return toSignIn(c, set, page);
     const { actor } = set;
     // Not even the form is read for anyone but the owner, so that what
     // they send tells them nothing of what exists.
@@ -684,7 +684,7 @@ export function pages(deps: {
     const slug = parseSpaceSlug(c.req.param("slug"));
     if (!slug.ok) return c.notFound();
     const page = spaceAccessPath(slug.value);
-    if (set.actor === undefined) return c.redirect(signInFor(page), 303);
+    if (set.actor === undefined) return toSignIn(c, set, page);
     // As for the form that lets someone in.
     if ((await ownedSpace(set.actor, slug.value)) === undefined) {
       return c.notFound();
@@ -697,7 +697,7 @@ export function pages(deps: {
     const slug = parseSpaceSlug(c.req.param("slug"));
     if (!slug.ok) return c.notFound();
     return set.actor === undefined
-      ? c.redirect(signInFor(set.path), 303)
+      ? toSignIn(c, set, set.path)
       : settings(c, set, set.actor, slug.value);
   });
 
@@ -706,7 +706,7 @@ export function pages(deps: {
     const slug = parseSpaceSlug(c.req.param("slug"));
     if (!slug.ok) return c.notFound();
     const page = spaceSettingsPath(slug.value);
-    if (set.actor === undefined) return c.redirect(signInFor(page), 303);
+    if (set.actor === undefined) return toSignIn(c, set, page);
     const input = SpaceInput.safeParse(await c.req.parseBody());
     if (!input.success) return c.body(null, 400);
     const { name } = input.data;
@@ -727,7 +727,7 @@ export function pages(deps: {
     const set = await frame(c);
     const slug = parseSpaceSlug(c.req.param("slug"));
     if (!slug.ok) return c.notFound();
-    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
+    if (set.actor === undefined) return toSignIn(c, set, set.path);
     const viewed = await ownedSpace(set.actor, slug.value);
     if (viewed === undefined) return c.notFound();
     return c.html(
@@ -745,7 +745,7 @@ export function pages(deps: {
     if (!slug.ok) return c.notFound();
     // Back to the page that asks, once signed in.
     if (set.actor === undefined) {
-      return c.redirect(signInFor(spaceDeletionPath(slug.value)), 303);
+      return toSignIn(c, set, spaceDeletionPath(slug.value));
     }
     const deleted = await deps.deleteSpace.execute({
       actor: set.actor,
@@ -764,7 +764,7 @@ export function pages(deps: {
   app.get(AGENT_REQUEST, async (c) => {
     const set = await frame(c);
     // Back here once signed in: the request waits meanwhile.
-    if (set.actor === undefined) return c.redirect(signInFor(set.path), 303);
+    if (set.actor === undefined) return toSignIn(c, set, set.path);
     const uid = c.req.param("uid");
     const pending = await requested(c, uid, set.actor);
     if (pending === undefined) return over(c);
@@ -787,9 +787,7 @@ export function pages(deps: {
     const uid = c.req.param("uid");
     // Back to the page that asks, once signed in.
     if (set.actor === undefined) {
-      return c.html(
-        <GoingOnPage frame={set} next={signInFor(agentRequestPath(uid))} />,
-      );
+      return toSignIn(c, set, agentRequestPath(uid));
     }
     const input = DecisionInput.safeParse(await c.req.parseBody());
     if (!input.success) return c.body(null, 400);
@@ -820,10 +818,19 @@ export function pages(deps: {
       c.header("set-cookie", cookie, { append: true });
     }
     const back = pagePathOf(input.data.return);
-    return c.redirect(
-      back === undefined ? HOME : pageAt(deps.origin, back),
-      303,
-    );
+    // The home page is there for everyone.
+    if (back === undefined || back === HOME) return c.redirect(HOME, 303);
+    const next = pageAt(deps.origin, back);
+    const set = await frame(c);
+    if (set.actor !== undefined) return c.redirect(next, 303);
+    // The page may send who is not signed in to sign in, which this form
+    // is then no part of. Shown as was just chosen.
+    const chosen = {
+      ...set,
+      language: language ?? set.language,
+      theme: theme === undefined ? set.theme : themeOf(theme),
+    };
+    return c.html(<GoingOnPage frame={chosen} next={next} />);
   });
 
   app.post(SIGN_OUT, async (c) => {
