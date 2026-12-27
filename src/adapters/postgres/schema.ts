@@ -348,6 +348,12 @@ export const authorizationSessions = pgTable(
       "authorization_sessions_payload_without_id",
       sql`NOT ${table.payload} ? 'jti'`,
     ),
+    // A request names the session of its browser, and the server writes
+    // the cookie of that session along.
+    check(
+      "authorization_sessions_payload_without_cookie",
+      sql`NOT coalesce(${table.payload} -> 'session' ? 'cookie', false)`,
+    ),
     index("authorization_sessions_uid").on(table.uid),
     index("authorization_sessions_expires_at").on(table.expiresAt),
   ],

@@ -16,7 +16,8 @@ CREATE TABLE "authorization_sessions" (
 	CONSTRAINT "authorization_sessions_kind_known" CHECK ("authorization_sessions"."kind" IN ('Session', 'Interaction')),
 	CONSTRAINT "authorization_sessions_id_format" CHECK ("authorization_sessions"."id" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "authorization_sessions_payload_object" CHECK (jsonb_typeof("authorization_sessions"."payload") = 'object'),
-	CONSTRAINT "authorization_sessions_payload_without_id" CHECK (NOT "authorization_sessions"."payload" ? 'jti')
+	CONSTRAINT "authorization_sessions_payload_without_id" CHECK (NOT "authorization_sessions"."payload" ? 'jti'),
+	CONSTRAINT "authorization_sessions_payload_without_cookie" CHECK (NOT coalesce("authorization_sessions"."payload" -> 'session' ? 'cookie', false))
 );
 --> statement-breakpoint
 CREATE TABLE "authorization_tokens" (

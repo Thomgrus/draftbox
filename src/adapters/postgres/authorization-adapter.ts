@@ -56,6 +56,16 @@ function handed(
   return row && { ...row.payload, jti: id };
 }
 
+// What a request says of the session of its browser, without the cookie
+// that opens that session: the server writes it there and never reads it
+// back.
+function withoutCookie({
+  cookie: _,
+  ...session
+}: NonNullable<AdapterPayload["session"]>) {
+  return session;
+}
+
 // The storage of oidc-provider, as its adapter option takes it, for what
 // an agent that calls for someone needs: grants, their codes and tokens,
 // and what the server keeps of a browser. Clients are not stored: each is
@@ -194,7 +204,8 @@ export function postgresAuthorizationAdapter(
       and(ofKind, eq(authorizationSessions.id, hashed(id)));
     return {
       ...nothing,
-      async upsert(id, { jti: _, ...payload }, expiresIn) {
+      async upsert(id, { jti: _, session, ...rest }, expiresIn) {
+        const payload = { ...rest, session: session && withoutCookie(session) };
         const expiresAt = end(expiresIn);
         await database
           .insert(authorizationSessions)

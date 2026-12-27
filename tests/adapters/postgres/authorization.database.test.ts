@@ -220,9 +220,19 @@ describe("Postgres authorization adapter", () => {
   test("keeps in the database none of the ids that open something, only their SHA-256", async () => {
     const ids = await granted("g1");
     await sessions.upsert("cookie-1", { jti: "cookie-1", uid: "u1" }, HOUR);
-    await interactions.upsert("cookie-2", { jti: "cookie-2" }, HOUR);
+    // As the server stores a request: with the cookie of the session of
+    // its browser.
+    const session = { accountId: "owner@example.com", uid: "u1" };
+    const request = { jti: "cookie-2", session };
+    await interactions.upsert(
+      "cookie-2",
+      { ...request, session: { ...session, cookie: "cookie-1" } },
+      HOUR,
+    );
 
     const kept = await everything();
+
+    expect(await interactions.find("cookie-2")).toEqual(request);
 
     const secrets = [...Object.values(ids), "cookie-1", "cookie-2"];
     for (const secret of secrets) {

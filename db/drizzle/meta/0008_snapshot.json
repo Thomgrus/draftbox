@@ -1,5 +1,5 @@
 {
-  "id": "395d9cce-d177-48d2-94d6-8806b9681f73",
+  "id": "2e5b3921-22ee-4d5d-926b-40c7c659f6e2",
   "prevId": "f6cb8611-6b01-47b0-ba4c-225161673efb",
   "version": "7",
   "dialect": "postgresql",
@@ -159,6 +159,10 @@
         "authorization_sessions_payload_without_id": {
           "name": "authorization_sessions_payload_without_id",
           "value": "NOT \"authorization_sessions\".\"payload\" ? 'jti'"
+        },
+        "authorization_sessions_payload_without_cookie": {
+          "name": "authorization_sessions_payload_without_cookie",
+          "value": "NOT coalesce(\"authorization_sessions\".\"payload\" -> 'session' ? 'cookie', false)"
         }
       },
       "isRLSEnabled": false
