@@ -41,8 +41,7 @@ import { unwrap } from "../unwrap.ts";
 // behind what encrypts for it, with the authorization server on Postgres:
 // what a client of OAuth and the browser of a person get from it.
 
-const HOST = "draftbox.example";
-const APP = `https://${HOST}`;
+const APP = "https://draftbox.example";
 const MCP = `${APP}/mcp`;
 const CLIENT = "https://agent.example/oauth/client.json";
 const REDIRECT = "http://127.0.0.1:7777/callback";
@@ -63,22 +62,23 @@ const kept = postgresAuthorizationAdapter(database);
 // The documents that clients publish, each at the address that is its id.
 const documents = new Map<string, unknown>();
 
-const config = unwrap(
-  parseConfig({
-    DRAFTBOX_ORIGIN: APP,
-    DRAFTBOX_PROTOTYPES_DOMAIN: "prototypes.example",
-    DRAFTBOX_CREATORS: owner,
-    DATABASE_URL: inject("databaseUrl"),
-    DRAFTBOX_STORAGE_ENDPOINT: "https://storage.example",
-    DRAFTBOX_STORAGE_REGION: "region",
-    DRAFTBOX_STORAGE_BUCKET: "bucket",
-    DRAFTBOX_STORAGE_ACCESS_KEY_ID: "key-id",
-    DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: "key-secret",
-    DRAFTBOX_OIDC_ISSUER: "https://accounts.example",
-    DRAFTBOX_OIDC_CLIENT_ID: "client-id",
-    DRAFTBOX_OIDC_CLIENT_SECRET: "client-secret",
-  }),
-);
+const configAt = (origin: string) =>
+  unwrap(
+    parseConfig({
+      DRAFTBOX_ORIGIN: origin,
+      DRAFTBOX_PROTOTYPES_DOMAIN: "prototypes.example",
+      DRAFTBOX_CREATORS: owner,
+      DATABASE_URL: inject("databaseUrl"),
+      DRAFTBOX_STORAGE_ENDPOINT: "https://storage.example",
+      DRAFTBOX_STORAGE_REGION: "region",
+      DRAFTBOX_STORAGE_BUCKET: "bucket",
+      DRAFTBOX_STORAGE_ACCESS_KEY_ID: "key-id",
+      DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: "key-secret",
+      DRAFTBOX_OIDC_ISSUER: "https://accounts.example",
+      DRAFTBOX_OIDC_CLIENT_ID: "client-id",
+      DRAFTBOX_OIDC_CLIENT_SECRET: "client-secret",
+    }),
+  );
 type Answer = {
   readonly status: number;
   readonly headers: Record<string, string | string[] | undefined>;
@@ -104,13 +104,16 @@ afterEach(async () => {
 // told of, and what a client that speaks in the clear to it gets, having
 // named the host of the application as what encrypts in front of it would.
 async function serverWith(overrides: {
+  // Where the application answers, APP unless told.
+  readonly origin?: string;
   // What the authorization server keeps things of a kind with.
   readonly storage?: (kind: string) => Partial<ReturnType<typeof kept>>;
 }) {
+  const { origin = APP } = overrides;
   const reported: unknown[] = [];
   const routed: string[] = [];
   const server = await agentAuthorization(
-    APP,
+    origin,
     {
       store,
       authorization: {
@@ -120,7 +123,7 @@ async function serverWith(overrides: {
     },
     (error) => reported.push(error),
   );
-  const app = draftbox(config, {
+  const app = draftbox(configAt(origin), {
     ...store,
     files: inMemoryStore().files,
     identity: identity.provider,
@@ -150,7 +153,7 @@ async function serverWith(overrides: {
           port,
           method,
           path,
-          headers: { ...headers, host: HOST },
+          headers: { ...headers, host: new URL(origin).host },
         },
         (answer) => {
           let text = "";
@@ -204,7 +207,7 @@ beforeEach(async () => {
 // for, and shows them where they belong. Its requests reach the
 // application of this run, until something routes them to another
 // instance of it.
-function browser() {
+function browser(app = APP) {
   let reach = send;
   const jar = new Map<string, { value: string; path: string }>();
   function keep(set: readonly string[]) {
@@ -227,7 +230,7 @@ function browser() {
   }
   // What it shows at a path, as a Cookie header spells it.
   function cookiesFor(path: string) {
-    const { pathname } = new URL(path, APP);
+    const { pathname } = new URL(path, app);
     return [...jar]
       .filter(([, { path: at }]) => pathname.startsWith(at))
       .map(([key, { value }]) => `${key.split(" ", 1).join("")}=${value}`);
@@ -239,11 +242,11 @@ function browser() {
     const cookies = cookiesFor(path);
     const answer = await reach(
       form === undefined ? "GET" : "POST",
-      path.replace(APP, ""),
+      path.replace(app, ""),
       {
         ...(cookies.length > 0 && { cookie: cookies.join("; ") }),
         ...(form !== undefined && {
-          origin: APP,
+          origin: app,
           "content-type": "application/x-www-form-urlencoded",
         }),
       },
@@ -264,7 +267,7 @@ function browser() {
       let answer = await go(path);
       while (
         answer.status === 303 &&
-        new URL(answer.location, APP).origin === APP
+        new URL(answer.location, app).origin === app
       ) {
         answer = await go(answer.location);
       }
@@ -722,6 +725,62 @@ describe("connecting an agent", () => {
     ).toEqual(new Set(["__Host-session", REMEMBERED, QUESTION, RESUMED]));
   });
 
+  test("connects one where this computer talks to itself in the clear, with the same cookies", async () => {
+    const origin = "http://draftbox.localhost:8080";
+    const local = await serverWith({ origin });
+    const person = browser(origin);
+    person.routeTo(local.send);
+
+    const page = await asked(person, owner, { resource: `${origin}/mcp` });
+    const sent = await decided(person, page, "allow");
+
+    // Each was taken for its name, as a browser takes it: with secure.
+    expect(person.names().join()).toContain(QUESTION);
+    expect(sentTo(sent)).toMatchObject({
+      at: REDIRECT,
+      code: expect.stringMatching(/^[\w-]{43}$/),
+      iss: origin,
+    });
+    expect(local.reported).toEqual([]);
+  });
+
+  test("gives one code for an answer, and tells who comes back for another that the request is over", async () => {
+    const person = browser();
+    const page = await asked(person, owner);
+    const answered = await person.go(formOf(page), { decision: "allow" });
+
+    const first = await person.go(nextOf(answered));
+    const second = await person.follow(nextOf(answered));
+
+    const { code } = sentTo(first);
+    expect(second.status).toBe(400);
+    expect(second.body).toContain("the request is over");
+    expect(second.body).not.toContain(code);
+    expect(await grants()).toHaveLength(1);
+    // The first is none the worse for it.
+    expect(await exchange(code ?? "")).toMatchObject({ status: 200 });
+    expect(reported).toEqual([]);
+  });
+
+  test("leaves the browser to open an application at a click, with no code in the page", async () => {
+    const redirect_uri = "com.example.agent:/callback";
+    const client_id = clientWith({
+      application_type: "native",
+      redirect_uris: [redirect_uri],
+    });
+    const person = browser();
+    const page = await asked(person, owner, { client_id, redirect_uri });
+
+    const answered = await person.go(formOf(page), { decision: "allow" });
+    const [, link = ""] =
+      /<a class="button" href="([^"]+)">/.exec(answered.body) ?? [];
+    const sent = await person.go(link);
+
+    expect(nextOf(answered)).toBe("");
+    expect(link).toMatch(`${APP}${AUTHORIZATION}/`);
+    expect(sent.location).toMatch(/^com\.example\.agent:\/callback\?code=/);
+  });
+
   test("sends who signed out since to sign in, whatever the server remembers of the browser", async () => {
     const person = browser();
     await connected(owner, person);
@@ -1088,6 +1147,33 @@ describe("what a client may ask for", () => {
     },
   );
 
+  test.each([
+    ["scopes there are", "read publish"],
+    ["fewer than it asks for", "read"],
+    ["more than a consent gives", "read publish delete"],
+    ["those of other servers", "openid offline_access mcp:tools"],
+  ])(
+    "gives a client what its request asks for, whose document tells %s",
+    async (_, scope) => {
+      const client_id = clientWith({
+        application_type: "native",
+        redirect_uris: [REDIRECT],
+        scope,
+      });
+      const person = browser();
+
+      const asks = { client_id, scope: "read publish delete" };
+      const page = await asked(person, owner, asks);
+      await decided(person, page, "allow");
+
+      expect(page.body).toContain("<li>See your spaces");
+      expect(page.body).toContain("<li>Create prototypes");
+      expect(await grants()).toMatchObject([
+        { payload: { resources: { [MCP]: "read publish" } } },
+      ]);
+    },
+  );
+
   test("gives what it gives to a client that also asks for an ID token, which it gets none of", async () => {
     const tokens = await connected(owner, browser(), { scope: "openid read" });
 
@@ -1289,6 +1375,39 @@ describe("the tokens of an agent", () => {
     expect(kept.map(({ payload }) => payload.exp)).toContain(grant.payload.exp);
   });
 
+  test("are refused as those of a grant that is over when it ends while they are made", async () => {
+    const first = await connected(owner);
+    const [grant] = await grants();
+    const slow = await serverWith({
+      storage: (kind) =>
+        kind === "RefreshToken"
+          ? {
+              // The last step before the tokens are made.
+              async consume(id) {
+                await kept(kind).consume(id);
+                vi.spyOn(Date, "now").mockReturnValue(grant.payload.exp * 1000);
+              },
+            }
+          : {},
+    });
+
+    const answer = await slow.send(
+      "POST",
+      TOKEN,
+      { "content-type": "application/x-www-form-urlencoded" },
+      new URLSearchParams({
+        client_id: CLIENT,
+        grant_type: "refresh_token",
+        refresh_token: first.refresh_token,
+      }).toString(),
+    );
+    vi.restoreAllMocks();
+
+    expect(answer.status).toBe(400);
+    expect(JSON.parse(answer.body)).toMatchObject({ error: "invalid_grant" });
+    expect(slow.reported).toEqual([]);
+  });
+
   test("ends the grant when a refresh token that was used comes back", async () => {
     const first = await connected(owner);
     const second = await refresh(first.refresh_token);
@@ -1439,6 +1558,29 @@ describe("what goes wrong in the authorization server", () => {
       said.mockRestore();
     },
   );
+
+  test("is reported with none of the lines of its message when that was changed since", async () => {
+    const { send, reported } = await serverWith({
+      storage: () => ({
+        find() {
+          const thrown = new RangeError(MESSAGE);
+          // Written when it is first read, and kept.
+          expect(thrown.stack).toContain(MESSAGE);
+          thrown.message = "changed";
+          return Promise.reject(thrown);
+        },
+      }),
+    });
+
+    await send("GET", asking(), { cookie: `${REMEMBERED}=s1` });
+
+    expect(reported).toHaveLength(1);
+    // The brackets are those of an error with no line of a call.
+    expect(inspect(reported[0])).toBe(
+      "[AuthorizationServerFailure: RangeError]",
+    );
+    expect(inspect(reported[0])).not.toContain("owner");
+  });
 
   test.each([
     ["for the request", "Interaction"],

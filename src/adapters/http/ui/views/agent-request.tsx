@@ -30,11 +30,16 @@ export type AgentRequest = {
     // The host of the document that describes the client.
     readonly host: string;
   };
-  // Who gets the answer, a host or the scheme of an application, and
-  // whether that is on this computer.
-  readonly redirect: { readonly to: string; readonly local: boolean };
   // What saying yes gives, of what the client asks.
   readonly scopes: readonly ConnectingScope[];
+};
+
+// Who gets the answer: a host or the scheme of an application and, when that
+// is on this computer, whether it is a program that listens or an application
+// that the browser opens.
+export type AnswerGoes = {
+  readonly to: string;
+  readonly local: "listener" | "application" | undefined;
 };
 
 // What each scope lets a client do, in plain words.
@@ -55,10 +60,11 @@ export function AgentRequestPage(props: {
   // Who is asked, signed in.
   readonly person: Email;
   readonly request: AgentRequest;
+  readonly redirect: AnswerGoes;
 }) {
-  const { frame, request } = props;
+  const { frame, request, redirect } = props;
   const { language } = frame;
-  const { client, redirect } = request;
+  const { client } = request;
   return (
     <Layout frame={frame} title={agentRequestTitle}>
       <h1>{agentRequestTitle[language]}</h1>

@@ -196,6 +196,18 @@
     color: var(--soft);
   }
 
+  /* What is of use only when the page has not gone on by itself: hidden
+     until then, from a click, the keyboard and a screen reader alike. */
+  .late {
+    animation: late 0s 5s backwards;
+  }
+
+  @keyframes late {
+    from {
+      visibility: hidden;
+    }
+  }
+
   .preferences {
     display: flex;
     flex-wrap: wrap;

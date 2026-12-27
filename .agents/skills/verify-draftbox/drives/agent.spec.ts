@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   ANSWERED,
+  agentOpenedAt,
   startAgent,
   stayAfterAnswer,
 } from "../../../../e2e/agent.ts";
@@ -28,9 +29,11 @@ test("someone whom an agent sends here signs in, is asked, allows, and finds the
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "One moment",
   );
+  const goOn = page.getByRole("link", { name: "Go on" });
+  await expect(goOn).toBeVisible({ timeout: 10_000 });
   await capture(page, "agent-request-going-on");
   await leave();
-  await page.getByRole("link", { name: "Go on" }).click();
+  await goOn.click();
   await expect(page.getByText(ANSWERED)).toBeVisible();
   // A second view of what was stored: the code gives tokens.
   const tokens = await request.post("/oauth/token", {
@@ -44,6 +47,22 @@ test("someone whom an agent sends here signs in, is asked, allows, and finds the
   );
   await capture(page, "agent-request-over");
   await agent.stop();
+});
+
+test("someone who allows an application of their computer is told that a click opens it", async ({
+  page,
+}) => {
+  await page.goto(agentOpenedAt("com.example.agent:/callback").asking);
+  await prove(page, OWNER);
+  await expect(page.getByText("com.example.agent:")).toBeVisible();
+  await page.getByRole("button", { name: "Allow" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "One last step",
+  );
+  await expect(
+    page.getByRole("link", { name: "Open the application" }),
+  ).toBeVisible();
+  await capture(page, "agent-request-open-application");
 });
 
 test("someone who refuses sends the agent back with nothing", async ({

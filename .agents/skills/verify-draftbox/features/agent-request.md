@@ -10,6 +10,8 @@ the application with the answer.
 
 - `agent-request-allow` asks and, once allowed, sends the browser back
   with a code that the application exchanges for tokens.
+- `agent-request-open-application` has someone who allows an application
+  that their computer opens do so with a click.
 - `agent-request-refuse` sends the browser back with `access_denied`.
 - `agent-request-sign-in` has who is not signed in sign in first.
 - `agent-request-over` tells of a request that cannot go on.
@@ -33,11 +35,17 @@ port of its own.
   address signed in, and a warning that the answer goes to an application
   on this computer.
 - Allow: `getByRole("button", { name: "Allow" })`. A page headed `One
-  moment`, with a `Go on` link, goes on by itself at once, unless
-  `stayAfterAnswer(page)` has it stay. The browser then shows `ANSWERED`,
-  and `agent.answers[0].get("code")` is the code. A second view:
+  moment` goes on by itself at once, unless `stayAfterAnswer(page)` has it
+  stay: it then shows a `Go on` link after five seconds. The browser ends
+  at `ANSWERED`, and `agent.answers[0].get("code")` is the code. A second
+  view:
   `request.post("/oauth/token", { form: agent.exchanging(code) })` answers
   200 with the tokens.
+- Open an application: the same from
+  `agentOpenedAt("com.example.agent:/callback").asking`. The page after
+  `Allow` is headed `One last step` and stays: its link `Open the
+  application` leads, once, to the address of the application, with the
+  code.
 - Refuse: `getByRole("button", { name: "Refuse" })`. The browser shows
   `ANSWERED`, and `agent.answers[0].get("error")` is `access_denied`.
 - Over: go back to the page that asked once it is answered. It is headed
@@ -58,4 +66,7 @@ port of its own.
 - The application reads the document of a client from the network, and
   reaches no address of this machine for it. `dev/known-agent.ts` has the
   one of `dev/agent.ts` known without that, on this machine alone.
+- No drive sees a browser open an application: this machine has none for
+  the scheme. What the browser is sent to is in the `location` of the
+  answer to the link.
 - Call `agent.stop()` at the end of a drive.

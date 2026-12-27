@@ -54,6 +54,7 @@ export type Pending =
   | { readonly asks: false; readonly goOn: () => Promise<string> }
   | {
       readonly asks: true;
+      readonly redirect: Redirect;
       // What to ask them, or undefined when the document of the client
       // cannot be read any more: the request cannot go on.
       readonly question: () => Promise<Question | undefined>;
@@ -61,6 +62,16 @@ export type Pending =
       readonly allow: () => Promise<string>;
       readonly refuse: () => Promise<string>;
     };
+
+// Who gets the answer.
+type Redirect = {
+  // A host or, for an address that no host is asked at, the scheme that an
+  // application answers to.
+  readonly to: string;
+  // What answers there when that is on the computer of the browser: a
+  // program that listens, or an application that the browser has it open.
+  readonly local: "listener" | "application" | undefined;
+};
 
 type Question = {
   readonly client: {
@@ -70,10 +81,6 @@ type Question = {
     // The host of that document.
     readonly host: string;
   };
-  // Who gets the answer: a host or, for an address that no host is asked
-  // at, the scheme that an application answers to, and whether that is on
-  // the computer of the browser.
-  readonly redirect: { readonly to: string; readonly local: boolean };
   // What the consent would give.
   readonly scopes: readonly ConnectingScope[];
 };
@@ -113,13 +120,13 @@ function isLoopback(host: string): boolean {
 }
 
 // Who gets an answer that is sent to an address.
-function receiver(address: string) {
+function receiver(address: string): Redirect {
   const { protocol, host, hostname } = new URL(address);
   // An address of another scheme is opened by an application that the
   // computer has for it, whatever the rest of the address says.
   return ["https:", "http:"].includes(protocol)
-    ? { to: host, local: isLoopback(hostname) }
-    : { to: protocol, local: true };
+    ? { to: host, local: isLoopback(hostname) ? "listener" : undefined }
+    : { to: protocol, local: "application" };
 }
 
 const seconds = (milliseconds: number) => milliseconds / 1000;
@@ -130,6 +137,8 @@ const withinGrant =
   (ctx: KoaContextWithOIDC, token: { exp?: number | undefined }) => {
     const { exp, remainingTTL } = Lasting.parse(ctx.oidc.entities.Grant);
     const lasts = Math.min(age, remainingTTL);
+    // The grant ended since the library read it.
+    if (lasts <= 0) throw new errors.InvalidGrant();
     // Said too, or the library counts from a clock it reads again, which
     // may have moved on by a second.
     token.exp = exp - remainingTTL + lasts;
@@ -176,11 +185,12 @@ export class AuthorizationServerFailure extends Error {
   constructor(thrown: Error) {
     super(thrown.name);
     // The lines of the calls come after its message, which may have some
-    // that look like theirs.
+    // that look like theirs. One that was changed since they were written
+    // is not found there: nothing tells where they begin, and none is kept.
     const { message } = thrown;
-    const stack = `${thrown.stack}`;
-    const calls = stack
-      .slice(stack.indexOf(message) + message.length)
+    const [, ...after] = `${thrown.stack}`.split(message);
+    const calls = after
+      .join(message)
       .split("\n")
       .filter((line) => line.startsWith("    at "));
     this.stack = [`AuthorizationServerFailure: ${thrown.name}`, ...calls].join(
@@ -189,18 +199,17 @@ export class AuthorizationServerFailure extends Error {
   }
 }
 
-class Unguarded extends Error {}
-
 // The library keeps its reading of a document to public addresses with a
-// dispatcher of its own and, when the process has it make none, a proxy
-// for one, reads on without. No document is read then.
-const guardedFetch: NonNullable<Configuration["fetch"]> = async (
-  address,
-  options = {},
-) => {
-  if (options.dispatcher === undefined) throw new Unguarded();
-  return fetch(address, options);
-};
+// dispatcher of its own and, when the process has it make none, reads on
+// without. No document is read then, and no agent connects.
+export class Unguarded extends Error {
+  constructor() {
+    super(
+      "no document of an agent is read: requests of this process go through " +
+        "a dispatcher that is not the one of Node, as NODE_USE_ENV_PROXY has it",
+    );
+  }
+}
 
 // What stops a request on a browser where nobody is signed in: the name of
 // it for the library, and what a client that asks for no page is told.
@@ -300,7 +309,25 @@ export async function authorizationServer(deps: {
       },
     },
     cookies: { names: COOKIES },
-    fetch: guardedFetch,
+    async fetch(address, options = {}) {
+      if (options.dispatcher === undefined) {
+        // The library takes whatever is thrown here for a document that
+        // could not be read, which is the fault of whoever publishes it.
+        const unguarded = new Unguarded();
+        deps.report(unguarded);
+        throw unguarded;
+      }
+      return fetch(address, options);
+    },
+    // A document may tell the scopes that its client ever asks for, among
+    // them some of other servers, for which the library would refuse it.
+    // What a client gets comes from its request alone.
+    extraClientMetadata: {
+      properties: ["scope"],
+      validator(_ctx, key, _value, metadata) {
+        delete metadata[key];
+      },
+    },
     // Of a client that proves nothing of who it is, the library insists that
     // it proves with PKCE that it began the request.
     clientAuthMethods: ["none"],
@@ -387,6 +414,11 @@ export async function authorizationServer(deps: {
   // application answers at, whatever stands in front of it says: the
   // library reads it in these two headers, which are set here.
   provider.proxy = true;
+  // What is kept in a browser is always said to be for an encrypted
+  // connection, as the application says of its own cookies. The library
+  // would not say so where this computer talks to itself in the clear, and
+  // a browser takes nothing under those names then.
+  Object.defineProperty(provider.request, "secure", { value: true });
 
   // What the library answers with an error of its own, and what escapes it,
   // which it would write on the console.
@@ -470,10 +502,11 @@ export async function authorizationServer(deps: {
         return { asks: false, goOn: () => resolve({ login }) };
       }
 
+      const asked = Asked.parse(found.params);
       return {
         asks: true,
+        redirect: receiver(asked.redirect_uri),
         async question() {
-          const asked = Asked.parse(found.params);
           const client = await described(asked.client_id);
           return (
             client && {
@@ -481,7 +514,6 @@ export async function authorizationServer(deps: {
                 name: clientNameOf(client.clientName),
                 host: new URL(asked.client_id).host,
               },
-              redirect: receiver(asked.redirect_uri),
               scopes: connecting(asked.scope),
             }
           );

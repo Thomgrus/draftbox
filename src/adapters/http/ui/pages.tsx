@@ -91,9 +91,13 @@ import {
   spaceSettingsPath,
 } from "./routes.ts";
 import { AccessPage } from "./views/access.tsx";
-import { type AgentRequest, AgentRequestPage } from "./views/agent-request.tsx";
+import {
+  type AgentRequest,
+  AgentRequestPage,
+  type AnswerGoes,
+} from "./views/agent-request.tsx";
 import { PrototypeDeletionPage, SpaceDeletionPage } from "./views/deletion.tsx";
-import { GoingOnPage } from "./views/going-on.tsx";
+import { GoingOnPage, OpenApplicationPage } from "./views/going-on.tsx";
 import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
 import type { Refused } from "./views/parts.tsx";
@@ -187,6 +191,7 @@ export function pages(deps: {
       | { readonly asks: false; readonly goOn: () => Promise<string> }
       | {
           readonly asks: true;
+          readonly redirect: AnswerGoes;
           // Undefined when the request cannot go on after all.
           readonly question: () => Promise<AgentRequest | undefined>;
           readonly allow: () => Promise<string>;
@@ -772,24 +777,31 @@ export function pages(deps: {
         uid={uid}
         person={set.actor}
         request={request}
+        redirect={pending.redirect}
       />,
     );
   });
 
   app.post(AGENT_REQUEST, async (c) => {
     const set = await frame(c);
-    const goingOn = (next: string) =>
-      c.html(<GoingOnPage frame={set} next={next} />);
     const uid = c.req.param("uid");
     // Back to the page that asks, once signed in.
-    if (set.actor === undefined)
-      return goingOn(signInFor(agentRequestPath(uid)));
+    if (set.actor === undefined) {
+      return c.html(
+        <GoingOnPage frame={set} next={signInFor(agentRequestPath(uid))} />,
+      );
+    }
     const input = DecisionInput.safeParse(await c.req.parseBody());
     if (!input.success) return c.body(null, 400);
     const pending = await requested(c, uid, set.actor);
     // An answer is given to a question.
     if (!pending?.asks) return over(c);
-    return goingOn(await pending[input.data.decision]());
+    const Next =
+      pending.redirect.local === "application"
+        ? OpenApplicationPage
+        : GoingOnPage;
+    const next = await pending[input.data.decision]();
+    return c.html(<Next frame={set} next={next} />);
   });
 
   // Where the authorization server sends a browser that it cannot send

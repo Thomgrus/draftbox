@@ -1,7 +1,10 @@
 import { once } from "node:events";
 import { createServer, request } from "node:http";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { authorizationServer } from "../../../src/adapters/authorization-server/server.ts";
+import {
+  authorizationServer,
+  Unguarded,
+} from "../../../src/adapters/authorization-server/server.ts";
 import { WITHOUT_UNSTORED_KINDS } from "../../../src/adapters/postgres/authorization-adapter.ts";
 import { freePort } from "../../run-resources.ts";
 
@@ -14,6 +17,7 @@ const ORIGIN = "https://draftbox.example";
 // The server on nothing it could find anything in, and where a browser is
 // sent, if it is, by what it answers to a request.
 async function serving() {
+  const reported: unknown[] = [];
   const { answer } = await authorizationServer({
     origin: ORIGIN,
     paths: {
@@ -35,7 +39,7 @@ async function serving() {
     }),
     features: WITHOUT_UNSTORED_KINDS,
     signedIn: async () => undefined,
-    report: () => {},
+    report: (error) => reported.push(error),
   });
   const server = createServer((incoming, outgoing) =>
     answer({ incoming, outgoing }),
@@ -47,7 +51,7 @@ async function serving() {
     server.close();
     await once(server, "close");
   });
-  return (method: string, path: string) =>
+  const ask = (method: string, path: string) =>
     new Promise<{ status: number | undefined; location: string | undefined }>(
       (resolve, reject) => {
         const sent = request(
@@ -62,6 +66,7 @@ async function serving() {
         sent.end();
       },
     );
+  return { ask, reported };
 }
 
 test.each([
@@ -73,7 +78,7 @@ test.each([
   ["the end of a token", "POST", "/token/revocation"],
   ["a request pushed ahead", "POST", "/request"],
 ])("knows nothing of %s", async (_, method, path) => {
-  const ask = await serving();
+  const { ask } = await serving();
 
   expect(await ask(method, path)).toMatchObject({ status: 404 });
 });
@@ -96,11 +101,18 @@ test("reads the document of no client when nothing can keep it to public address
     Reflect.set(globalThis, DISPATCHER, usual);
     said.mockRestore();
   });
-  const ask = await serving();
+  const { ask, reported } = await serving();
 
   const client = encodeURIComponent("https://agent.example/client.json");
   const sent = await ask("GET", `/authorize?client_id=${client}`);
 
   expect(sent.location).toBe("/failed");
   expect(read).not.toHaveBeenCalled();
+  // Not the fault of the client, as the library has it.
+  expect(new Set(reported.map((error) => error instanceof Unguarded))).toEqual(
+    new Set([true]),
+  );
+  expect(String(reported[0])).toMatch(
+    /no document of an agent is read.*NODE_USE_ENV_PROXY/,
+  );
 });

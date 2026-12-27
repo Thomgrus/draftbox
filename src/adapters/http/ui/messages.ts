@@ -650,17 +650,32 @@ export const allow = { en: "Allow", fr: "Autoriser" } satisfies Message;
 
 export const refuse = { en: "Refuse", fr: "Refuser" } satisfies Message;
 
-export const agentGoingOnTitle = {
+export const goingOnTitle = {
   en: "One moment",
   fr: "Un instant",
 } satisfies Message;
 
-export const agentGoingOnDetail = {
+export const goingOnDetail = {
   en: "The next page opens by itself. If it does not, go on yourself.",
   fr: "La page suivante s’ouvre d’elle-même. Si ce n’est pas le cas, continuez vous-même.",
 } satisfies Message;
 
 export const goOn = { en: "Go on", fr: "Continuer" } satisfies Message;
+
+export const openApplicationTitle = {
+  en: "One last step",
+  fr: "Dernière étape",
+} satisfies Message;
+
+export const openApplicationDetail = {
+  en: "The button takes your answer to the application on this computer that asked, and works once. If your browser asks whether to open it, accept. You can then close this page.",
+  fr: "Le bouton porte votre réponse à l’application de cet ordinateur qui l’a demandée, et ne marche qu’une fois. Si votre navigateur demande s’il faut l’ouvrir, acceptez. Vous pouvez ensuite fermer cette page.",
+} satisfies Message;
+
+export const openApplication = {
+  en: "Open the application",
+  fr: "Ouvrir l’application",
+} satisfies Message;
 
 export const agentRequestOverTitle = {
   en: "This request cannot go on",

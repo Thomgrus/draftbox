@@ -17,20 +17,21 @@ export const AGENT = {
   },
 };
 
-// The same as a site, which is answered at one address alone: its own
-// address names that one.
-export const siteAnsweredAt = (redirect: string) =>
+// The same answered at one address alone, which its own address names: a
+// site or, at an address that no host is asked at, an application that the
+// computer opens.
+export const clientAnsweredAt = (redirect: string) =>
   `${ID}?${new URLSearchParams({ redirect })}`;
 
 // The document at an address, if it is one of those above.
 export function documentAt(address: string) {
   if (address === ID) return AGENT.document;
   const redirect = URL.parse(address)?.searchParams.get("redirect") ?? "";
-  return address === siteAnsweredAt(redirect)
+  return address === clientAnsweredAt(redirect)
     ? {
         ...AGENT.document,
         client_id: address,
-        application_type: "web",
+        application_type: /^https?:/.test(redirect) ? "web" : "native",
         redirect_uris: [redirect],
       }
     : undefined;

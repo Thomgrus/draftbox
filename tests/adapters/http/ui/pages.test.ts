@@ -2567,7 +2567,6 @@ describe("the request of an agent", () => {
 
   const question = {
     client: { name: clientNameOf("Example Agent"), host: "agent.example" },
-    redirect: { to: "agent.example", local: false },
     scopes: ["read"],
   } as const;
 
@@ -2576,6 +2575,7 @@ describe("the request of an agent", () => {
   // them. With what it was asked for and told to do.
   function asking(
     waiting: typeof question | "no client" | "nothing to ask" | undefined,
+    local?: "listener" | "application",
   ) {
     const did: unknown[][] = [];
     const exchange = anExchange();
@@ -2593,6 +2593,7 @@ describe("the request of an agent", () => {
           }
           return {
             asks: true,
+            redirect: { to: "agent.example", local },
             async question() {
               did.push(["question"]);
               return waiting === "no client" ? undefined : waiting;
@@ -2764,6 +2765,72 @@ describe("the request of an agent", () => {
       expect(answer.body).toContain("<h1>One moment</h1>");
       expect(answer.body).toContain(">Go on</a>");
       expect(did).toEqual([["pending", exchange, "u1", owner], [decision]]);
+    },
+  );
+
+  test("goes on by itself to a program that listens on this computer", async () => {
+    const { ask, exchange } = asking(question, "listener");
+
+    const page = await ask(AT, { as: owner, exchange });
+    const answer = await ask(AT, {
+      as: owner,
+      method: "POST",
+      form: { decision: "allow" },
+      exchange,
+    });
+
+    expect(page.body).toContain("an application on this computer");
+    expect(goesOnTo(answer)).toEqual([ON, ON]);
+  });
+
+  test("keeps the link of a page that goes on by itself for one that has not", async () => {
+    const { ask, exchange } = asking(question);
+
+    const answer = await ask(AT, {
+      as: owner,
+      method: "POST",
+      form: { decision: "allow" },
+      exchange,
+    });
+
+    expect(answer.body).toMatch(
+      /<div class="late">.*opens by itself.*>Go on<\/a><\/div>/,
+    );
+  });
+
+  test.each([
+    ["English", {}, "One last step", "Open the application", "works once"],
+    [
+      "French",
+      FRENCH,
+      "Dernière étape",
+      "Ouvrir l’application",
+      "ne marche qu’une fois",
+    ],
+  ])(
+    "goes on to an application that the browser opens at a click alone, and says so in %s",
+    async (_, language, title, button, once) => {
+      const { ask, exchange } = asking(question, "application");
+
+      const page = await ask(AT, { as: owner, exchange });
+      const answer = await ask(AT, {
+        as: owner,
+        method: "POST",
+        form: { decision: "allow" },
+        exchange,
+        ...language,
+      });
+
+      expect(page.body).toContain("an application on this computer");
+      expect(answer.status).toBe(200);
+      expect(answer.headers).toMatchObject({
+        ...PAGE_HEADERS,
+        "cache-control": "no-store",
+      });
+      expect(goesOnTo(answer)).toEqual([undefined, ON]);
+      expect(answer.body).toContain(`<h1>${title}</h1>`);
+      expect(answer.body).toContain(`>${button}</a>`);
+      expect(answer.body).toContain(once);
     },
   );
 
