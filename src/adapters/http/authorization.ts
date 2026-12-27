@@ -45,8 +45,8 @@ export function authorizationEndpoints(deps: {
 }): (request: Request, exchange?: Exchange) => Promise<Response> {
   const app = new Hono<Env>();
   app.use(telling(deps.routed));
-  // For what is answered here: the server sets its own on what it answers.
-  app.use(applicationHeaders());
+  const headers = applicationHeaders();
+  app.use(headers);
   app.onError((error, c) => {
     deps.report(error);
     return c.body(null, 500);
@@ -57,6 +57,11 @@ export function authorizationEndpoints(deps: {
     const exchange = exchangeOf(c.env);
     // Nothing answers a request that no server of Node took.
     if (exchange === undefined) return c.body(null, 501);
+    // Said on the exchange too, where the server answers by itself.
+    await headers(c, async () => {});
+    for (const [name, value] of c.res.headers) {
+      exchange.outgoing.setHeader(name, value);
+    }
     await deps.authorizationServer.answer(exchange);
     return c.body(null);
   }

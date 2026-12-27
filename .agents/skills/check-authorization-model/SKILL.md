@@ -148,7 +148,7 @@ are refused for want of it, or stored and removed with it.
 The steps of the storage, PresentCode to Revoke, were last read against
 the code on top of commit `9149ccc`. SignIn, SignOut, Request, Approve
 with the plain gesture and the lifetimes of Forget were last read against
-the code on top of commit `21b595d`. The others, the gesture for deleting,
+the code on top of commit `f3b7064`. The others, the gesture for deleting,
 Answers and the page that revokes, were last confirmed against the design
 alone, with no code to read, on top of commit `f427a7d`. Move these
 forward only after reading the steps against the code at the new commit.

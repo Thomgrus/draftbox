@@ -1,4 +1,3 @@
-import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 
 // For two years, a browser reaches the host encrypted only. Not the hosts
@@ -17,17 +16,6 @@ export function applicationHeaders() {
     strictTransportSecurity: ENCRYPTED_ONLY,
     xFrameOptions: "DENY",
   });
-}
-
-// The same headers, each by its name, for what answers on Node by itself
-// and not through a router of Hono.
-export async function applicationHeaderValues(): Promise<
-  ReadonlyMap<string, string>
-> {
-  const app = new Hono().use(applicationHeaders());
-  // An answer with nothing in it, which is of no type.
-  app.get("/", (c) => c.body(null));
-  return new Map((await app.request("/")).headers);
 }
 
 // What a content security policy spells a host with, and its port. It has

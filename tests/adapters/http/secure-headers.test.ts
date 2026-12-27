@@ -1,9 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  applicationHeaderValues,
-  sourceOf,
-} from "../../../src/adapters/http/secure-headers.ts";
-import { APPLICATION_HEADERS } from "./expected-headers.ts";
+import { sourceOf } from "../../../src/adapters/http/secure-headers.ts";
 
 describe("sourceOf", () => {
   test.each([
@@ -55,13 +51,5 @@ describe("sourceOf", () => {
     ],
   ])("names %s", (_, address, source) => {
     expect(sourceOf(address)).toBe(source);
-  });
-});
-
-describe("applicationHeaderValues", () => {
-  test("are what an answer of the application says, each by its name", async () => {
-    const values = await applicationHeaderValues();
-
-    expect(Object.fromEntries(values)).toEqual(APPLICATION_HEADERS);
   });
 });

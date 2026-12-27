@@ -198,8 +198,6 @@ export async function authorizationServer(deps: {
   // Where the application answers: what the server names itself.
   readonly origin: string;
   readonly paths: AuthorizationPaths;
-  // What every answer says to a browser besides its content.
-  readonly headers: ReadonlyMap<string, string>;
   readonly storage: (kind: string) => Adapter;
   // What the library is to leave out, for the storage to hold all it
   // stores.
@@ -359,7 +357,6 @@ export async function authorizationServer(deps: {
   };
 
   provider.use(async (ctx, next) => {
-    for (const [name, value] of deps.headers) ctx.set(name, value);
     // The library does not go from one person to another within what it
     // remembers of a browser: it is made to forget anyone but who is signed
     // in. When nobody is, a request that goes on waits for the person it
@@ -378,8 +375,9 @@ export async function authorizationServer(deps: {
         ...Object.fromEntries(TOLD.map((name) => [name, written[name]])),
         scopes_supported: AGENT_SCOPES,
         // The library also answers in a form that a script sends, which
-        // the headers above let no page run: a client that asks for it
-        // against what is told here leaves the person on an empty page.
+        // the headers of the application let no page run: a client that
+        // asks for it against what is told here leaves the person on an
+        // empty page.
         response_modes_supported: ["query"],
       };
     }

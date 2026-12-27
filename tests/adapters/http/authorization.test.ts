@@ -65,6 +65,9 @@ describe("the addresses of the authorization server", () => {
 
       expect(handed).toEqual([exchange]);
       expect(handed[0]?.incoming).toBe(exchange.incoming);
+      expect({ ...exchange.outgoing.getHeaders() }).toEqual(
+        APPLICATION_HEADERS,
+      );
       expect(response.status).toBe(200);
       expect(await response.text()).toBe("");
       expect(routed).toEqual([route]);

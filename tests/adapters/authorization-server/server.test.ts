@@ -24,7 +24,6 @@ async function serving() {
       failed: "/failed",
       resource: "/mcp",
     },
-    headers: new Map(),
     storage: () => ({
       upsert: async () => {},
       find: async () => undefined,

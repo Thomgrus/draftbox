@@ -5,7 +5,6 @@ import {
   MCP,
   TOKEN,
 } from "../adapters/http/authorization-addresses.ts";
-import { applicationHeaderValues } from "../adapters/http/secure-headers.ts";
 import { signedInWith } from "../adapters/http/session-cookie.ts";
 import {
   AGENT_REQUEST_FAILED,
@@ -46,7 +45,6 @@ export async function agentAuthorization(
       failed: AGENT_REQUEST_FAILED,
       resource: MCP,
     },
-    headers: await applicationHeaderValues(),
     ...kept.authorization,
     signedIn: (cookies) => signedInWith(cookies, session),
     report,
