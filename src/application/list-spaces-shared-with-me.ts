@@ -1,3 +1,4 @@
+import { acting } from "../domain/agent.ts";
 import { newestFirst } from "../domain/space.ts";
 import type { SpaceAccessRepository, SpaceRepository } from "./ports/driven.ts";
 import type { ListSpacesSharedWithMe } from "./ports/driving.ts";
@@ -8,7 +9,7 @@ export function listSpacesSharedWithMe(deps: {
 }): ListSpacesSharedWithMe {
   return {
     async execute({ actor }) {
-      const shared = await deps.access.sharedWith(actor);
+      const shared = await deps.access.sharedWith(acting(actor).person);
       return newestFirst(await deps.spaces.findBySlugs([...shared]));
     },
   };

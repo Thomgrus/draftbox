@@ -137,6 +137,7 @@ const first = {
   number: 1,
   files: site,
   createdAt: new Date("2026-03-01T08:30:00Z"),
+  client: undefined,
 };
 
 const notFound = { ok: false, error: "prototype-not-found" };
@@ -947,6 +948,29 @@ describe("Postgres store", () => {
       ok: true,
       value: first,
     });
+  });
+
+  test("stores for a version no client that the domain would not read back", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    await publishIn(store, hero.id, () => first);
+    const record = (client: string) =>
+      pool.query("UPDATE prototype_versions SET client = $1", [client]);
+    const longest = "c".repeat(2048);
+
+    for (const client of ["", "\u001fclient", "client\u007f", "clïent"]) {
+      await expect(record(client)).rejects.toMatchObject({
+        constraint: "prototype_versions_client_format",
+      });
+    }
+    await expect(record(`${longest}c`)).rejects.toMatchObject({
+      constraint: "prototype_versions_client_format",
+    });
+    await record(" ~");
+    await record(longest);
+
+    expect((await store.versions.latest(hero.id))?.client).toBe(longest);
   });
 
   test("refuses to read a stored value that the domain rejects", async () => {

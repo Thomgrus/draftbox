@@ -1,0 +1,2 @@
+ALTER TABLE "prototype_versions" ADD COLUMN "client" text;--> statement-breakpoint
+ALTER TABLE "prototype_versions" ADD CONSTRAINT "prototype_versions_client_format" CHECK ("prototype_versions"."client" ~ '^[ -~]+$' AND char_length("prototype_versions"."client") <= 2048);

@@ -67,6 +67,7 @@ async function setup(overrides: Overrides = {}) {
       prototypeId: hero.id,
       files: unwrap(parseManifest([home, style, summer])),
       createdAt: new Date("2026-03-01T00:00:00Z"),
+      client: undefined,
     }),
   );
   const reported: unknown[] = [];

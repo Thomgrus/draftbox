@@ -1,4 +1,5 @@
 import type { AccessTarget } from "../../domain/access.ts";
+import type { Actor } from "../../domain/agent.ts";
 import type { Email } from "../../domain/email.ts";
 import type {
   PassChallenge,
@@ -20,6 +21,12 @@ import type {
 } from "../../domain/version.ts";
 import type { SignInStart, SignInTransaction } from "./sign-in.ts";
 import type { Upload } from "./upload.ts";
+
+// The actor of a use case is who runs it. An Email is a person who signed
+// in, and nobody else runs a use case that takes only that. An Actor is
+// that person, or an agent that acts for them and holds the scope named:
+// what the use case says of the actor is then said of the person the agent
+// acts for, whose rights it has as they are when the use case runs.
 
 // too-many-spaces when the actor already owns as many spaces as one may.
 export interface CreateSpace {
@@ -65,13 +72,13 @@ export interface CanCreateSpace {
 
 // The spaces the actor owns, newest first, then by slug.
 export interface ListMySpaces {
-  execute(query: { readonly actor: Email }): Promise<readonly Space[]>;
+  execute(query: { readonly actor: Actor<"read"> }): Promise<readonly Space[]>;
 }
 
 // The spaces the actor does not own and was let into, whole or for one of
 // their prototypes: newest first, then by slug.
 export interface ListSpacesSharedWithMe {
-  execute(query: { readonly actor: Email }): Promise<readonly Space[]>;
+  execute(query: { readonly actor: Actor<"read"> }): Promise<readonly Space[]>;
 }
 
 // The actor, the owner of space, adds a prototype to it. The prototype has
@@ -80,7 +87,7 @@ export interface ListSpacesSharedWithMe {
 // too-many-prototypes when the space already holds as many as it may.
 export interface CreatePrototype {
   execute(command: {
-    readonly actor: Email;
+    readonly actor: Actor<"publish">;
     readonly space: SpaceSlug;
     readonly label: string;
   }): Promise<
@@ -94,15 +101,19 @@ export interface CreatePrototype {
   >;
 }
 
-// What the owner of a space is shown of one of its prototypes.
-type PrototypeView = {
+// What is shown of a prototype with its versions.
+type PrototypeVersionsView = {
   readonly space: Space;
   readonly prototype: Prototype;
+  // Its latest versions, the newest first, as many as the limits list.
+  readonly versions: readonly VersionSummary[];
+};
+
+// What the owner of a space is shown of one of its prototypes.
+type PrototypeView = PrototypeVersionsView & {
   // Who the prototype is shared with on its own, in the order of their
   // characters. Those who view the whole space are not listed.
   readonly viewers: readonly Email[];
-  // Its latest versions, the newest first, as many as the limits list.
-  readonly versions: readonly VersionSummary[];
 };
 
 // For the owner of the prototype's space. A missing prototype and an actor
@@ -114,13 +125,22 @@ export interface ViewPrototype {
   }): Promise<Result<PrototypeView, "prototype-not-found">>;
 }
 
+// As ViewPrototype, without who the prototype is shared with: an agent is
+// told the address of nobody.
+export interface ViewPrototypeVersions {
+  execute(query: {
+    readonly actor: Actor<"read">;
+    readonly prototypeId: PrototypeId;
+  }): Promise<Result<PrototypeVersionsView, "prototype-not-found">>;
+}
+
 // The actor, the owner of the prototype's space, deletes the prototype for
 // good: its versions, what shares it and its address. Nobody reads its
 // files from then on; the storage loses them later. A missing prototype and
 // an actor who does not own its space both read as prototype-not-found.
 export interface DeletePrototype {
   execute(command: {
-    readonly actor: Email;
+    readonly actor: Actor<"delete">;
     readonly prototypeId: PrototypeId;
   }): Promise<Result<void, "prototype-not-found">>;
 }
@@ -160,7 +180,7 @@ type SpaceView = {
 // space-not-found, unless the actor is a member of a space with no prototype.
 export interface ViewSpace {
   execute(query: {
-    readonly actor: Email;
+    readonly actor: Actor<"read">;
     readonly space: SpaceSlug;
   }): Promise<Result<SpaceView, "space-not-found">>;
 }
@@ -169,7 +189,7 @@ export interface ViewSpace {
 // version of the prototype. A missing prototype and an actor who does not own
 // its space both read as prototype-not-found.
 export type VersionCommand = {
-  readonly actor: Email;
+  readonly actor: Actor<"publish">;
   readonly prototypeId: PrototypeId;
   readonly files: readonly {
     readonly path: string;
