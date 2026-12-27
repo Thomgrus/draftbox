@@ -3,6 +3,7 @@ import { Socket } from "node:net";
 import { describe, expect, test } from "vitest";
 import type { Exchange } from "../../../../src/adapters/http/authorization.ts";
 import { pages } from "../../../../src/adapters/http/ui/pages.tsx";
+import * as routes from "../../../../src/adapters/http/ui/routes.ts";
 import { canCreateSpace } from "../../../../src/application/can-create-space.ts";
 import { createPrototype } from "../../../../src/application/create-prototype.ts";
 import { createSpace } from "../../../../src/application/create-space.ts";
@@ -135,6 +136,12 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
   }
   return { ask, reported, session, store };
 }
+
+// Where a page sends the browser by itself, then where its button does.
+const goesOnTo = ({ body }: { body: string }) => [
+  /<meta http-equiv="refresh" content="0; url=([^"]*)"\/>/.exec(body)?.[1],
+  /<a class="button" href="([^"]*)">/.exec(body)?.[1],
+];
 
 const FRENCH = { accept: "fr-CA,fr;q=0.9,en;q=0.8" };
 
@@ -428,9 +435,10 @@ describe("the spaces of who is signed in", () => {
       form: { name: "Mine" },
     });
 
-    expect(asked.status).toBe(303);
+    expect(asked.status).toBe(200);
     // The form is on the home page.
-    expect(asked.headers).toMatchObject({ location: "/sign-in?return=%2F" });
+    const signIn = "/sign-in?return=%2F";
+    expect(goesOnTo(asked)).toEqual([signIn, signIn]);
   });
 
   test("are not created by a form that has no name", async () => {
@@ -594,10 +602,9 @@ describe("the page of a space", () => {
       location: "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%3Ftab%3D1",
     });
     // Back to the page of the form.
-    expect(tried.status).toBe(303);
-    expect(tried.headers).toMatchObject({
-      location: "/sign-in?return=%2Fspaces%2Fspace1xxxxxx",
-    });
+    const signIn = "/sign-in?return=%2Fspaces%2Fspace1xxxxxx";
+    expect(tried.status).toBe(200);
+    expect(goesOnTo(tried)).toEqual([signIn, signIn]);
     expect(after.body).toContain("This space has no prototype yet.");
   });
 
@@ -1218,8 +1225,8 @@ describe("the sharing of a prototype", () => {
     const after = await ask(PROTOTYPE, { as: owner });
 
     for (const sent of [given, removed]) {
-      expect(sent.status).toBe(303);
-      expect(sent.headers).toMatchObject({ location: back });
+      expect(sent.status).toBe(200);
+      expect(goesOnTo(sent)).toEqual([back, back]);
     }
     expect(after.body).toContain(
       `<ul class="list">${shared("guest@example.com")}</ul>`,
@@ -1380,8 +1387,8 @@ describe("the deletion of a prototype", () => {
 
     expect(read.status).toBe(303);
     expect(read.headers).toMatchObject({ location: back });
-    expect(sent.status).toBe(303);
-    expect(sent.headers).toMatchObject({ location: back });
+    expect(sent.status).toBe(200);
+    expect(goesOnTo(sent)).toEqual([back, back]);
     expect(after.body).toContain("Hero &amp; &lt;more&gt;</a>");
   });
 
@@ -1618,11 +1625,10 @@ describe("the access of a space", () => {
     expect(seen.headers).toMatchObject({
       location: "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Faccess%3Ffrom%3D1",
     });
+    const signIn = "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Faccess";
     for (const sent of [given, removed]) {
-      expect(sent.status).toBe(303);
-      expect(sent.headers).toMatchObject({
-        location: "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Faccess",
-      });
+      expect(sent.status).toBe(200);
+      expect(goesOnTo(sent)).toEqual([signIn, signIn]);
     }
     expect(after.body).toContain(
       `<ul class="list">${line("guest@example.com")}</ul>`,
@@ -1850,10 +1856,9 @@ describe("the settings of a space", () => {
       location:
         "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Fsettings%3Ffrom%3D1",
     });
-    expect(tried.status).toBe(303);
-    expect(tried.headers).toMatchObject({
-      location: "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Fsettings",
-    });
+    const signIn = "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Fsettings";
+    expect(tried.status).toBe(200);
+    expect(goesOnTo(tried)).toEqual([signIn, signIn]);
     expect(after.body).toContain("<h1>Clients</h1>");
   });
 
@@ -2085,10 +2090,9 @@ describe("the deletion of a space", () => {
       location:
         "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Fdeletion%3Ffrom%3D1",
     });
-    expect(sent.status).toBe(303);
-    expect(sent.headers).toMatchObject({
-      location: "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Fdeletion",
-    });
+    const signIn = "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%2Fdeletion";
+    expect(sent.status).toBe(200);
+    expect(goesOnTo(sent)).toEqual([signIn, signIn]);
     expect(after.status).toBe(200);
   });
 
@@ -2177,6 +2181,7 @@ describe("the preferences", () => {
 
     const chosen = await ask("/preferences", {
       method: "POST",
+      as: owner,
       form: { language: "fr", return: "/spaces?of=mine" },
     });
 
@@ -2189,6 +2194,48 @@ describe("the preferences", () => {
     expect(chosen.kept).toEqual([
       "__Host-language=fr; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax",
     ]);
+  });
+
+  test("keep what was chosen by who is not signed in, and go on to the page by one that shows it: the page may send them to sign in", async () => {
+    const { ask } = setup();
+    const choose = (form: Record<string, string>) =>
+      ask("/preferences", {
+        method: "POST",
+        cookies: ["__Host-theme=dark"],
+        form: { ...form, return: "/spaces/space1xxxxxx" },
+        ...FRENCH,
+      });
+    const page = `${ORIGIN}/spaces/space1xxxxxx`;
+
+    const english = await choose({ language: "en" });
+    const light = await choose({ theme: "light" });
+    const system = await choose({ theme: "system" });
+
+    for (const chosen of [english, light, system]) {
+      expect(chosen.status).toBe(200);
+      expect(goesOnTo(chosen)).toEqual([page, page]);
+      expect(chosen.kept).toHaveLength(1);
+    }
+    expect(english.body).toContain('<html lang="en" data-theme="dark">');
+    expect(light.body).toContain('<html lang="fr" data-theme="light">');
+    expect(system.body).toContain('<html lang="fr"><head>');
+  });
+
+  test("come back to the home page at once, signed in or not", async () => {
+    const { ask } = setup();
+    const form = { theme: "dark", return: "/" };
+
+    const signed = await ask("/preferences", {
+      method: "POST",
+      as: owner,
+      form,
+    });
+    const unsigned = await ask("/preferences", { method: "POST", form });
+
+    for (const chosen of [signed, unsigned]) {
+      expect(chosen.status).toBe(303);
+      expect(chosen.headers).toMatchObject({ location: "/" });
+    }
   });
 
   test("keep the look that was chosen, and forget it for the look of the system", async () => {
@@ -2252,14 +2299,15 @@ describe("the preferences", () => {
   ])("come back to %s as to a path of the application", async (target) => {
     const { ask } = setup();
 
-    const chosen = await ask("/preferences", {
-      method: "POST",
-      form: { theme: "dark", return: target },
-    });
+    const sent = { method: "POST", form: { theme: "dark", return: target } };
+    const signed = await ask("/preferences", { ...sent, as: owner });
+    const unsigned = await ask("/preferences", sent);
 
-    expect(chosen.status).toBe(303);
-    expect(new URL(`${ORIGIN}${target}`).origin).toBe(ORIGIN);
-    expect(chosen.headers).toMatchObject({ location: `${ORIGIN}${target}` });
+    const page = `${ORIGIN}${target}`;
+    expect(new URL(page).origin).toBe(ORIGIN);
+    expect(signed.status).toBe(303);
+    expect(signed.headers).toMatchObject({ location: page });
+    expect(goesOnTo(unsigned)).toEqual([page, page]);
   });
 
   test.each([
@@ -2609,12 +2657,6 @@ describe("the request of an agent", () => {
 
   const OVER = "<h1>This request cannot go on</h1>";
 
-  // Where a page sends the browser by itself, then where its button does.
-  const goesOnTo = ({ body }: { body: string }) => [
-    /<meta http-equiv="refresh" content="0; url=([^"]*)"\/>/.exec(body)?.[1],
-    /<a class="button" href="([^"]*)">/.exec(body)?.[1],
-  ];
-
   test("asks who is signed in, when the request is theirs", async () => {
     const { ask, did, exchange } = asking(question);
 
@@ -2907,5 +2949,90 @@ describe("the request of an agent", () => {
       "The application that sent you here asked for something that draftbox cannot answer",
     );
     expect(french.body).toContain("<h1>Cette demande ne peut pas aboutir</h1>");
+  });
+});
+
+describe("a form sent once the session is over", () => {
+  // A space, a prototype and a request that are there.
+  const there = new Map([
+    ["slug", "space1xxxxxx"],
+    ["id", "proto1xxxxxx"],
+    ["uid", "u1"],
+  ]);
+  // The addresses of the pages and of their forms. One that names what is
+  // not there would be found to have no form, whatever it has.
+  const addresses = Object.values(routes)
+    .filter((route) => typeof route === "string")
+    .filter((route) => route !== routes.ASSET)
+    .map((route) =>
+      route.replaceAll(/:(\w+)/g, (_, name) => {
+        const value = there.get(name);
+        if (value === undefined) throw new Error(`nothing for :${name}`);
+        return value;
+      }),
+    );
+  // What each form reads of it.
+  const form = {
+    name: "Clients",
+    label: "Hero",
+    email: "guest@example.com",
+    decision: "allow",
+    language: "fr",
+    return: SPACE,
+  };
+
+  // The answer to the form sent to an address by who is not signed in, once
+  // the browser has followed where it is redirected, and the paths of that.
+  async function submit(ask: ReturnType<typeof setup>["ask"], address: string) {
+    const through: string[] = [];
+    let answer = await ask(address, { method: "POST", form });
+    let { location } = answer.headers;
+    while (location !== undefined) {
+      const to = new URL(location, ORIGIN);
+      through.push(to.pathname);
+      answer = await ask(`${to.pathname}${to.search}`);
+      ({ location } = answer.headers);
+    }
+    return { answer, through };
+  }
+
+  test("is never redirected to sign in, which some browsers block without a word, wherever it is sent", async () => {
+    const { ask, add } = await withSpace();
+    await add("Hero");
+
+    const sent = addresses.map((address) => submit(ask, address));
+    const through = (await Promise.all(sent)).flatMap((one) => one.through);
+
+    // Signing out is redirected, to the home page.
+    expect(through).toContain("/");
+    expect(through).not.toContain("/sign-in");
+  });
+
+  test("goes on to sign in, then to the page it was on", async () => {
+    const { ask, add } = await withSpace();
+    await add("Hero");
+
+    const back: Record<string, string | undefined> = {};
+    for (const address of addresses) {
+      const { answer } = await submit(ask, address);
+      const [next] = goesOnTo(answer);
+      if (next?.startsWith("/sign-in?")) {
+        const page = new URL(next, ORIGIN).searchParams.get("return");
+        back[address] = page ?? undefined;
+      }
+    }
+
+    expect(back).toEqual({
+      "/spaces": "/",
+      [`${SPACE}/prototypes`]: SPACE,
+      [`${PROTOTYPE}/access`]: PROTOTYPE,
+      [`${PROTOTYPE}/access/removal`]: PROTOTYPE,
+      [`${PROTOTYPE}/deletion`]: `${PROTOTYPE}/deletion`,
+      [`${SPACE}/access`]: `${SPACE}/access`,
+      [`${SPACE}/access/removal`]: `${SPACE}/access`,
+      [`${SPACE}/settings`]: `${SPACE}/settings`,
+      [`${SPACE}/deletion`]: `${SPACE}/deletion`,
+      "/agents/requests/u1": "/agents/requests/u1",
+    });
   });
 });

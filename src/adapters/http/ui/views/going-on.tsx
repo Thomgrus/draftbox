@@ -8,7 +8,7 @@ import {
 } from "../messages.ts";
 import { type Frame, Layout } from "./layout.tsx";
 
-// The pages that a form is answered with when what comes next ends at
+// The pages that a form is answered with when what comes next may end at
 // another origin. Some browsers hold a form to the policy of its page,
 // which names this host alone, wherever its answer redirects them, the
 // client of an agent or the identity provider, and would leave the person
