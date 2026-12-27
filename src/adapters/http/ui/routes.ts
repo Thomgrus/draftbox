@@ -3,7 +3,7 @@
 import type { PrototypeId } from "../../../domain/prototype.ts";
 import type { SpaceSlug } from "../../../domain/space.ts";
 
-export { SIGN_IN, signInFor } from "../sign-in-addresses.ts";
+export { SIGN_IN } from "../sign-in-addresses.ts";
 
 export const HOME = "/";
 export const SPACES = "/spaces";

@@ -8,6 +8,8 @@ out.
 
 - `sign-in-home` signs in from the home page.
 - `sign-in-return` asks for a page before signing in and arrives there.
+- `sign-in-form` sends a form once the session is over, signs in again and
+  arrives at the page of the form, with nothing done.
 - `language` switches between English and French.
 - `look` switches between the system's look, light and dark.
 - `sign-out` ends the session.
@@ -16,6 +18,7 @@ out.
 
 - The `Sign in` link of the home page, `/`.
 - Any address that needs a session, such as `/spaces/<slug>`.
+- Any form of a page left open until its session is over.
 - The `Language` and `Theme` buttons at the foot of every page.
 - The `Sign out` button at the head of every page, once signed in.
 
@@ -27,6 +30,10 @@ Preconditions: nobody is signed in.
   shows the address and `Sign out`.
 - Return: `page.goto("/spaces/<slug>")`, then `prove(page, email)` from
   `e2e/identity.ts`. The address is the one asked for.
+- Form: `page.context().clearCookies()` ends the session here and at the
+  identity provider. Send the form of the page: one headed `One moment`
+  goes on by itself at once to the identity provider, then `prove(page,
+  email)`. The address is the page of the form, which is as if never sent.
 - Language: `getByRole("button", { name: "Français" })`. `html` has
   `lang="fr"`, and still after a reload.
 - Look: `getByRole("button", { name: "Dark" })`. The button has
@@ -36,6 +43,10 @@ Preconditions: nobody is signed in.
 
 ## Gotchas
 
+- A form is never answered with a redirection to sign in: Chromium holds a
+  form to `form-action` wherever it is redirected, and tells its console
+  alone. The language and the look are kept without a session, and go on by
+  the same page when nobody is signed in, but on the home page.
 - The pages of the identity provider are not draftbox: do not capture them
   as proof.
 - The buttons are named in the language of the page: `Thème`, `Sombre`
