@@ -54,7 +54,9 @@ export function postgresAgentGrantRepository(
         .groupBy(grants.id);
       return rows.map(({ client, payload, endsAt }) => {
         const { clientName, iat, resources } = Granted.parse(payload);
-        const given = new Set(Object.values(resources).join(" ").split(" "));
+        const given = new Set(
+          Object.values(resources).flatMap((scopes) => scopes.split(" ")),
+        );
         return {
           client: stored(parseClientId(client)),
           name: clientNameOf(clientName),
