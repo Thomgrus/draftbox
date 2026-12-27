@@ -3,19 +3,25 @@ import {
   AUTHORIZATION,
   AUTHORIZATION_METADATA,
   MCP,
+  MCP_METADATA,
   TOKEN,
 } from "../adapters/http/authorization-addresses.ts";
+import { originAt } from "../adapters/http/pass-addresses.ts";
 import { signedInWith } from "../adapters/http/session-cookie.ts";
 import {
   AGENT_REQUEST_FAILED,
   agentRequestPath,
+  prototypePath,
+  spacePath,
 } from "../adapters/http/ui/routes.ts";
+import { agentServer } from "../adapters/mcp/server.ts";
 import { systemClock } from "../adapters/system/clock.ts";
 import { randomSessionTokens } from "../adapters/system/session-tokens.ts";
 import type { SessionRepository } from "../application/ports/driven.ts";
 import { resolveSession } from "../application/resolve-session.ts";
 
 type Server = Parameters<typeof authorizationServer>[0];
+type Agents = Parameters<typeof agentServer>[0];
 
 // What gives an agent its tokens, at the addresses of the application and
 // on what it stores: the authorization server knows who is signed in by
@@ -48,5 +54,25 @@ export async function agentAuthorization(
     ...kept.authorization,
     signedIn: (cookies) => signedInWith(cookies, session),
     report,
+  });
+}
+
+// What agents call with those tokens: the use cases they may run, at the
+// addresses of the application.
+export function agentTools(
+  config: { readonly origin: string; readonly prototypesDomain: string },
+  deps: Omit<Agents, "resource" | "metadataUrl" | "issuer" | "addresses">,
+) {
+  const { origin, prototypesDomain } = config;
+  return agentServer({
+    ...deps,
+    resource: `${origin}${MCP}`,
+    metadataUrl: `${origin}${MCP_METADATA}`,
+    issuer: origin,
+    addresses: {
+      space: (slug) => `${origin}${spacePath(slug)}`,
+      prototype: (slug, id) => `${origin}${prototypePath(slug, id)}`,
+      site: (id) => `${originAt(origin, `${id}.${prototypesDomain}`)}/`,
+    },
   });
 }

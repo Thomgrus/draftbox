@@ -13,9 +13,17 @@ export const AUTHORIZATION_RESUMED = "/oauth/authorize/:uid";
 // Where a client exchanges a code or a refresh token for tokens.
 export const TOKEN = "/oauth/token";
 
-// What those tokens are for: where agents call the application. Nothing
-// answers there yet.
+// What those tokens are for: where agents call the application.
 export const MCP = "/mcp";
+
+// What that resource is, and which server gives its tokens, where RFC 9728
+// has a client look for it.
+export const MCP_METADATA = `/.well-known/oauth-protected-resource${MCP}`;
+
+// Whether agents, and who is about to connect one, are answered at a path.
+export function isAgentAddress(path: string): boolean {
+  return path === MCP || path === MCP_METADATA;
+}
 
 // Whether the authorization server answers at a path.
 export function isAuthorizationAddress(path: string): boolean {

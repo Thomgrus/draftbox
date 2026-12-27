@@ -74,6 +74,14 @@ export default {
       to: { path: "node_modules/oidc-provider/" },
     },
     {
+      name: "only-the-mcp-adapter-imports-the-mcp-sdk",
+      comment:
+        "Only src/adapters/mcp may import the SDK of the Model Context Protocol. Fix the root cause: what agents call goes through what src/adapters/mcp answers with, a function from a request to its response, which src/composition passes to the HTTP adapter, and a use case knows nothing of the protocol.",
+      severity: "error",
+      from: { pathNot: "^src/adapters/mcp/" },
+      to: { path: "node_modules/@modelcontextprotocol/" },
+    },
+    {
       name: "only-the-http-adapter-imports-hono",
       comment:
         "Only src/adapters/http may import hono. Fix the root cause: the HTTP adapter is where a request is routed, and a use case knows nothing of requests.",

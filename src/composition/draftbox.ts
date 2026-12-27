@@ -44,9 +44,13 @@ import { revokeAccess } from "../application/revoke-access.ts";
 import { revokeAgent } from "../application/revoke-agent.ts";
 import { servePrototypeFile } from "../application/serve-prototype-file.ts";
 import { beginSignIn, completeSignIn } from "../application/sign-in.ts";
-import { viewPrototype } from "../application/view-prototype.ts";
+import {
+  viewPrototype,
+  viewPrototypeVersions,
+} from "../application/view-prototype.ts";
 import { viewSpace } from "../application/view-space.ts";
 import type { Email } from "../domain/email.ts";
+import { agentTools } from "./agents.ts";
 import type { Config } from "./config.ts";
 
 // The whole application, as a function from a request to its response.
@@ -66,7 +70,8 @@ export function draftbox(
     // What gives an agent its tokens.
     readonly authorizationServer: Parameters<
       typeof httpApp
-    >[0]["authorizationServer"];
+    >[0]["authorizationServer"] &
+      Pick<Parameters<typeof agentTools>[1], "given">;
     // The files the pages load, each under its name.
     readonly assets: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
     readonly report: (error: unknown) => void;
@@ -86,7 +91,19 @@ export function draftbox(
     verifiers: randomPassVerifiers,
     creators: { includes: (email: Email) => config.creators.has(email) },
   };
+  const reading = {
+    listMySpaces: listMySpaces(deps),
+    listSpacesSharedWithMe: listSpacesSharedWithMe(deps),
+    viewSpace: viewSpace(deps),
+  };
   return httpApp({
+    ...reading,
+    agents: agentTools(config, {
+      ...reading,
+      viewPrototypeVersions: viewPrototypeVersions(deps),
+      given: adapters.authorizationServer.given,
+      report: adapters.report,
+    }),
     report: adapters.report,
     ready: adapters.ready,
     routed: adapters.routed,
@@ -105,12 +122,9 @@ export function draftbox(
     prototypesDomain: config.prototypesDomain,
     canCreateSpace: canCreateSpace(deps),
     createSpace: createSpace(deps),
-    listMySpaces: listMySpaces(deps),
-    listSpacesSharedWithMe: listSpacesSharedWithMe(deps),
     createPrototype: createPrototype(deps),
     deletePrototype: deletePrototype(deps),
     deleteSpace: deleteSpace(deps),
-    viewSpace: viewSpace(deps),
     viewPrototype: viewPrototype(deps),
     renameSpace: renameSpace(deps),
     listSpaceAccess: listSpaceAccess(deps),
