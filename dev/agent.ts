@@ -16,3 +16,22 @@ export const AGENT = {
     token_endpoint_auth_method: "none",
   },
 };
+
+// The same as a site, which is answered at one address alone: its own
+// address names that one.
+export const siteAnsweredAt = (redirect: string) =>
+  `${ID}?${new URLSearchParams({ redirect })}`;
+
+// The document at an address, if it is one of those above.
+export function documentAt(address: string) {
+  if (address === ID) return AGENT.document;
+  const redirect = URL.parse(address)?.searchParams.get("redirect") ?? "";
+  return address === siteAnsweredAt(redirect)
+    ? {
+        ...AGENT.document,
+        client_id: address,
+        application_type: "web",
+        redirect_uris: [redirect],
+      }
+    : undefined;
+}

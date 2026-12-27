@@ -32,8 +32,10 @@ port of its own.
   and shows `Example Agent`, `agent.example`, `127.0.0.1:<port>`, the
   address signed in, and a warning that the answer goes to an application
   on this computer.
-- Allow: `getByRole("button", { name: "Allow" })`. The browser shows
-  `ANSWERED`, and `agent.answers[0].get("code")` is the code. A second view:
+- Allow: `getByRole("button", { name: "Allow" })`. A page headed `One
+  moment`, with a `Go on` link, goes on by itself at once, unless
+  `stayAfterAnswer(page)` has it stay. The browser then shows `ANSWERED`,
+  and `agent.answers[0].get("code")` is the code. A second view:
   `request.post("/oauth/token", { form: agent.exchanging(code) })` answers
   200 with the tokens.
 - Refuse: `getByRole("button", { name: "Refuse" })`. The browser shows
@@ -47,8 +49,12 @@ port of its own.
 - The page is shown to the browser that the request began in, signed in
   as the person it was put to: anyone else finds `This request cannot go
   on` there.
-- A request for the scope `delete` alone is refused without a question:
-  nothing gives it yet.
+- A request for the scope `delete` alone is answered `invalid_scope`
+  without a question: nothing gives it yet. One that names no scope asks for
+  reading.
+- An answer leads to that page and not to a redirection: Chromium holds a
+  form to `form-action` wherever it is redirected, and tells its console
+  alone.
 - The application reads the document of a client from the network, and
   reaches no address of this machine for it. `dev/known-agent.ts` has the
   one of `dev/agent.ts` known without that, on this machine alone.

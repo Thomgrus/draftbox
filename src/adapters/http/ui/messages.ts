@@ -650,6 +650,18 @@ export const allow = { en: "Allow", fr: "Autoriser" } satisfies Message;
 
 export const refuse = { en: "Refuse", fr: "Refuser" } satisfies Message;
 
+export const agentGoingOnTitle = {
+  en: "One moment",
+  fr: "Un instant",
+} satisfies Message;
+
+export const agentGoingOnDetail = {
+  en: "The next page opens by itself. If it does not, go on yourself.",
+  fr: "La page suivante s’ouvre d’elle-même. Si ce n’est pas le cas, continuez vous-même.",
+} satisfies Message;
+
+export const goOn = { en: "Go on", fr: "Continuer" } satisfies Message;
+
 export const agentRequestOverTitle = {
   en: "This request cannot go on",
   fr: "Cette demande ne peut pas aboutir",

@@ -9,6 +9,7 @@ import Provider, {
   errors,
   type InteractionResults,
   interactionPolicy,
+  type KoaContextWithOIDC,
 } from "oidc-provider";
 import { z } from "zod";
 import {
@@ -53,54 +54,47 @@ export type Pending =
   | { readonly asks: false; readonly goOn: () => Promise<string> }
   | {
       readonly asks: true;
-      readonly client: {
-        // What the client calls itself, in the document its id is the
-        // address of: nothing vouches for it.
-        readonly name: ClientName | undefined;
-        // The host of that document.
-        readonly host: string;
-      };
-      readonly redirect: {
-        // The address the answer is sent to.
-        readonly address: string;
-        // Who gets it there: a host or, for an address that no host is
-        // asked at, the scheme that an application answers to.
-        readonly to: string;
-        // Whether that is on the computer of the browser.
-        readonly local: boolean;
-      };
-      // What the consent would give, of what the client asks.
-      readonly scopes: readonly ConnectingScope[];
-      // Each resolves to where the browser goes on.
+      // What to ask them, or undefined when the document of the client
+      // cannot be read any more: the request cannot go on.
+      readonly question: () => Promise<Question | undefined>;
+      // Each resolves to where the browser goes on, at the application.
       readonly allow: () => Promise<string>;
       readonly refuse: () => Promise<string>;
     };
 
-const Scope = z.string().optional();
+type Question = {
+  readonly client: {
+    // What the client calls itself, in the document its id is the address
+    // of: nothing vouches for it.
+    readonly name: ClientName | undefined;
+    // The host of that document.
+    readonly host: string;
+  };
+  // Who gets the answer: a host or, for an address that no host is asked
+  // at, the scheme that an application answers to, and whether that is on
+  // the computer of the browser.
+  readonly redirect: { readonly to: string; readonly local: boolean };
+  // What the consent would give.
+  readonly scopes: readonly ConnectingScope[];
+};
 
 // What the library has read by the time it asks for these: the params of
 // the request that waits for a consent, the client of a request it took,
-// what it gives a grant for, and the grant of a refresh token it makes.
-// Read here as what is told at a boundary, so that a library that would no
-// longer do so is found out.
+// what it gives a grant for, and the grant of a token it makes. Read here
+// as what is told at a boundary, so that a library that would no longer do
+// so is found out.
 const Asked = z.object({
   client_id: z.string(),
   redirect_uri: z.string(),
-  scope: Scope,
+  scope: z.string(),
 });
 const Described = z.object({ clientName: z.string().optional() });
 const Allowed = z.object({
   account: z.object({ accountId: z.string() }),
   client: z.object({ clientId: z.string() }),
-  params: z.object({ scope: Scope }),
+  params: z.object({ scope: z.string() }),
 });
 const Lasting = z.object({ exp: z.number(), remainingTTL: z.number() });
-
-// What a consent gives, of the scopes a client asks for. Nothing to one
-// that asks for an ID token: the library refuses a request whose openid
-// scope is not given, whatever else is.
-const giving = (asked: string | undefined): readonly ConnectingScope[] =>
-  asked?.split(" ").includes("openid") ? [] : connecting(asked);
 
 // The addresses that a computer reaches itself at, with those of no host in
 // particular, which many systems take for it.
@@ -124,11 +118,23 @@ function receiver(address: string) {
   // An address of another scheme is opened by an application that the
   // computer has for it, whatever the rest of the address says.
   return ["https:", "http:"].includes(protocol)
-    ? { address, to: host, local: isLoopback(hostname) }
-    : { address, to: protocol, local: true };
+    ? { to: host, local: isLoopback(hostname) }
+    : { to: protocol, local: true };
 }
 
 const seconds = (milliseconds: number) => milliseconds / 1000;
+
+// How long a token is known, by its age at most: none outlives its grant.
+const withinGrant =
+  (age: number) =>
+  (ctx: KoaContextWithOIDC, token: { exp?: number | undefined }) => {
+    const { exp, remainingTTL } = Lasting.parse(ctx.oidc.entities.Grant);
+    const lasts = Math.min(age, remainingTTL);
+    // Said too, or the library counts from a clock it reads again, which
+    // may have moved on by a second.
+    token.exp = exp - remainingTTL + lasts;
+    return lasts;
+  };
 
 // The key that the library asks for, to sign the ID tokens of an OpenID
 // provider. None is made here, and no token, code or cookie is signed, so
@@ -164,11 +170,22 @@ const TOLD = [
 ] as const;
 
 // The authorization server went wrong while it answered: its name for
-// what was thrown and nothing of what it held, which may be a value of the
-// request.
+// what was thrown and where that was, without what it said, which may be
+// a value of the request.
 export class AuthorizationServerFailure extends Error {
   constructor(thrown: Error) {
     super(thrown.name);
+    // The lines of the calls come after its message, which may have some
+    // that look like theirs.
+    const { message } = thrown;
+    const stack = `${thrown.stack}`;
+    const calls = stack
+      .slice(stack.indexOf(message) + message.length)
+      .split("\n")
+      .filter((line) => line.startsWith("    at "));
+    this.stack = [`AuthorizationServerFailure: ${thrown.name}`, ...calls].join(
+      "\n",
+    );
   }
 }
 
@@ -192,6 +209,20 @@ const SIGNED_OUT = "the person is not signed in at the application";
 // What the library stops a request for until it is told who is there:
 // that, and a client that asks for the person to sign in.
 const WHO_IS_THERE = [SIGNED_OUT, "login"];
+
+// What the server keeps in a browser, under names that a browser takes over
+// an encrypted connection alone and, for the first, from this host alone.
+// The two others are each for one path, which a browser refuses under such
+// a name: a host next to this one can plant them. They hold the uid of a
+// request and no proof of who anyone is, so that does no more than a link
+// to this server does: whoever is signed in at the application is asked,
+// and an answer that someone gave on another browser is worth nothing here,
+// for want of the session it was given in.
+const COOKIES = {
+  session: "__Host-authorization-session",
+  interaction: "__Secure-authorization-question",
+  resume: "__Secure-authorization-resumed",
+};
 
 // The authorization server that gives an agent tokens for one resource:
 // oidc-provider, set up as a server of OAuth 2 alone. A client is known by
@@ -264,15 +295,32 @@ export async function authorizationServer(deps: {
           return {
             scope: AGENT_SCOPES.join(" "),
             accessTokenFormat: "opaque",
-            accessTokenTTL: seconds(LIMITS.accessTokenAge),
           };
         },
       },
     },
+    cookies: { names: COOKIES },
     fetch: guardedFetch,
     // Of a client that proves nothing of who it is, the library insists that
     // it proves with PKCE that it began the request.
     clientAuthMethods: ["none"],
+    // The library has a client ask for scopes that it does not know, and
+    // goes on. From here on a request is for what a consent gives: the
+    // rest is left out, as OAuth has it (RFC 6749, section 3.3), openid
+    // too, whose ID token nothing here makes. What the client was given,
+    // it is told with its tokens.
+    extraParams: {
+      scope(ctx: KoaContextWithOIDC, asked: string | undefined) {
+        const scopes = connecting(asked);
+        if (scopes.length === 0) {
+          throw new errors.CustomOIDCProviderError(
+            "invalid_scope",
+            "none of the scopes asked for can be given",
+          );
+        }
+        Object.assign(ctx.oidc.params ?? {}, { scope: scopes.join(" ") });
+      },
+    },
     // No page of another origin reads what the token endpoint answers.
     clientBasedCORS: () => false,
     responseTypes: ["code"],
@@ -301,14 +349,7 @@ export async function authorizationServer(deps: {
       if (oidc.result?.consent === undefined) return undefined;
       const { account, client, params } = Allowed.parse(oidc);
       const grant = new provider.Grant({ ...account, ...client });
-      const scopes = new Set<string>(giving(params.scope));
-      grant.addResourceScope(resource, [...scopes]);
-      // What is not given is settled too: the library asks again for a
-      // scope that the grant says nothing of.
-      grant.rejectResourceScope(
-        resource,
-        AGENT_SCOPES.filter((scope) => !scopes.has(scope)),
-      );
+      grant.addResourceScope(resource, params.scope);
       await grant.save();
       return grant;
     },
@@ -318,16 +359,11 @@ export async function authorizationServer(deps: {
       // the page that tells it who is there to the code.
       Session: seconds(LIMITS.authorizationTime),
       AuthorizationCode: seconds(LIMITS.authorizationCodeTime),
-      AccessToken: seconds(LIMITS.accessTokenAge),
+      AccessToken: withinGrant(seconds(LIMITS.accessTokenAge)),
       Grant: seconds(LIMITS.agentGrantAge),
-      // Each ends when its grant does, the first and those that replace
-      // it alike: none is known for less time than its grant lives, and
-      // none carries it past its end.
-      RefreshToken(ctx, token) {
-        const grant = Lasting.parse(ctx.oidc.entities.Grant);
-        token.exp = grant.exp;
-        return grant.remainingTTL;
-      },
+      // Known for as long as its grant lives, the first and those that
+      // replace it alike.
+      RefreshToken: withinGrant(Number.POSITIVE_INFINITY),
     },
     rotateRefreshToken: true,
     issueRefreshToken: (_, client) => client.grantTypeAllowed("refresh_token"),
@@ -401,6 +437,18 @@ export async function authorizationServer(deps: {
     }
   }
 
+  // What the document of a client says, or undefined when it cannot be
+  // read: the library remembers one it read for a time only, and whoever
+  // publishes it may have changed it or be out of reach.
+  async function described(id: string) {
+    try {
+      return Described.parse(await provider.Client.find(id));
+    } catch (error) {
+      if (error instanceof errors.InvalidClient) return undefined;
+      throw error;
+    }
+  }
+
   return {
     async answer({ incoming, outgoing }) {
       incoming.headers["x-forwarded-proto"] = protocol.slice(0, -1);
@@ -417,30 +465,29 @@ export async function authorizationServer(deps: {
       const { incoming, outgoing } = exchange;
       const resolve = (result: InteractionResults) =>
         provider.interactionResult(incoming, outgoing, result);
-      const refuse = () => resolve({ error: "access_denied" });
       if (WHO_IS_THERE.includes(found.prompt.name)) {
         const login = { accountId: person };
         return { asks: false, goOn: () => resolve({ login }) };
       }
 
-      const asked = Asked.parse(found.params);
-      const scopes = giving(asked.scope);
-      // Nothing is asked that a consent can give: there is no question.
-      if (scopes.length === 0) return { asks: false, goOn: refuse };
-
-      const client = Described.parse(
-        await provider.Client.find(asked.client_id),
-      );
       return {
         asks: true,
-        client: {
-          name: clientNameOf(client.clientName),
-          host: new URL(asked.client_id).host,
+        async question() {
+          const asked = Asked.parse(found.params);
+          const client = await described(asked.client_id);
+          return (
+            client && {
+              client: {
+                name: clientNameOf(client.clientName),
+                host: new URL(asked.client_id).host,
+              },
+              redirect: receiver(asked.redirect_uri),
+              scopes: connecting(asked.scope),
+            }
+          );
         },
-        redirect: receiver(asked.redirect_uri),
-        scopes,
         allow: () => resolve({ consent: {} }),
-        refuse,
+        refuse: () => resolve({ error: "access_denied" }),
       };
     },
   };

@@ -2567,18 +2567,16 @@ describe("the request of an agent", () => {
 
   const question = {
     client: { name: clientNameOf("Example Agent"), host: "agent.example" },
-    redirect: {
-      address: "https://agent.example/callback",
-      to: "agent.example",
-      local: false,
-    },
+    redirect: { to: "agent.example", local: false },
     scopes: ["read"],
   } as const;
 
   // The pages over an authorization server that has this waiting for the
-  // owner: a question, or nothing to ask them. With what it was asked for
-  // and told to do.
-  function asking(waiting: typeof question | "nothing to ask" | undefined) {
+  // owner: a question, one that it cannot put any more, or nothing to ask
+  // them. With what it was asked for and told to do.
+  function asking(
+    waiting: typeof question | "no client" | "nothing to ask" | undefined,
+  ) {
     const did: unknown[][] = [];
     const exchange = anExchange();
     const doing = (what: string, to: string) => async () => {
@@ -2595,7 +2593,10 @@ describe("the request of an agent", () => {
           }
           return {
             asks: true,
-            ...waiting,
+            async question() {
+              did.push(["question"]);
+              return waiting === "no client" ? undefined : waiting;
+            },
             allow: doing("allow", ON),
             refuse: doing("refuse", "/refused"),
           };
@@ -2607,7 +2608,13 @@ describe("the request of an agent", () => {
 
   const OVER = "<h1>This request cannot go on</h1>";
 
-  test("asks who is signed in, when the request is theirs, and lets the form end where the answer goes", async () => {
+  // Where a page sends the browser by itself, then where its button does.
+  const goesOnTo = ({ body }: { body: string }) => [
+    /<meta http-equiv="refresh" content="0; url=([^"]*)"\/>/.exec(body)?.[1],
+    /<a class="button" href="([^"]*)">/.exec(body)?.[1],
+  ];
+
+  test("asks who is signed in, when the request is theirs", async () => {
     const { ask, did, exchange } = asking(question);
 
     const page = await ask(AT, { as: owner, exchange });
@@ -2615,12 +2622,6 @@ describe("the request of an agent", () => {
     expect(page.status).toBe(200);
     expect(page.headers).toMatchObject({
       ...PAGE_HEADERS,
-      "content-security-policy": PAGE_HEADERS[
-        "content-security-policy"
-      ].replace(
-        "form-action 'self'",
-        "form-action 'self' https://agent.example",
-      ),
       "cache-control": "no-store",
     });
     expect(page.body).toContain(
@@ -2636,7 +2637,8 @@ describe("the request of an agent", () => {
     expect(page.body).not.toContain("on this computer");
     expect(page.body).toContain("<li>See your spaces");
     expect(page.body).not.toContain("<li>Create prototypes");
-    expect(did).toEqual([["pending", exchange, "u1", owner]]);
+    expect(page.body).not.toContain("http-equiv");
+    expect(did).toEqual([["pending", exchange, "u1", owner], ["question"]]);
   });
 
   test.each([
@@ -2682,12 +2684,11 @@ describe("the request of an agent", () => {
       exchange,
     });
 
-    for (const answer of [shown, answered]) {
-      expect(answer.status).toBe(303);
-      expect(answer.headers).toMatchObject({
-        location: "/sign-in?return=%2Fagents%2Frequests%2Fu1",
-      });
-    }
+    const signIn = "/sign-in?return=%2Fagents%2Frequests%2Fu1";
+    expect(shown.status).toBe(303);
+    expect(shown.headers).toMatchObject({ location: signIn });
+    expect(answered.status).toBe(200);
+    expect(goesOnTo(answered)).toEqual([signIn, signIn]);
     expect(did).toEqual([]);
   });
 
@@ -2751,11 +2752,47 @@ describe("the request of an agent", () => {
         exchange,
       });
 
-      expect(answer.status).toBe(303);
-      expect(answer.headers).toMatchObject({ location: on });
+      // A page, and no redirection: some browsers hold a form to its policy
+      // wherever its answer redirects them, and the client is elsewhere.
+      expect(answer.status).toBe(200);
+      expect(answer.headers).toMatchObject({
+        ...PAGE_HEADERS,
+        "cache-control": "no-store",
+      });
+      expect(answer.headers).not.toHaveProperty("location");
+      expect(goesOnTo(answer)).toEqual([on, on]);
+      expect(answer.body).toContain("<h1>One moment</h1>");
+      expect(answer.body).toContain(">Go on</a>");
       expect(did).toEqual([["pending", exchange, "u1", owner], [decision]]);
     },
   );
+
+  test("says in French to who reads French that it goes on", async () => {
+    const { ask, exchange } = asking(question);
+
+    const answer = await ask(AT, {
+      as: owner,
+      method: "POST",
+      form: { decision: "allow" },
+      exchange,
+      ...FRENCH,
+    });
+
+    expect(answer.body).toContain("<h1>Un instant</h1>");
+    expect(answer.body).toContain("La page suivante s’ouvre d’elle-même.");
+    expect(answer.body).toContain(">Continuer</a>");
+  });
+
+  test("tells who is asked that the request cannot go on when the client cannot be described any more", async () => {
+    const { ask, exchange, reported } = asking("no client");
+
+    const page = await ask(AT, { as: owner, exchange });
+
+    expect(page.status).toBe(400);
+    expect(page.body).toContain(OVER);
+    expect(page.body).toContain("something that draftbox cannot answer");
+    expect(reported).toEqual([]);
+  });
 
   test.each([
     ["none", {}],

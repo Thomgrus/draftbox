@@ -38,7 +38,7 @@ import { pageAt, pagePathOf } from "../page-path.ts";
 import { originAt } from "../pass-addresses.ts";
 import { type Routed, telling } from "../routed.ts";
 import { mayChange } from "../same-origin.ts";
-import { pageHeaders, sourceOf } from "../secure-headers.ts";
+import { pageHeaders } from "../secure-headers.ts";
 import { signedIn, signOut } from "../session-cookie.ts";
 import { STATUS } from "../statuses.ts";
 import {
@@ -93,6 +93,7 @@ import {
 import { AccessPage } from "./views/access.tsx";
 import { type AgentRequest, AgentRequestPage } from "./views/agent-request.tsx";
 import { PrototypeDeletionPage, SpaceDeletionPage } from "./views/deletion.tsx";
+import { GoingOnPage } from "./views/going-on.tsx";
 import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
 import type { Refused } from "./views/parts.tsx";
@@ -153,9 +154,6 @@ type Env = {
   Variables: LanguageVariables & {
     // Set by the page that publishes a version, which runs a script.
     publishes?: true;
-    // Set by the page that asks whether a client may act for someone: the
-    // address that the answer is sent on to.
-    answersTo?: string;
   };
 };
 
@@ -187,11 +185,13 @@ export function pages(deps: {
       person: Email,
     ) => Promise<
       | { readonly asks: false; readonly goOn: () => Promise<string> }
-      | ({
+      | {
           readonly asks: true;
+          // Undefined when the request cannot go on after all.
+          readonly question: () => Promise<AgentRequest | undefined>;
           readonly allow: () => Promise<string>;
           readonly refuse: () => Promise<string>;
-        } & AgentRequest)
+        }
       | undefined
     >;
   };
@@ -457,19 +457,19 @@ export function pages(deps: {
   const over = (c: Context<Env>) =>
     problem(c, 404, agentRequestOverTitle, agentRequestOverDetail);
 
+  // The page of a request that the authorization server cannot go on with
+  // nor answer the client about.
+  const failed = (c: Context<Env>) =>
+    problem(c, 400, agentRequestOverTitle, agentRequestFailedDetail);
+
   const app = new Hono<Env>();
   app.use(telling(deps.routed));
   const plain = pageHeaders();
-  const publishing = pageHeaders({ uploads: deps.uploads });
+  const publishing = pageHeaders(deps.uploads);
   app.use(async (c, next) => {
     await plain(c, next);
     // Said again, for the one page that runs a script.
     if (c.var.publishes) await publishing(c, async () => {});
-    // And for the one whose form ends at another origin.
-    const { answersTo } = c.var;
-    if (answersTo !== undefined) {
-      await pageHeaders({ answers: sourceOf(answersTo) })(c, async () => {});
-    }
   });
   app.get(ASSET, (c) => {
     const asset = served.get(c.req.param("name"));
@@ -764,37 +764,37 @@ export function pages(deps: {
     const pending = await requested(c, uid, set.actor);
     if (pending === undefined) return over(c);
     if (!pending.asks) return c.redirect(await pending.goOn(), 303);
-    c.set("answersTo", pending.redirect.address);
+    const request = await pending.question();
+    if (request === undefined) return failed(c);
     return c.html(
       <AgentRequestPage
         frame={set}
         uid={uid}
         person={set.actor}
-        request={pending}
+        request={request}
       />,
     );
   });
 
   app.post(AGENT_REQUEST, async (c) => {
-    const { actor } = await frame(c);
+    const set = await frame(c);
+    const goingOn = (next: string) =>
+      c.html(<GoingOnPage frame={set} next={next} />);
     const uid = c.req.param("uid");
     // Back to the page that asks, once signed in.
-    if (actor === undefined) {
-      return c.redirect(signInFor(agentRequestPath(uid)), 303);
-    }
+    if (set.actor === undefined)
+      return goingOn(signInFor(agentRequestPath(uid)));
     const input = DecisionInput.safeParse(await c.req.parseBody());
     if (!input.success) return c.body(null, 400);
-    const pending = await requested(c, uid, actor);
+    const pending = await requested(c, uid, set.actor);
     // An answer is given to a question.
     if (!pending?.asks) return over(c);
-    return c.redirect(await pending[input.data.decision](), 303);
+    return goingOn(await pending[input.data.decision]());
   });
 
   // Where the authorization server sends a browser that it cannot send
   // back to the client that asked.
-  app.get(AGENT_REQUEST_FAILED, (c) =>
-    problem(c, 400, agentRequestOverTitle, agentRequestFailedDetail),
-  );
+  app.get(AGENT_REQUEST_FAILED, failed);
 
   app.post(PREFERENCES, async (c) => {
     const input = PreferencesInput.safeParse(await c.req.parseBody());

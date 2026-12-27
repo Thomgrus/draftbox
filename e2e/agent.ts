@@ -1,7 +1,17 @@
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { AGENT } from "../dev/agent.ts";
+import type { Page } from "@playwright/test";
+import { AGENT, siteAnsweredAt } from "../dev/agent.ts";
+
+// Has what comes after an answer say nothing, so that the page that goes
+// on to it by itself stays, until what this gives is called: its link then
+// goes on.
+export async function stayAfterAnswer(page: Page) {
+  const next = "**/oauth/authorize/*";
+  await page.route(next, (route) => route.fulfill({ status: 204 }));
+  return () => page.unroute(next);
+}
 
 // What the agent shows in the browser once it has its answer.
 export const ANSWERED = "The agent has its answer.";
@@ -10,15 +20,20 @@ const CALLBACK = "/callback";
 
 // The client of dev/agent.ts as one runs on this computer: it listens on
 // a port of its own for the answer, and proves with the code it gets that
-// it began the request.
-export async function startAgent() {
+// it began the request. Named by a host, it is a site that answers there.
+// It keeps what it is told, then sends the browser on to a page of its own
+// at another origin, as many do.
+export async function startAgent(host?: string) {
   const verifier = randomBytes(32).toString("base64url");
   const answers: URLSearchParams[] = [];
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "", "http://127.0.0.1");
     // A browser asks for an icon too.
-    if (url.pathname === CALLBACK) answers.push(url.searchParams);
-    response.end(ANSWERED);
+    if (url.pathname !== CALLBACK) return response.end(ANSWERED);
+    answers.push(url.searchParams);
+    const { port } = new URL(redirect);
+    response.writeHead(302, { location: `http://localhost:${port}/` });
+    return response.end();
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -26,11 +41,12 @@ export async function startAgent() {
   if (address === null || typeof address === "string") {
     throw new Error("the agent listens on no port");
   }
-  const redirect = `http://127.0.0.1:${address.port}${CALLBACK}`;
+  const redirect = `http://${host ?? "127.0.0.1"}:${address.port}${CALLBACK}`;
+  const id = host === undefined ? AGENT.id : siteAnsweredAt(redirect);
   return {
     // Where it sends the browser of the person it asks to act for.
     asking: `/oauth/authorize?${new URLSearchParams({
-      client_id: AGENT.id,
+      client_id: id,
       redirect_uri: redirect,
       response_type: "code",
       scope: "read publish",
@@ -42,7 +58,7 @@ export async function startAgent() {
     answers,
     // What it sends with a code to get its tokens.
     exchanging: (code: string) => ({
-      client_id: AGENT.id,
+      client_id: id,
       grant_type: "authorization_code",
       code,
       code_verifier: verifier,

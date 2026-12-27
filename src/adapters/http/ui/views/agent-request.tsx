@@ -30,13 +30,9 @@ export type AgentRequest = {
     // The host of the document that describes the client.
     readonly host: string;
   };
-  // The address the answer is sent to, who gets it there, a host or the
-  // scheme of an application, and whether that is on this computer.
-  readonly redirect: {
-    readonly address: string;
-    readonly to: string;
-    readonly local: boolean;
-  };
+  // Who gets the answer, a host or the scheme of an application, and
+  // whether that is on this computer.
+  readonly redirect: { readonly to: string; readonly local: boolean };
   // What saying yes gives, of what the client asks.
   readonly scopes: readonly ConnectingScope[];
 };

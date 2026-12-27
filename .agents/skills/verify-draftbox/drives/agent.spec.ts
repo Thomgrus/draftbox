@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { ANSWERED, startAgent } from "../../../../e2e/agent.ts";
+import {
+  ANSWERED,
+  startAgent,
+  stayAfterAnswer,
+} from "../../../../e2e/agent.ts";
 import { prove } from "../../../../e2e/identity.ts";
 import { capture, OWNER } from "../drive.ts";
 
@@ -19,7 +23,14 @@ test("someone whom an agent sends here signs in, is asked, allows, and finds the
   ).toBeVisible();
   await capture(page, "agent-request");
   const question = page.url();
+  const leave = await stayAfterAnswer(page);
   await page.getByRole("button", { name: "Allow" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "One moment",
+  );
+  await capture(page, "agent-request-going-on");
+  await leave();
+  await page.getByRole("link", { name: "Go on" }).click();
   await expect(page.getByText(ANSWERED)).toBeVisible();
   // A second view of what was stored: the code gives tokens.
   const tokens = await request.post("/oauth/token", {

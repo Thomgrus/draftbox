@@ -47,6 +47,11 @@ const MCP = `${APP}/mcp`;
 const CLIENT = "https://agent.example/oauth/client.json";
 const REDIRECT = "http://127.0.0.1:7777/callback";
 const owner = "owner@example.com";
+// What the server keeps in a browser: what it knows it by, a request that
+// waits for an answer, and one to come back to.
+const REMEMBERED = "__Host-authorization-session";
+const QUESTION = "__Secure-authorization-question";
+const RESUMED = "__Secure-authorization-resumed";
 const VERIFIER = "v".repeat(43);
 const CHALLENGE = hash("sha256", VERIFIER, "base64url");
 
@@ -209,6 +214,13 @@ function browser() {
       const value = pair.slice(name.length + 1);
       const at = attributes.find((one) => /^path=/i.test(one));
       const path = at === undefined ? "/" : at.slice(5);
+      // What a browser holds a name that begins so to, or takes nothing.
+      const given = attributes.map((one) => one.toLowerCase());
+      if (/^__(Host|Secure)-/.test(name)) expect(given).toContain("secure");
+      if (name.startsWith("__Host-")) {
+        expect(path).toBe("/");
+        expect(given.filter((one) => one.startsWith("domain="))).toEqual([]);
+      }
       if (value === "") jar.delete(`${name} ${path}`);
       else jar.set(`${name} ${path}`, { value, path });
     }
@@ -314,6 +326,11 @@ const formOf = (page: Answer) =>
   /<form class="choice" method="post" action="([^"]+)"/.exec(page.body)?.[1] ??
   "";
 
+// Where the page that answers a form sends the browser on to by itself.
+const nextOf = (page: Answer) =>
+  /<meta http-equiv="refresh" content="0; url=([^"]+)"/.exec(page.body)?.[1] ??
+  "";
+
 // Answers the page that asks, and goes on to where the client is sent.
 async function decided(
   person: ReturnType<typeof browser>,
@@ -321,7 +338,7 @@ async function decided(
   decision: "allow" | "refuse",
 ) {
   const answered = await person.go(formOf(page), { decision });
-  return person.follow(answered.location);
+  return person.follow(nextOf(answered));
 }
 
 // What the client is sent, at the address it asked for.
@@ -506,14 +523,6 @@ describe("connecting an agent", () => {
 
     expect(page.headers).toMatchObject({
       ...PAGE_HEADERS,
-      // Some browsers hold the form to this wherever its answer sends
-      // them on: to the client, in the end.
-      "content-security-policy": PAGE_HEADERS[
-        "content-security-policy"
-      ].replace(
-        "form-action 'self'",
-        "form-action 'self' http://127.0.0.1:7777",
-      ),
       "cache-control": "no-store",
     });
     expect(page.body).toContain("<bdi>Example Agent</bdi>");
@@ -618,8 +627,8 @@ describe("connecting an agent", () => {
     // Where the first request waits for someone to sign in.
     const [question] = person
       .names()
-      .filter((name) => name.startsWith("_interaction /agents/"))
-      .map((name) => name.slice("_interaction ".length));
+      .filter((name) => name.startsWith(`${QUESTION} /agents/`))
+      .map((name) => name.slice(`${QUESTION} `.length));
     await connected("guest@example.com", person);
     person.forget("__Host-session");
     const signing = await person.follow("/sign-in");
@@ -652,7 +661,11 @@ describe("connecting an agent", () => {
       if (answer.location.startsWith("memory:")) {
         answer = await person.signIn(answer.location, owner);
       } else if (answer.status === 200) {
-        answer = await person.go(formOf(answer), { decision: "allow" });
+        const on = nextOf(answer);
+        answer =
+          on === ""
+            ? await person.go(formOf(answer), { decision: "allow" })
+            : await person.go(on);
       } else {
         answer = await person.go(answer.location);
       }
@@ -689,8 +702,8 @@ describe("connecting an agent", () => {
       await person.go(formOf(page), { decision: "allow" }),
     ]) {
       cookies.push(...[answer.headers["set-cookie"] ?? []].flat());
-      if (answer.location.includes("/oauth/")) {
-        const on = await person.go(answer.location);
+      if (nextOf(answer) !== "") {
+        const on = await person.go(nextOf(answer));
         cookies.push(...[on.headers["set-cookie"] ?? []].flat());
       }
     }
@@ -704,6 +717,9 @@ describe("connecting an agent", () => {
         expect.arrayContaining(["secure", "httponly", "samesite=lax"]),
       );
     }
+    expect(
+      new Set(person.names().map((name) => name.split(" ", 1)[0])),
+    ).toEqual(new Set(["__Host-session", REMEMBERED, QUESTION, RESUMED]));
   });
 
   test("sends who signed out since to sign in, whatever the server remembers of the browser", async () => {
@@ -714,7 +730,7 @@ describe("connecting an agent", () => {
     const again = await person.follow(asking());
 
     expect(again.location).toMatch(/^memory:sign-in/);
-    expect(person.names()).toContain("_session /");
+    expect(person.names()).toContain(`${REMEMBERED} /`);
   });
 
   test("connects the agent for who is signed in now, on a browser that someone else connected one on", async () => {
@@ -739,7 +755,7 @@ describe("connecting an agent", () => {
     const answered = await person.go(formOf(page), { decision: "allow" });
     await closeSessions();
 
-    const sent = await person.follow(answered.location);
+    const sent = await person.follow(nextOf(answered));
 
     expect(sent.location).toMatch(/^memory:sign-in/);
     expect(await grants()).toEqual([]);
@@ -758,7 +774,7 @@ describe("connecting an agent", () => {
     const other = await person.follow("/sign-in");
     await person.signIn(other.location, "guest@example.com");
 
-    const sent = await person.follow(answered.location);
+    const sent = await person.follow(nextOf(answered));
 
     expect(sent.status).toBe(400);
     expect(sent.body).toContain("This request cannot go on");
@@ -784,10 +800,10 @@ describe("connecting an agent", () => {
 
     const answered = await person.go(formOf(page), { decision: "allow" });
 
-    expect(answered).toMatchObject({
-      status: 303,
-      location: `/sign-in?return=${encodeURIComponent(formOf(page))}`,
-    });
+    expect(answered.status).toBe(200);
+    expect(nextOf(answered)).toBe(
+      `/sign-in?return=${encodeURIComponent(formOf(page))}`,
+    );
     expect(await grants()).toEqual([]);
   });
 
@@ -822,6 +838,82 @@ describe("connecting an agent", () => {
     expect(shown.body).not.toContain("Example Agent");
     expect(answered.status).toBe(404);
     expect(await grants()).toEqual([]);
+  });
+
+  test("answers with a page that goes on within the application by itself, and tells nothing of what was given", async () => {
+    const person = browser();
+    const page = await asked(person, owner);
+
+    const answered = await person.go(formOf(page), { decision: "allow" });
+    const sent = await person.go(nextOf(answered));
+
+    expect(answered.status).toBe(200);
+    expect(answered.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      "cache-control": "no-store",
+    });
+    expect(answered.headers).not.toHaveProperty("location");
+    expect(nextOf(answered)).toMatch(`${APP}${AUTHORIZATION}/`);
+    // The code is made by what comes next, which no page tells of.
+    expect(sentTo(sent)).toMatchObject({ at: REDIRECT, error: null });
+    expect(sent.headers).toMatchObject({ "referrer-policy": "no-referrer" });
+  });
+
+  test("gives nothing for an answer of someone else whose cookies were planted in the browser of the person", async () => {
+    const rogue = browser();
+    const theirs = await asked(rogue, "guest@example.com");
+    const answered = await rogue.go(formOf(theirs), { decision: "allow" });
+    const on = nextOf(answered);
+    const person = browser();
+    const signing = await person.follow("/sign-in");
+    await person.signIn(signing.location, owner);
+
+    // All but what no other host can plant.
+    const planted = rogue
+      .cookiesFor(on)
+      .split("; ")
+      .filter((cookie) => !cookie.startsWith("__Host-"));
+    person.keep(planted.map((cookie) => `${cookie}; Path=/; Secure`));
+    const sent = await person.follow(on);
+
+    expect(planted).toHaveLength(1);
+    expect(sent.status).toBe(400);
+    expect(sent.body).toContain("This request cannot go on");
+    expect(await grants()).toEqual([]);
+  });
+
+  describe("whose document cannot be read any more", () => {
+    // Someone at the question, on an instance that has not read it.
+    async function waiting() {
+      const person = browser();
+      const page = await asked(person, owner);
+      const other = await serverWith({});
+      documents.clear();
+      person.routeTo(other.send);
+      return { person, page, other };
+    }
+
+    test("is a request that cannot go on, and no failure of the application", async () => {
+      const { person, page, other } = await waiting();
+
+      const shown = await person.go(formOf(page));
+
+      expect(shown.status).toBe(400);
+      expect(shown.body).toContain("This request cannot go on");
+      expect(other.reported).toEqual([]);
+    });
+
+    test("is a client that is refused all the same", async () => {
+      const { person, page, other } = await waiting();
+
+      const answered = await person.go(formOf(page), { decision: "refuse" });
+      const sent = await person.follow(nextOf(answered));
+
+      expect(answered.status).toBe(200);
+      expect(sent.body).toContain("This request cannot go on");
+      expect(await grants()).toEqual([]);
+      expect(other.reported).toEqual([]);
+    });
   });
 
   test("takes one answer to a question", async () => {
@@ -927,6 +1019,7 @@ describe("connecting an agent", () => {
   test.each([
     ["none", undefined],
     ["one with a line break", "Example\nAgent"],
+    ["one that nobody can see", "\u200d"],
     ["one of 101 characters", "a".repeat(101)],
   ])("shows no name of a client that gives %s", async (_, name) => {
     const site = clientWith({
@@ -945,7 +1038,7 @@ describe("connecting an agent", () => {
 
   test("asks in French who reads French", async () => {
     const person = browser();
-    person.keep(["__Host-language=fr; Path=/"]);
+    person.keep(["__Host-language=fr; Path=/; Secure"]);
 
     const page = await asked(person, owner);
 
@@ -974,22 +1067,59 @@ describe("what a client may ask for", () => {
   });
 
   test.each([
-    ["deleting alone", { scope: "delete" }],
-    ["a scope it does not have", { scope: "admin" }],
-    ["an ID token besides", { scope: "openid read" }],
-    ["no scope", { scope: "" }],
+    ["deleting alone", "delete"],
+    ["a scope there is not", "admin"],
+    ["an ID token alone", "openid"],
   ])(
-    "refuses a client that asks for %s, without a question",
-    async (_, overrides) => {
-      const sent = sentTo(await asked(browser(), owner, overrides));
+    "tells a client that asks for %s that it asks for what it cannot have, before anyone is asked anything",
+    async (_, scope) => {
+      const answer = await browser().go(asking({ scope }));
 
-      expect(sent).toMatchObject({
+      expect(sentTo(answer)).toMatchObject({
         status: 303,
         at: REDIRECT,
-        error: "access_denied",
+        error: "invalid_scope",
         state: "s1",
+        iss: APP,
       });
-      expect(await grants()).toEqual([]);
+      expect(
+        new URL(answer.location).searchParams.get("error_description"),
+      ).toBe("none of the scopes asked for can be given");
+    },
+  );
+
+  test("gives what it gives to a client that also asks for an ID token, which it gets none of", async () => {
+    const tokens = await connected(owner, browser(), { scope: "openid read" });
+
+    expect(tokens.scope).toBe("read");
+    expect(tokens).not.toHaveProperty("id_token");
+  });
+
+  test.each([
+    ["that runs on a computer", { application_type: "native" }],
+    ["that is a site", { application_type: "web" }],
+  ])(
+    "asks for reading alone for a client %s and names no scope",
+    async (_, properties) => {
+      const client_id = clientWith({
+        redirect_uris: [REDIRECT],
+        ...properties,
+      });
+      const person = browser();
+
+      const page = await asked(person, owner, { client_id, scope: "" });
+      const { code } = sentTo(await decided(person, page, "allow"));
+      const tokens = await token({
+        client_id,
+        grant_type: "authorization_code",
+        code: code ?? "",
+        code_verifier: VERIFIER,
+        redirect_uri: REDIRECT,
+      });
+
+      expect(page.body).toContain("<li>See your spaces");
+      expect(page.body).not.toContain("<li>Create prototypes");
+      expect(tokens.json.scope).toBe("read");
     },
   );
 
@@ -1001,25 +1131,6 @@ describe("what a client may ask for", () => {
     expect(tokens).toMatchObject({
       scope: "read",
       refresh_token: expect.stringMatching(/^[\w-]{43}$/),
-    });
-  });
-
-  test("refuses a site that asks for no scope, without a question", async () => {
-    const site = clientWith({
-      redirect_uris: ["https://agent.example/callback"],
-    });
-
-    const sent = sentTo(
-      await asked(browser(), owner, {
-        client_id: site,
-        redirect_uri: "https://agent.example/callback",
-        scope: "",
-      }),
-    );
-
-    expect(sent).toMatchObject({
-      at: "https://agent.example/callback",
-      error: "access_denied",
     });
   });
 
@@ -1158,6 +1269,26 @@ describe("the tokens of an agent", () => {
     ]);
   });
 
+  test("end with the grant, an access token too when less than its own time is left", async () => {
+    const first = await connected(owner);
+    // A grant of thirty days, a minute before its end.
+    await pool.query(
+      `UPDATE authorization_grants SET
+         payload = payload || jsonb_build_object('exp',
+           floor(extract(epoch FROM now()))::integer + 60),
+         expires_at = now() + interval '60 seconds'`,
+    );
+
+    const second = await refresh(first.refresh_token);
+
+    const [grant] = await grants();
+    const kept = await stored("AccessToken");
+    expect(second.status).toBe(200);
+    expect(second.json.expires_in).toBeLessThanOrEqual(60);
+    expect(second.json.expires_in).toBeGreaterThan(50);
+    expect(kept.map(({ payload }) => payload.exp)).toContain(grant.payload.exp);
+  });
+
   test("ends the grant when a refresh token that was used comes back", async () => {
     const first = await connected(owner);
     const second = await refresh(first.refresh_token);
@@ -1273,7 +1404,9 @@ describe("the tokens of an agent", () => {
 });
 
 describe("what goes wrong in the authorization server", () => {
-  const secret = () => Promise.reject(new RangeError("owner@example.com"));
+  // A second line that reads as one of the calls that led there.
+  const MESSAGE = "owner@example.com\n    at owner@example.com";
+  const secret = () => Promise.reject(new RangeError(MESSAGE));
   const failing = (broken: string) =>
     serverWith({
       storage: (kind) =>
@@ -1282,9 +1415,9 @@ describe("what goes wrong in the authorization server", () => {
 
   test.each([
     ["when it answers a browser", "Interaction", {}, 303],
-    ["before it does", "Session", { cookie: "_session=s1" }, 500],
+    ["before it does", "Session", { cookie: `${REMEMBERED}=s1` }, 500],
   ])(
-    "is reported by its name alone %s, and answered with no detail",
+    "is reported by its name and where it was %s, and answered with no detail",
     async (_, broken, headers, status) => {
       const said = vi.spyOn(console, "error").mockImplementation(() => {});
       const { send, reported } = await failing(broken);
@@ -1299,23 +1432,32 @@ describe("what goes wrong in the authorization server", () => {
       expect(failure).toBeInstanceOf(AuthorizationServerFailure);
       expect(failure).toMatchObject({ message: "RangeError" });
       expect(inspect(failure)).not.toContain("owner");
+      expect(inspect(failure)).toMatch(
+        /^AuthorizationServerFailure: RangeError\n {4}at .*agents\.database\.test\.ts/,
+      );
       expect(said).not.toHaveBeenCalled();
       said.mockRestore();
     },
   );
 
-  test("is reported when a page asks the server, and answered with an error", async () => {
-    const { send, reported } = await failing("Interaction");
-    const person = browser();
-    const page = await asked(person, owner);
+  test.each([
+    ["for the request", "Interaction"],
+    ["for the client", "Client"],
+  ])(
+    "is reported when a page asks the server %s, and answered with an error",
+    async (_, broken) => {
+      const { send, reported } = await failing(broken);
+      const person = browser();
+      const page = await asked(person, owner);
 
-    const sent = await send("GET", formOf(page), {
-      cookie: person.cookiesFor(formOf(page)),
-    });
+      const sent = await send("GET", formOf(page), {
+        cookie: person.cookiesFor(formOf(page)),
+      });
 
-    expect(sent.status).toBe(500);
-    expect(reported).toEqual([new RangeError("owner@example.com")]);
-  });
+      expect(sent.status).toBe(500);
+      expect(reported).toEqual([new RangeError(MESSAGE)]);
+    },
+  );
 });
 
 describe("the routes that the telemetry is told", () => {

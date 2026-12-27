@@ -26,11 +26,22 @@ export function parseClientId(
 // asks as it is: a name, and no more. Nothing vouches for it.
 export type ClientName = Brand<string, "ClientName">;
 
+// Characters that show nothing by themselves and change how others show:
+// marks of direction, words hidden in tags. Not the two joiners, which
+// Persian, the scripts of India and many emoji are spelled with.
+const FORMATTING = /(?![\u200c\u200d])\p{Cf}/u;
+
+// A letter, a digit, a sign or an emoji, but none of those that Unicode
+// has shown as nothing, or as the blank of braille.
+const VISIBLE =
+  /(?![\p{Default_Ignorable_Code_Point}\u2800])[\p{L}\p{N}\p{P}\p{S}]/u;
+
 function isClientName(input: string): input is ClientName {
   return (
-    input.length > 0 &&
     input.length <= LIMITS.clientNameLength &&
-    isPlainText(input)
+    isPlainText(input) &&
+    !FORMATTING.test(input) &&
+    VISIBLE.test(input)
   );
 }
 
@@ -55,14 +66,14 @@ const CONNECTING_SCOPES = [
 ] as const satisfies readonly AgentScope[];
 export type ConnectingScope = (typeof CONNECTING_SCOPES)[number];
 
-// Of the scopes a client asks for, as OAuth spells them in one string if it
-// asks for any, those that the consent that connects an agent gives, each
-// once. What the client asks beyond them, a scope that takes another
-// consent or one that is unknown, is left out.
+// Of the scopes a client asks for, as OAuth spells them in one string,
+// those that the consent that connects an agent gives, each once. What the
+// client asks beyond them, a scope that takes another consent or one that
+// is unknown, is left out. One that names none asks for the least there is.
 export function connecting(
-  asked: string | undefined,
+  asked: string = "read" satisfies ConnectingScope,
 ): readonly ConnectingScope[] {
-  const names = new Set(asked?.split(" "));
+  const names = new Set(asked.split(" "));
   return CONNECTING_SCOPES.filter((scope) => names.has(scope));
 }
 

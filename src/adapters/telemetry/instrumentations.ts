@@ -66,13 +66,16 @@ function withoutStatusMessage(span: Span): void {
 }
 
 // What is traced, measured and logged: the requests the application
-// answers, its queries to Postgres, what it asks with fetch, of the storage
-// and of the identity provider, and its records, which name the span they
-// are written in. None records a cookie, an authorization or any other
-// header by name, who sent a request or what it wrote beyond its method, a
-// value given to Postgres or a secret in an address. The records of a
-// logger opened once sendLogs is called are sent as they are written; those
-// of one opened before are written alone.
+// answers, its queries to Postgres, what it asks with fetch, of the storage,
+// of the identity provider and of whoever publishes the document of an
+// agent, and its records, which name the span they are written in. None
+// records a cookie, an authorization or any other header by name, who sent
+// a request or what it wrote beyond its method, a value given to Postgres
+// or a secret in an address. The address of a document is the exception:
+// it comes from a request and is kept whole, for it is public, names an
+// application and not who uses it, and tells which document could not be
+// read. The records of a logger opened once sendLogs is called are sent as
+// they are written; those of one opened before are written alone.
 export function instrumentations() {
   const pino = new PinoInstrumentation({ disableLogSending: true });
   return {

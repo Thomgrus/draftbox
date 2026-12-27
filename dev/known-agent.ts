@@ -5,11 +5,15 @@
 // that would let it: what is changed here is the platform, around an
 // application that is the one an installation runs. Every other request
 // goes where it went.
-import { AGENT } from "./agent.ts";
+import { documentAt } from "./agent.ts";
 
 const reach = globalThis.fetch;
 
-globalThis.fetch = (input, init) =>
-  String(input instanceof Request ? input.url : input) === AGENT.id
-    ? Promise.resolve(Response.json(AGENT.document))
-    : reach(input, init);
+globalThis.fetch = (input, init) => {
+  const document = documentAt(
+    String(input instanceof Request ? input.url : input),
+  );
+  return document === undefined
+    ? reach(input, init)
+    : Promise.resolve(Response.json(document));
+};
