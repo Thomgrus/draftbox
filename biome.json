@@ -14,6 +14,10 @@
         "noUnusedVariables": "error",
         "noUnusedFunctionParameters": "error",
         "noUnreachable": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
       }
     }
   }
