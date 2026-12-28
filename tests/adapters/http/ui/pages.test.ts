@@ -3092,6 +3092,7 @@ describe("the applications that someone allowed", () => {
       '<p class="none">No application can use draftbox for you.',
     );
     expect(english.body).not.toContain("<li>");
+    expect(french.body).toContain('<a href="/agents">Applications</a>');
     expect(french.body).toContain("<h1>Applications connectées</h1>");
     expect(french.body).toContain(
       '<p class="none">Aucune application ne peut utiliser draftbox pour vous.',
