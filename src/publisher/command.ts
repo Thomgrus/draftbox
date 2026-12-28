@@ -158,7 +158,11 @@ export async function command(deps: {
     milliseconds: number,
     given: AbortSignal | null,
   ) => Promise<unknown>;
+  // Milliseconds since an instant of its own, which never go back.
+  readonly stopwatch: { elapsed(): number };
 }): Promise<{ readonly status: number; readonly said: readonly string[] }> {
+  // The ticket, given before this began, is over by then.
+  const end = deps.stopwatch.elapsed() + LIMITS.publishingTicketAge;
   const [versions, folder, ...others] = deps.args;
   if (!versions || !folder || others.length > 0 || !deps.ticket) {
     return {
@@ -198,16 +202,12 @@ export async function command(deps: {
     });
   // Whose calls came too often when a request was last given up for it.
   let hurried: string | undefined;
-  // How much longer all of its waits may last, in milliseconds: the ticket
-  // is over by then.
-  let patience: number = LIMITS.publishingTicketAge;
   const ended = await publish(site, {
     async fetch(address, init) {
       let answer = await ask(address, init);
       if (answer.status !== TOO_OFTEN) return answer;
       const wait = Number(answer.headers.get("retry-after")) * 1000;
-      if (wait > 0 && wait < patience) {
-        patience -= wait;
+      if (wait > 0 && deps.stopwatch.elapsed() + wait < end) {
         try {
           // A publication has no signal, since one under way is not given
           // up. This one was refused: its wait is.

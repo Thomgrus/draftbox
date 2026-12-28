@@ -1,5 +1,6 @@
 import { chmod, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { LIMITS } from "../../src/domain/limits.ts";
 import { command } from "../../src/publisher/command.ts";
@@ -9,6 +10,9 @@ import { folderOf } from "./folder.ts";
 const TICKET = "t".repeat(43);
 
 type Deps = Parameters<typeof command>[0];
+
+// A stopwatch that no time goes by on.
+const stopwatch = { elapsed: () => 0 };
 
 // Runs the command on a folder, with what stands for the application and
 // its storage.
@@ -20,6 +24,7 @@ async function run(folder: string, deps: Partial<Deps> = {}) {
     fetch,
     signal: new AbortController().signal,
     wait: async () => {},
+    stopwatch,
     ...deps,
   });
   return { ...ended, versions: await versions() };
@@ -52,6 +57,7 @@ test("publishes a folder with the ticket, and says what it left out", async () =
     },
     signal: new AbortController().signal,
     wait: async () => {},
+    stopwatch,
   });
 
   expect(ended).toEqual({
@@ -339,6 +345,51 @@ test("waits for as long as it is told when it calls too often, on each call, and
   expect(waits).toEqual([42_000, 42_000, 42_000]);
 });
 
+// A time that goes by as it is waited for: waits that begin together end
+// together.
+function passing() {
+  let now = 0;
+  const waits: number[] = [];
+  return {
+    waits,
+    stopwatch: { elapsed: () => now },
+    async wait(milliseconds: number) {
+      waits.push(milliseconds);
+      const end = now + milliseconds;
+      await setImmediate();
+      now = Math.max(now, end);
+    },
+  };
+}
+
+test("waits for files that are refused together as long as for one, and then publishes", async () => {
+  const { fetch, versions } = await setup();
+  const refused = new Set<unknown>();
+  const { waits, ...time } = passing();
+  const folder = await folderOf({
+    "index.html": "",
+    "a.css": "a",
+    "b.css": "b",
+    "c.css": "c",
+  });
+
+  const ended = await run(folder, {
+    ...time,
+    // The storage refuses each file once.
+    async fetch(address, init) {
+      if (String(address).startsWith("/api/") || refused.has(address)) {
+        return fetch(address, init);
+      }
+      refused.add(address);
+      return hurriedElsewhere("300");
+    },
+  });
+
+  expect(waits).toEqual([300_000, 300_000, 300_000, 300_000]);
+  expect(ended).toMatchObject({ status: 0 });
+  expect(await versions()).toMatchObject([{ files: 4 }]);
+});
+
 // As the script waits: a wait that is stopped rejects.
 const stoppable = (stopping: AbortController): Deps["wait"] =>
   async function wait(milliseconds, given) {
@@ -561,13 +612,11 @@ describe("what refuses a call for coming too often in front of the application",
   });
 
   test("does not hold it past the time of its ticket, a quarter of an hour, however many times it is asked", async () => {
-    const waits: number[] = [];
+    const { waits, ...time } = passing();
 
     await run(await site(), {
+      ...time,
       fetch: publishing(async () => hurriedElsewhere("400")),
-      async wait(milliseconds) {
-        waits.push(milliseconds);
-      },
     });
 
     // Told to wait each of the three times that it asks to publish.
