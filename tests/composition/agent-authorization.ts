@@ -214,7 +214,7 @@ beforeEach(async () => {
   });
   await pool.query(
     `TRUNCATE authorization_grants, authorization_tokens,
-       authorization_sessions, sessions CASCADE`,
+       authorization_sessions, sessions, agent_allowances CASCADE`,
   );
 });
 

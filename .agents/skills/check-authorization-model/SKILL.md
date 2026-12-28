@@ -169,12 +169,12 @@ the code on top of commit `9149ccc`. SignIn, SignOut, Request, Approve
 with the plain gesture and the lifetimes of Forget were last read against
 the code on top of commit `7d024de`, the browser routes on top of commit
 `a54f0cb`, Revoke, with the page that revokes, on top of commit `8a97fb7`,
-and Answers, with the tools that write, on top of commit `29d0e1b`. End,
-Ticket and Answers to a ticket were last read against the code on top of
-commit `c43e49e`, with what they changed of Forget, Revoke and the browser
-routes: the sweep removes the tickets that are over, a revoked grant takes
-its tickets along, and the page of connected agents shows a client for as
-long as it holds a ticket. The
+and Answers, to a token and to a ticket, on top of commit `b7ee2cb`, with
+the allowance that is spent before each. End and Ticket were last read
+against the code on top of commit `c43e49e`, with what tickets changed of
+Forget, Revoke and the browser routes: the sweep removes the tickets that
+are over, a revoked grant takes its tickets along, and the page of connected
+agents shows a client for as long as it holds a ticket. The
 gesture for deleting was last confirmed against the design alone, with no
 code to read, on top of commit `f427a7d`. Move these forward only after
 reading the steps against the code at the new commit.
@@ -242,6 +242,8 @@ to one prototype for `LIMITS.publishingTicketAge` at most.
 It says nothing of HTTP: the address a code is sent to, which the provider
 compares with the document of the client, the `state` and `iss` an agent
 checks, the fetch of that document, the limits on how often an endpoint is
-asked. Whoever approves is taken to be the person as long as they have a
+asked. The allowance of an agent, `src/application/spend-allowance.ts`, is
+such a limit: it outlives every grant and only ever takes an answer away.
+Whoever approves is taken to be the person as long as they have a
 session: a consent sent from another site, or approved by mistake, is not
 in it. Nothing ties the TypeScript to the model but this skill and review.

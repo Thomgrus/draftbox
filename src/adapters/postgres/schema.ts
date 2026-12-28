@@ -346,6 +346,26 @@ export const publishingTickets = pgTable(
   ],
 );
 
+// What the agents of one person that go through one client spent of their
+// allowance since the window they are in began. Tied to no grant: a new one
+// gives no new allowance. No index on the end of the window, which every
+// call would have to keep up, for a table of a row for each agent.
+export const agentAllowances = pgTable(
+  "agent_allowances",
+  {
+    person: text().notNull(),
+    clientId: text("client_id").notNull(),
+    spent: integer().notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.person, table.clientId] }),
+    check("agent_allowances_person_present", sql`${table.person} <> ''`),
+    check("agent_allowances_client_id_present", sql`${table.clientId} <> ''`),
+    check("agent_allowances_spent_positive", sql`${table.spent} > 0`),
+  ],
+);
+
 // What the authorization server keeps of a browser: its session there,
 // which is not the one of the application, and each request it is asking
 // the person about. The browser sends the id in a cookie, so the row has

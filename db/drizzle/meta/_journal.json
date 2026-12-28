@@ -78,6 +78,13 @@
       "when": 1798429405942,
       "tag": "0010_create_publishing_tickets",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798437826753,
+      "tag": "0011_create_agent_allowances",
+      "breakpoints": true
     }
   ]
 }

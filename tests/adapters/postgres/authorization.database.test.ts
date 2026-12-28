@@ -25,6 +25,7 @@ import { sweep } from "../../../src/application/sweep.ts";
 import { parseClientId, parseGrantId } from "../../../src/domain/agent.ts";
 import { parseEmail } from "../../../src/domain/email.ts";
 import { parsePublishingTicketId } from "../../../src/domain/publishing-ticket.ts";
+import { agentAllowanceRepositoryContract } from "../../contracts/agent-allowance-repository.ts";
 import {
   type Allowed,
   agentGrantRepositoryContract,
@@ -65,7 +66,8 @@ beforeEach(async () => {
     `TRUNCATE spaces, space_viewers, prototypes, prototype_viewers,
        prototype_versions, version_files, sessions, prototype_sessions, passes,
        deleted_prototypes, loose_contents, authorization_grants,
-       authorization_tokens, authorization_sessions, publishing_tickets`,
+       authorization_tokens, authorization_sessions, publishing_tickets,
+       agent_allowances`,
   );
 });
 
@@ -565,6 +567,7 @@ describe("Postgres repositories of what agents were given", () => {
   });
   agentGrantRepositoryContract(open);
   publishingTicketRepositoryContract(open);
+  agentAllowanceRepositoryContract(open);
 
   test("removes what was made from the grants it ends, those that can do nothing too", async () => {
     const ids = await granted("g1");
@@ -799,6 +802,28 @@ describe("Sweep, on Postgres", () => {
       "SELECT id FROM publishing_tickets",
     );
     expect(left).toEqual([{ id: "b".repeat(64) }]);
+  });
+
+  test("removes what agents spent of an allowance that began anew, and nothing else", async () => {
+    const { agentAllowances } = postgresStore(database, now);
+    for (const [name, lasts] of [
+      ["over", 60_000],
+      ["kept", 61_000],
+    ] as const) {
+      const client = unwrap(parseClientId(`https://agent.example/${name}`));
+      await agentAllowances.spend(
+        { person: unwrap(parseEmail("owner@example.com")), client },
+        1,
+        lasts,
+      );
+    }
+
+    after(60);
+    await useCase.execute();
+
+    expect(
+      (await pool.query("SELECT client_id FROM agent_allowances")).rows,
+    ).toEqual([{ client_id: "https://agent.example/kept" }]);
   });
 
   test("ends two sweeps at once of many rows, with what is past its time gone and nothing else", async () => {

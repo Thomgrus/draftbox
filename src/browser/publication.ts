@@ -168,7 +168,7 @@ async function inBatches<T, A>(
 export async function publish(
   site: readonly SiteFile[],
   deps: {
-    readonly fetch: typeof fetch;
+    readonly fetch: (address: string, init: RequestInit) => Promise<Response>;
     readonly versions: string;
     // What tells the application who asks, when the browser does not by
     // itself. The storage is sent none of it.

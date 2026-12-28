@@ -37,6 +37,7 @@ export const TURNED_DOWN = [
   "cross-origin",
   "not-found",
   "request-too-large",
+  "too-many-calls",
   "invalid-content-hash",
   "invalid-file-size",
 ] as const;

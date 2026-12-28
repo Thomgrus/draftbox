@@ -10,14 +10,15 @@ import type {
   ListMySpaces,
   ListSpacesSharedWithMe,
   PublishTexts,
+  SpendAllowance,
   ViewPrototypeVersions,
   ViewSpace,
 } from "../../application/ports/driving.ts";
 import {
   type Agent,
-  type AgentScope,
   type Allowed,
   allowed,
+  type ConnectingScope,
 } from "../../domain/agent.ts";
 import { LIMITS } from "../../domain/limits.ts";
 import {
@@ -48,6 +49,7 @@ export type ToolDeps = {
   readonly createPrototype: CreatePrototype;
   readonly publishTexts: PublishTexts;
   readonly issuePublishingTicket: IssuePublishingTicket;
+  readonly spendAllowance: SpendAllowance;
   readonly addresses: {
     readonly space: (slug: SpaceSlug) => string;
     readonly prototype: (slug: SpaceSlug, id: PrototypeId) => string;
@@ -91,6 +93,10 @@ const NO_SPACE_OF_THEIRS =
 const FAILED =
   "draftbox could not answer, through no fault of the call. Try once more " +
   "in a moment, then tell the person.";
+
+const tooManyCalls = (seconds: number) =>
+  "Nothing was done: this application calls draftbox too often for this " +
+  `person. Wait ${seconds} seconds, then call again, and less often.`;
 
 const MEBIBYTE = 1024 * 1024;
 const CALL_SIZE = `about ${LIMITS.agentCallSize / MEBIBYTE} MiB`;
@@ -229,10 +235,10 @@ const refusal = (text: string) => ({
 
 // What a tool that takes a scope does for an agent: it runs as the agent
 // with that scope, and never as the person.
-function needing<Scope extends AgentScope>(
+function needing<Scope extends ConnectingScope>(
   scope: Scope,
   agent: Agent,
-  report: ToolDeps["report"],
+  { report, spendAllowance }: ToolDeps,
 ) {
   const actor = allowed(agent, scope);
   return {
@@ -254,7 +260,14 @@ function needing<Scope extends AgentScope>(
       ) =>
       async (input: Input) => {
         const refusals = { ...REFUSALS, ...own };
+        // Until the tool runs, there is nothing that it may have done.
+        let failed: string = FAILED;
         try {
+          // Not a 429, of which the client of the library reads no
+          // Retry-After: what a tool answers, a client gives its model.
+          const wait = await spendAllowance.execute({ agent, scope });
+          if (wait !== undefined) return refusal(tooManyCalls(wait));
+          failed = refusals.failed;
           const told = await andThen(actor, (known) => run(known, input));
           return told.ok
             ? { structuredContent: told.value }
@@ -262,7 +275,7 @@ function needing<Scope extends AgentScope>(
         } catch (error) {
           // The library would tell the agent what the error says.
           report(error);
-          return refusal(refusals.failed);
+          return refusal(failed);
         }
       },
   };
@@ -280,8 +293,8 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
       capabilities: { tools: { listChanged: false } },
     },
   );
-  const reading = needing("read", agent, deps.report);
-  const publishing = needing("publish", agent, deps.report);
+  const reading = needing("read", agent, deps);
+  const publishing = needing("publish", agent, deps);
 
   server.registerTool(
     "list_spaces",
