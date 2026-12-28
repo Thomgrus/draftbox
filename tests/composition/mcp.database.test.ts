@@ -314,11 +314,7 @@ describe("the tools", () => {
     const { closed } = await client.listen({ toolsListChanged: true });
 
     const reading = { readOnlyHint: true, openWorldHint: false };
-    const writing = {
-      readOnlyHint: false,
-      destructiveHint: false,
-      openWorldHint: false,
-    };
+    const writing = { readOnlyHint: false, openWorldHint: false };
     expect(
       tools.map(({ name, annotations }) => ({ name, annotations })),
     ).toEqual([
@@ -327,11 +323,15 @@ describe("the tools", () => {
       { name: "view_prototype", annotations: reading },
       {
         name: "create_prototype",
-        annotations: { ...writing, idempotentHint: false },
+        annotations: {
+          ...writing,
+          destructiveHint: false,
+          idempotentHint: false,
+        },
       },
       {
         name: "publish_text_files",
-        annotations: { ...writing, idempotentHint: true },
+        annotations: { ...writing, destructiveHint: true },
       },
     ]);
     // No connection waits for what never comes.

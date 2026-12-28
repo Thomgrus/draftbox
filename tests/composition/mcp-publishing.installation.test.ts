@@ -1,14 +1,16 @@
+import { createServer } from "node:http";
 import {
-  afterAll,
   beforeAll,
   beforeEach,
   describe,
   expect,
   inject,
+  onTestFinished,
   test,
   vi,
 } from "vitest";
 import { MCP_METADATA } from "../../src/adapters/http/authorization-addresses.ts";
+import { ContentsMissingError } from "../../src/adapters/mcp/tools.ts";
 import { StorageError, s3FileStore } from "../../src/adapters/s3/file-store.ts";
 import type { PrototypeFileStore } from "../../src/application/ports/driven.ts";
 import { parseConfig } from "../../src/composition/config.ts";
@@ -16,6 +18,7 @@ import { grant } from "../../src/domain/access.ts";
 import { parseEmail } from "../../src/domain/email.ts";
 import { LIMITS } from "../../src/domain/limits.ts";
 import { always, prototypeOf, space } from "../contracts/store.ts";
+import { freePort } from "../run-resources.ts";
 import { present, unwrap } from "../unwrap.ts";
 import {
   APP,
@@ -63,10 +66,6 @@ beforeAll(async () => {
   env = await environment("https://accounts.example");
 });
 
-const empty = () => pool.query("TRUNCATE spaces CASCADE");
-// The other files of this project share the database.
-afterAll(empty);
-
 beforeEach(async () => {
   // Not once for all: a mutant that runs outside of a test runs every test.
   const storeWith = (different: Record<string, string>) =>
@@ -76,7 +75,7 @@ beforeEach(async () => {
     );
   files = storeWith({});
   refusing = storeWith({ DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: "other" });
-  await empty();
+  await pool.query("TRUNCATE spaces CASCADE");
   // Whatever a test before published is not there for the next.
   for (const { id } of [hero, portal]) await files.removeAll(id);
   await store.spaces.insert(landing, person, always);
@@ -330,7 +329,7 @@ describe("what an agent is refused", () => {
         ],
         "many": [
           {
-            "text": "Nothing was published: a version has 200 files at most, of 4 MiB each and 20 MiB together. Call again with fewer or smaller files.",
+            "text": "Nothing was published: a version has 200 files at most, and a call takes about 1 MiB in all. Call again with fewer files.",
             "type": "text",
           },
         ],
@@ -441,9 +440,64 @@ describe("what goes wrong while an agent writes", () => {
     },
   );
 
-  test("with a content that never reached the storage, publishes nothing", async () => {
+  // Files whose first uploads go to what answers as a storage does that is
+  // busy with another request on the same content, and takes none.
+  async function busyFor(uploads: number): Promise<PrototypeFileStore> {
+    const busy = createServer((request, response) => {
+      request.resume();
+      response.writeHead(409).end();
+    });
+    const port = await freePort();
+    await new Promise<void>((listening) => busy.listen(port, listening));
+    onTestFinished(() => {
+      busy.closeAllConnections();
+      busy.close();
+    });
+    const origin = `http://127.0.0.1:${port}`;
+    reached.add(origin);
+    let left = uploads;
+    return {
+      ...files,
+      async uploadTarget(...content) {
+        const target = await files.uploadTarget(...content);
+        if (left === 0) return target;
+        left -= 1;
+        return { ...target, url: origin };
+      },
+    };
+  }
+
+  test("in a storage that is busy with the same content once, is sent again and published", async () => {
+    const { publish, reported } = await publisher({ files: await busyFor(1) });
+
+    expect(await publish()).toMatchObject({
+      structuredContent: { version: 1 },
+    });
+    expect(reported).toEqual([]);
+  });
+
+  test("in a storage that stays busy with the same contents, publishes nothing and is reported once", async () => {
+    const { publish, reported } = await publisher({ files: await busyFor(99) });
+
+    expect(await publish()).toEqual(
+      refusal(
+        "Nothing was published: draftbox sent these files to its storage, and did not find them all there. Call again with the same files in a minute and, if this comes back, tell the person to have it published later.",
+      ),
+    );
+
+    expect(await recent()).toEqual([]);
+    expect(reported).toEqual([new ContentsMissingError()]);
+    expect(reported[0]).toBeInstanceOf(ContentsMissingError);
+  });
+
+  test("while a removal of the contents lasts, publishes nothing, and says so", async () => {
     const { publish, reported } = await publisher({
-      files: { ...files, send: async () => {} },
+      store: {
+        versions: {
+          ...store.versions,
+          claim: async () => ({ ok: false, error: "removal-under-way" }),
+        },
+      },
     });
 
     expect(await publish()).toEqual(

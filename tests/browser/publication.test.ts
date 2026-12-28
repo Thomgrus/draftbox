@@ -451,6 +451,34 @@ describe("what the storage answers", () => {
   });
 });
 
+describe("a storage that was busy with a content that is sent", () => {
+  // Answers so to that many uploads, and takes none of them.
+  const busy = (times: number) => {
+    let left = times;
+    return (address: string) => {
+      if (address.startsWith("/api/") || left === 0) return undefined;
+      left -= 1;
+      return new Response(null, { status: 409 });
+    };
+  };
+
+  test("is sent it again: the version is published", async () => {
+    const { publish, versions, asked } = await setup(busy(1));
+
+    expect(await publish([INDEX])).toEqual({ kind: "published" });
+    expect(toStorage(asked)).toHaveLength(2);
+    expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
+  });
+
+  test("is not sent it for ever: the publication fails, with nothing published", async () => {
+    const { publish, versions, asked } = await setup(busy(9));
+
+    expect(await publish([INDEX])).toEqual({ kind: "failed" });
+    expect(toStorage(asked)).toHaveLength(3);
+    expect(await versions()).toEqual([]);
+  });
+});
+
 describe("a publication whose answer is lost", () => {
   // The application publishes, and its answer never comes, or comes as
   // what stands before it writes it: so many times.

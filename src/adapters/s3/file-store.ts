@@ -190,8 +190,11 @@ export function s3FileStore(
       await inBatches(uploads, async ({ target, bytes }) => {
         const { url, method, headers } = target;
         const answer = await patiently(url, { method, headers, body: bytes });
-        // 412: a content is there already, which the storage keeps.
-        if (!answer.ok && answer.status !== 412) await refused(answer);
+        // 412: a content is there already, which the storage keeps. 409: it
+        // was being sent or removed by another request.
+        if (!answer.ok && ![409, 412].includes(answer.status)) {
+          await refused(answer);
+        }
         // Read to its end, which lets go of the connection.
         await answer.arrayBuffer();
       });

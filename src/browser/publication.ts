@@ -298,9 +298,12 @@ export async function publish(
           .catch(() => {
             throw new Unsent();
           });
-        // 412: a content is there already, which the storage keeps. The
-        // publication tells whether it is the one.
-        if (!answer.ok && answer.status !== 412) throw new Unsent();
+        // 412: a content is there already, which the storage keeps. 409:
+        // another request was sending or removing it. The publication tells
+        // whether the right one is there.
+        if (!answer.ok && ![409, 412].includes(answer.status)) {
+          throw new Unsent();
+        }
         sent += 1;
         tell({ phase: "sending", done: sent, total: missing.length });
       });

@@ -73,6 +73,9 @@ export async function freshDatabase(url: string) {
     },
     async close() {
       await pool.end();
+      // Left there, those of a few runs of Stryker on one server slow it down
+      // until the tests run out of time, whatever the mutant.
+      await server.query(`DROP DATABASE ${name} WITH (FORCE)`);
       await server.end();
     },
   };

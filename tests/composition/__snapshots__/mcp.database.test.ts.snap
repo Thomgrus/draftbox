@@ -378,12 +378,11 @@ exports[`the tools > are described to a model that knows nothing else of draftbo
     },
     {
       "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
+        "destructiveHint": true,
         "openWorldHint": false,
         "readOnlyHint": false,
       },
-      "description": "Publishes a new version of a prototype in a space the person owns, from the text of files you write: HTML, CSS, JavaScript, SVG, JSON. The files are the whole site and not a change to the version before: a file you leave out is not in the new version. The address of the prototype shows index.html, which has to be there, and serves every other file at its path, with the type that its extension tells. Everyone the prototype is shared with sees the new version at once. Sending the files of the latest version again changes nothing, so a call whose answer was lost can be made again. A prototype keeps its 50 latest versions. A call takes about 1 MB in all. A site that is bigger, or that has photos, fonts or other files that are not text, is for the person to publish from the page of the prototype: never send such a file encoded as text.",
+      "description": "Publishes a new version of a prototype in a space the person owns, from the text of files you write: HTML, CSS, JavaScript, SVG, JSON. The files are the whole site and not a change to the version before: a file you leave out is not in the new version. The address of the prototype shows index.html, which has to be there, and serves every other file at its path, with the type that its extension tells. Everyone the prototype is shared with sees the new version at once, in place of the one before. A prototype keeps 50 versions: past that number, publishing deletes the oldest for good. When the answer of a call was lost, look at the latest version with view_prototype before you send it again: it may be published already, and if the person published something else since, sending it again would put the old site back. A call takes about 1 MiB in all. A site that is bigger, or that has photos, fonts or other files that are not text, is for the person to publish from the page of the prototype: never send such a file encoded as text.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {

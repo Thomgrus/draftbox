@@ -141,8 +141,10 @@ export interface PrototypeFileStore {
   ): Promise<UploadTarget>;
   // Sends bytes to upload targets, as a browser does: what a target takes,
   // and for how long, is the same whoever sends. A content that the
-  // prototype holds already stays as it is, which is no failure. Rejects
-  // when the storage does not take one, with others sent or not.
+  // prototype holds already stays as it is, which is no failure. Neither is
+  // one that another request was sending or removing at that moment: it may
+  // be there after or not, which missing tells. Rejects when the storage
+  // does not take one, with others sent or not.
   send(
     uploads: readonly {
       readonly target: UploadTarget;
