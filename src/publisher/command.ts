@@ -66,8 +66,9 @@ const REFUSED: Record<Refusal, Ending> = {
     status: FILES,
     text:
       `Nothing was published: the folder has more than ` +
-      `${LIMITS.filesPerVersion} files, the most that a version has. Give ` +
-      "the folder of the built site, not the one of its sources.",
+      `${LIMITS.filesPerVersion} files, the most that a version has, or too ` +
+      "many folders and links to go through. Give the folder of the built " +
+      "site, not the one of its sources.",
   },
   "file-too-large": {
     status: FILES,
@@ -165,9 +166,15 @@ export async function command(deps: {
     };
   }
 
+  if (!read.ok) {
+    const { status, text } = REFUSED[read.error];
+    return { status, said: [text] };
+  }
+  const { site, left } = read.value;
+
   // Why the last request that got no answer got none.
   let silence: string | undefined;
-  const outcome = await publish(read.site, {
+  const outcome = await publish(site, {
     fetch: (...asked) =>
       deps.fetch(...asked).catch((error: unknown) => {
         silence = codeOf(error) ?? silence;
@@ -189,10 +196,10 @@ export async function command(deps: {
         "NODE_USE_ENV_PROXY=1 or NODE_USE_SYSTEM_CA=1.",
     );
   }
-  if (read.left.length > 0) {
+  if (left.length > 0) {
     said.push(
       `Left out, as hidden or as links that lead out of the folder: ` +
-        `${read.left.slice(0, NAMED).join(", ")} (${read.left.length} in all).`,
+        `${left.slice(0, NAMED).join(", ")} (${left.length} in all).`,
     );
   }
   return { status, said };

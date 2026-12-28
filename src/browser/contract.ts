@@ -3,9 +3,9 @@
 // for it, in the language of the page, in the attribute data-<key> of
 // the form.
 
-// The codes below are those of the API: api.ts fails to compile when the
-// script reads of a call a code that the call cannot answer with before
-// it stores anything.
+// The codes below are those of the API: json-answers.ts fails to compile
+// when the script reads of a call a code that the call cannot answer with
+// before it stores anything.
 
 // What keeps a version from being published and that whoever publishes
 // can set right.

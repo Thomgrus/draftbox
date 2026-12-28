@@ -17,16 +17,16 @@ async function on(node: string) {
   return exit.mock.calls;
 }
 
-test("lets the script go on from Node 20", async () => {
-  expect(await on("20.0.0")).toEqual([]);
+test("lets the script go on from Node 22", async () => {
+  expect(await on("22.0.0")).toEqual([]);
   expect(said).not.toHaveBeenCalled();
 });
 
 test("ends it before, and says why", async () => {
-  expect(await on("18.20.8")).toEqual([[2]]);
+  expect(await on("21.7.3")).toEqual([[2]]);
   expect(said.mock.calls).toEqual([
     [
-      "Nothing was published: this needs Node 20 or later, and runs on Node 18.20.8. Run it again with a later one.",
+      "Nothing was published: this needs Node 22 or later, and runs on Node 21.7.3. Run it again with a later one.",
     ],
   ]);
 });

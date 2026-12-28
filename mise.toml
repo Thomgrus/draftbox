@@ -70,6 +70,11 @@ description = "Run the tests with Vitest: those in memory, and those of the adap
 depends = ["build"]
 run = "pnpm exec vitest run"
 
+[tasks."test:oldest-node"]
+description = "Publish folders with the script of src/publisher as an agent does, on the first release of the oldest Node that src/publisher/contract.ts says it runs on, which mise downloads: the tests of tests/composition/mcp-folder.installation.test.ts, themselves on the Node of the application."
+depends = ["build"]
+run = 'AGENT_PATH="$(mise exec node@22.0.0 -- printenv PATH)" pnpm exec vitest run tests/composition/mcp-folder.installation.test.ts'
+
 [tasks.migrate]
 description = "Apply the pending migrations of db/drizzle to the database that DATABASE_URL names. An installation runs the same command before a version of the application that needs them: the application never does it by itself."
 depends = ["build"]

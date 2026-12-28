@@ -306,8 +306,13 @@ export async function publish(
             credentials: "omit",
             signal: until,
           })
-          .catch(() => {
-            throw new Unsent();
+          .catch(async () => {
+            // A file that changed since it was read cannot be read again,
+            // and the request fails as one that the storage never answers.
+            throw await bytes.arrayBuffer().then(
+              () => new Unsent(),
+              () => new Unreadable(),
+            );
           });
         // 412: a content is there already, which the storage keeps. 409:
         // another request was sending or removing it. The publication tells

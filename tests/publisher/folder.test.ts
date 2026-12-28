@@ -1,11 +1,15 @@
+import fs from "node:fs";
+import { symlink } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { cwd } from "node:process";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { LIMITS } from "../../src/domain/limits.ts";
 import { siteAt } from "../../src/publisher/folder.ts";
+import { unwrap } from "../unwrap.ts";
 import { folderOf, link } from "./folder.ts";
 
 const found = async (folder: string) => {
-  const { site, left } = await siteAt(folder);
+  const { site, left } = unwrap(await siteAt(folder));
   return { site: site.map(({ path }) => path).sort(), left: [...left].sort() };
 };
 
@@ -16,7 +20,7 @@ test("reads every file of a folder, at any depth, byte for byte", async () => {
     "img/photos/hero.png": bytes,
   });
 
-  const { site, left } = await siteAt(folder);
+  const { site, left } = unwrap(await siteAt(folder));
 
   expect(left).toEqual([]);
   const read = new Map(site.map(({ path, bytes }) => [path, bytes]));
@@ -105,6 +109,68 @@ test("takes a folder that is hidden itself, given by a link or from where the pr
   for (const folder of [hidden, linked, `${linked}/`]) {
     expect(await found(folder)).toEqual({ site: ["index.html"], left: [] });
   }
+});
+
+const TOO_MANY = { ok: false, error: "too-many-files" };
+const numbered = <Held>(
+  count: number,
+  name: (n: number) => string,
+  held: Held,
+) =>
+  Object.fromEntries(Array.from({ length: count }, (_, n) => [name(n), held]));
+
+test("opens no more files than a version has, however many a folder holds", async () => {
+  const opened = vi.spyOn(fs, "openAsBlob");
+  onTestFinished(() => opened.mockRestore());
+  const most = numbered(LIMITS.filesPerVersion, (n) => `${n % 9}/${n}.js`, "");
+  const enough = await folderOf(most);
+  const more = await folderOf({
+    ...most,
+    ...numbered(LIMITS.filesPerVersion, (n) => `more/${n}/a.js`, ""),
+  });
+
+  expect((await found(enough)).site).toHaveLength(LIMITS.filesPerVersion);
+  opened.mockClear();
+  expect(await siteAt(more)).toEqual(TOO_MANY);
+
+  expect(opened).toHaveBeenCalledTimes(LIMITS.filesPerVersion);
+});
+
+// The packages of a workspace, each with a link to each other one: the
+// paths there are more than a machine follows in a lifetime.
+test.each([
+  ["files", { "index.js": "" }],
+  ["no file", {}],
+])("ends on folders of %s that link to one another", async (_, held) => {
+  const names = Array.from({ length: 12 }, (_, n) => `package-${n}`);
+  const folder = await folderOf(
+    Object.fromEntries(
+      names.flatMap((name) => [
+        ...Object.entries(held).map(([file, text]) => [
+          `${name}/${file}`,
+          text,
+        ]),
+        ...names.map((other) => [
+          `${name}/modules/${other}`,
+          link(`../../${other}`),
+        ]),
+      ]),
+    ),
+  );
+
+  expect(await siteAt(folder)).toEqual(TOO_MANY);
+});
+
+test("looks at two thousand names, wherever links lead to them, and no more", async () => {
+  // 40 names here, and the same 49 at the end of each.
+  const folder = await folderOf({
+    ...numbered(49, (n) => `a/.${n}`, ""),
+    ...numbered(39, (n) => `to-${n}`, link("a")),
+  });
+
+  expect((await found(folder)).left).toHaveLength(1960);
+  await symlink("nowhere", join(folder, "one-more"));
+  expect(await siteAt(folder)).toEqual(TOO_MANY);
 });
 
 test("spells a path composed, whatever the system spells it", async () => {

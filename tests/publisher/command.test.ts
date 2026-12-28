@@ -171,7 +171,7 @@ test("refuses the files that make no version before it asks anything, and says w
         "Nothing was published: a file is over 4 MiB, the most that one takes. Make it smaller or leave it out.",
       ],
       "many": [
-        "Nothing was published: the folder has more than 200 files, the most that a version has. Give the folder of the built site, not the one of its sources.",
+        "Nothing was published: the folder has more than 200 files, the most that a version has, or too many folders and links to go through. Give the folder of the built site, not the one of its sources.",
       ],
       "path": [
         "Nothing was published: the path of a file has a backslash, ?, #, % or a control character, or over 512 characters. Rename it, and what links to it.",

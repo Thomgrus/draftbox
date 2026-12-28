@@ -97,6 +97,7 @@ type Asked = {
   readonly method: string;
   readonly url: string;
   readonly headers: Record<string, string>;
+  readonly body: string;
 };
 
 // What encrypts in front of the application, where the machine of the
@@ -116,13 +117,14 @@ async function inFront(
     );
     const chunks: Uint8Array[] = [];
     for await (const chunk of request) chunks.push(chunk);
-    asked.push({ method, url, headers });
-    await before({ method, url, headers });
+    const body = Buffer.concat(chunks).toString();
+    asked.push({ method, url, headers, body });
+    await before({ method, url, headers, body });
     const answer = await send(
       method,
       url,
       { ...headers, host: new URL(APP).host },
-      Buffer.concat(chunks).toString(),
+      body,
     );
     response.writeHead(answer.status, answer.headers);
     response.end(answer.bytes);
@@ -139,7 +141,8 @@ async function inFront(
 }
 
 // What a process of the agent ends with. It is given nothing of the
-// environment of the tests but where programs are.
+// environment of the tests but where programs are, with the Node of the
+// machine of the agent when mise run test:oldest-node tells another.
 async function run(
   command: string,
   args: readonly string[],
@@ -149,10 +152,10 @@ async function run(
     readonly signal?: Promise<unknown>;
   },
 ) {
-  const { PATH = "" } = process.env;
+  const { PATH = "", AGENT_PATH = PATH } = process.env;
   const child = spawn(command, args, {
     cwd: options.cwd,
-    env: { PATH, ...options.env },
+    env: { PATH: AGENT_PATH, ...options.env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let out = "";
@@ -274,12 +277,17 @@ describe("a folder that an agent publishes with the commands it is given", () =>
   });
 
   test("goes through nothing that a model or the application reads: not its bytes, only what tells of them", async () => {
-    const { front, given } = await machine();
+    const { front, given, ask } = await machine();
     const { publish } = await given();
     const marked = "what the page says";
 
-    await publish(await folderOf({ "index.html": marked }));
+    const ended = await publish(await folderOf({ "index.html": marked }));
 
+    expect(ended).toEqual({ status: 0, out: PUBLISHED, error: "" });
+    const answered = JSON.stringify(await ask());
+    for (const read of [...front.asked.map(({ body }) => body), answered]) {
+      expect(read).not.toContain(marked);
+    }
     expect(front.asked.map(({ method, url }) => `${method} ${url}`)).toEqual([
       `GET /publishing/${SCRIPT}`,
       "POST /publishing/versions/prepare",
@@ -433,7 +441,7 @@ describe("a ticket", () => {
       }
       expect(
         await run(
-          process.execPath,
+          "node",
           [`.${SCRIPT}`, `${front.origin}${versions}`, await folderOf(site)],
           { cwd, env: { DRAFTBOX_TICKET: ticket } },
         ),
@@ -459,7 +467,7 @@ describe("a ticket", () => {
     for (const shown of [session, access_token]) {
       expect(
         await run(
-          process.execPath,
+          "node",
           [
             `.${SCRIPT}`,
             `${front.origin}/publishing/versions`,
@@ -531,6 +539,23 @@ describe("what goes wrong while a folder is published", () => {
     expect(await recent()).toHaveLength(1);
   });
 
+  test("in a file that changes once it was read is told, and not blamed on the storage", async () => {
+    const folder = await folderOf(site);
+    const { given } = await machine({}, async ({ url }) => {
+      if (!url.endsWith("/prepare")) return;
+      await writeFile(join(folder, "index.html"), "written meanwhile");
+    });
+    const { publish } = await given();
+
+    expect(await publish(folder)).toEqual({
+      status: 1,
+      out: "",
+      error:
+        "Nothing was published: a file could not be read, or changed meanwhile. Run this again once nothing writes to the folder.\n",
+    });
+    expect(await recent()).toEqual([]);
+  });
+
   test("on the way to the application is told by its name", async () => {
     const { front, given } = await machine();
     const { publish } = await given();
@@ -553,7 +578,7 @@ describe("what goes wrong while a folder is published", () => {
     const { ticket } = await given();
 
     const ended = await run(
-      process.execPath,
+      "node",
       [
         `.${SCRIPT}`,
         `${front.origin}/publishing/versions`,

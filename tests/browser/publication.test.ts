@@ -438,6 +438,27 @@ describe("what the storage answers", () => {
     expect(await versions()).toEqual([]);
   });
 
+  test("is not blamed for a file that changed since it was read, whose request fails", async () => {
+    let changed = false;
+    const page = new Blob(["<h1>Hero</h1>"]);
+    const bytes = Object.assign(page.slice(), {
+      arrayBuffer: () =>
+        changed
+          ? Promise.reject(new Error("NotReadableError"))
+          : page.arrayBuffer(),
+    });
+    const { publish, versions } = await setup((address) => {
+      if (address.startsWith("/api/")) return undefined;
+      changed = true;
+      throw new TypeError("Failed to fetch");
+    });
+
+    const outcome = await publish([{ path: "index.html", bytes }]);
+
+    expect(outcome).toEqual({ kind: "unreadable" });
+    expect(await versions()).toEqual([]);
+  });
+
   test("ends it at the first content it does not take: those on their way with it are given up, no other is sent, and nothing more is told", async () => {
     let first = true;
     let givenUp = 0;

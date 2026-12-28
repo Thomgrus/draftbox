@@ -582,10 +582,12 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
         `prototype keeps ${LIMITS.versionsPerPrototype} versions: past that ` +
         "number, publishing deletes the oldest for good. The first command " +
         "downloads a script, which you may read before you run it; the " +
-        "second runs it. It has published only when it exits with 0, and " +
-        "otherwise says what to do. The second command holds a ticket, a " +
-        "secret that publishes to this prototype and does nothing else: do " +
-        "not show it, and do not write it to a file.",
+        "second runs it and says what to do next. With exit status 0 it has " +
+        "published, and with 1 to 4 it has not. With 5, or any other, it " +
+        "may have: look at the latest version with view_prototype before " +
+        "you run it again. The second command holds a ticket, a secret that " +
+        "publishes to this prototype and does nothing else: do not show it, " +
+        "and do not write it to a file.",
       inputSchema: z.object({
         prototype: z
           .string()
