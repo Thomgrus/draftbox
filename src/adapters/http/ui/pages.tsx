@@ -13,16 +13,19 @@ import type {
   DeletePrototype,
   DeleteSpace,
   GrantAccess,
+  ListAllowedAgents,
   ListMySpaces,
   ListSpaceAccess,
   ListSpacesSharedWithMe,
   RenameSpace,
   ResolveSession,
   RevokeAccess,
+  RevokeAgent,
   ViewPrototype,
   ViewSpace,
 } from "../../../application/ports/driving.ts";
 import type { AccessTarget } from "../../../domain/access.ts";
+import { parseClientId } from "../../../domain/agent.ts";
 import { type Email, parseEmail } from "../../../domain/email.ts";
 import {
   type Prototype,
@@ -67,6 +70,8 @@ import {
 import {
   AGENT_REQUEST,
   AGENT_REQUEST_FAILED,
+  AGENT_REVOCATION,
+  AGENTS,
   ASSET,
   agentRequestPath,
   HOME,
@@ -96,6 +101,7 @@ import {
   AgentRequestPage,
   type AnswerGoes,
 } from "./views/agent-request.tsx";
+import { AgentsPage } from "./views/agents.tsx";
 import { PrototypeDeletionPage, SpaceDeletionPage } from "./views/deletion.tsx";
 import { GoingOnPage, OpenApplicationPage } from "./views/going-on.tsx";
 import { Home } from "./views/home.tsx";
@@ -153,6 +159,9 @@ const RemovalInput = z.strictObject({ email: z.string() });
 const refusalStatus = (why: AccessRefusal) =>
   STATUS[why === "own-address" ? "invalid-email" : why];
 
+// Which client to revoke.
+const RevocationInput = z.object({ client: z.string() });
+
 type Env = {
   Bindings: Partial<Exchange>;
   Variables: LanguageVariables & {
@@ -179,6 +188,8 @@ export function pages(deps: {
   readonly grantAccess: GrantAccess;
   readonly revokeAccess: RevokeAccess;
   readonly renameSpace: RenameSpace;
+  readonly listAllowedAgents: ListAllowedAgents;
+  readonly revokeAgent: RevokeAgent;
   // What gives an agent its tokens, for the requests in progress that it
   // has a browser ask someone about. What it answers with resolves to where
   // the browser goes on.
@@ -752,6 +763,25 @@ export function pages(deps: {
       space: slug.value,
     });
     return deleted.ok ? c.redirect(HOME, 303) : c.notFound();
+  });
+
+  app.get(AGENTS, async (c) => {
+    const set = await frame(c);
+    if (set.actor === undefined) return toSignIn(c, set, set.path);
+    const agents = await deps.listAllowedAgents.execute({ actor: set.actor });
+    return c.html(<AgentsPage frame={set} agents={agents} />);
+  });
+
+  app.post(AGENT_REVOCATION, async (c) => {
+    const set = await frame(c);
+    if (set.actor === undefined) return toSignIn(c, set, AGENTS);
+    const input = RevocationInput.safeParse(await c.req.parseBody());
+    if (!input.success) return c.body(null, 400);
+    const client = parseClientId(input.data.client);
+    if (!client.ok) return c.body(null, 400);
+    await deps.revokeAgent.execute({ actor: set.actor, client: client.value });
+    // The same whatever there was to revoke: the list tells what is left.
+    return c.redirect(AGENTS, 303);
   });
 
   // The request of a client that the address names, for actor, if it waits

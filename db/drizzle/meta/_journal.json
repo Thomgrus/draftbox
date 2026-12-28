@@ -64,6 +64,13 @@
       "when": 1798335753777,
       "tag": "0008_create_authorization_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798409922154,
+      "tag": "0009_list_grants_by_account",
+      "breakpoints": true
     }
   ]
 }

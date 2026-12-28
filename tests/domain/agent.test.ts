@@ -16,24 +16,38 @@ const invalid = { ok: false, error: "invalid-client-id" };
 
 describe("parseClientId", () => {
   test.each([
-    ["an identifier drawn by an authorization server", "s6BhdRkqt3"],
     ["the address of a document", "https://agent.example/client.json"],
-    ["the first and the last printable characters of ASCII", " ~"],
+    // As the clients that people use the most publish theirs.
+    ["one with no extension", "https://agent.example/oauth/client-metadata"],
+    ["one with a query", "https://agent.example/c.json?for=a&at=%2Fb+c"],
+    ["one at a port", "https://agent.example:8443/c"],
+    ["one of a host that is not in ASCII", "https://xn--caf-dma.example/c"],
   ])("accepts %s", (_, input) => {
     expect(parseClientId(input)).toEqual({ ok: true, value: input });
   });
 
   test.each([
     ["nothing", ""],
-    ["a control character first", "\u001fclient"],
-    ["a control character last", "client\u007f"],
-    ["a character outside ASCII", "clïent"],
+    ["what is no address", "s6BhdRkqt3"],
+    ["an address that is not encrypted", "http://agent.example/c"],
+    ["a name and a password", "https://a:b@agent.example/c"],
+    ["a fragment", "https://agent.example/c#a"],
+    ["a host in capitals", "https://Agent.example/c"],
+    ["a scheme in capitals", "HTTPS://agent.example/c"],
+    ["the port that goes without saying", "https://agent.example:443/c"],
+    ["a host with an escape", "https://%61gent.example/c"],
+    ["a host outside ASCII", "https://café.example/c"],
+    ["a question mark that nothing follows", "https://agent.example/c?"],
+    ["a query with a character to escape", "https://agent.example/c?q='"],
+    ["a path with a character to escape", "https://agent.example/é"],
+    ["a path that goes back up", "https://agent.example/a/../c"],
+    ["a space around it", " https://agent.example/c"],
   ])("rejects %s", (_, input) => {
     expect(parseClientId(input)).toEqual(invalid);
   });
 
   test("accepts 2048 characters and rejects 2049", () => {
-    const longest = "c".repeat(2048);
+    const longest = "https://agent.example/".padEnd(2048, "c");
 
     expect(parseClientId(longest)).toEqual({ ok: true, value: longest });
     expect(parseClientId(`${longest}c`)).toEqual(invalid);

@@ -4,14 +4,20 @@ import { LIMITS } from "./limits.ts";
 import type { Result } from "./result.ts";
 import { isSeenText } from "./text.ts";
 
-// What an authorization server knows a client by: printable ASCII, as
-// OAuth has it (RFC 6749, appendix A.1).
+// What an authorization server knows a client by: the address of the
+// document that describes it, spelled in the one way that a URL is. Many
+// spellings lead to one document, and would each be another client that
+// nobody could tell from the first.
 export type ClientId = Brand<string, "ClientId">;
 
-const CLIENT_ID_FORMAT = /^[\x20-\x7e]+$/;
-
 function isClientId(input: string): input is ClientId {
-  return input.length <= LIMITS.clientIdLength && CLIENT_ID_FORMAT.test(input);
+  if (input.length > LIMITS.clientIdLength) return false;
+  const url = URL.parse(input);
+  return (
+    url !== null &&
+    // Not its href, which keeps a question mark that nothing follows.
+    input === `https://${url.host}${url.pathname}${url.search}`
+  );
 }
 
 export function parseClientId(

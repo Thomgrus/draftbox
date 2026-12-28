@@ -31,9 +31,9 @@ port of its own.
 
 - Ask: `page.goto(agent.asking)`, then `prove(page, email)` when nobody is
   signed in. The page is headed `Let an application use draftbox for you?`
-  and shows `Example Agent`, `agent.example`, `127.0.0.1:<port>`, the
-  address signed in, and a warning that the answer goes to an application
-  on this computer.
+  and shows `Example Agent`, `agent.example` and the rest of the address
+  it is described at, `127.0.0.1:<port>`, the address signed in, and a
+  warning that the answer goes to an application on this computer.
 - Allow: `getByRole("button", { name: "Allow" })`. A page headed `One
   moment` goes on by itself at once, unless `stayAfterAnswer(page)` has it
   stay: it then shows a `Go on` link after five seconds. The browser ends

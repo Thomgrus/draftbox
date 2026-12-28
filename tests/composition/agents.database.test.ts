@@ -164,7 +164,9 @@ describe("connecting an agent", () => {
     });
     expect(page.body).toContain("<bdi>Example Agent</bdi>");
     expect(page.body).toContain("Nothing vouches for this name");
-    expect(page.body).toContain("<dd>agent.example</dd>");
+    expect(page.body).toContain(
+      "<dd><strong>agent.example</strong><small>/oauth/client.json</small></dd>",
+    );
     expect(page.body).toContain("<dd>127.0.0.1:7777</dd>");
     expect(page.body).toContain(`<dd>${owner}</dd>`);
     expect(page.body).toContain("an application on this computer");
@@ -1258,5 +1260,132 @@ describe("the routes that the telemetry is told", () => {
         "/sign-in/callback",
       ]),
     );
+  });
+});
+
+describe("the applications that a person allowed", () => {
+  // What their page tells of each, in its order: its name, and where it is
+  // described.
+  async function shown(person: ReturnType<typeof browser>) {
+    const { body } = await person.go("/agents");
+    const each = /<bdi>([^<]*)<\/bdi><\/h2><p class="hint"><strong>([^<]*)</g;
+    return [...body.matchAll(each)].map(([, name, host]) => [name, host]);
+  }
+
+  const revoked = (person: ReturnType<typeof browser>, client = CLIENT) =>
+    person.go("/agents/revocation", { client });
+
+  // What /mcp answers a call with a token.
+  const called = async (token: string) => {
+    const { status } = await send(
+      "POST",
+      "/mcp",
+      {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${token}`,
+      },
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "list_spaces", arguments: {} },
+      }),
+    );
+    return status;
+  };
+
+  test("are shown to them, and can do nothing more once revoked, whatever they hold and however many times they were allowed", async () => {
+    const person = browser();
+    const first = await connected(owner, person);
+    const second = await connected(owner, person);
+    const page = await asked(person, owner);
+    const { code } = sentTo(await decided(person, page, "allow"));
+
+    const before = await shown(person);
+    const usable = [first, second].map((each) => called(each.access_token));
+    expect(await Promise.all(usable)).toEqual([200, 200]);
+    const answer = await revoked(person);
+
+    expect(before).toEqual([["Example Agent", "agent.example"]]);
+    expect(answer).toMatchObject({ status: 303, location: "/agents" });
+    expect(await shown(person)).toEqual([]);
+    for (const tokens of [first, second]) {
+      expect(await called(tokens.access_token)).toBe(401);
+      expect(await refresh(tokens.refresh_token)).toMatchObject({
+        status: 400,
+        json: { error: "invalid_grant" },
+      });
+    }
+    expect(await exchange(code ?? "")).toMatchObject({
+      status: 400,
+      json: { error: "invalid_grant" },
+    });
+    expect(await grants()).toEqual([]);
+  });
+
+  test("can be connected again once revoked", async () => {
+    const person = browser();
+    await connected(owner, person);
+    await revoked(person);
+
+    const again = await connected(owner, person);
+
+    expect(await refresh(again.refresh_token)).toMatchObject({ status: 200 });
+    expect(await shown(person)).toHaveLength(1);
+  });
+
+  test("go on for others who allowed the same, and so do the others they allowed", async () => {
+    const other = clientWith({
+      client_name: "Another Agent",
+      application_type: "native",
+      redirect_uris: [REDIRECT],
+      grant_types: ["authorization_code", "refresh_token"],
+    });
+    const person = browser();
+    const guest = browser();
+    await connected(owner, person);
+    const theirs = await connected("guest@example.com", guest);
+    const page = await asked(person, owner, { client_id: other });
+    const { code } = sentTo(await decided(person, page, "allow"));
+
+    await revoked(person);
+    const goesOn = await token({
+      client_id: other,
+      grant_type: "authorization_code",
+      code: code ?? "",
+      code_verifier: VERIFIER,
+      redirect_uri: REDIRECT,
+    });
+
+    expect(goesOn.status).toBe(200);
+    expect(await shown(person)).toEqual([["Another Agent", "agent.example"]]);
+    expect(await refresh(theirs.refresh_token)).toMatchObject({ status: 200 });
+    expect(await shown(guest)).toEqual([["Example Agent", "agent.example"]]);
+  });
+
+  test("keep the name they had when they were allowed, whatever they call themselves since", async () => {
+    const person = browser();
+    await connected(owner, person);
+
+    documents.set(CLIENT, { client_id: CLIENT, client_name: "Your bank" });
+
+    expect(await shown(person)).toEqual([["Example Agent", "agent.example"]]);
+  });
+
+  test.each([
+    ["is too long", "https://agent.example/".padEnd(2049, "a")],
+    [
+      "is that of another, spelled otherwise",
+      CLIENT.replace(".example", ".example:443"),
+    ],
+  ])("are never one whose address %s", async (_, id) => {
+    const person = browser();
+    documents.set(id, { client_id: id, redirect_uris: [REDIRECT] });
+
+    const page = await asked(person, owner, { client_id: id });
+
+    expect(page.status).toBe(400);
+    expect(formOf(page)).toBe("");
   });
 });

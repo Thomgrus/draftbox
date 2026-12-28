@@ -16,11 +16,13 @@ import { createSpace } from "../application/create-space.ts";
 import { deletePrototype } from "../application/delete-prototype.ts";
 import { deleteSpace } from "../application/delete-space.ts";
 import { grantAccess } from "../application/grant-access.ts";
+import { listAllowedAgents } from "../application/list-allowed-agents.ts";
 import { listMySpaces } from "../application/list-my-spaces.ts";
 import { listSpaceAccess } from "../application/list-space-access.ts";
 import { listSpacesSharedWithMe } from "../application/list-spaces-shared-with-me.ts";
 import { beginPass, issuePass, redeemPass } from "../application/pass.ts";
 import type {
+  AgentGrantRepository,
   IdentityProvider,
   PassRepository,
   PrototypeFileStore,
@@ -39,6 +41,7 @@ import {
   resolveSession,
 } from "../application/resolve-session.ts";
 import { revokeAccess } from "../application/revoke-access.ts";
+import { revokeAgent } from "../application/revoke-agent.ts";
 import { servePrototypeFile } from "../application/serve-prototype-file.ts";
 import { beginSignIn, completeSignIn } from "../application/sign-in.ts";
 import {
@@ -62,6 +65,7 @@ export function draftbox(
     readonly sessions: SessionRepository;
     readonly prototypeSessions: PrototypeSessionRepository;
     readonly passes: PassRepository;
+    readonly agentGrants: AgentGrantRepository;
     readonly identity: IdentityProvider;
     // What gives an agent its tokens.
     readonly authorizationServer: Parameters<
@@ -126,6 +130,8 @@ export function draftbox(
     listSpaceAccess: listSpaceAccess(deps),
     grantAccess: grantAccess(deps),
     revokeAccess: revokeAccess(deps),
+    listAllowedAgents: listAllowedAgents(deps),
+    revokeAgent: revokeAgent(deps),
     prepareVersion: prepareVersion(deps),
     publishVersion: publishVersion(deps),
     servePrototypeFile: servePrototypeFile(deps),

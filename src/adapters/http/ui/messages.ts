@@ -639,6 +639,74 @@ export const agentPublishes = {
   fr: "Créer des prototypes et publier des versions dans vos espaces.",
 } satisfies Message;
 
+export const agentDeletes = {
+  en: "Delete your prototypes.",
+  fr: "Supprimer vos prototypes.",
+} satisfies Message;
+
+// What the bar of every page calls the page of the clients someone allowed.
+export const agentsNav = {
+  en: "Applications",
+  fr: "Applications",
+} satisfies Message;
+
+export const agentsTitle = {
+  en: "Connected applications",
+  fr: "Applications connectées",
+} satisfies Message;
+
+export const agentsDetail = {
+  en: "You allowed these applications to use draftbox for you. They can go on after you sign out, until their access ends or you revoke it.",
+  fr: "Vous avez autorisé ces applications à utiliser draftbox pour vous. Elles le peuvent encore après votre déconnexion, jusqu’à la fin de leur accès ou jusqu’à ce que vous le révoquiez.",
+} satisfies Message;
+
+export const agentsNamesUnchecked = {
+  en: "They choose their names, and nothing vouches for them: go by the address under each.",
+  fr: "Elles choisissent leur nom, et rien ne le garantit : fiez-vous à l’adresse qui le suit.",
+} satisfies Message;
+
+export const noAgents = {
+  en: "No application can use draftbox for you. One that you allow shows here.",
+  fr: "Aucune application ne peut utiliser draftbox pour vous. Celles que vous autorisez s’affichent ici.",
+} satisfies Message;
+
+// Each before a day.
+export const agentLastAllowed = {
+  en: "Last allowed on",
+  fr: "Dernière autorisation le",
+} satisfies Message;
+
+export const agentUntil = {
+  en: "Access ends on",
+  fr: "Fin de l’accès le",
+} satisfies Message;
+
+export const revokeAccess = {
+  en: "Revoke access",
+  fr: "Révoquer l’accès",
+} satisfies Message;
+
+// What the two buttons that revoke a client are called by a screen reader,
+// which reads the buttons apart from their lines.
+export const revokeAccessOf = (client: string) =>
+  ({
+    en: `Revoke access: ${client}`,
+    fr: `Révoquer l’accès : ${client}`,
+  }) satisfies Message;
+
+export const revokeNamed = (client: string) =>
+  ({
+    en: `Revoke ${client}`,
+    fr: `Révoquer ${client}`,
+  }) satisfies Message;
+
+export const revokeAccessDetail = {
+  en: "It loses its access at once, on every device where you connected it. To use it again, connect it again from the application itself.",
+  fr: "Elle perd son accès aussitôt, sur tous les appareils où vous l’avez connectée. Pour l’utiliser de nouveau, connectez-la de nouveau depuis l’application elle-même.",
+} satisfies Message;
+
+export const revoke = { en: "Revoke", fr: "Révoquer" } satisfies Message;
+
 // days is how long what a consent gives lasts at most.
 export const agentKeepsFor = (days: number) =>
   ({

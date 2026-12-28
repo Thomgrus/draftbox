@@ -1,5 +1,6 @@
 import type { SQL } from "drizzle-orm";
 import { Pool, type PoolClient, type PoolConfig } from "pg";
+import { postgresAgentGrantRepository } from "./agent-grant-repository.ts";
 import {
   postgresAuthorizationAdapter,
   WITHOUT_UNSTORED_KINDS,
@@ -17,8 +18,7 @@ import { postgresSpaceAccessRepository } from "./space-access-repository.ts";
 import { postgresSpaceRepository } from "./space-repository.ts";
 
 // The repositories of one database, which see each other's writes. now is
-// what postgresPrototypeVersionRepository and postgresAuthorizationRecords
-// take.
+// what those that compare an instant with the clock of the database take.
 export function postgresStore(database: Database, now?: () => SQL) {
   return {
     spaces: guarded(postgresSpaceRepository(database)),
@@ -29,6 +29,7 @@ export function postgresStore(database: Database, now?: () => SQL) {
     prototypeSessions: guarded(postgresPrototypeSessionRepository(database)),
     passes: guarded(postgresPassRepository(database)),
     authorization: guarded(postgresAuthorizationRecords(database, now)),
+    agentGrants: guarded(postgresAgentGrantRepository(database, now)),
   };
 }
 
