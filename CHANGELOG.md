@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0](https://github.com/Thomgrus/draftbox/compare/v0.1.0...v0.2.0) (2026-12-28)
+
+
+### Features
+
+* give agents tokens of their own, once someone allowed them to ([#106](https://github.com/Thomgrus/draftbox/issues/106)) ([a54f0cb](https://github.com/Thomgrus/draftbox/commit/a54f0cbfc2ffd7d75eceff73c1d247c735db50e2))
+* let agents create a prototype and publish the text of a site ([#114](https://github.com/Thomgrus/draftbox/issues/114)) ([c43e49e](https://github.com/Thomgrus/draftbox/commit/c43e49e69483c13ce4f237cb99fd909606d53155))
+* let agents read spaces and prototypes through /mcp ([#111](https://github.com/Thomgrus/draftbox/issues/111)) ([29d0e1b](https://github.com/Thomgrus/draftbox/commit/29d0e1b9946bebd5622fb6aaa75aa925e1119ee0))
+* show people the agents they allowed, and let them revoke one ([#113](https://github.com/Thomgrus/draftbox/issues/113)) ([e98ca34](https://github.com/Thomgrus/draftbox/commit/e98ca342fea485890e312f45b4e08eb51e1866d5))
+
+
+### Bug Fixes
+
+* **ui:** sign people in again when a form is sent after their session ([#110](https://github.com/Thomgrus/draftbox/issues/110)) ([8a97fb7](https://github.com/Thomgrus/draftbox/commit/8a97fb713e498a53f2c36ce6b985a027838e95b3))
+
 ## 0.1.0 (2026-12-27)
 
 
