@@ -365,6 +365,23 @@ test("says so when it is still refused once it waited, with nothing published", 
   );
 });
 
+// It may have published: asking again is for what knows that.
+test("does not take another answer that says how long to wait for a refusal", async () => {
+  const waits: number[] = [];
+
+  const ended = await run(await site(), {
+    fetch: publishing(async () =>
+      Response.json({}, { status: 503, headers: { "retry-after": "42" } }),
+    ),
+    async wait(milliseconds) {
+      waits.push(milliseconds);
+    },
+  });
+
+  expect(ended).toMatchObject({ status: 5 });
+  expect(waits).not.toContain(42_000);
+});
+
 test.each([
   ["no time", ""],
   ["a date", "Sun, 01 Mar 2026 12:00:00 GMT"],

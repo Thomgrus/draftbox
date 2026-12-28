@@ -199,7 +199,7 @@ export async function command(deps: {
       const answer = await ask(address, init);
       const wait = waitIn(answer);
       if (wait === undefined) return answer;
-      await deps.wait(wait, init?.signal ?? null);
+      await deps.wait(wait, init.signal ?? null);
       const again = await ask(address, init);
       hurried ||= again.status === TOO_OFTEN;
       return again;
