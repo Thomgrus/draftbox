@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/Thomgrus/draftbox/compare/v0.2.0...v0.3.0) (2026-12-28)
+
+
+### Features
+
+* bound how often an agent may call ([#118](https://github.com/Thomgrus/draftbox/issues/118)) ([6f44677](https://github.com/Thomgrus/draftbox/commit/6f44677226d3a0ac72c2c612966612f0885c4fe0))
+* let agents publish a whole folder, images and fonts included ([#115](https://github.com/Thomgrus/draftbox/issues/115)) ([b7ee2cb](https://github.com/Thomgrus/draftbox/commit/b7ee2cbad77b06bc32ca9cbac584b710c0a71c93))
+
 ## [0.2.0](https://github.com/Thomgrus/draftbox/compare/v0.1.0...v0.2.0) (2026-12-28)
 
 
