@@ -3124,21 +3124,25 @@ describe("the applications that someone allowed", () => {
     expect(french.body).toContain("encore après votre déconnexion");
   });
 
-  test("are told by where they are described when they give no name, and to delete when they can", async () => {
+  test("are told by where they are described when they give no name, and to publish alone when that is what they can", async () => {
     const { ask, store } = setup();
     await store.allow(
-      allowed({ name: undefined, scopes: new Set(["delete"]) }),
+      allowed({ name: undefined, scopes: new Set(["publish"]) }),
     );
 
     const page = await ask("/agents", { as: owner });
     const french = await ask("/agents", { as: owner, ...FRENCH });
 
     expect(page.body).toContain("<h2>It gives no name that can be shown.</h2>");
-    expect(page.body).toContain("<p>Delete your prototypes.</p>");
+    expect(page.body).toContain(
+      "<p>Create prototypes and publish versions in your spaces.</p>",
+    );
     expect(page.body).toContain(
       'aria-label="Revoke agent.example/client.json"',
     );
-    expect(french.body).toContain("<p>Supprimer vos prototypes.</p>");
+    expect(french.body).toContain(
+      "<p>Créer des prototypes et publier des versions dans vos espaces.</p>",
+    );
   });
 
   test("are asked about in the page before they are revoked, each by a button that says which", async () => {

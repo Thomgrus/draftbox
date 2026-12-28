@@ -1,6 +1,5 @@
 import { describe, expect, expectTypeOf, test } from "vitest";
 import { createPrototype } from "../../src/application/create-prototype.ts";
-import { deletePrototype } from "../../src/application/delete-prototype.ts";
 import { listMySpaces } from "../../src/application/list-my-spaces.ts";
 import { listSpacesSharedWithMe } from "../../src/application/list-spaces-shared-with-me.ts";
 import type {
@@ -100,7 +99,6 @@ function setup() {
     createPrototype: createPrototype(deps),
     prepareVersion: prepareVersion(deps),
     publishVersion: publishVersion(deps),
-    deletePrototype: deletePrototype(deps),
     revokeAccess: revokeAccess(deps),
   };
 }
@@ -159,9 +157,8 @@ describe("an agent that may only read", () => {
     ).toEqual(prototypeNotFound);
   });
 
-  test("is refused the scopes to publish and to delete, as missing", () => {
+  test("is refused the scope to publish, as missing", () => {
     expect(allowed(agent, "publish")).toEqual(scopeMissing);
-    expect(allowed(agent, "delete")).toEqual(scopeMissing);
   });
 });
 
@@ -257,41 +254,6 @@ describe("an agent that may publish", () => {
     ).toEqual(prototypeNotFound);
     expect(await useCases.store.versions.latest(portal.id)).toBeUndefined();
   });
-
-  test("is refused the scope to delete, as missing", () => {
-    expect(allowed(agentWith("read", "publish"), "delete")).toEqual(
-      scopeMissing,
-    );
-  });
-});
-
-describe("an agent that may delete", () => {
-  const actor = unwrap(allowed(agentWith("delete"), "delete"));
-
-  test("deletes a prototype of the person it acts for", async () => {
-    const useCases = setup();
-
-    const deleted = await useCases.deletePrototype.execute({
-      actor,
-      prototypeId: hero.id,
-    });
-
-    expect(deleted).toEqual({ ok: true, value: undefined });
-    expect(await useCases.store.prototypes.findById(hero.id)).toBeUndefined();
-  });
-
-  test("is refused a prototype the person only views, as the person is", async () => {
-    const useCases = setup();
-    const ofPortal = { prototypeId: portal.id };
-
-    expect(
-      await useCases.deletePrototype.execute({ actor, ...ofPortal }),
-    ).toEqual(prototypeNotFound);
-    expect(
-      await useCases.deletePrototype.execute({ actor: owner, ...ofPortal }),
-    ).toEqual(prototypeNotFound);
-    expect(await useCases.store.prototypes.findById(portal.id)).toEqual(portal);
-  });
 });
 
 describe("the rights of an agent", () => {
@@ -322,11 +284,12 @@ type ActorOf<UseCase extends { execute(input: never): unknown }> = Parameters<
 >[0]["actor"];
 
 describe("who may run a use case", () => {
-  test("is a person alone for sharing, for agents and for what is done to a space", () => {
+  test("is a person alone for sharing, for deleting, for agents and for what is done to a space", () => {
     expectTypeOf<ActorOf<CreateSpace>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<CanCreateSpace>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<RenameSpace>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<DeleteSpace>>().toEqualTypeOf<Email>();
+    expectTypeOf<ActorOf<DeletePrototype>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<GrantAccess>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<RevokeAccess>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<ListSpaceAccess>>().toEqualTypeOf<Email>();
@@ -347,13 +310,11 @@ describe("who may run a use case", () => {
     expectTypeOf<ActorOf<PrepareVersion>>().toEqualTypeOf<Publisher>();
     expectTypeOf<ActorOf<PublishVersion>>().toEqualTypeOf<Publisher>();
     expectTypeOf<ActorOf<PublishTexts>>().toEqualTypeOf<Publisher>();
-    expectTypeOf<ActorOf<DeletePrototype>>().toEqualTypeOf<Actor<"delete">>();
   });
 
   test("is no agent that holds another scope, or that was not asked for one", () => {
     expectTypeOf<Allowed<"publish">>().toExtend<Actor<"publish">>();
     expectTypeOf<Allowed<"read">>().not.toExtend<Actor<"publish">>();
-    expectTypeOf<Allowed<"publish">>().not.toExtend<Actor<"delete">>();
     expectTypeOf<Allowed<"publish">>().not.toExtend<Actor<"read">>();
     expectTypeOf<Allowed<"read" | "publish">>().not.toExtend<
       Actor<"publish">

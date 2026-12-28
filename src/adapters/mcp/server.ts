@@ -11,7 +11,6 @@ import { z } from "zod";
 import {
   AGENT_SCOPES,
   type Agent,
-  CONNECTING_SCOPES,
   parseClientId,
   parseGrantId,
 } from "../../domain/agent.ts";
@@ -105,8 +104,8 @@ export function agentServer(
       resource,
       authorization_servers: [deps.issuer],
       // What a client asks for unless the answer that refused it says
-      // otherwise: not deleting, which takes a consent of its own.
-      scopes_supported: [...CONNECTING_SCOPES],
+      // otherwise.
+      scopes_supported: [...AGENT_SCOPES],
       bearer_methods_supported: ["header"],
       resource_name: "draftbox",
     },
@@ -135,7 +134,7 @@ export function agentServer(
       } catch (error) {
         if (!(error instanceof OAuthError)) throw error;
         return bearerAuthChallengeResponse(error, {
-          requiredScopes: [...CONNECTING_SCOPES],
+          requiredScopes: [...AGENT_SCOPES],
           resourceMetadataUrl: metadataUrl,
         });
       }
