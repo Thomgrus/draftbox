@@ -16,6 +16,7 @@ const { status, said } = await command({
   signal: stopping.signal,
   wait: (milliseconds, signal) =>
     setTimeout(milliseconds, undefined, signal === null ? {} : { signal }),
+  stopwatch: { elapsed: () => performance.now() },
 });
 process.exitCode = status;
 (status === 0 ? console.log : console.error)(said.join("\n"));

@@ -12,6 +12,11 @@ import type { Result } from "../domain/result.ts";
 // files at their end or not. A built site has a few names for each file.
 const NAMES = 10 * LIMITS.filesPerVersion;
 
+// How many hidden names are passed over, counted apart so that a site is
+// not refused for them. They are only listed, which costs less, but again
+// for each link that leads to their folder.
+const HIDDEN_NAMES = 10 * NAMES;
+
 // The site that a folder of this machine holds, and what of the folder is
 // not in it, each by its path there: what is hidden, and the links that do
 // not lead to a file or a folder of it that is not hidden. Nothing of the
@@ -32,6 +37,7 @@ export async function siteAt(folder: string): Promise<
   const files: SiteFile[] = [];
   const left: string[] = [];
   let names = 0;
+  let hidden = 0;
 
   // Where a name of a folder leads, once links are followed, or undefined
   // when that is not for the site.
@@ -50,11 +56,15 @@ export async function siteAt(folder: string): Promise<
     path: string,
   ): Promise<boolean> {
     for (const name of await readdir(above[0])) {
+      if (isHidden(name)) {
+        hidden += 1;
+        if (hidden > HIDDEN_NAMES) return false;
+        left.push(`${path}${name}`);
+        continue;
+      }
       names += 1;
       if (names > NAMES) return false;
-      const found = isHidden(name)
-        ? undefined
-        : await reached(join(above[0], name));
+      const found = await reached(join(above[0], name));
       if (found?.is.isFile()) {
         if (files.length === LIMITS.filesPerVersion) return false;
         const bytes = await fs.openAsBlob(found.real);

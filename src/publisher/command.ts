@@ -1,4 +1,4 @@
-import type { Refusal } from "../browser/contract.ts";
+import type { Refusal, TURNED_DOWN } from "../browser/contract.ts";
 import { type Outcome, publish } from "../browser/publication.ts";
 import { LIMITS } from "../domain/limits.ts";
 import { TICKET_VARIABLE } from "./contract.ts";
@@ -67,8 +67,8 @@ const REFUSED: Record<Refusal, Ending> = {
     text:
       `Nothing was published: the folder has more than ` +
       `${LIMITS.filesPerVersion} files, the most that a version has, or too ` +
-      "many folders and links to go through. Give the folder of the built " +
-      "site, not the one of its sources.",
+      "many folders, links and hidden files to go through. Give the folder " +
+      "of the built site, not the one of its sources.",
   },
   "file-too-large": {
     status: FILES,
@@ -128,15 +128,20 @@ function codeOf(error: unknown): string | undefined {
 }
 
 const TOO_OFTEN = 429;
+const TOO_MANY_CALLS: (typeof TURNED_DOWN)[number] = "too-many-calls";
 
-// How long an answer that refuses a request for coming too often says to
-// wait, in milliseconds. undefined of any other, of one that does not say,
-// and of a wait that would outlast the ticket.
-function waitIn({ status, headers }: Response): number | undefined {
-  const wait = Number(headers.get("retry-after")) * 1000;
-  return status === TOO_OFTEN && wait > 0 && wait < LIMITS.publishingTicketAge
-    ? wait
-    : undefined;
+// Whose calls came too often, by the answer that refused one: draftbox has
+// a code for it, and whatever else answers so does not.
+async function blamed(answer: Response): Promise<string> {
+  const body: unknown = await answer
+    .clone()
+    .json()
+    .catch(() => undefined);
+  return Object(body).code === TOO_MANY_CALLS
+    ? "A request was refused for coming too often: all that this " +
+        "application does for this person counts together."
+    : "A request was refused for coming too often, and not by draftbox " +
+        "itself: by its storage, or by something between it and this machine.";
 }
 
 // Publishes a folder of this machine with a ticket, as the arguments and
@@ -153,7 +158,11 @@ export async function command(deps: {
     milliseconds: number,
     given: AbortSignal | null,
   ) => Promise<unknown>;
+  // Milliseconds since an instant of its own, which never go back.
+  readonly stopwatch: { elapsed(): number };
 }): Promise<{ readonly status: number; readonly said: readonly string[] }> {
+  // The ticket, given before this began, is over by then.
+  const end = deps.stopwatch.elapsed() + LIMITS.publishingTicketAge;
   const [versions, folder, ...others] = deps.args;
   if (!versions || !folder || others.length > 0 || !deps.ticket) {
     return {
@@ -191,24 +200,25 @@ export async function command(deps: {
       silence = codeOf(error) ?? silence;
       throw error;
     });
-  // Whether the application refused a call for coming too often, and again
-  // once it had waited for as long as it was told.
-  let hurried = false;
+  // Whose calls came too often when a request was last given up for it.
+  let hurried: string | undefined;
   const ended = await publish(site, {
     async fetch(address, init) {
-      const answer = await ask(address, init);
-      const wait = waitIn(answer);
-      if (wait === undefined) return answer;
-      try {
-        // A publication has no signal, since one under way is not given up.
-        // One that was refused stored nothing: this gives up its wait.
-        await deps.wait(wait, init.signal ?? deps.signal);
-      } catch {
-        return answer;
+      let answer = await ask(address, init);
+      if (answer.status !== TOO_OFTEN) return answer;
+      const wait = Number(answer.headers.get("retry-after")) * 1000;
+      if (wait > 0 && deps.stopwatch.elapsed() + wait < end) {
+        try {
+          // A publication has no signal, since one under way is not given
+          // up. This one was refused: its wait is.
+          await deps.wait(wait, init.signal ?? deps.signal);
+        } catch {
+          return answer;
+        }
+        answer = await ask(address, init);
       }
-      const again = await ask(address, init);
-      hurried ||= again.status === TOO_OFTEN && address.startsWith(versions);
-      return again;
+      if (answer.status === TOO_OFTEN) hurried = await blamed(answer);
+      return answer;
     },
     versions,
     headers: { authorization: `Bearer ${deps.ticket}` },
@@ -230,12 +240,7 @@ export async function command(deps: {
         "NODE_USE_ENV_PROXY=1 or NODE_USE_SYSTEM_CA=1.",
     );
   }
-  if (hurried) {
-    said.push(
-      "A request was refused for coming too often, even once it had waited: " +
-        "all that this application does for this person counts together.",
-    );
-  }
+  if (status !== PUBLISHED && hurried !== undefined) said.push(hurried);
   if (left.length > 0) {
     said.push(
       `Left out, as hidden or as links that lead out of the folder: ` +

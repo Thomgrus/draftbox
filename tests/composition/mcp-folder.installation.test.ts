@@ -19,6 +19,7 @@ import type { PrototypeFileStore } from "../../src/application/ports/driven.ts";
 import { parseConfig } from "../../src/composition/config.ts";
 import { parseClientId } from "../../src/domain/agent.ts";
 import { parseEmail } from "../../src/domain/email.ts";
+import { OLDEST_NODE } from "../../src/publisher/contract.ts";
 import { always, prototypeOf, space } from "../contracts/store.ts";
 import { folderOf, link } from "../publisher/folder.ts";
 import { freePort } from "../run-resources.ts";
@@ -140,9 +141,12 @@ async function inFront(
   return { origin: `http://127.0.0.1:${port}`, asked, close };
 }
 
+// Where programs are on the machine of the agent, when mise run
+// test:oldest-node tells another Node for it.
+const { PATH = "", AGENT_PATH } = process.env;
+
 // What a process of the agent ends with. It is given nothing of the
-// environment of the tests but where programs are, with the Node of the
-// machine of the agent when mise run test:oldest-node tells another.
+// environment of the tests but where programs are.
 async function run(
   command: string,
   args: readonly string[],
@@ -152,10 +156,9 @@ async function run(
     readonly signal?: Promise<unknown>;
   },
 ) {
-  const { PATH = "", AGENT_PATH = PATH } = process.env;
   const child = spawn(command, args, {
     cwd: options.cwd,
-    env: { PATH: AGENT_PATH, ...options.env },
+    env: { PATH: AGENT_PATH ?? PATH, ...options.env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let out = "";
@@ -238,6 +241,17 @@ async function machine(
 }
 
 const recent = (id = hero.id) => store.versions.recent(id, 9);
+
+// Without it, the tests below would pass on another Node than the one that
+// mise run test:oldest-node is for.
+test.runIf(AGENT_PATH !== undefined)(
+  "the machine of the agent has the first release of the oldest Node",
+  async () => {
+    expect(
+      await run("node", ["--version"], { cwd: await folderOf({}) }),
+    ).toEqual({ status: 0, out: `v${OLDEST_NODE}.0.0\n`, error: "" });
+  },
+);
 
 describe("a folder that an agent publishes with the commands it is given", () => {
   test("is what the address of the prototype serves, byte for byte", async () => {

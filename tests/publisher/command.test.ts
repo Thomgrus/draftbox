@@ -1,6 +1,7 @@
 import { chmod, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, onTestFinished, test } from "vitest";
+import { setImmediate } from "node:timers/promises";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { LIMITS } from "../../src/domain/limits.ts";
 import { command } from "../../src/publisher/command.ts";
 import { setup, VERSIONS } from "../browser/owner-browser.ts";
@@ -9,6 +10,9 @@ import { folderOf } from "./folder.ts";
 const TICKET = "t".repeat(43);
 
 type Deps = Parameters<typeof command>[0];
+
+// A stopwatch that no time goes by on.
+const stopwatch = { elapsed: () => 0 };
 
 // Runs the command on a folder, with what stands for the application and
 // its storage.
@@ -20,6 +24,7 @@ async function run(folder: string, deps: Partial<Deps> = {}) {
     fetch,
     signal: new AbortController().signal,
     wait: async () => {},
+    stopwatch,
     ...deps,
   });
   return { ...ended, versions: await versions() };
@@ -52,6 +57,7 @@ test("publishes a folder with the ticket, and says what it left out", async () =
     },
     signal: new AbortController().signal,
     wait: async () => {},
+    stopwatch,
   });
 
   expect(ended).toEqual({
@@ -171,7 +177,7 @@ test("refuses the files that make no version before it asks anything, and says w
         "Nothing was published: a file is over 4 MiB, the most that one takes. Make it smaller or leave it out.",
       ],
       "many": [
-        "Nothing was published: the folder has more than 200 files, the most that a version has, or too many folders and links to go through. Give the folder of the built site, not the one of its sources.",
+        "Nothing was published: the folder has more than 200 files, the most that a version has, or too many folders, links and hidden files to go through. Give the folder of the built site, not the one of its sources.",
       ],
       "path": [
         "Nothing was published: the path of a file has a backslash, ?, #, % or a control character, or over 512 characters. Rename it, and what links to it.",
@@ -306,6 +312,13 @@ const hurried = (wait: string) =>
     status: 429,
     headers: { "retry-after": wait },
   });
+// As anything but the application refuses one, with a body of its own.
+const hurriedElsewhere = (wait: string, body: string | null = null) =>
+  new Response(body, { status: 429, headers: { "retry-after": wait } });
+const OWN_CALLS =
+  "A request was refused for coming too often: all that this application does for this person counts together.";
+const CALLS_ELSEWHERE =
+  "A request was refused for coming too often, and not by draftbox itself: by its storage, or by something between it and this machine.";
 
 test("waits for as long as it is told when it calls too often, on each call, and then publishes", async () => {
   const { fetch } = await setup();
@@ -330,6 +343,51 @@ test("waits for as long as it is told when it calls too often, on each call, and
   });
   // To prepare, to send the one file to the storage, and to publish.
   expect(waits).toEqual([42_000, 42_000, 42_000]);
+});
+
+// A time that goes by as it is waited for: waits that begin together end
+// together.
+function passing() {
+  let now = 0;
+  const waits: number[] = [];
+  return {
+    waits,
+    stopwatch: { elapsed: () => now },
+    async wait(milliseconds: number) {
+      waits.push(milliseconds);
+      const end = now + milliseconds;
+      await setImmediate();
+      now = Math.max(now, end);
+    },
+  };
+}
+
+test("waits for files that are refused together as long as for one, and then publishes", async () => {
+  const { fetch, versions } = await setup();
+  const refused = new Set<unknown>();
+  const { waits, ...time } = passing();
+  const folder = await folderOf({
+    "index.html": "",
+    "a.css": "a",
+    "b.css": "b",
+    "c.css": "c",
+  });
+
+  const ended = await run(folder, {
+    ...time,
+    // The storage refuses each file once.
+    async fetch(address, init) {
+      if (String(address).startsWith("/api/") || refused.has(address)) {
+        return fetch(address, init);
+      }
+      refused.add(address);
+      return hurriedElsewhere("300");
+    },
+  });
+
+  expect(waits).toEqual([300_000, 300_000, 300_000, 300_000]);
+  expect(ended).toMatchObject({ status: 0 });
+  expect(await versions()).toMatchObject([{ files: 4 }]);
 });
 
 // As the script waits: a wait that is stopped rejects.
@@ -386,6 +444,26 @@ test("does not say that nothing was published when it is stopped while it waits,
   expect(asked).toBe(2);
 });
 
+test("says that it published when it is stopped before the application answers so", async () => {
+  const { fetch, versions } = await setup();
+  const stopping = new AbortController();
+
+  const { status, said } = await run(await site(), {
+    async fetch(address, init) {
+      if (address === VERSIONS) stopping.abort();
+      return fetch(address, init);
+    },
+    signal: stopping.signal,
+  });
+
+  expect(stopping.signal.aborted).toBe(true);
+  expect({ status, said }).toEqual({
+    status: 0,
+    said: ["Published: the address of the prototype now shows these files."],
+  });
+  expect(await versions()).toHaveLength(1);
+});
+
 test("waits no longer for a file once another one ended the publication", async () => {
   const { fetch } = await setup();
   const given: (AbortSignal | null)[] = [];
@@ -415,7 +493,7 @@ test("blames the storage, and not its own calls, when it is the storage that the
     fetch: async (address, init) =>
       String(address).startsWith("/api/")
         ? fetch(address, init)
-        : hurried("42"),
+        : hurriedElsewhere("42", "<Error><Code>SlowDown</Code></Error>"),
     async wait(milliseconds) {
       waits.push(milliseconds);
     },
@@ -428,6 +506,7 @@ test("blames the storage, and not its own calls, when it is the storage that the
       expect.stringMatching(
         /^Nothing was published: the storage of draftbox did not take a file/,
       ),
+      CALLS_ELSEWHERE,
     ],
   });
 });
@@ -452,10 +531,97 @@ test("says so when it is still refused once it waited, with nothing published", 
       versions: [],
       said: [
         "Nothing was published: draftbox did not answer, or not as expected. Run this again in a minute and, if this comes back, tell the person.",
-        "A request was refused for coming too often, even once it had waited: all that this application does for this person counts together.",
+        OWN_CALLS,
       ],
     })),
   );
+});
+
+test("does not blame its calls for what goes wrong once it waited", async () => {
+  let asked = 0;
+
+  const ended = await run(await site(), {
+    async fetch() {
+      asked += 1;
+      return asked === 1 ? hurried("42") : refusing(500, "internal-error")();
+    },
+  });
+
+  expect(asked).toBe(2);
+  expect(ended).toMatchObject({
+    status: 1,
+    said: [
+      expect.stringMatching(/^Nothing was published: draftbox did not answer/),
+    ],
+  });
+});
+
+describe("what refuses a call for coming too often in front of the application", () => {
+  test.each([
+    ["no body", null],
+    ["a page", "<h1>429 Too Many Requests</h1>"],
+    ["a code of its own", '{"code":"rate-limited"}'],
+  ])("is told from it, with %s", async (_, body) => {
+    const waits: number[] = [];
+    const always: typeof fetch = async () => hurriedElsewhere("42", body);
+    const wait = async (milliseconds: number) => {
+      waits.push(milliseconds);
+    };
+
+    const preparing = await run(await site(), { fetch: always, wait });
+
+    expect(waits).toEqual([42_000]);
+    expect(preparing).toMatchObject({
+      status: 1,
+      said: [
+        expect.stringMatching(
+          /^Nothing was published: draftbox did not answer/,
+        ),
+        CALLS_ELSEWHERE,
+      ],
+    });
+    // It may have passed the publication on.
+    expect(
+      await run(await site(), { fetch: publishing(always) }),
+    ).toMatchObject({
+      status: 5,
+      said: [
+        expect.stringMatching(/^draftbox did not say whether it published/),
+        CALLS_ELSEWHERE,
+      ],
+    });
+  });
+
+  test("does not matter once it is published", async () => {
+    const { fetch } = await setup();
+    let refused = 0;
+
+    const ended = await run(await site(), {
+      async fetch(address, init) {
+        if (address !== VERSIONS || refused === 2) return fetch(address, init);
+        refused += 1;
+        return hurriedElsewhere("42");
+      },
+    });
+
+    expect(refused).toBe(2);
+    expect(ended).toMatchObject({
+      status: 0,
+      said: ["Published: the address of the prototype now shows these files."],
+    });
+  });
+
+  test("does not hold it past the time of its ticket, a quarter of an hour, however many times it is asked", async () => {
+    const { waits, ...time } = passing();
+
+    await run(await site(), {
+      ...time,
+      fetch: publishing(async () => hurriedElsewhere("400")),
+    });
+
+    // Told to wait each of the three times that it asks to publish.
+    expect(waits.filter((wait) => wait === 400_000)).toHaveLength(2);
+  });
 });
 
 // It may have published: asking again is for what knows that.
@@ -489,6 +655,9 @@ test.each([
     },
   });
 
-  expect(ended).toMatchObject({ status: 1 });
+  expect(ended).toMatchObject({
+    status: 1,
+    said: [expect.anything(), OWN_CALLS],
+  });
   expect(waits).toEqual([]);
 });

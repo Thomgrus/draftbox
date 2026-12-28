@@ -164,12 +164,24 @@ test.each([
 test("looks at two thousand names, wherever links lead to them, and no more", async () => {
   // 40 names here, and the same 49 at the end of each.
   const folder = await folderOf({
-    ...numbered(49, (n) => `a/.${n}`, ""),
+    ...numbered(49, (n) => `a/${n}`, link("nowhere")),
     ...numbered(39, (n) => `to-${n}`, link("a")),
   });
 
   expect((await found(folder)).left).toHaveLength(1960);
   await symlink("nowhere", join(folder, "one-more"));
+  expect(await siteAt(folder)).toEqual(TOO_MANY);
+});
+
+test("passes over twenty thousand hidden names beside those, and no more", async () => {
+  // The same 500 at the end of each of 40 names.
+  const folder = await folderOf({
+    ...numbered(500, (n) => `a/.${n}`, ""),
+    ...numbered(39, (n) => `to-${n}`, link("a")),
+  });
+
+  expect((await found(folder)).left).toHaveLength(20_000);
+  await symlink("nowhere", join(folder, ".one-more"));
   expect(await siteAt(folder)).toEqual(TOO_MANY);
 });
 
