@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { spendAllowance } from "../../src/application/spend-allowance.ts";
 import {
-  type ConnectingScope,
+  type AgentScope,
   parseClientId,
   parseGrantId,
 } from "../../src/domain/agent.ts";
@@ -23,7 +23,7 @@ function setup() {
   const { execute } = spendAllowance(inMemoryStore({}, () => now));
   return {
     // How many calls in a row may go on, and what the next one is told.
-    async allowed(scope: ConnectingScope) {
+    async allowed(scope: AgentScope) {
       for (let calls = 0; calls <= LIMITS.agentAllowance; calls += 1) {
         const wait = await execute({ agent, scope });
         if (wait !== undefined) return { calls, wait };

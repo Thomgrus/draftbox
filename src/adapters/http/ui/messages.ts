@@ -639,11 +639,6 @@ export const agentPublishes = {
   fr: "Créer des prototypes et publier des versions dans vos espaces.",
 } satisfies Message;
 
-export const agentDeletes = {
-  en: "Delete your prototypes.",
-  fr: "Supprimer vos prototypes.",
-} satisfies Message;
-
 // What the bar of every page calls the page of the clients someone allowed.
 export const agentsNav = {
   en: "Applications",

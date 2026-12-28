@@ -71,26 +71,19 @@ export function clientNameOf(
 }
 
 // What a person can let an agent do for them. None includes another.
-export const AGENT_SCOPES = ["read", "publish", "delete"] as const;
+// Deleting is none of them: an agent gives the person the page to do it on.
+export const AGENT_SCOPES = ["read", "publish"] as const;
 export type AgentScope = (typeof AGENT_SCOPES)[number];
 
-// What the consent that connects an agent gives. Deleting is not among
-// them: it takes a consent of its own, about deleting alone.
-export const CONNECTING_SCOPES = [
-  "read",
-  "publish",
-] as const satisfies readonly AgentScope[];
-export type ConnectingScope = (typeof CONNECTING_SCOPES)[number];
-
 // Of the scopes a client asks for, as OAuth spells them in one string,
-// those that the consent that connects an agent gives, each once. What the
-// client asks beyond them, a scope that takes another consent or one that
-// is unknown, is left out. One that names none asks for the least there is.
+// those that connecting it gives, each once. One that is unknown is left
+// out: clients still ask for deleting, which older versions told them of.
+// A client that names none asks for the least there is.
 export function connecting(
-  asked: string = "read" satisfies ConnectingScope,
-): readonly ConnectingScope[] {
+  asked: string = "read" satisfies AgentScope,
+): readonly AgentScope[] {
   const names = new Set(asked.split(" "));
-  return CONNECTING_SCOPES.filter((scope) => names.has(scope));
+  return AGENT_SCOPES.filter((scope) => names.has(scope));
 }
 
 // A program that acts for a person, through a client, with the scopes that

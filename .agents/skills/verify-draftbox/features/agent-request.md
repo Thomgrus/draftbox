@@ -57,9 +57,9 @@ port of its own.
 - The page is shown to the browser that the request began in, signed in
   as the person it was put to: anyone else finds `This request cannot go
   on` there.
-- A request for the scope `delete` alone is answered `invalid_scope`
-  without a question: nothing gives it yet. One that names no scope asks for
-  reading.
+- A request for no scope that draftbox gives, for instance `delete` alone, is
+  answered `invalid_scope` without a question. One that names no scope asks
+  for reading.
 - An answer leads to that page and not to a redirection: Chromium holds a
   form to `form-action` wherever it is redirected, and tells its console
   alone.

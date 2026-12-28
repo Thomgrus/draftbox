@@ -2,7 +2,6 @@ import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
   AGENT_SCOPES,
-  type AgentScope,
   acting,
   allowed,
   clientNameOf,
@@ -65,7 +64,7 @@ describe("parseGrantId", () => {
 const person = unwrap(parseEmail("owner@example.com"));
 const client = unwrap(parseClientId("https://agent.example/client.json"));
 const grant = unwrap(parseGrantId("approval-1"));
-const scope = fc.constantFrom<AgentScope>("read", "publish", "delete");
+const scope = fc.constantFrom(...AGENT_SCOPES);
 
 describe("allowed", () => {
   test("lets an agent act with a scope it holds, and with no other", async () => {
@@ -136,8 +135,8 @@ describe("clientNameOf", () => {
 });
 
 describe("connecting", () => {
-  test("gives reading and publishing, and nothing else", () => {
-    expect(connecting(AGENT_SCOPES.join(" "))).toEqual(["read", "publish"]);
+  test("gives reading and publishing to a client that also asks for deleting, as older versions told it to", () => {
+    expect(connecting("read publish delete")).toEqual(["read", "publish"]);
   });
 
   test.each([
@@ -164,7 +163,6 @@ describe("connecting", () => {
         const given = connecting(asked.join(" "));
 
         expect(given.every((one) => asked.includes(one))).toBe(true);
-        expect(given).not.toContain("delete");
       }),
     );
   });

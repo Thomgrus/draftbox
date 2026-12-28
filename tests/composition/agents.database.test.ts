@@ -53,7 +53,7 @@ describe("what the authorization server tells of itself", () => {
       issuer: APP,
       authorization_endpoint: `${APP}/oauth/authorize`,
       token_endpoint: `${APP}/oauth/token`,
-      scopes_supported: ["read", "publish", "delete"],
+      scopes_supported: ["read", "publish"],
       response_types_supported: ["code"],
       response_modes_supported: ["query"],
       grant_types_supported: ["authorization_code", "refresh_token"],
@@ -762,7 +762,7 @@ describe("what a client may ask for", () => {
   });
 
   test.each([
-    ["deleting alone", "delete"],
+    ["deleting alone, which older versions told of", "delete"],
     ["a scope there is not", "admin"],
     ["an ID token alone", "openid"],
   ])(
@@ -786,7 +786,7 @@ describe("what a client may ask for", () => {
   test.each([
     ["scopes there are", "read publish"],
     ["fewer than it asks for", "read"],
-    ["more than a consent gives", "read publish delete"],
+    ["deleting too, which older versions told of", "read publish delete"],
     ["those of other servers", "openid offline_access mcp:tools"],
   ])(
     "gives a client what its request asks for, whose document tells %s",
@@ -989,6 +989,26 @@ describe("the tokens of an agent", () => {
       grant.payload.exp,
       grant.payload.exp,
     ]);
+  });
+
+  test("are not refreshed for deleting, which the client was never given, and are when it asks again without", async () => {
+    const asks = { scope: "read publish delete" };
+    const { refresh_token } = await connected(owner, browser(), asks);
+
+    const named = await token({
+      grant_type: "refresh_token",
+      refresh_token,
+      ...asks,
+    });
+
+    expect(named).toMatchObject({
+      status: 400,
+      json: { error: "invalid_scope" },
+    });
+    expect(await refresh(refresh_token)).toMatchObject({
+      status: 200,
+      json: { scope: "read publish" },
+    });
   });
 
   test("end with the grant, an access token too when less than its own time is left", async () => {

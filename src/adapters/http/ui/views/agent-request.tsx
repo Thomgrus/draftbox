@@ -1,4 +1,4 @@
-import type { ClientName, ConnectingScope } from "../../../../domain/agent.ts";
+import type { AgentScope, ClientName } from "../../../../domain/agent.ts";
 import type { Email } from "../../../../domain/email.ts";
 import { LIMITS } from "../../../../domain/limits.ts";
 import {
@@ -29,7 +29,7 @@ export type AgentRequest = {
     readonly describedAt: URL;
   };
   // What saying yes gives, of what the client asks.
-  readonly scopes: readonly ConnectingScope[];
+  readonly scopes: readonly AgentScope[];
 };
 
 // Who gets the answer: a host or the scheme of an application and, when that

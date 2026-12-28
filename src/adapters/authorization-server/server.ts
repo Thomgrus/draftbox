@@ -14,8 +14,8 @@ import Provider, {
 import { z } from "zod";
 import {
   AGENT_SCOPES,
+  type AgentScope,
   type ClientName,
-  type ConnectingScope,
   clientNameOf,
   connecting,
   parseClientId,
@@ -83,7 +83,7 @@ type Question = {
     readonly describedAt: URL;
   };
   // What the consent would give.
-  readonly scopes: readonly ConnectingScope[];
+  readonly scopes: readonly AgentScope[];
 };
 
 // What an access token was given for, in the words of the server.
