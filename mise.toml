@@ -23,7 +23,7 @@ description = "Install the locked package dependencies."
 run = "pnpm install --frozen-lockfile"
 
 [tasks.lint]
-description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, check comment width, check that every page is in the feature map of verify-draftbox, check that the schema has its migrations, lint the Dockerfile with hadolint, check that the image builds with the Node and pnpm of mise.toml, and that no production dependency is made for one platform or builds itself on install."
+description = "Lint and format-check with Biome, check the import rules with dependency-cruiser, find dead code with knip, check comment width, check that every page is in the feature map of verify-draftbox, check that the schema has its migrations, lint the Dockerfile with hadolint, check that the image builds with the Node and pnpm of mise.toml and that deploy/compose.yaml runs the storage and the Postgres of the tests, and that no production dependency is made for one platform or builds itself on install."
 depends = ["install"]
 run = [
   "pnpm exec biome check",
@@ -105,7 +105,7 @@ description = "Build the image of the application with Docker, as draftbox:local
 run = 'SOURCE_DATE_EPOCH="$(git log -1 --pretty=%ct)" docker build --tag draftbox:local .'
 
 [tasks."image:smoke"]
-description = "Run each command of the image that mise run image built, with Docker, on a Postgres, a storage and an identity provider started for the run, as an installation runs it: as the user of the image, on a file system that it cannot write, with no capability. The application answers and stops when told; the migrations, the sweep and the rule of the storage end with a status that tells whether they failed."
+description = "Run each command of the image that mise run image built, with Docker, on a Postgres, a storage and an identity provider started for the run, as an installation runs it: as the user of the image, on a file system that it cannot write, with no capability. The application answers and stops when told; the migrations, the sweep and the rule of the storage end with a status that tells whether they failed. Then start deploy/compose.yaml with that image, behind an entrance of the tests: a version is published and served, outlasts taking everything down, the sweep ends, and each container is held to what it needs."
 depends = ["install"]
 run = "pnpm exec vitest run --config vitest.image.config.ts"
 

@@ -1,0 +1,226 @@
+# draftbox on one machine, from its published image, with a database and a
+# storage of its own. From a copy of this directory:
+#
+#   cp .env.example .env     # then fill it in
+#   docker compose up --detach --wait
+#   docker compose run --rm sweep     # each day, by the host's scheduler
+#
+# What people reach is left out: names, certificates and HTTPS belong to a
+# reverse proxy or a tunnel, a service that compose.override.yaml adds next
+# to this file, which Compose reads by itself and git ignores. It joins two
+# networks, entrance to reach what it passes requests to and outside to be
+# reached, and passes on
+#   the host of DRAFTBOX_ORIGIN and every host under
+#   DRAFTBOX_PROTOTYPES_DOMAIN to http://application:8080
+#   the host of DRAFTBOX_STORAGE_ENDPOINT to http://storage:7070
+# with the Host header as it came, which the signatures of the storage
+# cover, and bodies as large as a file of a prototype may be.
+#
+# The application and the sweep ask the storage at that same public
+# address. A proxy on this machine spares them the way round by the
+# router with the host of the storage as an alias on outside.
+name: draftbox
+
+# What every service is held to, unless it says why not.
+x-confined: &confined
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  cpus: 1
+  mem_limit: 256m
+  pids_limit: 128
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-draftbox: &draftbox
+  <<: *confined
+  # Runs as a user of its own that is not root.
+  image: ghcr.io/thomgrus/draftbox:0.4.0@sha256:e41240408b04d0591480dc9e3253c62072cc392f3055c208b8fea0fa36e7677e
+
+x-versitygw: &versitygw
+  <<: *confined
+  # The version of mise.toml, which the tests run on.
+  image: ghcr.io/versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+
+# Each service is given the settings it reads, and no other.
+x-origin: &origin
+  DRAFTBOX_ORIGIN: ${DRAFTBOX_ORIGIN:?set it in .env}
+
+x-database-url: &database-url
+  DATABASE_URL: postgres://draftbox:${DRAFTBOX_DATABASE_PASSWORD:?set it in .env}@database/draftbox
+
+x-bucket: &bucket
+  # The storage holds this one bucket and takes one key: what names them
+  # is no secret, and nothing to choose.
+  DRAFTBOX_STORAGE_REGION: us-east-1
+  DRAFTBOX_STORAGE_BUCKET: draftbox
+  DRAFTBOX_STORAGE_ACCESS_KEY_ID: draftbox
+  DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: ${DRAFTBOX_STORAGE_SECRET_ACCESS_KEY:?set it in .env}
+
+x-public-storage: &public-storage
+  DRAFTBOX_STORAGE_ENDPOINT: ${DRAFTBOX_STORAGE_ENDPOINT:?set it in .env}
+
+services:
+  database:
+    <<: *confined
+    # The major version that the tests run on. Another one cannot read
+    # the volume before pg_upgrade or a restored dump.
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    # Never root, not even to start: a new volume takes the owner that the
+    # image gives this directory.
+    user: postgres
+    mem_limit: 512m
+    environment:
+      POSTGRES_PASSWORD: ${DRAFTBOX_DATABASE_PASSWORD:?set it in .env}
+    configs:
+      - source: database-role
+        target: /docker-entrypoint-initdb.d/role.sql
+    volumes:
+      - database:/var/lib/postgresql/data
+    tmpfs: [/tmp, /var/run/postgresql]
+    networks: [database]
+    healthcheck:
+      # By address: while it sets up a new volume, it answers on its
+      # socket alone.
+      test: [CMD, pg_isready, --quiet, --host=127.0.0.1]
+      interval: 30s
+      timeout: 5s
+      start_period: 2m
+      start_interval: 1s
+    restart: unless-stopped
+    # Time to write down what it holds.
+    stop_grace_period: 1m
+
+  # Gives a new volume to the user of the storage, with the bucket in it: a
+  # directory is a bucket. Docker gives a volume to root, so this alone
+  # runs as root, with the one capability it takes, and no network.
+  storage-volume:
+    <<: *versitygw
+    user: root
+    cap_add: [CHOWN]
+    network_mode: none
+    entrypoint: [sh, -c]
+    command:
+      - mkdir -p /data/draftbox && chown 65532:65532 /data /data/draftbox
+    volumes:
+      - storage:/data
+
+  storage:
+    <<: *versitygw
+    user: "65532:65532"
+    command: [posix, /data]
+    environment:
+      ROOT_ACCESS_KEY_ID: draftbox
+      ROOT_SECRET_ACCESS_KEY: ${DRAFTBOX_STORAGE_SECRET_ACCESS_KEY:?set it in .env}
+      # A file it took outlasts a power cut, as the version that names it
+      # in the database does.
+      VGW_FSYNC: "true"
+      # Its log of requests would hold signed addresses.
+      VGW_QUIET: "true"
+      VGW_HEALTH: /healthz
+    volumes:
+      - storage:/data
+    networks: [entrance]
+    depends_on:
+      storage-volume:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:7070/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 1m
+      start_interval: 1s
+    restart: unless-stopped
+
+  # Has the bucket let the pages at DRAFTBOX_ORIGIN send files, again at
+  # each start, so that it follows the origin.
+  uploads:
+    <<: *draftbox
+    command: [dist/composition/allow-uploads.js]
+    # From within the storage, which answers there before any entrance does.
+    network_mode: service:storage
+    environment:
+      <<: [*origin, *bucket]
+      DRAFTBOX_STORAGE_ENDPOINT: http://127.0.0.1:7070
+    depends_on:
+      storage:
+        condition: service_healthy
+
+  migrate:
+    <<: *draftbox
+    command: [dist/composition/migrate.js]
+    environment: *database-url
+    networks: [database]
+    depends_on:
+      database:
+        condition: service_healthy
+
+  application:
+    <<: *draftbox
+    mem_limit: 512m
+    environment:
+      <<: [*origin, *database-url, *bucket, *public-storage]
+      DRAFTBOX_PROTOTYPES_DOMAIN: ${DRAFTBOX_PROTOTYPES_DOMAIN:?set it in .env}
+      DRAFTBOX_CREATORS: ${DRAFTBOX_CREATORS:?set it in .env}
+      DRAFTBOX_OIDC_ISSUER: ${DRAFTBOX_OIDC_ISSUER:?set it in .env}
+      DRAFTBOX_OIDC_CLIENT_ID: ${DRAFTBOX_OIDC_CLIENT_ID:?set it in .env}
+      DRAFTBOX_OIDC_CLIENT_SECRET: ${DRAFTBOX_OIDC_CLIENT_SECRET:?set it in .env}
+    networks: [database, entrance, outside]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      uploads:
+        condition: service_completed_successfully
+    healthcheck:
+      # The image has no shell and no client but Node.
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - --eval
+        - >-
+          fetch("http://127.0.0.1:8080/readyz")
+          .then(({ ok }) => process.exit(ok ? 0 : 1))
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+      start_interval: 2s
+    restart: unless-stopped
+    # 10 seconds for the requests under way, some for the database, and 5
+    # for telemetry. DRAFTBOX_DRAIN_SECONDS, of no use to a single
+    # instance, would come on top.
+    stop_grace_period: 30s
+
+  # Removes what nothing uses any more, once. It starts nothing it needs: on
+  # an application that is stopped, it fails and says so.
+  sweep:
+    <<: *draftbox
+    profiles: [sweep]
+    command:
+      - --import
+      - ./dist/composition/telemetry.js
+      - dist/composition/sweep.js
+    environment:
+      <<: [*database-url, *bucket, *public-storage]
+    networks: [database, outside]
+
+networks:
+  # Neither leads out, nor to the host, which has no address there.
+  database: &closed
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  entrance: *closed
+  # Out to the identity provider, to what describes the clients of agents
+  # and to the public address of the storage.
+  outside:
+
+volumes:
+  database:
+  storage:
+
+configs:
+  database-role:
+    file: ./database-role.sql
