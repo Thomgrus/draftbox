@@ -27,7 +27,15 @@ beforeAll(async () => {
   world = await startProvider();
 });
 
-afterAll(() => world.stop());
+afterAll(async () => {
+  await world.stop();
+  // What it creates would add up over the runs of Stryker on one database,
+  // until the owner has too many spaces and the tests fail whatever changed.
+  const database = new Client({ connectionString: inject("databaseUrl") });
+  await database.connect();
+  await database.query("TRUNCATE spaces CASCADE");
+  await database.end();
+});
 
 const GUEST = "guest@example.com";
 const PAGE = "<h1>Hero</h1>";
