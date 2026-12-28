@@ -2,10 +2,8 @@ import type { Brand } from "./brand.ts";
 import { LIMITS } from "./limits.ts";
 import type { PrototypeId } from "./prototype.ts";
 import type { Result } from "./result.ts";
+import { DIGEST_FORMAT, SECRET_FORMAT } from "./secret.ts";
 import type { SessionId } from "./session.ts";
-
-const SECRET_FORMAT = /^[A-Za-z0-9_-]{43}$/;
-const DIGEST_FORMAT = /^[0-9a-f]{64}$/;
 
 // What a browser keeps at the address of a prototype while it goes to the
 // application for a pass: 32 random bytes, in base64url. Only the browser

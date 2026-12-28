@@ -20,10 +20,32 @@ export default {
     {
       name: "only-the-contract-of-the-browser-is-imported",
       comment:
-        "Nothing outside src/browser may import it, but for src/browser/contract.ts, which names what the page and its script agree on: the rest runs in a browser alone. Fix the root cause: move what the server needs into src/domain, or name what both agree on in contract.ts.",
+        "Nothing outside src/browser may import it, but for src/browser/contract.ts, which names what the page and its script agree on, and src/publisher, which publishes with the same engine: the rest never runs on the server. Fix the root cause: move what the server needs into src/domain, or name what both agree on in contract.ts.",
       severity: "error",
-      from: { pathNot: "^src/browser/" },
+      from: { pathNot: "^src/(browser|publisher)/" },
       to: { path: "^src/browser/", pathNot: "^src/browser/contract\\.ts$" },
+    },
+    {
+      name: "publisher-imports-no-server-and-no-package",
+      comment:
+        "src/publisher is the script that agents download and run: it may import only src/publisher, src/browser, src/domain and what Node has built in, no npm package and nothing of the server. Fix the root cause: a rule both sides hold belongs to src/domain; what only the server can do is asked of it over HTTP.",
+      severity: "error",
+      from: { path: "^src/publisher/" },
+      to: {
+        pathNot: "^src/(publisher|browser|domain)/",
+        dependencyTypesNot: ["core"],
+      },
+    },
+    {
+      name: "only-the-contract-of-the-publisher-is-imported",
+      comment:
+        "Nothing outside src/publisher may import it, but for src/publisher/contract.ts, which names what the script and the tool that tells how to run it agree on: the rest runs on the machine of an agent alone. Fix the root cause: move what the server needs into src/domain, or name what both agree on in contract.ts.",
+      severity: "error",
+      from: { pathNot: "^src/publisher/" },
+      to: {
+        path: "^src/publisher/",
+        pathNot: "^src/publisher/contract\\.ts$",
+      },
     },
     {
       name: "application-imports-only-domain-and-application",

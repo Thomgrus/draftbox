@@ -6,6 +6,7 @@
 !package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
+!rolldown.config.ts
 !src
 !tsconfig.json
 !tsconfig.browser.json

@@ -7,6 +7,7 @@ import type {
   PrototypeRepository,
   PrototypeSessionRepository,
   PrototypeVersionRepository,
+  PublishingTicketRepository,
   SessionRepository,
   SpaceAccessRepository,
   SpaceRepository,
@@ -56,6 +57,8 @@ export function inMemoryStore(
     readonly spaces?: readonly StoredSpace[];
     readonly prototypes?: readonly Prototype[];
   } = {},
+  // The clock that ends what agents were given.
+  now: () => Date = () => new Date(),
 ): {
   readonly spaces: SpaceRepository;
   readonly access: SpaceAccessRepository;
@@ -67,6 +70,7 @@ export function inMemoryStore(
   readonly passes: PassRepository;
   readonly authorization: AuthorizationRecords;
   readonly agentGrants: AgentGrantRepository;
+  readonly publishingTickets: PublishingTicketRepository;
   // Stands for the authorization server, once a person allowed a client.
   readonly allow: ReturnType<typeof inMemoryAgentGrants>["allow"];
   // Stands for the browser sending one content to storage, which works out
@@ -147,7 +151,10 @@ export function inMemoryStore(
   const sessions = new Map<SessionId, Session>();
   const prototypeSessions = new Map<PrototypeSessionId, PrototypeSession>();
   const passes = new Map<PassId, Pass>();
-  const agents = inMemoryAgentGrants();
+  const agents = inMemoryAgentGrants({
+    now,
+    holds: (id) => prototypes.some((prototype) => prototype.id === id),
+  });
   // What storage does of itself when a session goes.
   function end(sessionId: SessionId) {
     sessions.delete(sessionId);
@@ -174,6 +181,7 @@ export function inMemoryStore(
     for (const [held, session] of prototypeSessions) {
       if (session.prototypeId === id) prototypeSessions.delete(held);
     }
+    agents.forget(id);
     deleted.set(id, at);
   }
   return {
@@ -499,6 +507,7 @@ export function inMemoryStore(
     // The authorization server stores nothing here.
     authorization: { async deleteExpired() {} },
     agentGrants: agents.repository,
+    publishingTickets: agents.tickets,
     allow: agents.allow,
     age(milliseconds) {
       clock += milliseconds;

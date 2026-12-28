@@ -22,13 +22,13 @@ import { freePort } from "../run-resources.ts";
 import { present, unwrap } from "../unwrap.ts";
 import {
   APP,
-  browser,
   CLIENT,
   owner,
   pool,
   reached,
   serverWith,
   store,
+  visitor,
 } from "./agent-authorization.ts";
 import { environment } from "./installation.ts";
 import { agentWith, bearer, call, tokenFor, tokenOf } from "./mcp-client.ts";
@@ -122,38 +122,6 @@ const refusal = (text: unknown) => ({
   content: [{ type: "text", text }],
 });
 
-// What the owner is served at the addresses of a site, having gone there
-// with a browser that knew neither the application nor the site.
-async function visitor({ send }: Application, siteUrl: string) {
-  const { host, origin } = new URL(siteUrl);
-  let cookie = "";
-  async function go(address: string) {
-    const answer = await send("GET", address.replace(origin, ""), {
-      host,
-      cookie,
-      "sec-fetch-mode": "navigate",
-      "sec-fetch-dest": "document",
-    });
-    const { "set-cookie": set } = answer.headers;
-    if (set !== undefined) {
-      cookie = [set]
-        .flat()
-        .map((one) => one.split(";", 1).join(""))
-        .join("; ");
-    }
-    return answer;
-  }
-  const left = await go(siteUrl);
-  const someone = browser();
-  const sent = await someone.follow(left.location);
-  const back = await someone.signIn(sent.location, owner);
-  await go(back.location);
-  return async (path: string) => {
-    const { status, headers, body } = await go(`${origin}/${path}`);
-    return { status, type: headers["content-type"], body };
-  };
-}
-
 const recent = (id = hero.id) => store.versions.recent(id, 9);
 
 describe("an agent that the person allowed to publish, and no more", () => {
@@ -182,12 +150,12 @@ describe("an agent that the person allowed to publish, and no more", () => {
       },
     });
     expect(published.structuredContent).toEqual({ version: 1, siteUrl });
-    expect(await served("")).toEqual({
+    expect(await served("")).toMatchObject({
       status: 200,
       type: "text/html; charset=utf-8",
       body: page.text,
     });
-    expect(await served(style.path)).toEqual({
+    expect(await served(style.path)).toMatchObject({
       status: 200,
       type: "text/css; charset=utf-8",
       body: style.text,
@@ -243,7 +211,11 @@ describe("an agent that the person allowed to read alone", () => {
   test("is told so before a tool that writes runs, and what to ask the person for", async () => {
     const token = await tokenOf(owner, { scope: "read" });
 
-    for (const name of ["create_prototype", "publish_text_files"]) {
+    for (const name of [
+      "create_prototype",
+      "publish_text_files",
+      "publish_folder",
+    ]) {
       const answer = await call(bearer(token), { name });
 
       expect(answer.status).toBe(403);

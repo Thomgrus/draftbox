@@ -13,5 +13,7 @@ pnpm exec tsc --project tsconfig.build.json --outDir "$next"
 cp -R src/adapters/http/ui/assets "$next/adapters/http/ui/assets"
 pnpm exec tsc --project tsconfig.browser.json \
   --outDir "$next/adapters/http/ui/assets"
+pnpm exec rolldown --config rolldown.config.ts \
+  --file "$next/adapters/http/ui/assets/draftbox-publish.mjs"
 rm -rf dist
 mv "$next" dist

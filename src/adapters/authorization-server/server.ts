@@ -90,6 +90,8 @@ type Question = {
 type GivenToken = {
   readonly person: string;
   readonly client: string;
+  // What the server knows the grant it was made from by.
+  readonly grant: string;
   readonly scopes: readonly string[];
   // The address of the one resource it opens.
   readonly audience: string;
@@ -119,6 +121,7 @@ const Lasting = z.object({ exp: z.number(), remainingTTL: z.number() });
 const Given = z.object({
   accountId: z.string(),
   clientId: z.string(),
+  grantId: z.string(),
   scope: z.string(),
   aud: z.string(),
   exp: z.number(),
@@ -577,10 +580,12 @@ export async function authorizationServer(deps: {
     async given(value) {
       const token = await provider.AccessToken.find(value);
       if (token === undefined) return undefined;
-      const { accountId, clientId, scope, aud, exp } = Given.parse(token);
+      const { accountId, clientId, grantId, scope, aud, exp } =
+        Given.parse(token);
       return {
         person: accountId,
         client: clientId,
+        grant: grantId,
         scopes: scope.split(" "),
         audience: aud,
         expiresAt: exp,

@@ -12,6 +12,8 @@ import {
   isAuthorizationAddress,
 } from "./authorization-addresses.ts";
 import { PROBE_PATHS, probes } from "./probes.ts";
+import { publishingEndpoints } from "./publishing.ts";
+import { isPublishingAddress } from "./publishing-addresses.ts";
 import { SIGN_IN_PATHS, signInPages } from "./sign-in.ts";
 import { prototypeSite } from "./site.ts";
 import { pages } from "./ui/pages.tsx";
@@ -22,14 +24,15 @@ import { pages } from "./ui/pages.tsx";
 // and the probes of an orchestrator at any host but those subdomains. The
 // host of origin is expected to be neither the prototypes domain nor under
 // it. The authorization server answers at the host of origin too, on the
-// exchange of a request that a server of Node took, and so does what
-// agents call.
+// exchange of a request that a server of Node took, and so do what agents
+// call and what publishes a folder for them.
 export function httpApp(
   deps: Parameters<typeof httpApi>[0] &
     Parameters<typeof signInPages>[0] &
     Parameters<typeof pages>[0] &
     Parameters<typeof authorizationEndpoints>[0] &
     Parameters<typeof agentEndpoints>[0] &
+    Parameters<typeof publishingEndpoints>[0] &
     Parameters<typeof probes>[0] & {
       readonly servePrototypeFile: ServePrototypeFile;
       readonly resolvePrototypeSession: ResolvePrototypeSession;
@@ -44,6 +47,7 @@ export function httpApp(
   const ui = pages(deps);
   const authorization = authorizationEndpoints(deps);
   const agents = agentEndpoints(deps);
+  const publishing = publishingEndpoints(deps);
   const site = prototypeSite({ ...deps, domain: deps.prototypesDomain });
   const probe = probes(deps);
   const prototypes = `.${deps.prototypesDomain}`;
@@ -60,6 +64,7 @@ export function httpApp(
       return authorization(request, exchange);
     }
     if (isAgentAddress(pathname)) return agents(request);
+    if (isPublishingAddress(pathname)) return publishing(request);
     return SIGN_IN_PATHS.includes(pathname)
       ? signIn(request)
       : ui(request, exchange);

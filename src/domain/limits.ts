@@ -87,6 +87,9 @@ export const LIMITS = {
   // In milliseconds. An access token is what a client shows at each call,
   // and whoever reads one on its way uses it until it ends.
   accessTokenAge: 15 * 60 * 1000,
+  // In milliseconds. How long an agent has to publish a folder with the
+  // ticket it was given: as long as a content has to be sent.
+  publishingTicketAge: 15 * 60 * 1000,
   // In milliseconds. What one consent gives ends this long after it was
   // given, however much it is used: its refresh tokens end with it, and
   // the client then asks the person again.

@@ -170,6 +170,9 @@ export async function publish(
   deps: {
     readonly fetch: typeof fetch;
     readonly versions: string;
+    // What tells the application who asks, when the browser does not by
+    // itself. The storage is sent none of it.
+    readonly headers?: Readonly<Record<string, string>>;
     // Aborted to cancel: nothing more is read, asked or sent, but for a
     // publication already asked for, which goes to its end.
     readonly signal: AbortSignal;
@@ -199,7 +202,7 @@ export async function publish(
   ) {
     const response = await deps.fetch(address, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { ...deps.headers, "content-type": "application/json" },
       body: JSON.stringify({ files }),
       signal: given,
     });

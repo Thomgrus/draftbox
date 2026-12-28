@@ -7,7 +7,7 @@
     "rewriteRelativeImportExtensions": true
   },
   "include": ["src"],
-  // Built by tsconfig.browser.json, into the files the pages serve: the
-  // server runs none of it.
-  "exclude": ["src/browser"]
+  // Built by tsconfig.browser.json and by build.sh, into the files the
+  // application serves: the server runs none of it.
+  "exclude": ["src/browser", "src/publisher"]
 }

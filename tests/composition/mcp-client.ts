@@ -71,11 +71,14 @@ export const tokenOf = async (
 export function tokenFor(
   person: string,
   scopes: readonly AgentScope[] = ["read", "publish"],
+  // What it stands for the approval of, when a tool asks for that.
+  grant = "approval-1",
 ): string {
   const token = `standing-${standing.size}`;
   standing.set(token, {
     person,
     client: CLIENT,
+    grant,
     scopes,
     audience: MCP,
     expiresAt: Date.now() / 1000 + 60,

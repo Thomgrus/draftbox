@@ -8,6 +8,7 @@ import {
   clientNameOf,
   connecting,
   parseClientId,
+  parseGrantId,
 } from "../../src/domain/agent.ts";
 import { parseEmail } from "../../src/domain/email.ts";
 import { unwrap } from "../unwrap.ts";
@@ -54,15 +55,23 @@ describe("parseClientId", () => {
   });
 });
 
+describe("parseGrantId", () => {
+  test("takes any name but none", () => {
+    expect(parseGrantId("aB3-_x")).toEqual({ ok: true, value: "aB3-_x" });
+    expect(parseGrantId("")).toEqual({ ok: false, error: "invalid-grant-id" });
+  });
+});
+
 const person = unwrap(parseEmail("owner@example.com"));
 const client = unwrap(parseClientId("https://agent.example/client.json"));
+const grant = unwrap(parseGrantId("approval-1"));
 const scope = fc.constantFrom<AgentScope>("read", "publish", "delete");
 
 describe("allowed", () => {
   test("lets an agent act with a scope it holds, and with no other", async () => {
     await fc.assert(
       fc.property(fc.uniqueArray(scope), scope, (held, asked) => {
-        const agent = { person, client, scopes: new Set(held) };
+        const agent = { person, client, grant, scopes: new Set(held) };
 
         expect(allowed(agent, asked)).toEqual(
           held.includes(asked)
@@ -76,7 +85,7 @@ describe("allowed", () => {
 
 describe("an actor", () => {
   const agent = unwrap(
-    allowed({ person, client, scopes: new Set(["read"]) }, "read"),
+    allowed({ person, client, grant, scopes: new Set(["read"]) }, "read"),
   );
 
   test("has the rights of the person, who acts through no client", () => {

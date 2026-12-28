@@ -1,13 +1,14 @@
 ---
 name: check-authorization-model
-description: Check a change against the TLA+ model of what an agent may do for someone through /mcp and how it gets its tokens (grants, codes, refresh tokens, revocation, the rights of the person at each call). Use when a change touches the configuration of the authorization server, the consent or the check of the session before it, the token checks on /mcp, revoking a grant, refresh tokens, scopes, the step-up for deleting, the page of connected agents, or what removes stored grants and tokens.
+description: Check a change against the TLA+ model of what an agent may do for someone through /mcp and how it gets its tokens (grants, codes, refresh tokens, publishing tickets, revocation, the rights of the person at each call). Use when a change touches the configuration of the authorization server, the consent or the check of the session before it, the token checks on /mcp, revoking a grant, refresh tokens, the tickets that publish a folder, scopes, the step-up for deleting, the page of connected agents, or what removes stored grants and tokens.
 ---
 
 # Check the model of what an agent may do through /mcp
 
 `model/Authorization.tla` follows one person, who owns one space, through
 every order of these steps: sign in, sign out, lose their rights, approve a
-request, revoke a grant, present a code or a refresh token, use it up.
+request, revoke a grant, have a grant come to its end, present a code or a
+refresh token, use it up, ask for a ticket to publish.
 Two parties run software of their own: the agent the person means to
 connect, and a rogue. The rogue has a client of its own, starts requests
 under the name of either client, takes a code or a refresh token of the
@@ -15,6 +16,8 @@ agent once, and hands the agent a code of its own. A grant is what one
 approval gives one client. A call to `/mcp` is no step, since none changes
 anything that is followed here, a grant, a token or a right, whatever it
 creates or publishes: the model says in which states one would be answered.
+A call with a ticket is answered in the same way, for the grant that the
+ticket was asked under.
 TLC checks it with `mise run model`, which is part of `mise run check`.
 
 Of this, the authorization server is built, with its storage, the page
@@ -38,8 +41,9 @@ is a proposal that nobody has decided on, marked below.
   that began the request it answers. Broken, whoever reads a code on its
   way gets the tokens, or an agent ends up working with a grant that
   someone else began.
-- **RevokedAnswersNothing.** A grant the person revoked answers nothing,
-  from the step that revokes it. Broken, an agent they removed goes on.
+- **OverAnswersNothing.** A grant that the person revoked, or that came to
+  its end, answers nothing from that step on, by a token or by a ticket.
+  Broken, an agent they removed goes on.
 - **TakenAnswersNothing.** Once two parties have presented the same refresh
   token of a grant, it answers none but the party it was given to. Broken,
   whoever took a refresh token keeps the grant.
@@ -49,7 +53,7 @@ is a proposal that nobody has decided on, marked below.
 - **WithinRights.** An agent does nothing the person may not do when the
   call comes. Broken, an agent still reads a space after its share was
   taken back.
-- **NeverShares.** No token gives access to someone else, on any route.
+- **NeverShares.** No token and no ticket gives access to someone else, on any route.
 
 These rules of the design make them hold, and `model/check.ts` checks that
 the model breaks without each.
@@ -94,11 +98,18 @@ the model breaks without each.
   (`GrantRowOnly.cfg`) leaves an access token that is answered. Removing
   the access tokens alone (`AccessTokensOnly.cfg`) leaves a code or a
   refresh token that gives a new one.
+- `TicketTied`: a ticket leaves the database with its grant, and cannot be
+  stored without it. Without it (`TicketUntied.cfg`), the person revokes the
+  grant and a ticket of it still publishes.
+- `TicketEnds`: a ticket ends no later than its grant. Without it
+  (`TicketOutlasts.cfg`), the grant comes to its end and a ticket asked for
+  just before still publishes.
 - `StepUp`, a proposal: deleting is given by a consent of its own. Without it
   (`DeleteWithoutStepUp.cfg`), the usual consent gives it.
 - `McpBearerOnly`: `/mcp` does not look at the cookie of a session. Looking
   at it (`CookieOnMcp.cfg`), it answers any page the browser has open.
-- `ApiCookieOnly`: the routes of the browser do not look at a token.
+- `ApiCookieOnly`: the routes of the browser do not look at a token or a
+  ticket.
   Looking at it (`TokenOnBrowserRoutes.cfg`), an agent shares a space.
 
 `SessionEnds = "nothing"` is a choice, and no rule: the end of a
@@ -131,8 +142,11 @@ choice than a constant says changes the constant first, in
 | FinishRefresh | `Refresh`, `ConsumeOnce` | the same file, as for a code | Adapter `consume`, then `upsert` of each token |
 | Forget | `KeepUsed` | `src/adapters/postgres/authorization-records.ts`, which `src/application/sweep.ts` runs: it removes a row past its time and no other. `ttl` in `server.ts`, from `src/domain/limits.ts`: a refresh token ends when its grant does, and an access token no later | `ttl.RefreshToken` giving what is left of the grant |
 | Revoke | `Revokes` | `removeGrants` in `src/adapters/postgres/grant-removal.ts`, one statement that removes grants and, with them, their rows. The page of connected agents calls it through `src/application/revoke-agent.ts` and `revoke` of `src/adapters/postgres/agent-grant-repository.ts`, for every grant that who is signed in gave one client; the authorization server through `destroy` and `revokeByGrantId` of `authorization-adapter.ts`, for one grant | Adapter `destroy` of the grant. `revokeGrantPolicy` changes nothing here: the adapter removes the grant whenever the provider revokes its tokens |
+| End | `TicketEnds` | `withinGrant` in `src/adapters/authorization-server/server.ts`: an access token ends no later than its grant, and a refresh token with it. `insert` of `src/adapters/postgres/publishing-ticket-repository.ts`: the same of a ticket, by the clock of the database, which `find` reads too | `ttl` |
+| Ticket | `TicketTied` | the tool `publish_folder` in `src/adapters/mcp/tools.ts`, then `issuePublishingTicket` in `src/application/publishing-ticket.ts` and `insert` of the same repository, one transaction that holds the grant, then the prototype, before it stores the ticket. `publishing_tickets` in `schema.ts` ties each row to its grant and to its prototype | none: the provider knows nothing of tickets |
+| Answers, to a ticket | `RightsAtCall` | `src/adapters/http/publishing.ts`: it takes the ticket from the `Authorization` header alone, at each request, and hands `prepareVersion` and `publishVersion` what `resolvePublishingTicket` found: the agent, through `allowed`, and the one prototype of the ticket. Both read the rights of the person when they run | none |
 | Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | `src/adapters/mcp/server.ts`: `verified` takes the token from the `Authorization` header alone, at each request, asks `given` of `src/adapters/authorization-server/server.ts` for it and compares its audience. `src/adapters/mcp/tools.ts`: each tool runs through `needing`, which names its scope, `read` or `publish`, and hands its use case the agent and never the person. `src/domain/agent.ts`: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing and for a space take a person alone | `AccessToken.find`, which reads the row of the token: past its time or gone with its grant, there is none |
-| A browser route answering a token | `ApiCookieOnly` | `src/adapters/http/api.ts` and the pages, which read the cookie only: `tests/composition/mcp.database.test.ts` sends them a token | none |
+| A browser route answering a token or a ticket | `ApiCookieOnly` | `src/adapters/http/api.ts` and the pages, which read the cookie only: `tests/composition/mcp.database.test.ts` sends them a token, and `mcp-folder.installation.test.ts` a ticket | none |
 | Leak, Plant | `Theft` | none: what the rogue does | none |
 
 Each step of the model is one indivisible step. A change that splits one,
@@ -155,7 +169,12 @@ the code on top of commit `9149ccc`. SignIn, SignOut, Request, Approve
 with the plain gesture and the lifetimes of Forget were last read against
 the code on top of commit `7d024de`, the browser routes on top of commit
 `a54f0cb`, Revoke, with the page that revokes, on top of commit `8a97fb7`,
-and Answers, with the tools that write, on top of commit `29d0e1b`. The
+and Answers, with the tools that write, on top of commit `29d0e1b`. End,
+Ticket and Answers to a ticket were last read against the code on top of
+commit `c43e49e`, with what they changed of Forget, Revoke and the browser
+routes: the sweep removes the tickets that are over, a revoked grant takes
+its tickets along, and the page of connected agents shows a client for as
+long as it holds a ticket. The
 gesture for deleting was last confirmed against the design alone, with no
 code to read, on top of commit `f427a7d`. Move these forward only after
 reading the steps against the code at the new commit.
@@ -213,11 +232,12 @@ rogue taking one thing. `TwoGrants.cfg` has two grants, one refresh token
 each, one request at a time for a code, and nothing taken. Reading and
 publishing are one scope. Rights are lost all at once and never come back.
 
-The model has no clock. Nothing expires in it: a code, an access token, a
-grant. A rogue that uses a refresh token before the agent keeps the grant
+The model has no clock. A grant may come to its end at any step, and
+nothing else expires in it: a code, an access token, a ticket. A rogue that uses a refresh token before the agent keeps the grant
 until the agent next sends its own, and the lifetime of a grant is the
 only bound on that. An access token taken from the agent is not followed
-either: its lifetime bounds it.
+either: its lifetime bounds it. Neither is a ticket, a bearer as well: it publishes
+to one prototype for `LIMITS.publishingTicketAge` at most.
 
 It says nothing of HTTP: the address a code is sent to, which the provider
 compares with the document of the client, the `state` and `iss` an agent

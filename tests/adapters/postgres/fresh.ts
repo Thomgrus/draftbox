@@ -26,6 +26,9 @@ export async function freshDatabase(url: string) {
   address.pathname = `/${name}`;
   const unnamed = address.href;
   const pool = new Pool({ connectionString: unnamed });
+  // Postgres may still have a connection that its client closed when the
+  // database is dropped, and says that it ends it: nobody waits for it.
+  pool.on("error", () => {});
   address.searchParams.set("application_name", name);
   return {
     url: address.href,

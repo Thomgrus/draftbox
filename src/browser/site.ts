@@ -2,25 +2,34 @@
 // and its bytes.
 export type SiteFile = { readonly path: string; readonly bytes: Blob };
 
+// Whether a system, an editor or a tool hides what has this name: it is
+// not for those a site is shown to.
+export const isHidden = (name: string) => name.startsWith(".");
+
+// The site that the files of a folder make, each told by its path in the
+// folder. A path is spelled the one way an address is, composed, whatever
+// the system the folder comes from. What is hidden, or in what is hidden,
+// is left out.
+export function siteOf(files: readonly SiteFile[]): readonly SiteFile[] {
+  return files
+    .filter(({ path }) => !path.split("/").some(isHidden))
+    .map(({ path, bytes }) => ({ path: path.normalize("NFC"), bytes }));
+}
+
 // The site that the files of a folder someone chose make, each told by
 // its path from where the folder is, the name of the folder first, as a
 // browser tells it. The folder is the root of the site, so its own name is
-// in no address. A path is spelled the one way an address is, composed,
-// whatever the system the folder comes from. What a system, an editor or a
-// tool hides in a folder, under a name that starts with a dot, is not for
-// those the site is shown to, and is left out. A file that comes with no
-// folder in its path says that the browser gave files and no folder,
-// as one does that cannot choose a folder: there is then no site to tell.
+// in no address. A file that comes with no folder in its path says that the
+// browser gave files and no folder, as one does that cannot choose a folder:
+// there is then no site to tell.
 export function siteIn(
   folder: readonly SiteFile[],
 ): readonly SiteFile[] | undefined {
-  const named = folder.map(({ path, bytes }) => ({
-    names: path.normalize("NFC").split("/"),
-    bytes,
-  }));
-  if (named.some(({ names }) => names.length < 2)) return undefined;
-  return named
-    .map(({ names, bytes }) => ({ names: names.slice(1), bytes }))
-    .filter(({ names }) => names.every((name) => !name.startsWith(".")))
-    .map(({ names, bytes }) => ({ path: names.join("/"), bytes }));
+  if (folder.some(({ path }) => !path.includes("/"))) return undefined;
+  return siteOf(
+    folder.map(({ path, bytes }) => ({
+      path: path.slice(path.indexOf("/") + 1),
+      bytes,
+    })),
+  );
 }

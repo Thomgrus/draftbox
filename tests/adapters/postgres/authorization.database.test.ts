@@ -22,9 +22,15 @@ import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import { PostgresRefusal } from "../../../src/adapters/postgres/failure.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
 import { sweep } from "../../../src/application/sweep.ts";
-import { parseClientId } from "../../../src/domain/agent.ts";
+import { parseClientId, parseGrantId } from "../../../src/domain/agent.ts";
 import { parseEmail } from "../../../src/domain/email.ts";
-import { agentGrantRepositoryContract } from "../../contracts/agent-grant-repository.ts";
+import { parsePublishingTicketId } from "../../../src/domain/publishing-ticket.ts";
+import {
+  type Allowed,
+  agentGrantRepositoryContract,
+} from "../../contracts/agent-grant-repository.ts";
+import { publishingTicketRepositoryContract } from "../../contracts/publishing-ticket-repository.ts";
+import { always, hero, landing, pricing } from "../../contracts/store.ts";
 import { unwrap } from "../../unwrap.ts";
 
 const pool = new Pool({ connectionString: inject("databaseUrl") });
@@ -59,7 +65,7 @@ beforeEach(async () => {
     `TRUNCATE spaces, space_viewers, prototypes, prototype_viewers,
        prototype_versions, version_files, sessions, prototype_sessions, passes,
        deleted_prototypes, loose_contents, authorization_grants,
-       authorization_tokens, authorization_sessions`,
+       authorization_tokens, authorization_sessions, publishing_tickets`,
   );
 });
 
@@ -523,22 +529,25 @@ describe("Postgres authorization adapter", () => {
   });
 });
 
-describe("Postgres agent grant repository", () => {
-  const { agentGrants } = postgresStore(database, now);
+describe("Postgres repositories of what agents were given", () => {
+  const store = postgresStore(database, now);
+  const { agentGrants } = store;
   const owner = unwrap(parseEmail("owner@example.com"));
   const client = unwrap(parseClientId("https://agent.example/client.json"));
 
   let approvals = 0;
-  agentGrantRepositoryContract(async () => ({
+  const open = async () => ({
+    store,
     repository: agentGrants,
     // As the authorization server stores it.
-    async allow({ person, name, scopes, allowedAt, lasts, holds, ...given }) {
+    async allow(allowed: Allowed) {
+      const { person, name, scopes, allowedAt, lasts, holds } = allowed;
       approvals += 1;
       const id = `approval-${approvals}`;
       const payload = {
         ...grantOf(id),
         accountId: person,
-        clientId: given.client,
+        clientId: allowed.client,
         iat: allowedAt.getTime() / 1000,
         resources: { mcp: [...scopes].join(" ") },
         ...(name !== undefined && { clientName: name }),
@@ -549,10 +558,13 @@ describe("Postgres agent grant repository", () => {
         await tokens.upsert(`${id}-${n}`, under(id, "", held.kind), held.lasts);
         if (held.used) await tokens.consume(`${id}-${n}`);
       }
+      return unwrap(parseGrantId(id));
     },
     after,
     start: START,
-  }));
+  });
+  agentGrantRepositoryContract(open);
+  publishingTicketRepositoryContract(open);
 
   test("removes what was made from the grants it ends, those that can do nothing too", async () => {
     const ids = await granted("g1");
@@ -585,6 +597,139 @@ describe("Postgres agent grant repository", () => {
       "fulfilled",
     ]);
     expect(await rows()).toEqual({ grants: 0, tokens: 0, sessions: 0 });
+  });
+});
+
+describe("Postgres publishing tickets that several things end at once", () => {
+  const store = postgresStore(database, now);
+  const owner = unwrap(parseEmail("owner@example.com"));
+  const client = unwrap(parseClientId("https://agent.example/client.json"));
+  const MINUTE = 60_000;
+
+  // Two grants of the owner, each with a ticket for each of two
+  // prototypes, stored against the order of the ids of the grants.
+  async function ticketed() {
+    await store.spaces.insert(landing, owner, always);
+    for (const each of [pricing, hero]) {
+      await store.prototypes.insert(each, always);
+    }
+    let digit = 0;
+    for (const grant of ["g2", "g1"]) {
+      await grants.upsert(grant, grantOf(grant), HOUR);
+      for (const { id } of [hero, pricing]) {
+        digit += 1;
+        const ticket = String(digit).repeat(64);
+        await store.publishingTickets.insert(
+          unwrap(parsePublishingTicketId(ticket)),
+          { grant: unwrap(parseGrantId(grant)), prototypeId: id },
+          MINUTE,
+        );
+      }
+    }
+  }
+  const left = async () =>
+    (
+      await pool.query(
+        "SELECT grant_id, prototype_id FROM publishing_tickets ORDER BY id",
+      )
+    ).rows;
+  const deletion = () => store.prototypes.delete(hero.id, () => START);
+  const revocation = () => store.agentGrants.revoke(owner, client);
+
+  test.each([
+    ["the deletion first", [deletion, revocation]],
+    ["the revocation first", [revocation, deletion]],
+  ])(
+    "end when their prototype is deleted beside the revocation of their grants, neither waiting for the other for ever, %s",
+    async (_, writes) => {
+      await ticketed();
+
+      // The lowest grant is let go last: whichever held another thing of
+      // the two first would have them wait for each other.
+      const ended = await crossing<unknown>(
+        "SELECT FROM authorization_grants WHERE id = 'g1' FOR UPDATE",
+        writes,
+      );
+
+      expect(ended.map(({ status }) => status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+      ]);
+      expect(await left()).toEqual([]);
+      expect(await store.prototypes.findById(hero.id)).toBeUndefined();
+      expect(await rows()).toMatchObject({ grants: 0 });
+    },
+  );
+
+  test.each([
+    [
+      "the space of their prototypes",
+      () => store.spaces.delete(landing.slug, () => START),
+    ],
+    ["the grants they are of", revocation],
+  ])("end when %s go beside a sweep of them", async (_, removal) => {
+    await ticketed();
+    after(60);
+
+    const ended = await crossing<unknown>(
+      "SELECT FROM publishing_tickets WHERE id = repeat('2', 64) FOR UPDATE",
+      [removal],
+      // It waits for no ticket that something else holds.
+      () => store.publishingTickets.deleteExpired(),
+    );
+
+    expect(ended).toMatchObject([{ status: "fulfilled" }]);
+    expect(await left()).toEqual([]);
+  });
+  test("are not given under a grant whose revocation is under way", async () => {
+    await ticketed();
+    const ticket = unwrap(parsePublishingTicketId("9".repeat(64)));
+
+    const ended = await crossing<unknown>(
+      "LOCK TABLE publishing_tickets IN SHARE MODE",
+      [
+        revocation,
+        () =>
+          store.publishingTickets.insert(
+            ticket,
+            { grant: unwrap(parseGrantId("g1")), prototypeId: hero.id },
+            MINUTE,
+          ),
+      ],
+    );
+
+    expect(ended).toEqual([
+      { status: "fulfilled", value: undefined },
+      { status: "fulfilled", value: { ok: false, error: "grant-not-found" } },
+    ]);
+    expect(await left()).toEqual([]);
+  });
+
+  test("are not given for a prototype whose deletion is under way", async () => {
+    await ticketed();
+    const ticket = unwrap(parsePublishingTicketId("9".repeat(64)));
+
+    const ended = await crossing<unknown>(
+      "LOCK TABLE deleted_prototypes IN SHARE MODE",
+      [
+        deletion,
+        () =>
+          store.publishingTickets.insert(
+            ticket,
+            { grant: unwrap(parseGrantId("g1")), prototypeId: hero.id },
+            MINUTE,
+          ),
+      ],
+    );
+
+    expect(ended).toEqual([
+      { status: "fulfilled", value: true },
+      {
+        status: "fulfilled",
+        value: { ok: false, error: "prototype-not-found" },
+      },
+    ]);
+    expect(await store.publishingTickets.find(ticket)).toBeUndefined();
   });
 });
 
@@ -627,6 +772,33 @@ describe("Sweep, on Postgres", () => {
     });
     expect(await leftOf("g3", mixed)).toEqual({ ...NONE, grant: true });
     expect(await interactions.find("cookie-2")).toBeDefined();
+  });
+
+  test("removes the publishing tickets that are over, and no other", async () => {
+    const store = postgresStore(database, now);
+    const owner = unwrap(parseEmail("owner@example.com"));
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    await grants.upsert("g1", grantOf("g1"), HOUR);
+    const ticket = {
+      grant: unwrap(parseGrantId("g1")),
+      prototypeId: hero.id,
+    };
+    for (const [digit, lasts] of [
+      ["a", 60_000],
+      ["b", 61_000],
+    ] as const) {
+      const id = unwrap(parsePublishingTicketId(digit.repeat(64)));
+      await store.publishingTickets.insert(id, ticket, lasts);
+    }
+
+    after(60);
+    await useCase.execute();
+
+    const { rows: left } = await pool.query(
+      "SELECT id FROM publishing_tickets",
+    );
+    expect(left).toEqual([{ id: "b".repeat(64) }]);
   });
 
   test("ends two sweeps at once of many rows, with what is past its time gone and nothing else", async () => {

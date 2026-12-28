@@ -7,6 +7,10 @@ import {
   TOKEN,
 } from "../adapters/http/authorization-addresses.ts";
 import { originAt } from "../adapters/http/pass-addresses.ts";
+import {
+  PUBLISHER,
+  TICKETED_VERSIONS,
+} from "../adapters/http/publishing-addresses.ts";
 import { signedInWith } from "../adapters/http/session-cookie.ts";
 import {
   AGENT_REQUEST_FAILED,
@@ -73,6 +77,8 @@ export function agentTools(
       space: (slug) => `${origin}${spacePath(slug)}`,
       prototype: (slug, id) => `${origin}${prototypePath(slug, id)}`,
       site: (id) => `${originAt(origin, `${id}.${prototypesDomain}`)}/`,
+      publisher: `${origin}${PUBLISHER}`,
+      versions: `${origin}${TICKETED_VERSIONS}`,
     },
   });
 }

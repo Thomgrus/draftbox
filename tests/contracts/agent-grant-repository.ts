@@ -21,7 +21,7 @@ export type Allowed = Omit<AgentGrant, "endsAt"> & {
 // Hands over a storage that holds nothing, on a clock that stands still.
 export type OpenAgentGrants = () => Promise<{
   readonly repository: AgentGrantRepository;
-  readonly allow: (allowed: Allowed) => Promise<void>;
+  readonly allow: (allowed: Allowed) => Promise<unknown>;
   // Sets the clock that many seconds after it was opened.
   readonly after: (seconds: number) => void;
   readonly start: Date;

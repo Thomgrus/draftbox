@@ -3,14 +3,13 @@ import type { Email } from "./email.ts";
 import { LIMITS } from "./limits.ts";
 import type { PrototypeId } from "./prototype.ts";
 import type { Result } from "./result.ts";
+import { DIGEST_FORMAT, SECRET_FORMAT } from "./secret.ts";
 
 // What a browser holds to prove a session: 32 random bytes, in base64url.
 export type SessionToken = Brand<string, "SessionToken">;
 
-const SESSION_TOKEN_FORMAT = /^[A-Za-z0-9_-]{43}$/;
-
 function isSessionToken(input: string): input is SessionToken {
-  return SESSION_TOKEN_FORMAT.test(input);
+  return SECRET_FORMAT.test(input);
 }
 
 export function parseSessionToken(
@@ -25,10 +24,8 @@ export function parseSessionToken(
 // hexadecimal. Who reads the storage learns no token.
 export type SessionId = Brand<string, "SessionId">;
 
-const SESSION_ID_FORMAT = /^[0-9a-f]{64}$/;
-
 function isSessionId(input: string): input is SessionId {
-  return SESSION_ID_FORMAT.test(input);
+  return DIGEST_FORMAT.test(input);
 }
 
 export function parseSessionId(
@@ -53,7 +50,7 @@ export type PrototypeSessionToken = Brand<string, "PrototypeSessionToken">;
 function isPrototypeSessionToken(
   input: string,
 ): input is PrototypeSessionToken {
-  return SESSION_TOKEN_FORMAT.test(input);
+  return SECRET_FORMAT.test(input);
 }
 
 export function parsePrototypeSessionToken(
@@ -68,7 +65,7 @@ export function parsePrototypeSessionToken(
 export type PrototypeSessionId = Brand<string, "PrototypeSessionId">;
 
 function isPrototypeSessionId(input: string): input is PrototypeSessionId {
-  return SESSION_ID_FORMAT.test(input);
+  return DIGEST_FORMAT.test(input);
 }
 
 export function parsePrototypeSessionId(

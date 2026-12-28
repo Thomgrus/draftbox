@@ -283,6 +283,13 @@ describe("a call that no token which stands comes with", () => {
     expect(challenge).toMatch(/^Bearer error="invalid_token", /);
     expect(challenge).toContain(why);
   });
+
+  // The database ties each token to its grant.
+  test("is refused with one that stands for no grant", async () => {
+    const token = tokenFor(owner, ["read"], "");
+
+    expect(await refused(await call(bearer(token)))).toContain(NOBODY);
+  });
 });
 
 describe("an agent that the person did not allow to read", () => {
@@ -307,7 +314,7 @@ describe("an agent that the person did not allow to read", () => {
 });
 
 describe("the tools", () => {
-  test("are three that only read and two that write, which nothing changes while a client is there", async () => {
+  test("are three that only read and three that write, which nothing changes while a client is there", async () => {
     const client = await agentOf(owner);
 
     const { tools } = await client.listTools();
@@ -331,6 +338,10 @@ describe("the tools", () => {
       },
       {
         name: "publish_text_files",
+        annotations: { ...writing, destructiveHint: true },
+      },
+      {
+        name: "publish_folder",
         annotations: { ...writing, destructiveHint: true },
       },
     ]);
@@ -660,7 +671,7 @@ describe("how agents are answered", () => {
     });
 
     expect(client.getNegotiatedProtocolVersion()).toBe(version);
-    expect((await client.listTools()).tools).toHaveLength(5);
+    expect((await client.listTools()).tools).toHaveLength(6);
     expect(await client.callTool({ name: "list_spaces" })).toMatchObject({
       structuredContent: { spaces: [{ slug: landing.slug }] },
     });

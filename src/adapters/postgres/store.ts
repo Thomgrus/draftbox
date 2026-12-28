@@ -12,6 +12,7 @@ import { postgresPassRepository } from "./pass-repository.ts";
 import { postgresPrototypeRepository } from "./prototype-repository.ts";
 import { postgresPrototypeSessionRepository } from "./prototype-session-repository.ts";
 import { postgresPrototypeVersionRepository } from "./prototype-version-repository.ts";
+import { postgresPublishingTicketRepository } from "./publishing-ticket-repository.ts";
 import { postgresSessionRepository } from "./session-repository.ts";
 import type { DatabaseUrl } from "./settings.ts";
 import { postgresSpaceAccessRepository } from "./space-access-repository.ts";
@@ -30,6 +31,9 @@ export function postgresStore(database: Database, now?: () => SQL) {
     passes: guarded(postgresPassRepository(database)),
     authorization: guarded(postgresAuthorizationRecords(database, now)),
     agentGrants: guarded(postgresAgentGrantRepository(database, now)),
+    publishingTickets: guarded(
+      postgresPublishingTicketRepository(database, now),
+    ),
   };
 }
 

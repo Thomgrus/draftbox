@@ -1,5 +1,5 @@
 import type { AccessTarget } from "../../domain/access.ts";
-import type { Actor, ClientId } from "../../domain/agent.ts";
+import type { Actor, Allowed, ClientId } from "../../domain/agent.ts";
 import type { AgentGrant } from "../../domain/agent-grant.ts";
 import type { Email } from "../../domain/email.ts";
 import type {
@@ -8,6 +8,7 @@ import type {
   PassVerifier,
 } from "../../domain/pass.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
+import type { PublishingTicket } from "../../domain/publishing-ticket.ts";
 import type { Result } from "../../domain/result.ts";
 import type { Served } from "../../domain/serving.ts";
 import type {
@@ -149,11 +150,11 @@ export interface DeletePrototype {
 // Removes what nothing uses any more: the files of the prototypes deleted
 // long enough ago that no upload can still add to them, the contents that
 // no version of a prototype uses and that no upload can still add, the
-// sessions that are over, the passes that expired and what the
-// authorization server stored for a time that is over. It can run at any
-// time, any number of times, and more than once at a time. What the
-// storage did not remove of a prototype stays for the next run, and the
-// others are still gone through.
+// sessions that are over, the passes and the tickets to publish that
+// expired and what the authorization server stored for a time that is
+// over. It can run at any time, any number of times, and more than once at
+// a time. What the storage did not remove of a prototype stays for the
+// next run, and the others are still gone through.
 export interface Sweep {
   execute(): Promise<{
     // How many deleted prototypes lost their files.
@@ -267,6 +268,43 @@ export interface PublishTexts {
       | ManifestError
       | "files-missing"
     >
+  >;
+}
+
+// Gives the actor, an agent that acts for the owner of the prototype's
+// space, a ticket that a program publishes versions of that one prototype
+// with, as this agent, any number of times until it ends: once its time is
+// over, or as soon as the grant of the agent or the prototype is gone. A
+// missing prototype and a person who does not own its space both read as
+// prototype-not-found. grant-not-found when the grant ended since the
+// agent was known by it.
+export interface IssuePublishingTicket {
+  execute(command: {
+    readonly actor: Allowed<"publish">;
+    readonly prototypeId: PrototypeId;
+  }): Promise<
+    Result<
+      {
+        readonly ticket: PublishingTicket;
+        readonly prototypeId: PrototypeId;
+        readonly endsAt: Date;
+      },
+      "prototype-not-found" | "grant-not-found"
+    >
+  >;
+}
+
+// The agent that a ticket publishes for and the one prototype it does so
+// for, or undefined when the ticket is unknown or has ended. It tells
+// nothing of what the person may do, which PrepareVersion and
+// PublishVersion find out when they run.
+export interface ResolvePublishingTicket {
+  execute(query: { readonly ticket: PublishingTicket }): Promise<
+    | {
+        readonly actor: Allowed<"publish">;
+        readonly prototypeId: PrototypeId;
+      }
+    | undefined
   >;
 }
 

@@ -71,6 +71,13 @@
       "when": 1798409922154,
       "tag": "0009_list_grants_by_account",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798429405942,
+      "tag": "0010_create_publishing_tickets",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,7 @@ import {
   type Agent,
   CONNECTING_SCOPES,
   parseClientId,
+  parseGrantId,
 } from "../../domain/agent.ts";
 import { parseEmail } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
@@ -22,6 +23,7 @@ import { type ToolDeps, toolsFor } from "./tools.ts";
 type GivenToken = {
   readonly person: string;
   readonly client: string;
+  readonly grant: string;
   readonly scopes: readonly string[];
   readonly audience: string;
   // In seconds since the epoch.
@@ -29,21 +31,24 @@ type GivenToken = {
 };
 
 // What the library has no field for, of who a token acts for.
-const Extra = z.object({ person: z.string() });
+const Extra = z.object({ person: z.string(), grant: z.string() });
 
 const refused = (why: string) =>
   new OAuthError(OAuthErrorCode.InvalidToken, why);
 
 // The agent that a token which was verified makes of who shows it.
 function agentOf({ clientId, scopes, extra }: AuthInfo): Agent {
-  const person = parseEmail(Extra.parse(extra).person);
+  const more = Extra.parse(extra);
+  const person = parseEmail(more.person);
   const client = parseClientId(clientId);
-  if (!person.ok || !client.ok) {
+  const grant = parseGrantId(more.grant);
+  if (!person.ok || !client.ok || !grant.ok) {
     throw refused("The token acts for nobody known here");
   }
   return {
     person: person.value,
     client: client.value,
+    grant: grant.value,
     scopes: new Set(AGENT_SCOPES.filter((scope) => scopes.includes(scope))),
   };
 }
@@ -80,14 +85,14 @@ export function agentServer(
           if (given === undefined) {
             throw refused("The token is unknown, over or revoked");
           }
-          const { person, client, scopes, audience, expiresAt } = given;
+          const { person, client, grant, scopes, audience, expiresAt } = given;
           return {
             token,
             clientId: client,
             scopes: [...scopes],
             expiresAt,
             resource: new URL(audience),
-            extra: { person },
+            extra: { person, grant },
           };
         },
       },

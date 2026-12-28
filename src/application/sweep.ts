@@ -9,6 +9,7 @@ import type {
   PrototypeFileStore,
   PrototypeRepository,
   PrototypeVersionRepository,
+  PublishingTicketRepository,
   SessionRepository,
   Stopwatch,
 } from "./ports/driven.ts";
@@ -44,17 +45,19 @@ export function sweep(deps: {
   readonly sessions: Pick<SessionRepository, "deleteDead">;
   readonly passes: Pick<PassRepository, "deleteIssuedBy">;
   readonly authorization: AuthorizationRecords;
+  readonly publishingTickets: Pick<PublishingTicketRepository, "deleteExpired">;
   readonly clock: Clock;
   readonly stopwatch: Stopwatch;
 }): Sweep {
   return {
     async execute() {
       const now = deps.clock.now();
-      // A session that is over, a pass that expired and what the
-      // authorization server stored for a time that is over are refused
+      // A session that is over, a pass or a ticket that expired and what
+      // the authorization server stored for a time that is over are refused
       // when they come back, and most never do: only this removes them.
       await deps.sessions.deleteDead(deadSince(now));
       await deps.passes.deleteIssuedBy(expiredSince(now));
+      await deps.publishingTickets.deleteExpired();
       await deps.authorization.deleteExpired();
       const since = sweptSince(now);
       const deleted = await deps.prototypes.sweep(since, (id) =>
