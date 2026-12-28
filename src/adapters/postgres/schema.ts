@@ -322,6 +322,30 @@ export const authorizationTokens = pgTable(
   ],
 );
 
+// What a program shows to publish versions of one prototype for an agent.
+// It goes with the grant of the agent and with the prototype, whichever
+// goes first: a version of the application that knows of no ticket deletes
+// both as this one does.
+export const publishingTickets = pgTable(
+  "publishing_tickets",
+  {
+    id: text().primaryKey(),
+    grantId: text("grant_id")
+      .notNull()
+      .references(() => authorizationGrants.id, { onDelete: "cascade" }),
+    prototypeId: text("prototype_id")
+      .notNull()
+      .references(() => prototypes.id, { onDelete: "cascade" }),
+    expiresAt: expiresAt(),
+  },
+  (table) => [
+    check("publishing_tickets_id_format", sql`${table.id} ~ '^[0-9a-f]{64}$'`),
+    index("publishing_tickets_grant_id").on(table.grantId),
+    index("publishing_tickets_prototype_id").on(table.prototypeId),
+    index("publishing_tickets_expires_at").on(table.expiresAt),
+  ],
+);
+
 // What the authorization server keeps of a browser: its session there,
 // which is not the one of the application, and each request it is asking
 // the person about. The browser sends the id in a cookie, so the row has

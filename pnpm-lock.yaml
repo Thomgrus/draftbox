@@ -317,6 +317,9 @@ importers:
       knip:
         specifier: 6.58.0
         version: 6.58.0
+      rolldown:
+        specifier: 1.5.0
+        version: 1.5.0
       selfsigned:
         specifier: 5.5.0
         version: 5.5.0

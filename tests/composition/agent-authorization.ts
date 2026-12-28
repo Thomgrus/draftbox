@@ -71,6 +71,7 @@ export type Answer = {
   readonly headers: Record<string, string | string[] | undefined>;
   readonly location: string;
   readonly body: string;
+  readonly bytes: Uint8Array;
 };
 
 // The origins that the application reaches for good, such as that of a
@@ -116,6 +117,8 @@ export async function serverWith(overrides: {
   readonly store?: Partial<typeof store>;
   // Where it keeps files, in memory unless told.
   readonly files?: PrototypeFileStore;
+  // The files it serves, none unless told.
+  readonly assets?: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
 }) {
   const { origin = APP, files = inMemoryStore().files } = overrides;
   const reported: unknown[] = [];
@@ -140,7 +143,7 @@ export async function serverWith(overrides: {
       ...server,
       given: async (token) => standing.get(token) ?? server.given(token),
     },
-    assets: new Map(),
+    assets: overrides.assets ?? new Map(),
     report: (error) => reported.push(error),
     ready: async () => true,
     routed: (route) => routed.push(route),
@@ -168,19 +171,18 @@ export async function serverWith(overrides: {
           headers: { host: new URL(origin).host, ...headers },
         },
         (answer) => {
-          let text = "";
-          answer.setEncoding("utf8");
-          answer.on("data", (chunk) => {
-            text += chunk;
-          });
-          answer.on("end", () =>
+          const chunks: Uint8Array[] = [];
+          answer.on("data", (chunk) => chunks.push(chunk));
+          answer.on("end", () => {
+            const bytes = Buffer.concat(chunks);
             resolve({
               status: answer.statusCode ?? 0,
               headers: answer.headers,
               location: answer.headers.location ?? "",
-              body: text,
-            }),
-          );
+              body: bytes.toString(),
+              bytes,
+            });
+          });
           answer.on("error", reject);
         },
       );
@@ -298,6 +300,41 @@ export function browser(app = APP) {
       }
     },
     names: () => [...jar.keys()],
+  };
+}
+
+// What the owner is served at the addresses of a site, having gone there
+// with a browser that knew neither the application nor the site.
+export async function visitor(
+  { send }: Pick<Awaited<ReturnType<typeof serverWith>>, "send">,
+  siteUrl: string,
+) {
+  const { host, origin } = new URL(siteUrl);
+  let cookie = "";
+  async function go(address: string) {
+    const answer = await send("GET", address.replace(origin, ""), {
+      host,
+      cookie,
+      "sec-fetch-mode": "navigate",
+      "sec-fetch-dest": "document",
+    });
+    const { "set-cookie": set } = answer.headers;
+    if (set !== undefined) {
+      cookie = [set]
+        .flat()
+        .map((one) => one.split(";", 1).join(""))
+        .join("; ");
+    }
+    return answer;
+  }
+  const left = await go(siteUrl);
+  const someone = browser();
+  const sent = await someone.follow(left.location);
+  const back = await someone.signIn(sent.location, owner);
+  await go(back.location);
+  return async (path: string) => {
+    const { status, headers, body, bytes } = await go(`${origin}/${path}`);
+    return { status, type: headers["content-type"], body, bytes };
   };
 }
 

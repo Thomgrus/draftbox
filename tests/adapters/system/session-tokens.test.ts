@@ -3,12 +3,14 @@ import {
   randomPassTickets,
   randomPassVerifiers,
   randomPrototypeSessionTokens,
+  randomPublishingTickets,
   randomSessionTokens,
 } from "../../../src/adapters/system/session-tokens.ts";
 import {
   parsePassTicket,
   parsePassVerifier,
 } from "../../../src/domain/pass.ts";
+import { parsePublishingTicket } from "../../../src/domain/publishing-ticket.ts";
 import { parseSessionToken } from "../../../src/domain/session.ts";
 import { unwrap } from "../../unwrap.ts";
 
@@ -42,6 +44,7 @@ describe.each([
   ["prototype session tokens", randomPrototypeSessionTokens.draw],
   ["pass tickets", randomPassTickets.draw],
   ["pass verifiers", randomPassVerifiers.draw],
+  ["publishing tickets", randomPublishingTickets.draw],
 ])("random %s", (_, draw) => {
   test("are all different, and 32 bytes each", () => {
     const drawn = Array.from({ length: 1000 }, () => draw());
@@ -63,4 +66,10 @@ describe("random passes", () => {
 
     expect(randomPassVerifiers.challengeOf(verifier)).toBe(DIGEST);
   });
+});
+
+test("a publishing ticket is known by its SHA-256", () => {
+  const ticket = unwrap(parsePublishingTicket("a".repeat(43)));
+
+  expect(randomPublishingTickets.idOf(ticket)).toBe(DIGEST);
 });

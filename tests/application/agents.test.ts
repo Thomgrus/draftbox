@@ -40,6 +40,7 @@ import {
   type Allowed,
   allowed,
   parseClientId,
+  parseGrantId,
 } from "../../src/domain/agent.ts";
 import type { Email } from "../../src/domain/email.ts";
 import { parsePrototypeId } from "../../src/domain/prototype.ts";
@@ -55,6 +56,7 @@ import { unwrap } from "../unwrap.ts";
 import { inMemoryStore } from "./in-memory-store.ts";
 
 const client = unwrap(parseClientId("https://agent.example/client.json"));
+const grantId = unwrap(parseGrantId("approval-1"));
 const page = { path: "index.html", hash: "a".repeat(64), size: 120 };
 const now = new Date("2026-03-01T00:00:00Z");
 const created = unwrap(parsePrototypeId("p9aaaaaaaaaa"));
@@ -65,7 +67,7 @@ const spaceNotFound = { ok: false, error: "space-not-found" };
 
 // An agent of the owner, with the scopes the owner gave it.
 function agentWith(...scopes: readonly AgentScope[]): Agent {
-  return { person: owner, client, scopes: new Set(scopes) };
+  return { person: owner, client, grant: grantId, scopes: new Set(scopes) };
 }
 
 // The owner has a space, landing, with a prototype, hero. A guest has

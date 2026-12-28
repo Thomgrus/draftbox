@@ -15,6 +15,7 @@ import {
   type AgentScope,
   allowed,
   parseClientId,
+  parseGrantId,
 } from "../../../src/domain/agent.ts";
 import { parseEmail } from "../../../src/domain/email.ts";
 import { LIMITS } from "../../../src/domain/limits.ts";
@@ -811,6 +812,7 @@ describe("a prototype", () => {
     const agent = {
       person: unwrap(parseEmail(owner)),
       client: unwrap(parseClientId("https://agent.example/client.json")),
+      grant: unwrap(parseGrantId("approval-1")),
       scopes: new Set<AgentScope>(["publish"]),
     };
     store.upload(id, page);

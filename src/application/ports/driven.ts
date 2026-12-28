@@ -1,5 +1,5 @@
 import type { Role, SpaceAccess, SpaceGrants } from "../../domain/access.ts";
-import type { ClientId } from "../../domain/agent.ts";
+import type { Agent, ClientId, GrantId } from "../../domain/agent.ts";
 import type { AgentGrant } from "../../domain/agent-grant.ts";
 import type { Email } from "../../domain/email.ts";
 import type {
@@ -10,6 +10,10 @@ import type {
   PassVerifier,
 } from "../../domain/pass.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
+import type {
+  PublishingTicket,
+  PublishingTicketId,
+} from "../../domain/publishing-ticket.ts";
 import type { Result } from "../../domain/result.ts";
 import type {
   PrototypeSession,
@@ -345,15 +349,42 @@ export interface AuthorizationRecords {
 // stored it.
 export interface AgentGrantRepository {
   // Each grant of person that its client still has something to use of, a
-  // code, a refresh token or an access token, in no particular order. One
-  // that was left without any, by a request that never ended for
-  // instance, opens nothing.
+  // code, a refresh token, an access token or a ticket to publish, in no
+  // particular order. One that was left without any, by a request that
+  // never ended for instance, opens nothing.
   usableOf(person: Email): Promise<readonly AgentGrant[]>;
-  // Ends every grant that person gave client, usable or not, with its codes
-  // and tokens, as one step: none of them opens anything from then on, nor
-  // does a token that a request under way was about to store. Nothing when
-  // there is none.
+  // Ends every grant that person gave client, usable or not, with its
+  // codes, tokens and tickets, as one step: none of them opens anything
+  // from then on, nor does one that a request under way was about to
+  // store. Nothing when there is none.
   revoke(person: Email, client: ClientId): Promise<void>;
+}
+
+// The tickets that agents were given to publish. The clock is that of the
+// storage, as it is of the grants.
+export interface PublishingTicketRepository {
+  // Stores a ticket that publishes the prototype under a grant for that
+  // many milliseconds, or until the grant ends when that is sooner, and
+  // resolves to when it ends. grant-not-found or prototype-not-found, and
+  // nothing stored, when either is not stored: once a grant or a prototype
+  // is deleted, no ticket is left of it and none comes. Rejects when a
+  // ticket already has this id, and keeps that one.
+  insert(
+    id: PublishingTicketId,
+    ticket: { readonly grant: GrantId; readonly prototypeId: PrototypeId },
+    lasts: number,
+  ): Promise<Result<Date, "grant-not-found" | "prototype-not-found">>;
+  // The agent that a ticket was given to, with what its grant lets it do,
+  // and the prototype it is for. undefined once the ticket is over or gone.
+  find(id: PublishingTicketId): Promise<
+    | {
+        readonly agent: Agent;
+        readonly prototypeId: PrototypeId;
+      }
+    | undefined
+  >;
+  // Deletes each ticket whose time is over.
+  deleteExpired(): Promise<void>;
 }
 
 export interface SessionTokens {
@@ -372,6 +403,12 @@ export interface PassTickets {
   // A ticket that nobody can guess.
   draw(): PassTicket;
   idOf(ticket: PassTicket): PassId;
+}
+
+export interface PublishingTicketSecrets {
+  // A ticket that nobody can guess.
+  draw(): PublishingTicket;
+  idOf(ticket: PublishingTicket): PublishingTicketId;
 }
 
 export interface PassVerifiers {

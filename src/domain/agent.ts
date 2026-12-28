@@ -28,6 +28,22 @@ export function parseClientId(
     : { ok: false, error: "invalid-client-id" };
 }
 
+// What the authorization server knows by a name of its own: what one
+// approval of a person gave one client.
+export type GrantId = Brand<string, "GrantId">;
+
+function isGrantId(input: string): input is GrantId {
+  return input !== "";
+}
+
+export function parseGrantId(
+  input: string,
+): Result<GrantId, "invalid-grant-id"> {
+  return isGrantId(input)
+    ? { ok: true, value: input }
+    : { ok: false, error: "invalid-grant-id" };
+}
+
 // What a client calls itself, when that can be shown to the person it
 // asks as it is: a name, and no more. Nothing vouches for it.
 export type ClientName = Brand<string, "ClientName">;
@@ -83,6 +99,8 @@ export function connecting(
 export type Agent = {
   readonly person: Email;
   readonly client: ClientId;
+  // What it acts under, and nothing once that has ended.
+  readonly grant: GrantId;
   readonly scopes: ReadonlySet<AgentScope>;
 };
 

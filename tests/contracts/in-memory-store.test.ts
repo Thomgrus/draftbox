@@ -1,5 +1,4 @@
 import { describe } from "vitest";
-import { inMemoryAgentGrants } from "../application/in-memory-agent-grants.ts";
 import { inMemoryStore } from "../application/in-memory-store.ts";
 import { agentGrantRepositoryContract } from "./agent-grant-repository.ts";
 import { passRepositoryContract } from "./pass-repository.ts";
@@ -7,6 +6,7 @@ import { prototypeFileStoreContract } from "./prototype-file-store.ts";
 import { prototypeRepositoryContract } from "./prototype-repository.ts";
 import { prototypeSessionRepositoryContract } from "./prototype-session-repository.ts";
 import { prototypeVersionRepositoryContract } from "./prototype-version-repository.ts";
+import { publishingTicketRepositoryContract } from "./publishing-ticket-repository.ts";
 import { sessionRepositoryContract } from "./session-repository.ts";
 import { spaceAccessRepositoryContract } from "./space-access-repository.ts";
 import { spaceRepositoryContract } from "./space-repository.ts";
@@ -23,15 +23,21 @@ describe("in-memory store", () => {
   prototypeSessionRepositoryContract(open);
   passRepositoryContract(open);
   prototypeFileStoreContract(open);
-  agentGrantRepositoryContract(async () => {
+  // One whose clock stands still until it is set.
+  async function timed() {
     const start = new Date("2026-03-01T12:00:00Z");
     let instant = start;
+    const store = inMemoryStore({}, () => instant);
     return {
-      ...inMemoryAgentGrants(() => instant),
-      after(seconds) {
+      store,
+      repository: store.agentGrants,
+      allow: store.allow,
+      after(seconds: number) {
         instant = new Date(start.getTime() + seconds * 1000);
       },
       start,
     };
-  });
+  }
+  agentGrantRepositoryContract(timed);
+  publishingTicketRepositoryContract(timed);
 });

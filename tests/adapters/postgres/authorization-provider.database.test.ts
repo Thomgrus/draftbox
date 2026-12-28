@@ -75,7 +75,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await pool.query(
     `TRUNCATE authorization_grants, authorization_tokens,
-       authorization_sessions`,
+       authorization_sessions CASCADE`,
   );
 });
 

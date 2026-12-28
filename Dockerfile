@@ -25,7 +25,8 @@ RUN --mount=type=cache,id=pnpm,target=/var/cache/pnpm \
 FROM toolchain AS build
 RUN --mount=type=cache,id=pnpm,target=/var/cache/pnpm \
   pnpm install --frozen-lockfile --ignore-scripts --store-dir /var/cache/pnpm
-COPY build.sh tsconfig.json tsconfig.build.json tsconfig.browser.json ./
+COPY build.sh rolldown.config.ts ./
+COPY tsconfig.json tsconfig.build.json tsconfig.browser.json ./
 COPY src src
 RUN ./build.sh
 

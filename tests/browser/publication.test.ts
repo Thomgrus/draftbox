@@ -1,7 +1,11 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { REFUSALS } from "../../src/browser/contract.ts";
-import { type Outcome, textOf } from "../../src/browser/publication.ts";
+import {
+  type Outcome,
+  publish,
+  textOf,
+} from "../../src/browser/publication.ts";
 import { LIMITS } from "../../src/domain/limits.ts";
 import { parseManifest } from "../../src/domain/version.ts";
 import {
@@ -79,6 +83,30 @@ describe("publishing a site", () => {
       ["x-times", "3"],
     ]);
     expect(await new Response(sent[0]?.body).text()).toBe("<h1>Hero</h1>");
+  });
+
+  test("tells the application who asks, when it is given that, and the storage nothing of it", async () => {
+    const sent: [string, string | null][] = [];
+    const { fetch } = await setup((address, init) => {
+      sent.push([address, new Headers(init.headers).get("authorization")]);
+      return undefined;
+    });
+
+    const outcome = await publish([INDEX], {
+      fetch,
+      versions: VERSIONS,
+      headers: { authorization: "Bearer ticket" },
+      signal: new AbortController().signal,
+      tell: () => {},
+      wait: async () => {},
+    });
+
+    expect(outcome).toEqual({ kind: "published" });
+    expect(sent.slice(-3)).toEqual([
+      [`${VERSIONS}/prepare`, "Bearer ticket"],
+      [expect.stringMatching(/^memory:/), null],
+      [VERSIONS, "Bearer ticket"],
+    ]);
   });
 
   test("sends again nothing the application already has: the same site makes no new version, and a changed file is the only one sent", async () => {
@@ -407,6 +435,27 @@ describe("what the storage answers", () => {
     });
 
     expect(await publish([INDEX])).toEqual({ kind: "unsent" });
+    expect(await versions()).toEqual([]);
+  });
+
+  test("is not blamed for a file that changed since it was read, whose request fails", async () => {
+    let changed = false;
+    const page = new Blob(["<h1>Hero</h1>"]);
+    const bytes = Object.assign(page.slice(), {
+      arrayBuffer: () =>
+        changed
+          ? Promise.reject(new Error("NotReadableError"))
+          : page.arrayBuffer(),
+    });
+    const { publish, versions } = await setup((address) => {
+      if (address.startsWith("/api/")) return undefined;
+      changed = true;
+      throw new TypeError("Failed to fetch");
+    });
+
+    const outcome = await publish([{ path: "index.html", bytes }]);
+
+    expect(outcome).toEqual({ kind: "unreadable" });
     expect(await versions()).toEqual([]);
   });
 

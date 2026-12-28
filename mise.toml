@@ -61,7 +61,7 @@ run = [
 ]
 
 [tasks.build]
-description = "Compile the application with tsc into dist, with the files its pages load, among them the modules of src/browser and what they import, compiled for a browser: what an installation runs. Node runs the sources of the tests as they are, but not the pages, which are written in JSX."
+description = "Compile the application with tsc into dist, with the files its pages load, among them the modules of src/browser and what they import, compiled for a browser, and the script that an agent downloads to publish a folder, bundled from src/publisher: what an installation runs. Node runs the sources of the tests as they are, but not the pages, which are written in JSX."
 depends = ["install"]
 file = "build.sh"
 
@@ -69,6 +69,11 @@ file = "build.sh"
 description = "Run the tests with Vitest: those in memory, and those of the adapters and of the whole application on a Postgres and a storage started for the run. Some start the application as an installation does, from dist."
 depends = ["build"]
 run = "pnpm exec vitest run"
+
+[tasks."test:oldest-node"]
+description = "Publish folders with the script of src/publisher as an agent does, on the first release of the oldest Node that src/publisher/contract.ts says it runs on, which mise downloads: the tests of tests/composition/mcp-folder.installation.test.ts, themselves on the Node of the application."
+depends = ["build"]
+run = 'AGENT_PATH="$(mise exec node@22.0.0 -- printenv PATH)" pnpm exec vitest run tests/composition/mcp-folder.installation.test.ts'
 
 [tasks.migrate]
 description = "Apply the pending migrations of db/drizzle to the database that DATABASE_URL names. An installation runs the same command before a version of the application that needs them: the application never does it by itself."
@@ -81,7 +86,7 @@ depends = ["build"]
 run = "node --import ./dist/composition/telemetry.js dist/composition/main.js"
 
 [tasks.sweep]
-description = "Remove once what nothing uses any more, on the database and the storage that the environment names: the files of prototypes deleted long enough ago, the sessions that are over, the passes that expired and what the authorization server stored for a time that is over. An installation runs the same command on a schedule."
+description = "Remove once what nothing uses any more, on the database and the storage that the environment names: the files of prototypes deleted long enough ago, the sessions that are over, the passes and the publishing tickets that expired and what the authorization server stored for a time that is over. An installation runs the same command on a schedule."
 depends = ["build"]
 run = "node --import ./dist/composition/telemetry.js dist/composition/sweep.js"
 

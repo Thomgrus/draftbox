@@ -1,84 +1,23 @@
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
-import { z } from "zod";
 import type {
   CloseSession,
   GrantAccess,
   ResolveSession,
   RevokeAccess,
 } from "../../application/ports/driving.ts";
-import type { Upload } from "../../application/ports/upload.ts";
-import type { ReadCodes } from "../../browser/contract.ts";
 import type { AccessTarget } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
-import { LIMITS } from "../../domain/limits.ts";
 import { type Prototype, parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSpaceSlug, type Space } from "../../domain/space.ts";
-import type { PrototypeVersion, VersionFile } from "../../domain/version.ts";
 import { prototypeTarget, WHOLE_SPACE } from "./access-targets.ts";
-import { PrototypeInput, SpaceInput } from "./inputs.ts";
+import { jsonInput, PrototypeInput, SpaceInput } from "./inputs.ts";
+import { answer, done, failure, problem } from "./json-answers.ts";
 import { type Routed, telling } from "./routed.ts";
 import { mayChange } from "./same-origin.ts";
 import { applicationHeaders } from "./secure-headers.ts";
 import { signedIn, signOut } from "./session-cookie.ts";
-import {
-  type ErrorOf,
-  STATUS,
-  type UseCaseError,
-  type UseCases,
-} from "./statuses.ts";
-
-// What the adapter answers a call about versions with by itself, before
-// its use case is asked anything: nothing is stored.
-type VersionRequestError =
-  | "invalid-request"
-  | "unauthenticated"
-  | "cross-origin"
-  | "not-found"
-  | "request-too-large";
-
-// What the adapter answers with by itself. internal-error may come once
-// a use case has stored something.
-type RequestError = VersionRequestError | "invalid-email" | "internal-error";
-
-// The longest manifest a version may have: each character of a path takes
-// three bytes at most, and the rest of a file's entry is well under 256.
-const MAX_BODY_SIZE =
-  LIMITS.filesPerVersion * (3 * LIMITS.prototypeFilePathLength + 256);
-
-const HEADERS = { "cache-control": "no-store" };
-
-function answer(status: number, body: unknown, type = "application/json") {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...HEADERS, "content-type": type },
-  });
-}
-
-function done() {
-  return new Response(null, { status: 204, headers: HEADERS });
-}
-
-// The codes that the script of the page of a prototype reads of the two
-// calls it makes: one that a call cannot answer with before it stores
-// anything fails to compile.
-type Read<
-  Codes extends {
-    readonly prepare: ErrorOf<UseCases["prepareVersion"]> | VersionRequestError;
-    readonly publish: ErrorOf<UseCases["publishVersion"]> | VersionRequestError;
-  },
-> = Codes[keyof Codes];
-
-type Code = UseCaseError | RequestError | Read<ReadCodes>;
-
-// In the format of RFC 9457, where code is a member of our own.
-function problem(status: number, code: Code) {
-  return answer(status, { status, code }, "application/problem+json");
-}
-
-function failure(error: UseCaseError) {
-  return problem(STATUS[error], error);
-}
+import { STATUS, type UseCases } from "./statuses.ts";
+import { manifestLimit, versionCalls } from "./versions.ts";
 
 function spaceBody(space: Space) {
   return {
@@ -97,33 +36,6 @@ function prototypeBody(prototype: Prototype) {
   };
 }
 
-function contentBody({ hash, size }: VersionFile) {
-  return { hash, size };
-}
-
-function uploadBody({ content, target }: Upload) {
-  const { url, method, headers } = target;
-  return { ...contentBody(content), upload: { url, method, headers } };
-}
-
-function versionBody(version: PrototypeVersion) {
-  return {
-    prototype: version.prototypeId,
-    number: version.number,
-    createdAt: version.createdAt.toISOString(),
-    files: [...version.files].map(([path, file]) => ({
-      path,
-      ...contentBody(file),
-    })),
-  };
-}
-
-const VersionInput = z.object({
-  files: z.array(
-    z.object({ path: z.string(), hash: z.string(), size: z.number() }),
-  ),
-});
-
 // The JSON API of the application, as a function from a request to its
 // response. It is meant to be the only thing on its origin: it trusts a
 // request that names that origin, unless the browser says it comes from
@@ -139,6 +51,7 @@ export function httpApi(
   },
 ): (request: Request) => Promise<Response> {
   const app = new Hono<{ Variables: { actor: Email } }>().basePath("/api");
+  const versions = versionCalls(deps);
   app.use(telling(deps.routed));
 
   app.onError((error) => {
@@ -159,10 +72,7 @@ export function httpApi(
 
   app.delete("/session", async (c) => {
     const forget = await signOut(c.req.raw, deps.closeSession);
-    return new Response(null, {
-      status: 204,
-      headers: { ...HEADERS, ...forget },
-    });
+    return done(forget);
   });
 
   app.use(async (c, next) => {
@@ -171,26 +81,12 @@ export function httpApi(
     c.set("actor", actor);
     return next();
   });
-  app.use(
-    bodyLimit({
-      maxSize: MAX_BODY_SIZE,
-      onError: () => problem(413, "request-too-large"),
-    }),
-  );
-
-  async function input<Schema extends z.ZodType>(
-    request: { json(): Promise<unknown> },
-    schema: Schema,
-  ): Promise<z.infer<Schema> | undefined> {
-    const body = await request.json().catch(() => undefined);
-    const parsed = schema.safeParse(body);
-    return parsed.success ? parsed.data : undefined;
-  }
+  app.use(manifestLimit());
 
   app.get("/session", (c) => answer(200, { email: c.var.actor }));
 
   app.post("/spaces", async (c) => {
-    const body = await input(c.req, SpaceInput);
+    const body = await jsonInput(c.req, SpaceInput);
     if (body === undefined) return problem(400, "invalid-request");
     const created = await deps.createSpace.execute({
       actor: c.var.actor,
@@ -219,7 +115,7 @@ export function httpApi(
   app.post("/spaces/:slug/prototypes", async (c) => {
     const space = parseSpaceSlug(c.req.param("slug"));
     if (!space.ok) return failure("space-not-found");
-    const body = await input(c.req, PrototypeInput);
+    const body = await jsonInput(c.req, PrototypeInput);
     if (body === undefined) return problem(400, "invalid-request");
     const created = await deps.createPrototype.execute({
       actor: c.var.actor,
@@ -322,33 +218,19 @@ export function httpApi(
   app.post("/prototypes/:id/versions/prepare", async (c) => {
     const prototypeId = parsePrototypeId(c.req.param("id"));
     if (!prototypeId.ok) return failure("prototype-not-found");
-    const body = await input(c.req, VersionInput);
-    if (body === undefined) return problem(400, "invalid-request");
-    const prepared = await deps.prepareVersion.execute({
+    return versions.prepare(c.req, {
       actor: c.var.actor,
       prototypeId: prototypeId.value,
-      files: body.files,
     });
-    return prepared.ok
-      ? answer(200, {
-          missing: prepared.value.map(uploadBody),
-        })
-      : failure(prepared.error);
   });
 
   app.post("/prototypes/:id/versions", async (c) => {
     const prototypeId = parsePrototypeId(c.req.param("id"));
     if (!prototypeId.ok) return failure("prototype-not-found");
-    const body = await input(c.req, VersionInput);
-    if (body === undefined) return problem(400, "invalid-request");
-    const published = await deps.publishVersion.execute({
+    return versions.publish(c.req, {
       actor: c.var.actor,
       prototypeId: prototypeId.value,
-      files: body.files,
     });
-    return published.ok
-      ? answer(200, versionBody(published.value))
-      : failure(published.error);
   });
 
   return async (request) => app.fetch(request);

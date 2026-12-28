@@ -170,6 +170,9 @@ export async function publish(
   deps: {
     readonly fetch: typeof fetch;
     readonly versions: string;
+    // What tells the application who asks, when the browser does not by
+    // itself. The storage is sent none of it.
+    readonly headers?: Readonly<Record<string, string>>;
     // Aborted to cancel: nothing more is read, asked or sent, but for a
     // publication already asked for, which goes to its end.
     readonly signal: AbortSignal;
@@ -199,7 +202,7 @@ export async function publish(
   ) {
     const response = await deps.fetch(address, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { ...deps.headers, "content-type": "application/json" },
       body: JSON.stringify({ files }),
       signal: given,
     });
@@ -303,8 +306,13 @@ export async function publish(
             credentials: "omit",
             signal: until,
           })
-          .catch(() => {
-            throw new Unsent();
+          .catch(async () => {
+            // A file that changed since it was read cannot be read again,
+            // and the request fails as one that the storage never answers.
+            throw await bytes.arrayBuffer().then(
+              () => new Unsent(),
+              () => new Unreadable(),
+            );
           });
         // 412: a content is there already, which the storage keeps. 409:
         // another request was sending or removing it. The publication tells

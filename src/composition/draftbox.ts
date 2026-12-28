@@ -8,6 +8,7 @@ import {
   randomPassTickets,
   randomPassVerifiers,
   randomPrototypeSessionTokens,
+  randomPublishingTickets,
   randomSessionTokens,
 } from "../adapters/system/session-tokens.ts";
 import { canCreateSpace } from "../application/can-create-space.ts";
@@ -30,6 +31,7 @@ import type {
   PrototypeRepository,
   PrototypeSessionRepository,
   PrototypeVersionRepository,
+  PublishingTicketRepository,
   SessionRepository,
   SpaceAccessRepository,
   SpaceRepository,
@@ -37,6 +39,10 @@ import type {
 import { prepareVersion } from "../application/prepare-version.ts";
 import { publishTexts } from "../application/publish-texts.ts";
 import { publishVersion } from "../application/publish-version.ts";
+import {
+  issuePublishingTicket,
+  resolvePublishingTicket,
+} from "../application/publishing-ticket.ts";
 import { renameSpace } from "../application/rename-space.ts";
 import {
   resolvePrototypeSession,
@@ -68,13 +74,15 @@ export function draftbox(
     readonly prototypeSessions: PrototypeSessionRepository;
     readonly passes: PassRepository;
     readonly agentGrants: AgentGrantRepository;
+    readonly publishingTickets: PublishingTicketRepository;
     readonly identity: IdentityProvider;
     // What gives an agent its tokens.
     readonly authorizationServer: Parameters<
       typeof httpApp
     >[0]["authorizationServer"] &
       Pick<Parameters<typeof agentTools>[1], "given">;
-    // The files the pages load, each under its name.
+    // The files the pages load and the script that publishes a folder,
+    // each under its name.
     readonly assets: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
     readonly report: (error: unknown) => void;
     // Whether the instance can serve requests now. Never rejects.
@@ -91,6 +99,7 @@ export function draftbox(
     prototypeTokens: randomPrototypeSessionTokens,
     tickets: randomPassTickets,
     verifiers: randomPassVerifiers,
+    ticketSecrets: randomPublishingTickets,
     creators: { includes: (email: Email) => config.creators.has(email) },
   };
   const reading = {
@@ -111,6 +120,7 @@ export function draftbox(
       createPrototype: publishing.createPrototype,
       publishTexts: publishTexts({ ...deps, ...publishing, wait }),
       viewPrototypeVersions: viewPrototypeVersions(deps),
+      issuePublishingTicket: issuePublishingTicket(deps),
       given: adapters.authorizationServer.given,
       report: adapters.report,
     }),
@@ -118,6 +128,7 @@ export function draftbox(
     ready: adapters.ready,
     routed: adapters.routed,
     authorizationServer: adapters.authorizationServer,
+    resolvePublishingTicket: resolvePublishingTicket(deps),
     resolveSession: resolveSession(deps),
     resolvePrototypeSession: resolvePrototypeSession(deps),
     closeSession: closeSession(deps),

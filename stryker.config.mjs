@@ -9,7 +9,8 @@ const sources = ["src/**/*.ts", "src/**/*.tsx"];
 // So is what the page of a prototype runs first in a browser, for the same
 // reason: the tests in a browser run it, in a process of the browser. It
 // finds the parts of the form in the document and hands them to form.ts,
-// which decides everything and is mutated.
+// which decides everything and is mutated. And so is what an agent runs to
+// publish a folder, which hands what its process was given to command.ts.
 const excluded = [
   "!src/adapters/postgres/schema.ts",
   "!src/browser/main.ts",
@@ -18,6 +19,7 @@ const excluded = [
   "!src/composition/migrate.ts",
   "!src/composition/sweep.ts",
   "!src/composition/telemetry.ts",
+  "!src/publisher/main.ts",
 ];
 
 // GitHub splits the files over runners, so that every mutant runs in minutes
@@ -38,6 +40,7 @@ const groups = [
     "src/domain/session.ts",
   ],
   ["src/domain/**/*.ts"],
+  ["src/adapters/postgres/**/*.ts"],
   ["src/adapters/**/*.ts"],
 ];
 

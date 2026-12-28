@@ -3,6 +3,7 @@ import type {
   PassTickets,
   PassVerifiers,
   PrototypeSessionTokens,
+  PublishingTicketSecrets,
   SessionTokens,
 } from "../../application/ports/driven.ts";
 import {
@@ -11,6 +12,10 @@ import {
   parsePassTicket,
   parsePassVerifier,
 } from "../../domain/pass.ts";
+import {
+  parsePublishingTicket,
+  parsePublishingTicketId,
+} from "../../domain/publishing-ticket.ts";
 import type { Result } from "../../domain/result.ts";
 import {
   parsePrototypeSessionId,
@@ -47,6 +52,11 @@ export const randomPrototypeSessionTokens: PrototypeSessionTokens = random(
 export const randomPassTickets: PassTickets = random(
   parsePassTicket,
   parsePassId,
+);
+
+export const randomPublishingTickets: PublishingTicketSecrets = random(
+  parsePublishingTicket,
+  parsePublishingTicketId,
 );
 
 const verifiers = random(parsePassVerifier, parsePassChallenge);
