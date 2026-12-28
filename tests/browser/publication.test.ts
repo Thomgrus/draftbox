@@ -492,10 +492,13 @@ describe("a storage that was busy with a content that is sent", () => {
   });
 
   test("is not waited for once the publication is cancelled", async () => {
-    const browser = await setup(busy(9), async () => browser.cancel());
-    const { publish, asked } = browser;
+    const browser = await setup(busy(9), () => new Promise(() => {}));
+    const { publish, cancel, asked, waited } = browser;
+    const waiting = publish([INDEX]);
+    await expect.poll(() => waited).toEqual([2000]);
+    cancel();
 
-    expect(await publish([INDEX])).toEqual({ kind: "cancelled" });
+    expect(await waiting).toEqual({ kind: "cancelled" });
     expect(toStorage(asked)).toHaveLength(1);
   });
 });
