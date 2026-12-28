@@ -154,6 +154,15 @@ const CREATION_REFUSALS: OwnRefusals = {
     "again.",
 };
 
+const PUBLICATION_REFUSALS: OwnRefusals = {
+  // Sent again blindly, it could take the place of what came since.
+  failed:
+    "draftbox failed, through no fault of the call, and the version may " +
+    "have been published or not. Look at the latest version with " +
+    "view_prototype before sending the files again and, if this comes back, " +
+    "tell the person.",
+};
+
 const READING: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 const WRITING: ToolAnnotations = { readOnlyHint: false, openWorldHint: false };
 
@@ -535,7 +544,7 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
         ok: true,
         value: { version: number, siteUrl: deps.addresses.site(prototypeId) },
       };
-    }),
+    }, PUBLICATION_REFUSALS),
   );
 
   return server;

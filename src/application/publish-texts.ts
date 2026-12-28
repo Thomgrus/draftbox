@@ -6,8 +6,9 @@ import type {
 } from "./ports/driving.ts";
 
 // How long it waits, each time in turn, before it goes through a
-// publication again that the sweep was in the way of, in milliseconds: a
-// removal that goes well is over by then, and whoever asked is waiting.
+// publication again that the sweep or another request on the same contents
+// was in the way of, in milliseconds: a removal that goes well is over by
+// then, and whoever asked is waiting.
 const WAITS = [500, 1500];
 
 export function publishTexts(deps: {

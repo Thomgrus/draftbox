@@ -462,20 +462,41 @@ describe("a storage that was busy with a content that is sent", () => {
     };
   };
 
-  test("is sent it again: the version is published", async () => {
-    const { publish, versions, asked } = await setup(busy(1));
+  test("is sent it again after a wait: the version is published", async () => {
+    const { publish, versions, asked, waited } = await setup(busy(1));
 
     expect(await publish([INDEX])).toEqual({ kind: "published" });
     expect(toStorage(asked)).toHaveLength(2);
+    expect(waited).toEqual([2000]);
     expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
   });
 
-  test("is not sent it for ever: the publication fails, with nothing published", async () => {
-    const { publish, versions, asked } = await setup(busy(9));
+  test("is not sent it for ever: the third time, the content is said not to be sent, and nothing is published", async () => {
+    const { publish, versions, asked, waited } = await setup(busy(9));
+
+    expect(await publish([INDEX])).toEqual({ kind: "unsent" });
+    expect(toStorage(asked)).toHaveLength(3);
+    expect(waited).toEqual([2000, 2000]);
+    expect(await versions()).toEqual([]);
+  });
+
+  test("is not what ends a publication whose content it then took and lost", async () => {
+    const once = busy(1);
+    const { publish, waited, store } = await setup(async (address) => {
+      if (address === VERSIONS) await store.files.removeAll(PROTOTYPE);
+      return once(address);
+    });
 
     expect(await publish([INDEX])).toEqual({ kind: "failed" });
-    expect(toStorage(asked)).toHaveLength(3);
-    expect(await versions()).toEqual([]);
+    expect(waited).toEqual([2000]);
+  });
+
+  test("is not waited for once the publication is cancelled", async () => {
+    const browser = await setup(busy(9), async () => browser.cancel());
+    const { publish, asked } = browser;
+
+    expect(await publish([INDEX])).toEqual({ kind: "cancelled" });
+    expect(toStorage(asked)).toHaveLength(1);
   });
 });
 

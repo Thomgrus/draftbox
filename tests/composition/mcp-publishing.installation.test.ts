@@ -420,6 +420,29 @@ describe("what goes wrong while an agent writes", () => {
   const AGAIN =
     "draftbox could not answer, through no fault of the call. Try once more in a moment, then tell the person.";
 
+  const MAYBE =
+    "draftbox failed, through no fault of the call, and the version may have been published or not. Look at the latest version with view_prototype before sending the files again and, if this comes back, tell the person.";
+
+  test("once a version is published tells to look for it first, since the same files could replace what came after", async () => {
+    const lost = new Error("lost");
+    const { publish, reported } = await publisher({
+      store: {
+        versions: {
+          ...store.versions,
+          async publish(...version) {
+            await store.versions.publish(...version);
+            throw lost;
+          },
+        },
+      },
+    });
+
+    expect(await publish()).toEqual(refusal(MAYBE));
+
+    expect(await recent()).toMatchObject([{ number: 1 }]);
+    expect(reported).toEqual([lost]);
+  });
+
   test.each([
     ["to say what it has", () => refusing],
     // The targets are what lets a content in.
@@ -429,7 +452,7 @@ describe("what goes wrong while an agent writes", () => {
     async (_, failing) => {
       const broken = await publisher({ files: failing() });
 
-      expect(await broken.publish()).toEqual(refusal(AGAIN));
+      expect(await broken.publish()).toEqual(refusal(MAYBE));
 
       expect(broken.reported).toEqual([new StorageError(403)]);
       expect(await recent()).toEqual([]);
