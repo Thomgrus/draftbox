@@ -1,6 +1,6 @@
 ---
 name: check-authorization-model
-description: Check a change against the TLA+ model of what an agent may do for someone through /mcp and how it gets its tokens (grants, codes, refresh tokens, publishing tickets, revocation, the rights of the person at each call). Use when a change touches the configuration of the authorization server, the consent or the check of the session before it, the token checks on /mcp, revoking a grant, refresh tokens, the tickets that publish a folder, scopes, the step-up for deleting, the page of connected agents, or what removes stored grants and tokens.
+description: Check a change against the TLA+ model of what an agent may do for someone through /mcp and how it gets its tokens (grants, codes, refresh tokens, publishing tickets, revocation, the rights of the person at each call). Use when a change touches the configuration of the authorization server, the consent or the check of the session before it, the token checks on /mcp, revoking a grant, refresh tokens, the tickets that publish a folder, scopes, the page of connected agents, or what removes stored grants and tokens.
 ---
 
 # Check the model of what an agent may do through /mcp
@@ -20,12 +20,6 @@ A call with a ticket is answered in the same way, for the grant that the
 ticket was asked under.
 TLC checks it with `mise run model`, which is part of `mise run check`.
 
-Of this, the authorization server is built, with its storage, the page
-that asks the person, the page of connected agents, and `/mcp`, with the
-tools that read, create and publish. The consent that gives deleting is not:
-for it, the model is the design the code is to follow, and one of its rules
-is a proposal that nobody has decided on, marked below.
-
 ## What is checked
 
 - **Approved.** A grant goes to a party the person approved a request of.
@@ -34,9 +28,6 @@ is a proposal that nobody has decided on, marked below.
 - **MadeSignedIn.** No grant is made on a browser the person has no session
   in. Broken, whoever uses that browser next connects an agent to their
   account.
-- **DeleteSteppedUp.** A grant gives deleting only through the consent that
-  is about deleting. Broken, the consent that gives reading and publishing
-  gives deleting too.
 - **CodeUsedOnce, CodeToStarter.** A code is exchanged once, by the party
   that began the request it answers. Broken, whoever reads a code on its
   way gets the tokens, or an agent ends up working with a grant that
@@ -104,8 +95,6 @@ the model breaks without each.
 - `TicketEnds`: a ticket ends no later than its grant. Without it
   (`TicketOutlasts.cfg`), the grant comes to its end and a ticket asked for
   just before still publishes.
-- `StepUp`, a proposal: deleting is given by a consent of its own. Without it
-  (`DeleteWithoutStepUp.cfg`), the usual consent gives it.
 - `McpBearerOnly`: `/mcp` does not look at the cookie of a session. Looking
   at it (`CookieOnMcp.cfg`), it answers any page the browser has open.
 - `ApiCookieOnly`: the routes of the browser do not look at a token or a
@@ -123,9 +112,8 @@ person coming back.
 ## Does a change touch it
 
 It does when it changes what a step of the model stands for. Each line
-says where a step lives or is to live, what of `oidc-provider` carries it,
-and the constants of the model that say how it behaves. Whoever builds one
-puts its files in the place of "not built yet". Whoever makes another
+says where a step lives, what of `oidc-provider` carries it, and the
+constants of the model that say how it behaves. Whoever makes another
 choice than a constant says changes the constant first, in
 `model/Authorization.cfg` and `model/TwoGrants.cfg`, and runs the check.
 
@@ -134,8 +122,7 @@ choice than a constant says changes the constant first, in
 | SignIn, SignOut | `SessionEnds` | `src/application/open-session.ts`, `close-session.ts`, `resolve-session.ts`. The end of a session does nothing to grants: nothing in them reads the storage of the authorization server | `expiresWithSession` answering no: no token is tied to the session of the provider (`ttl.Session`), which lasts one request and which the design never trusts |
 | Lose | none | `src/application/revoke-access.ts`, `delete-space.ts`, `can-create-space.ts`, which exist | none |
 | Request | none | `src/adapters/authorization-server/server.ts`, the configuration of the provider, which `src/adapters/http/authorization.ts` hands the requests of its addresses to | `features.clientIdMetadataDocument` (`ack: "draft-03"`, `allowFetch`, which refuses an address that `parseClientId` of `src/domain/agent.ts` does, `allowClient`), `features.resourceIndicators.getResourceServerInfo` with `/mcp` as the one resource, `clientAuthMethods` and `responseTypes`, `extraParams.scope`, which leaves in the request the scopes that a consent gives and no other, `extraClientMetadata`, which drops the `scope` of a document: it neither gives nor takes any |
-| Approve | `CheckSession`, `AskEachTime`, `StepUp` | the same file, in the request that gives the code: `findAccount` knows no one but who is signed in at the application, and `loadExistingGrant` then stores the grant, of the answer given on the page, with the name the client gave itself then. That answer is `allow` of `pending`, which `src/adapters/http/ui/pages.tsx` calls at `AGENT_REQUEST` for who is signed in there, before a page that sends the browser on to that request. `connecting` in `src/domain/agent.ts`: what a consent gives, never deleting | `interactions.policy`: a `Prompt` before the others, whose `Check` asks for an account, then the `consent` prompt. `loadExistingGrant` giving a grant for `ctx.oidc.result.consent` and none otherwise. The page shows the address of the client, its host first to see, and the host the answer goes to |
-| Approve with the gesture for deleting | `StepUp` | not built yet: the step-up consent | a scope of its own in `getResourceServerInfo`, left out of the grant unless that consent gave it |
+| Approve | `CheckSession`, `AskEachTime` | the same file, in the request that gives the code: `findAccount` knows no one but who is signed in at the application, and `loadExistingGrant` then stores the grant, of the answer given on the page, with the name the client gave itself then. That answer is `allow` of `pending`, which `src/adapters/http/ui/pages.tsx` calls at `AGENT_REQUEST` for who is signed in there, before a page that sends the browser on to that request. `connecting` in `src/domain/agent.ts`: what a consent gives, of `AGENT_SCOPES`, which has none for deleting | `interactions.policy`: a `Prompt` before the others, whose `Check` asks for an account, then the `consent` prompt. `loadExistingGrant` giving a grant for `ctx.oidc.result.consent` and none otherwise. The page shows the address of the client, its host first to see, and the host the answer goes to |
 | PresentCode | `Pkce`, `CodeOnce` | `src/adapters/postgres/authorization-adapter.ts`: `find`, and `revokeByGrantId`, which removes the grant and, with it, its rows. `server.ts` takes public clients alone, which the provider asks for it | the `authorization_code` grant with `pkce`: it checks the verifier, then reads `consumed`, and revokes on a second use |
 | FinishCode | `ConsumeOnce`, `CodeOnce`, `Revokes` | the same file: `consume` is one statement that uses the row up or, when it is used or gone, removes the grant and fails with `InvalidGrant`, which the provider answers the request with. `upsert` of a token fails the same way once its grant is gone: `authorization_tokens` in `schema.ts` ties each row to its grant | Adapter `consume`, then `upsert` of each token |
 | PresentRefresh | `Refresh` | the same file, as for a code, and `server.ts` | the `refresh_token` grant with `rotateRefreshToken: true` and `issueRefreshToken`: a consumed token revokes the grant |
@@ -145,7 +132,7 @@ choice than a constant says changes the constant first, in
 | End | `TicketEnds` | `withinGrant` in `src/adapters/authorization-server/server.ts`: an access token ends no later than its grant, and a refresh token with it. `insert` of `src/adapters/postgres/publishing-ticket-repository.ts`: the same of a ticket, by the clock of the database, which `find` reads too | `ttl` |
 | Ticket | `TicketTied` | the tool `publish_folder` in `src/adapters/mcp/tools.ts`, then `issuePublishingTicket` in `src/application/publishing-ticket.ts` and `insert` of the same repository, one transaction that holds the grant, then the prototype, before it stores the ticket. `publishing_tickets` in `schema.ts` ties each row to its grant and to its prototype | none: the provider knows nothing of tickets |
 | Answers, to a ticket | `RightsAtCall` | `src/adapters/http/publishing.ts`: it takes the ticket from the `Authorization` header alone, at each request, and hands `prepareVersion` and `publishVersion` what `resolvePublishingTicket` found: the agent, through `allowed`, and the one prototype of the ticket. Both read the rights of the person when they run | none |
-| Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | `src/adapters/mcp/server.ts`: `verified` takes the token from the `Authorization` header alone, at each request, asks `given` of `src/adapters/authorization-server/server.ts` for it and compares its audience. `src/adapters/mcp/tools.ts`: each tool runs through `needing`, which names its scope, `read` or `publish`, and hands its use case the agent and never the person. `src/domain/agent.ts`: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing and for a space take a person alone | `AccessToken.find`, which reads the row of the token: past its time or gone with its grant, there is none |
+| Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | `src/adapters/mcp/server.ts`: `verified` takes the token from the `Authorization` header alone, at each request, asks `given` of `src/adapters/authorization-server/server.ts` for it and compares its audience. `src/adapters/mcp/tools.ts`: each tool runs through `needing`, which names its scope, `read` or `publish`, and hands its use case the agent and never the person. `src/domain/agent.ts`: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing, for deleting and for a space take a person alone | `AccessToken.find`, which reads the row of the token: past its time or gone with its grant, there is none |
 | A browser route answering a token or a ticket | `ApiCookieOnly` | `src/adapters/http/api.ts` and the pages, which read the cookie only: `tests/composition/mcp.database.test.ts` sends them a token, and `mcp-folder.installation.test.ts` a ticket | none |
 | Leak, Plant | `Theft` | none: what the rogue does | none |
 
@@ -165,19 +152,17 @@ client in one statement: Revoke of each, with nothing between them. A grant
 approved while it runs is one approved after, and stays.
 
 The steps of the storage, PresentCode to Forget, were last read against
-the code on top of commit `9149ccc`. SignIn, SignOut, Request, Approve
-with the plain gesture and the lifetimes of Forget were last read against
-the code on top of commit `7d024de`, the browser routes on top of commit
+the code on top of commit `9149ccc`. SignIn, SignOut and the lifetimes of
+Forget were last read against the code on top of commit `7d024de`, Request
+and Approve on top of commit `1053468`, the browser routes on top of commit
 `a54f0cb`, Revoke, with the page that revokes, on top of commit `8a97fb7`,
 and Answers, to a token and to a ticket, on top of commit `b7ee2cb`, with
 the allowance that is spent before each. End and Ticket were last read
 against the code on top of commit `c43e49e`, with what tickets changed of
 Forget, Revoke and the browser routes: the sweep removes the tickets that
 are over, a revoked grant takes its tickets along, and the page of connected
-agents shows a client for as long as it holds a ticket. The
-gesture for deleting was last confirmed against the design alone, with no
-code to read, on top of commit `f427a7d`. Move these forward only after
-reading the steps against the code at the new commit.
+agents shows a client for as long as it holds a ticket. Move these forward
+only after reading the steps against the code at the new commit.
 
 Answers is two reads in the code, the token and then the rights: a grant
 revoked between them has that one call answered, as if it had come before.

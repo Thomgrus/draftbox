@@ -56,7 +56,7 @@ export function agentGrantRepositoryContract(open: OpenAgentGrants): void {
       };
       await allow(allowed);
       await allow(unnamed);
-      await allow({ ...allowed, person: guest, scopes: new Set(["delete"]) });
+      await allow({ ...allowed, person: guest, scopes: new Set(["publish"]) });
 
       const told = await repository.usableOf(owner);
 
@@ -78,7 +78,7 @@ export function agentGrantRepositoryContract(open: OpenAgentGrants): void {
         endsAt,
       });
       expect(await repository.usableOf(guest)).toMatchObject([
-        { scopes: new Set(["delete"]) },
+        { scopes: new Set(["publish"]) },
       ]);
     });
 

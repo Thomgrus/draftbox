@@ -63,7 +63,6 @@ const AUTHORIZATION = {
   AccessTokensOnly: breaks("OverAnswersNothing"),
   TicketUntied: breaks("OverAnswersNothing"),
   TicketOutlasts: breaks("OverAnswersNothing"),
-  DeleteWithoutStepUp: breaks("DeleteSteppedUp"),
   CookieOnMcp: breaks("TokenOnly"),
   TokenOnBrowserRoutes: breaks("NeverShares"),
   // No fault of the design: the trace is an agent that goes on working

@@ -1,4 +1,3 @@
-import { acting } from "../domain/agent.ts";
 import { ownedPrototype } from "./owned-prototype.ts";
 import type {
   Clock,
@@ -16,11 +15,7 @@ export function deletePrototype(deps: {
 }): DeletePrototype {
   return {
     async execute({ actor, prototypeId }) {
-      const prototype = await ownedPrototype(
-        deps,
-        acting(actor).person,
-        prototypeId,
-      );
+      const prototype = await ownedPrototype(deps, actor, prototypeId);
       if (prototype === undefined) return NOT_FOUND;
       const deleted = await deps.prototypes.delete(prototypeId, () =>
         deps.clock.now(),

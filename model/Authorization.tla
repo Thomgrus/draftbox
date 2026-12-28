@@ -57,9 +57,6 @@ CONSTANTS
     TicketTied,
     \* A ticket ends no later than its grant.
     TicketEnds,
-    \* Deleting is given by a consent of its own, never by the one that
-    \* gives the rest.
-    StepUp,
     \* /mcp does not look at the cookie of a session.
     McpBearerOnly,
     \* The routes of the browser do not look at a token.
@@ -100,9 +97,8 @@ vars ==
 
 Parties == {"agent", "rogue"}
 \* "use" stands for reading and publishing.
-Scopes == {"use", "delete"}
+Scopes == {"use"}
 Actions == Scopes \union {"share"}
-Asked == {{"use"}, {"use", "delete"}}
 \* "other" is any resource that is not /mcp.
 Resources == {"mcp", "other"}
 Grants == 1..MaxGrants
@@ -110,7 +106,7 @@ Gens == 1..MaxGen
 
 NoGrant ==
     [by |-> "none", client |-> "none", scope |-> {}, aud |-> "none",
-     approved |-> FALSE, signedIn |-> FALSE, stepped |-> FALSE]
+     approved |-> FALSE, signedIn |-> FALSE]
 Idle == <<0, 0>>
 
 Init ==
@@ -178,10 +174,9 @@ Lose ==
 \* rogue names the client of the agent as well as its own, and has the
 \* answer sent to itself, since that client takes its answers on the
 \* machine it runs on, at any port.
-Request(p, c, s, r) ==
+Request(p, c, r) ==
     /\ c = "agent" => r = "mcp"
     /\ p = "agent" => c = "agent"
-    /\ c = "rogue" => s = {"use"}
 
 \* The authorization server keeps a session of its own from the first
 \* approval on, which outlives the one of the application.
@@ -189,14 +184,13 @@ SignedIn == IF CheckSession THEN session ELSE session \/ Given # {}
 
 \* The authorization server stores a grant and sends its code to the
 \* party that began the request.
-Issue(p, c, s, r, approved, stepped) ==
+Issue(p, c, s, r, approved) ==
     /\ Free # {}
     /\ LET g == CHOOSE f \in Free : \A h \in Free : f <= h IN
         /\ grant' =
             [grant EXCEPT ![g] =
                 [by |-> p, client |-> c, scope |-> s, aud |-> r,
-                 approved |-> approved, signedIn |-> session,
-                 stepped |-> stepped]]
+                 approved |-> approved, signedIn |-> session]]
         /\ state' = [state EXCEPT ![g] = "live"]
         /\ code' = [code EXCEPT ![g] = "fresh"]
         /\ knows' = [knows EXCEPT ![p] = @ \union {<<g, 0>>}]
@@ -206,39 +200,33 @@ Issue(p, c, s, r, approved, stepped) ==
 
 \* Whoever is at the browser approves a request. The person approves
 \* what they began with their agent, and a client that shows its own
-\* name. The consent that gives deleting is another gesture than the
-\* one that gives the rest.
-Approve(p, c, s, r, gesture) ==
-    /\ Request(p, c, s, r)
+\* name.
+Approve(p, c, r) ==
+    /\ Request(p, c, r)
     /\ SignedIn
     /\ p = "agent" \/ c = "rogue"
-    /\ gesture = "delete" => "delete" \in s
-    /\ LET wanted ==
-            IF StepUp /\ gesture = "plain" THEN s \ {"delete"} ELSE s
-       IN Issue(
-            p, c,
-            IF RightsAtCall THEN wanted ELSE wanted \intersect rights,
-            r, TRUE, gesture = "delete")
+    /\ Issue(
+        p, c, IF RightsAtCall THEN Scopes ELSE Scopes \intersect rights,
+        r, TRUE)
 
 \* The authorization server answers by itself a request that a grant it
 \* has for the same client already covers. The person agreed to it only
 \* if they gave that grant to the party that now asks.
-Remembered(p, c, s, r) ==
+Remembered(p, c, r) ==
     LET covering ==
             {g \in Grants :
                 /\ state[g] = "live"
                 /\ grant[g].client = c
                 /\ grant[g].aud = r
-                /\ s \subseteq grant[g].scope}
+                /\ Scopes \subseteq grant[g].scope}
     IN
     /\ ~AskEachTime
-    /\ Request(p, c, s, r)
+    /\ Request(p, c, r)
     /\ SignedIn
     /\ covering # {}
     /\ Issue(
-        p, c, s, r,
-        \E g \in covering : grant[g].by = p /\ grant[g].approved,
-        FALSE)
+        p, c, Scopes, r,
+        \E g \in covering : grant[g].by = p /\ grant[g].approved)
 
 \* The person removes an agent from those they connected.
 Revoke(g) ==
@@ -427,9 +415,9 @@ Next ==
     \/ SignIn
     \/ SignOut
     \/ Lose
-    \/ \E p \in Parties, c \in Parties, s \in Asked, r \in Resources :
-        \/ \E gesture \in {"plain", "delete"} : Approve(p, c, s, r, gesture)
-        \/ Remembered(p, c, s, r)
+    \/ \E p \in Parties, c \in Parties, r \in Resources :
+        \/ Approve(p, c, r)
+        \/ Remembered(p, c, r)
     \/ \E p \in Parties :
         \/ FinishRefresh(p)
         \/ \E g \in Grants :
@@ -452,8 +440,7 @@ TypeOK ==
     /\ grant \in
         [Grants ->
             [by : Parties, client : Parties, scope : SUBSET Scopes,
-             aud : Resources, approved : BOOLEAN, signedIn : BOOLEAN,
-             stepped : BOOLEAN]
+             aud : Resources, approved : BOOLEAN, signedIn : BOOLEAN]
                 \union {NoGrant}]
     /\ state \in [Grants -> {"none", "live", "gone"}]
     /\ over \subseteq Grants
@@ -494,10 +481,6 @@ Approved == \A g \in Given : grant[g].approved
 
 \* No grant is made on a browser the person no longer has a session in.
 MadeSignedIn == \A g \in Given : grant[g].signedIn
-
-\* Deleting is given by its own consent only.
-DeleteSteppedUp ==
-    \A g \in Given : "delete" \in grant[g].scope => grant[g].stepped
 
 CodeUsedOnce == \A g \in Grants : uses[g] <= 1
 

@@ -2,9 +2,9 @@ import type { AccessTarget } from "../../domain/access.ts";
 import type {
   Actor,
   Agent,
+  AgentScope,
   Allowed,
   ClientId,
-  ConnectingScope,
 } from "../../domain/agent.ts";
 import type { AgentGrant } from "../../domain/agent-grant.ts";
 import type { Email } from "../../domain/email.ts";
@@ -148,7 +148,7 @@ export interface ViewPrototypeVersions {
 // an actor who does not own its space both read as prototype-not-found.
 export interface DeletePrototype {
   execute(command: {
-    readonly actor: Actor<"delete">;
+    readonly actor: Email;
     readonly prototypeId: PrototypeId;
   }): Promise<Result<void, "prototype-not-found">>;
 }
@@ -306,7 +306,7 @@ export interface IssuePublishingTicket {
 export interface SpendAllowance {
   execute(command: {
     readonly agent: Agent;
-    readonly scope: ConnectingScope;
+    readonly scope: AgentScope;
   }): Promise<number | undefined>;
 }
 
