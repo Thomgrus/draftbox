@@ -1,5 +1,6 @@
 import type { SQL } from "drizzle-orm";
 import { Pool, type PoolClient, type PoolConfig } from "pg";
+import { postgresAgentAllowanceRepository } from "./agent-allowance-repository.ts";
 import { postgresAgentGrantRepository } from "./agent-grant-repository.ts";
 import {
   postgresAuthorizationAdapter,
@@ -34,6 +35,7 @@ export function postgresStore(database: Database, now?: () => SQL) {
     publishingTickets: guarded(
       postgresPublishingTicketRepository(database, now),
     ),
+    agentAllowances: guarded(postgresAgentAllowanceRepository(database, now)),
   };
 }
 

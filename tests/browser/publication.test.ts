@@ -346,6 +346,7 @@ describe("what the application refuses", () => {
     ["invalid-request", 400],
     ["not-found", 404],
     ["request-too-large", 413],
+    ["too-many-calls", 429],
     ["invalid-content-hash", 422],
     ["invalid-file-size", 422],
   ])(

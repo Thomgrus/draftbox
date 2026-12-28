@@ -127,6 +127,18 @@ function codeOf(error: unknown): string | undefined {
   return cause === undefined ? undefined : codeOf(cause);
 }
 
+const TOO_OFTEN = 429;
+
+// How long an answer that refuses a request for coming too often says to
+// wait, in milliseconds. undefined of any other, of one that does not say,
+// and of a wait that would outlast the ticket.
+function waitIn({ status, headers }: Response): number | undefined {
+  const wait = Number(headers.get("retry-after")) * 1000;
+  return status === TOO_OFTEN && wait > 0 && wait < LIMITS.publishingTicketAge
+    ? wait
+    : undefined;
+}
+
 // Publishes a folder of this machine with a ticket, as the arguments and
 // the ticket of a command tell, and resolves to how that ended. Never
 // rejects.
@@ -174,12 +186,24 @@ export async function command(deps: {
 
   // Why the last request that got no answer got none.
   let silence: string | undefined;
+  const ask: typeof fetch = (...asked) =>
+    deps.fetch(...asked).catch((error: unknown) => {
+      silence = codeOf(error) ?? silence;
+      throw error;
+    });
+  // Whether a request was refused for coming too often, and again once it
+  // had waited for as long as it was told.
+  let hurried = false;
   const outcome = await publish(site, {
-    fetch: (...asked) =>
-      deps.fetch(...asked).catch((error: unknown) => {
-        silence = codeOf(error) ?? silence;
-        throw error;
-      }),
+    async fetch(address, init) {
+      const answer = await ask(address, init);
+      const wait = waitIn(answer);
+      if (wait === undefined) return answer;
+      await deps.wait(wait, init?.signal ?? null);
+      const again = await ask(address, init);
+      hurried ||= again.status === TOO_OFTEN;
+      return again;
+    },
     versions,
     headers: { authorization: `Bearer ${deps.ticket}` },
     signal: deps.signal,
@@ -194,6 +218,12 @@ export async function command(deps: {
       `A request got no answer: ${silence}. Behind a proxy, or with a ` +
         "certificate that only the system knows, a recent Node needs " +
         "NODE_USE_ENV_PROXY=1 or NODE_USE_SYSTEM_CA=1.",
+    );
+  }
+  if (hurried) {
+    said.push(
+      "A request was refused for coming too often, even once it had waited: " +
+        "all that this application does for this person counts together.",
     );
   }
   if (left.length > 0) {

@@ -24,6 +24,7 @@ import { listSpaceAccess } from "../application/list-space-access.ts";
 import { listSpacesSharedWithMe } from "../application/list-spaces-shared-with-me.ts";
 import { beginPass, issuePass, redeemPass } from "../application/pass.ts";
 import type {
+  AgentAllowanceRepository,
   AgentGrantRepository,
   IdentityProvider,
   PassRepository,
@@ -52,6 +53,7 @@ import { revokeAccess } from "../application/revoke-access.ts";
 import { revokeAgent } from "../application/revoke-agent.ts";
 import { servePrototypeFile } from "../application/serve-prototype-file.ts";
 import { beginSignIn, completeSignIn } from "../application/sign-in.ts";
+import { spendAllowance } from "../application/spend-allowance.ts";
 import {
   viewPrototype,
   viewPrototypeVersions,
@@ -75,6 +77,7 @@ export function draftbox(
     readonly passes: PassRepository;
     readonly agentGrants: AgentGrantRepository;
     readonly publishingTickets: PublishingTicketRepository;
+    readonly agentAllowances: AgentAllowanceRepository;
     readonly identity: IdentityProvider;
     // What gives an agent its tokens.
     readonly authorizationServer: Parameters<
@@ -107,6 +110,7 @@ export function draftbox(
     listSpacesSharedWithMe: listSpacesSharedWithMe(deps),
     viewSpace: viewSpace(deps),
   };
+  const spending = { spendAllowance: spendAllowance(deps) };
   const publishing = {
     createPrototype: createPrototype(deps),
     prepareVersion: prepareVersion(deps),
@@ -115,8 +119,10 @@ export function draftbox(
   return httpApp({
     ...reading,
     ...publishing,
+    ...spending,
     agents: agentTools(config, {
       ...reading,
+      ...spending,
       createPrototype: publishing.createPrototype,
       publishTexts: publishTexts({ ...deps, ...publishing, wait }),
       viewPrototypeVersions: viewPrototypeVersions(deps),

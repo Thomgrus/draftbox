@@ -15,7 +15,8 @@ type VersionRequestError =
   | "unauthenticated"
   | "cross-origin"
   | "not-found"
-  | "request-too-large";
+  | "request-too-large"
+  | "too-many-calls";
 
 // What the adapter answers with by itself. internal-error may come once
 // a use case has stored something.

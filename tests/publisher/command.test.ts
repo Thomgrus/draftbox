@@ -299,3 +299,86 @@ test("says why a request got no answer, by the name of the error and with no add
     said: ["Published: the address of the prototype now shows these files."],
   });
 });
+
+const TOO_OFTEN = "too-many-calls";
+const hurried = (wait: string) =>
+  new Response(JSON.stringify({ status: 429, code: TOO_OFTEN }), {
+    status: 429,
+    headers: { "retry-after": wait },
+  });
+
+test("waits for as long as it is told when it calls too often, on each call, and then publishes", async () => {
+  const { fetch } = await setup();
+  const refused = new Set<unknown>();
+  const waits: unknown[] = [];
+  const stopping = new AbortController();
+
+  const ended = await run(await site(), {
+    // Each call is refused once.
+    async fetch(address, init) {
+      if (refused.has(address)) return fetch(address, init);
+      refused.add(address);
+      return hurried("42");
+    },
+    signal: stopping.signal,
+    async wait(milliseconds, given) {
+      waits.push([milliseconds, given !== null]);
+    },
+  });
+
+  expect(ended).toMatchObject({
+    status: 0,
+    said: ["Published: the address of the prototype now shows these files."],
+  });
+  // Stopping gives up the wait to prepare and to send, and not the one to
+  // publish, as it does the call.
+  expect(waits).toEqual([
+    [42_000, true],
+    [42_000, true],
+    [42_000, false],
+  ]);
+});
+
+test("says so when it is still refused once it waited, with nothing published", async () => {
+  const always: typeof fetch = async () => hurried("60");
+  const waits: number[] = [];
+  const wait = async (milliseconds: number) => {
+    waits.push(milliseconds);
+  };
+
+  const preparing = await run(await site(), { fetch: always, wait });
+  const publishes = await run(await site(), {
+    fetch: publishing(always),
+    wait,
+  });
+
+  expect(waits).toEqual([60_000, 60_000]);
+  expect([preparing, publishes]).toEqual(
+    [1, 2].map(() => ({
+      status: 1,
+      versions: [],
+      said: [
+        "Nothing was published: draftbox did not answer, or not as expected. Run this again in a minute and, if this comes back, tell the person.",
+        "A request was refused for coming too often, even once it had waited: all that this application does for this person counts together.",
+      ],
+    })),
+  );
+});
+
+test.each([
+  ["no time", ""],
+  ["a date", "Sun, 01 Mar 2026 12:00:00 GMT"],
+  ["a time that its ticket would not outlast", "900"],
+])("does not wait when it is refused with %s", async (_, told) => {
+  const waits: number[] = [];
+
+  const ended = await run(await site(), {
+    fetch: async () => hurried(told),
+    async wait(milliseconds) {
+      waits.push(milliseconds);
+    },
+  });
+
+  expect(ended).toMatchObject({ status: 1 });
+  expect(waits).toEqual([]);
+});

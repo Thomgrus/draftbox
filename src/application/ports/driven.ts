@@ -387,6 +387,23 @@ export interface PublishingTicketRepository {
   deleteExpired(): Promise<void>;
 }
 
+// What agents spend of their allowance, a person and a client together
+// whatever the grant. The clock is that of the storage, as it is of the
+// grants.
+export interface AgentAllowanceRepository {
+  // Adds a cost to what the agent spent in the window it is in, or in one of
+  // that many milliseconds that begins now when it is in none. Resolves to
+  // what that makes and to how many milliseconds are left of the window. One
+  // step that no other spending of the agent interleaves with.
+  spend(
+    agent: Pick<Agent, "person" | "client">,
+    cost: number,
+    lasts: number,
+  ): Promise<{ readonly spent: number; readonly left: number }>;
+  // Deletes what was spent in the windows that are over.
+  deleteOver(): Promise<void>;
+}
+
 export interface SessionTokens {
   // A token that nobody can guess.
   draw(): SessionToken;

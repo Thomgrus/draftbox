@@ -1,7 +1,10 @@
 import { Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 import { HTTPException } from "hono/http-exception";
-import type { ResolvePublishingTicket } from "../../application/ports/driving.ts";
+import type {
+  ResolvePublishingTicket,
+  SpendAllowance,
+} from "../../application/ports/driving.ts";
 import { parsePublishingTicket } from "../../domain/publishing-ticket.ts";
 import { problem } from "./json-answers.ts";
 import {
@@ -36,6 +39,7 @@ const unauthenticated = { message: () => problem(401, "unauthenticated") };
 export function publishingEndpoints(
   deps: Pick<UseCases, "prepareVersion" | "publishVersion"> & {
     readonly resolvePublishingTicket: ResolvePublishingTicket;
+    readonly spendAllowance: SpendAllowance;
     // The files the application serves, the script among them.
     readonly assets: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
     // Told each error that a request ends on without an answer of its own.
@@ -90,6 +94,17 @@ export function publishingEndpoints(
       invalidToken: unauthenticated,
     }),
   );
+  // From the allowance of the tools: what a ticket does, its agent does.
+  app.use(calls, async (c, next) => {
+    const wait = await deps.spendAllowance.execute({
+      agent: c.var.ticketed.actor,
+      scope: "publish",
+    });
+    if (wait === undefined) return next();
+    const refused = problem(429, "too-many-calls");
+    refused.headers.set("retry-after", String(wait));
+    return refused;
+  });
   app.use(calls, manifestLimit());
 
   app.post(`${TICKETED_VERSIONS}/prepare`, (c) =>

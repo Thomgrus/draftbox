@@ -7,6 +7,7 @@ import {
   issuePublishingTicket,
   resolvePublishingTicket,
 } from "../../../src/application/publishing-ticket.ts";
+import { spendAllowance } from "../../../src/application/spend-allowance.ts";
 import { foundSpaceAccess } from "../../../src/domain/access.ts";
 import { allowed, parseClientId } from "../../../src/domain/agent.ts";
 import { LIMITS } from "../../../src/domain/limits.ts";
@@ -61,6 +62,7 @@ async function setup(overrides: Partial<Deps> = {}) {
     prepareVersion: prepareVersion(deps),
     publishVersion: publishVersion(deps),
     resolvePublishingTicket: resolvePublishingTicket(deps),
+    spendAllowance: spendAllowance(deps),
     assets: new Map([["draftbox-publish.mjs", new TextEncoder().encode("1")]]),
     report: (error) => reported.push(error),
     routed: (route) => routed.push(route),
@@ -166,6 +168,36 @@ describe("a call with a ticket", () => {
       }
     }
     expect(await store.versions.latest(hero.id)).toBeUndefined();
+  });
+
+  test("is refused before it is read once the agent spent its allowance, with how long to wait", async () => {
+    const { call, store } = await setup();
+    store.upload(hero.id, page);
+    await store.agentAllowances.spend(
+      { person: owner, client },
+      LIMITS.agentAllowance - LIMITS.agentCallCost.publish,
+      LIMITS.agentAllowanceTime,
+    );
+    expect(await call(`${VERSIONS}/prepare`)).toMatchObject({ status: 200 });
+
+    for (const path of [VERSIONS, `${VERSIONS}/prepare`]) {
+      const answer = await call(path, { body: 1 });
+      expect(answer).toEqual(refusal(429, "too-many-calls"));
+      expect(answer.headers).toMatchObject({ "retry-after": "60" });
+    }
+    expect(await store.versions.latest(hero.id)).toBeUndefined();
+  });
+
+  test("is refused when what the agent spent cannot be counted, and that is reported", async () => {
+    const lost = new Error("lost");
+    const { call, store, reported } = await setup({
+      spendAllowance: { execute: () => Promise.reject(lost) },
+    });
+    store.upload(hero.id, page);
+
+    expect(await call(VERSIONS)).toEqual(refusal(500, "internal-error"));
+    expect(await store.versions.latest(hero.id)).toBeUndefined();
+    expect(reported).toEqual([lost]);
   });
 
   test("that fails is reported, and told nothing of why", async () => {

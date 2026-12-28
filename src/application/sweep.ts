@@ -3,6 +3,7 @@ import { expiredSince } from "../domain/pass.ts";
 import { sweptSince } from "../domain/prototype.ts";
 import { deadSince } from "../domain/session.ts";
 import type {
+  AgentAllowanceRepository,
   AuthorizationRecords,
   Clock,
   PassRepository,
@@ -46,6 +47,7 @@ export function sweep(deps: {
   readonly passes: Pick<PassRepository, "deleteIssuedBy">;
   readonly authorization: AuthorizationRecords;
   readonly publishingTickets: Pick<PublishingTicketRepository, "deleteExpired">;
+  readonly agentAllowances: Pick<AgentAllowanceRepository, "deleteOver">;
   readonly clock: Clock;
   readonly stopwatch: Stopwatch;
 }): Sweep {
@@ -59,6 +61,8 @@ export function sweep(deps: {
       await deps.passes.deleteIssuedBy(expiredSince(now));
       await deps.publishingTickets.deleteExpired();
       await deps.authorization.deleteExpired();
+      // Of an agent that never calls again, only this removes what it spent.
+      await deps.agentAllowances.deleteOver();
       const since = sweptSince(now);
       const deleted = await deps.prototypes.sweep(since, (id) =>
         deps.files.removeAll(id),

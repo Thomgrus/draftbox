@@ -77,6 +77,13 @@ export const LIMITS = {
   // that one holds, and a model writes each character of it: a site that
   // takes more is not one to send so.
   agentCallSize: 1024 * 1024,
+  // What all that acts for one person through one client may spend, in each
+  // window of that many milliseconds from its first call, and what a call
+  // costs by the scope it takes. Far more than several agents at work spend,
+  // at a call a second each: only what loops gets there.
+  agentAllowance: 600,
+  agentAllowanceTime: 60 * 1000,
+  agentCallCost: { read: 1, publish: 10 },
   // In milliseconds. How long someone has to answer a client that asks to
   // act for them, each time the authorization server sends them to a page:
   // the time to sign in, then as long again to read what is asked.

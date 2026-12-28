@@ -1,5 +1,11 @@
 import type { AccessTarget } from "../../domain/access.ts";
-import type { Actor, Allowed, ClientId } from "../../domain/agent.ts";
+import type {
+  Actor,
+  Agent,
+  Allowed,
+  ClientId,
+  ConnectingScope,
+} from "../../domain/agent.ts";
 import type { AgentGrant } from "../../domain/agent-grant.ts";
 import type { Email } from "../../domain/email.ts";
 import type {
@@ -292,6 +298,16 @@ export interface IssuePublishingTicket {
       "prototype-not-found" | "grant-not-found"
     >
   >;
+}
+
+// Takes what a call of an agent costs, by the scope it takes, off the
+// allowance of the agent. Resolves to undefined when the call may go on, and
+// otherwise to how many seconds to wait before another may.
+export interface SpendAllowance {
+  execute(command: {
+    readonly agent: Agent;
+    readonly scope: ConnectingScope;
+  }): Promise<number | undefined>;
 }
 
 // The agent that a ticket publishes for and the one prototype it does so

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type {
+  AgentAllowanceRepository,
   AgentGrantRepository,
   AuthorizationRecords,
   PassRepository,
@@ -33,6 +34,7 @@ import type {
   PrototypeVersion,
   VersionSummary,
 } from "../../src/domain/version.ts";
+import { inMemoryAgentAllowances } from "./in-memory-agent-allowances.ts";
 import { inMemoryAgentGrants } from "./in-memory-agent-grants.ts";
 
 type StoredContent = { readonly hash: string; readonly size: number };
@@ -71,6 +73,7 @@ export function inMemoryStore(
   readonly authorization: AuthorizationRecords;
   readonly agentGrants: AgentGrantRepository;
   readonly publishingTickets: PublishingTicketRepository;
+  readonly agentAllowances: AgentAllowanceRepository;
   // Stands for the authorization server, once a person allowed a client.
   readonly allow: ReturnType<typeof inMemoryAgentGrants>["allow"];
   // Stands for the browser sending one content to storage, which works out
@@ -508,6 +511,7 @@ export function inMemoryStore(
     authorization: { async deleteExpired() {} },
     agentGrants: agents.repository,
     publishingTickets: agents.tickets,
+    agentAllowances: inMemoryAgentAllowances(now),
     allow: agents.allow,
     age(milliseconds) {
       clock += milliseconds;
