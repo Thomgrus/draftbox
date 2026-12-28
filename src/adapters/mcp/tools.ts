@@ -260,11 +260,14 @@ function needing<Scope extends ConnectingScope>(
       ) =>
       async (input: Input) => {
         const refusals = { ...REFUSALS, ...own };
+        // Until the tool runs, there is nothing that it may have done.
+        let failed: string = FAILED;
         try {
           // Not a 429, of which the client of the library reads no
           // Retry-After: what a tool answers, a client gives its model.
           const wait = await spendAllowance.execute({ agent, scope });
           if (wait !== undefined) return refusal(tooManyCalls(wait));
+          failed = refusals.failed;
           const told = await andThen(actor, (known) => run(known, input));
           return told.ok
             ? { structuredContent: told.value }
@@ -272,7 +275,7 @@ function needing<Scope extends ConnectingScope>(
         } catch (error) {
           // The library would tell the agent what the error says.
           report(error);
-          return refusal(refusals.failed);
+          return refusal(failed);
         }
       },
   };

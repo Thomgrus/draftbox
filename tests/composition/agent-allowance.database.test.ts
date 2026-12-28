@@ -192,7 +192,7 @@ test("is answered as many times as its allowance has left, whichever instance ea
   expect(answers.filter(({ isError }) => !isError)).toHaveLength(7);
 });
 
-test("answers nothing when what an agent spent cannot be counted, and reports it", async () => {
+test("does nothing when what an agent spent cannot be counted, says no more than that, and reports it", async () => {
   const lost = new Error("lost");
   const { send, reported } = await serverWith({
     store: {
@@ -202,11 +202,28 @@ test("answers nothing when what an agent spent cannot be counted, and reports it
       },
     },
   });
-  const read = await reader({ send }, tokenFor(owner));
+  const agent = await agentWith(tokenFor(owner), { to: () => send });
 
-  const answer = await read();
+  const answers = [
+    await agent.callTool({ name: "list_spaces" }),
+    await agent.callTool({
+      name: "create_prototype",
+      arguments: { space: landing.slug, name: "Pricing" },
+    }),
+  ];
 
-  expect(answer).toMatchObject({ isError: true });
-  expect(JSON.stringify(answer)).not.toContain(landing.slug);
-  expect(reported).toEqual([lost]);
+  // Not that a prototype may have been created: nothing had begun.
+  for (const answer of answers) {
+    expect(answer).toMatchObject({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "draftbox could not answer, through no fault of the call. Try once more in a moment, then tell the person.",
+        },
+      ],
+    });
+  }
+  expect(await store.prototypes.findBySpace(landing.slug)).toHaveLength(1);
+  expect(reported).toEqual([lost, lost]);
 });

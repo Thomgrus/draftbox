@@ -191,17 +191,23 @@ export async function command(deps: {
       silence = codeOf(error) ?? silence;
       throw error;
     });
-  // Whether a request was refused for coming too often, and again once it
-  // had waited for as long as it was told.
+  // Whether the application refused a call for coming too often, and again
+  // once it had waited for as long as it was told.
   let hurried = false;
-  const outcome = await publish(site, {
+  const ended = await publish(site, {
     async fetch(address, init) {
       const answer = await ask(address, init);
       const wait = waitIn(answer);
       if (wait === undefined) return answer;
-      await deps.wait(wait, init.signal ?? null);
+      try {
+        // A publication has no signal, since one under way is not given up.
+        // One that was refused stored nothing: this gives up its wait.
+        await deps.wait(wait, init.signal ?? deps.signal);
+      } catch {
+        return answer;
+      }
       const again = await ask(address, init);
-      hurried ||= again.status === TOO_OFTEN;
+      hurried ||= again.status === TOO_OFTEN && address.startsWith(versions);
       return again;
     },
     versions,
@@ -210,6 +216,10 @@ export async function command(deps: {
     tell: () => {},
     wait: deps.wait,
   });
+  const outcome: Outcome =
+    ended.kind === "failed" && deps.signal.aborted
+      ? { kind: "cancelled" }
+      : ended;
   const { status, text } =
     outcome.kind === "refused" ? REFUSED[outcome.why] : ENDINGS[outcome.kind];
   const said = [text];

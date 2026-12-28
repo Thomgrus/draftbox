@@ -79,8 +79,8 @@ export const LIMITS = {
   agentCallSize: 1024 * 1024,
   // What all that acts for one person through one client may spend, in each
   // window of that many milliseconds from its first call, and what a call
-  // costs by the scope it takes. Far more than several agents at work spend,
-  // at a call a second each: only what loops gets there.
+  // costs by the scope it takes. Ten agents at work at once stay within it,
+  // each with a call that reads a second or one that publishes every ten.
   agentAllowance: 600,
   agentAllowanceTime: 60 * 1000,
   agentCallCost: { read: 1, publish: 10 },

@@ -38,6 +38,8 @@ export default defineConfig({
           globalSetup: ["tests/adapters/postgres/database.ts"],
           setupFiles: ["tests/adapters/postgres/emptied.ts"],
           fileParallelism: false,
+          // More than a migration is given to connect on a busy machine.
+          testTimeout: 30_000,
         },
       },
       {

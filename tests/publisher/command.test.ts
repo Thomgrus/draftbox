@@ -310,8 +310,7 @@ const hurried = (wait: string) =>
 test("waits for as long as it is told when it calls too often, on each call, and then publishes", async () => {
   const { fetch } = await setup();
   const refused = new Set<unknown>();
-  const waits: unknown[] = [];
-  const stopping = new AbortController();
+  const waits: number[] = [];
 
   const ended = await run(await site(), {
     // Each call is refused once.
@@ -320,9 +319,8 @@ test("waits for as long as it is told when it calls too often, on each call, and
       refused.add(address);
       return hurried("42");
     },
-    signal: stopping.signal,
-    async wait(milliseconds, given) {
-      waits.push([milliseconds, given !== null]);
+    async wait(milliseconds) {
+      waits.push(milliseconds);
     },
   });
 
@@ -330,13 +328,108 @@ test("waits for as long as it is told when it calls too often, on each call, and
     status: 0,
     said: ["Published: the address of the prototype now shows these files."],
   });
-  // Stopping gives up the wait to prepare and to send, and not the one to
-  // publish, as it does the call.
-  expect(waits).toEqual([
-    [42_000, true],
-    [42_000, true],
-    [42_000, false],
-  ]);
+  // To prepare, to send the one file to the storage, and to publish.
+  expect(waits).toEqual([42_000, 42_000, 42_000]);
+});
+
+// As the script waits: a wait that is stopped rejects.
+const stoppable = (stopping: AbortController): Deps["wait"] =>
+  async function wait(milliseconds, given) {
+    if (milliseconds !== 42_000) return;
+    stopping.abort();
+    given?.throwIfAborted();
+  };
+
+test.each([
+  ["prepare", "/prepare"],
+  ["publish", VERSIONS],
+])(
+  "publishes nothing once it is stopped while it waits to %s",
+  async (_, end) => {
+    const { fetch, versions } = await setup();
+    const stopping = new AbortController();
+    let refused = 0;
+
+    const { status, said } = await run(await site(), {
+      async fetch(address, init) {
+        if (!String(address).endsWith(end)) return fetch(address, init);
+        refused += 1;
+        return refused === 1 ? hurried("42") : fetch(address, init);
+      },
+      signal: stopping.signal,
+      wait: stoppable(stopping),
+    });
+
+    expect({ status, said }).toEqual({
+      status: 1,
+      said: ["Nothing was published: this was stopped before."],
+    });
+    expect(refused).toBe(1);
+    expect(await versions()).toEqual([]);
+  },
+);
+
+test("does not say that nothing was published when it is stopped while it waits, once a publication got no answer", async () => {
+  const stopping = new AbortController();
+  let asked = 0;
+
+  const ended = await run(await site(), {
+    fetch: publishing(async () => {
+      asked += 1;
+      return asked === 1 ? Response.json({}, { status: 500 }) : hurried("42");
+    }),
+    signal: stopping.signal,
+    wait: stoppable(stopping),
+  });
+
+  expect(ended).toMatchObject({ status: 5 });
+  expect(asked).toBe(2);
+});
+
+test("waits no longer for a file once another one ended the publication", async () => {
+  const { fetch } = await setup();
+  const given: (AbortSignal | null)[] = [];
+  let sent = 0;
+
+  const ended = await run(await folderOf({ "index.html": "", "a.css": "a" }), {
+    async fetch(address, init) {
+      if (String(address).startsWith("/api/")) return fetch(address, init);
+      sent += 1;
+      return sent === 1 ? hurried("42") : new Response(null, { status: 500 });
+    },
+    wait(_, signal) {
+      given.push(signal);
+      return new Promise(() => {});
+    },
+  });
+
+  expect(ended).toMatchObject({ status: 1 });
+  expect(given.map((signal) => signal?.aborted)).toEqual([true]);
+});
+
+test("blames the storage, and not its own calls, when it is the storage that they come too often for", async () => {
+  const { fetch } = await setup();
+  const waits: number[] = [];
+
+  const ended = await run(await site(), {
+    fetch: async (address, init) =>
+      String(address).startsWith("/api/")
+        ? fetch(address, init)
+        : hurried("42"),
+    async wait(milliseconds) {
+      waits.push(milliseconds);
+    },
+  });
+
+  expect(waits).toEqual([42_000]);
+  expect(ended).toMatchObject({
+    status: 1,
+    said: [
+      expect.stringMatching(
+        /^Nothing was published: the storage of draftbox did not take a file/,
+      ),
+    ],
+  });
 });
 
 test("says so when it is still refused once it waited, with nothing published", async () => {
