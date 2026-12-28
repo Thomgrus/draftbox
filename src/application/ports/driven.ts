@@ -1,4 +1,6 @@
 import type { Role, SpaceAccess, SpaceGrants } from "../../domain/access.ts";
+import type { ClientId } from "../../domain/agent.ts";
+import type { AgentGrant } from "../../domain/agent-grant.ts";
 import type { Email } from "../../domain/email.ts";
 import type {
   Pass,
@@ -335,6 +337,21 @@ export interface PassRepository {
 export interface AuthorizationRecords {
   // Deletes each of them whose time is over, on the clock of the storage.
   deleteExpired(): Promise<void>;
+}
+
+// What people gave the clients they allowed, as the authorization server
+// stored it.
+export interface AgentGrantRepository {
+  // Each grant of person that its client still has something to use of, a
+  // code, a refresh token or an access token, in no particular order. One
+  // that was left without any, by a request that never ended for
+  // instance, opens nothing.
+  usableOf(person: Email): Promise<readonly AgentGrant[]>;
+  // Ends every grant that person gave client, usable or not, with its codes
+  // and tokens, as one step: none of them opens anything from then on, nor
+  // does a token that a request under way was about to store. Nothing when
+  // there is none.
+  revoke(person: Email, client: ClientId): Promise<void>;
 }
 
 export interface SessionTokens {

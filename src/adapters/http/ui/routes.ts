@@ -18,6 +18,8 @@ export const SPACE_ACCESS = "/spaces/:slug/access";
 export const SPACE_ACCESS_REMOVAL = "/spaces/:slug/access/removal";
 export const SPACE_SETTINGS = "/spaces/:slug/settings";
 export const SPACE_DELETION = "/spaces/:slug/deletion";
+export const AGENTS = "/agents";
+export const AGENT_REVOCATION = "/agents/revocation";
 // uid is what the authorization server knows a request by.
 export const AGENT_REQUEST = "/agents/requests/:uid";
 export const AGENT_REQUEST_FAILED = "/agents/requests";

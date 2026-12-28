@@ -1,5 +1,6 @@
 import type { AccessTarget } from "../../domain/access.ts";
-import type { Actor } from "../../domain/agent.ts";
+import type { Actor, ClientId } from "../../domain/agent.ts";
+import type { AgentGrant } from "../../domain/agent-grant.ts";
 import type { Email } from "../../domain/email.ts";
 import type {
   PassChallenge,
@@ -342,6 +343,22 @@ export interface ListSpaceAccess {
     readonly actor: Email;
     readonly space: SpaceSlug;
   }): Promise<Result<SpaceAccessView, "space-not-found">>;
+}
+
+// The clients that the actor allowed to act for them and that still can,
+// one for each, the last allowed first.
+export interface ListAllowedAgents {
+  execute(query: { readonly actor: Email }): Promise<readonly AgentGrant[]>;
+}
+
+// Ends at once all that the actor gave a client, however many times they
+// allowed it. It tells nothing of what there was: a client that they never
+// allowed, or that someone else did, is no failure and changes nothing.
+export interface RevokeAgent {
+  execute(command: {
+    readonly actor: Email;
+    readonly client: ClientId;
+  }): Promise<void>;
 }
 
 // Begins a sign-in: where the browser goes for someone to prove who they

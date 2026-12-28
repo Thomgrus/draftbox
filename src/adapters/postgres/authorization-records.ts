@@ -1,6 +1,7 @@
 import { and, asc, inArray, lte, type SQL, sql } from "drizzle-orm";
 import type { AuthorizationRecords } from "../../application/ports/driven.ts";
 import type { Database } from "./database.ts";
+import { removeGrants } from "./grant-removal.ts";
 import {
   authorizationGrants,
   authorizationSessions,
@@ -47,15 +48,7 @@ export function postgresAuthorizationRecords(
       await database
         .delete(authorizationTokens)
         .where(sql`(${tokens.kind}, ${tokens.id}) in ${free}`);
-      const ended = database
-        .select({ id: authorizationGrants.id })
-        .from(authorizationGrants)
-        .where(lte(authorizationGrants.expiresAt, now()))
-        .orderBy(asc(authorizationGrants.id))
-        .for("update");
-      await database
-        .delete(authorizationGrants)
-        .where(inArray(authorizationGrants.id, ended));
+      await removeGrants(database, lte(authorizationGrants.expiresAt, now()));
       const over = database
         .select({
           kind: authorizationSessions.kind,

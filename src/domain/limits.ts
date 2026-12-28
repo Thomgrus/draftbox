@@ -3,8 +3,8 @@
 export const LIMITS = {
   // The longest address a mail server takes (RFC 5321).
   emailLength: 254,
-  // OAuth sets no bound. A client may be known by the address of a
-  // document that describes it, and an address is rarely taken past this.
+  // OAuth sets no bound. A client is known by the address of a document
+  // that describes it, and an address is rarely taken past this.
   clientIdLength: 2048,
   // What a client calls itself is shown to the person it asks: a name,
   // not a text.

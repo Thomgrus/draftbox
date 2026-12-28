@@ -161,6 +161,12 @@ try {
     redirectUri: `${ORIGIN}/sign-in/callback`,
     // Whoever signs in is who they say they are.
     account: (id) => ({ email: id, verified: true }),
+    // Its pages import a font from the network, and show once they have it.
+    async first(context, next) {
+      await next();
+      if (typeof context.body !== "string") return;
+      context.body = context.body.replace(/@import url\([^)]*\);/, "");
+    },
   });
   started.push(provider);
   unlessTold();

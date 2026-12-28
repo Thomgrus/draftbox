@@ -22,6 +22,10 @@ import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import { PostgresRefusal } from "../../../src/adapters/postgres/failure.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
 import { sweep } from "../../../src/application/sweep.ts";
+import { parseClientId } from "../../../src/domain/agent.ts";
+import { parseEmail } from "../../../src/domain/email.ts";
+import { agentGrantRepositoryContract } from "../../contracts/agent-grant-repository.ts";
+import { unwrap } from "../../unwrap.ts";
 
 const pool = new Pool({ connectionString: inject("databaseUrl") });
 // Holds locks from a connection of its own.
@@ -516,6 +520,71 @@ describe("Postgres authorization adapter", () => {
     for (const each of asked) {
       expect(each).toMatchObject({ reason: expect.any(NotStoredError) });
     }
+  });
+});
+
+describe("Postgres agent grant repository", () => {
+  const { agentGrants } = postgresStore(database, now);
+  const owner = unwrap(parseEmail("owner@example.com"));
+  const client = unwrap(parseClientId("https://agent.example/client.json"));
+
+  let approvals = 0;
+  agentGrantRepositoryContract(async () => ({
+    repository: agentGrants,
+    // As the authorization server stores it.
+    async allow({ person, name, scopes, allowedAt, lasts, holds, ...given }) {
+      approvals += 1;
+      const id = `approval-${approvals}`;
+      const payload = {
+        ...grantOf(id),
+        accountId: person,
+        clientId: given.client,
+        iat: allowedAt.getTime() / 1000,
+        resources: { mcp: [...scopes].join(" ") },
+        ...(name !== undefined && { clientName: name }),
+      };
+      await grants.upsert(id, payload, lasts);
+      for (const [n, held] of holds.entries()) {
+        const tokens = storage(held.kind);
+        await tokens.upsert(`${id}-${n}`, under(id, "", held.kind), held.lasts);
+        if (held.used) await tokens.consume(`${id}-${n}`);
+      }
+    },
+    after,
+    start: START,
+  }));
+
+  test("removes what was made from the grants it ends, those that can do nothing too", async () => {
+    const ids = await granted("g1");
+    await grants.upsert("g2", grantOf("g2"), HOUR);
+    const others = { ...grantOf("g3"), accountId: "guest@example.com" };
+    await grants.upsert("g3", others, HOUR);
+
+    await agentGrants.revoke(owner, client);
+
+    expect(await leftOf("g1", ids)).toEqual(NONE);
+    expect(await rows()).toEqual({ grants: 1, tokens: 0, sessions: 0 });
+  });
+
+  test("ends beside a sweep of the same grants, neither waiting for the other for ever", async () => {
+    // Stored against the order of their ids.
+    await granted("g2");
+    await granted("g1");
+    after(HOUR);
+
+    const ended = await crossing<unknown>(
+      "SELECT FROM authorization_grants WHERE id = 'g1' FOR UPDATE",
+      [
+        () => postgresStore(database, now).authorization.deleteExpired(),
+        () => agentGrants.revoke(owner, client),
+      ],
+    );
+
+    expect(ended.map(({ status }) => status)).toEqual([
+      "fulfilled",
+      "fulfilled",
+    ]);
+    expect(await rows()).toEqual({ grants: 0, tokens: 0, sessions: 0 });
   });
 });
 

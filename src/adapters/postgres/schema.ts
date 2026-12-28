@@ -123,11 +123,9 @@ export const prototypeVersions = pgTable(
     // Two publications of one prototype never store the same number.
     primaryKey({ columns: [table.prototypeId, table.number] }),
     check("prototype_versions_number_positive", sql`${table.number} >= 1`),
-    // What the domain takes for the identifier of a client. The length is
-    // apart: a pattern repeats nothing that many times.
     check(
-      "prototype_versions_client_format",
-      sql`${table.client} ~ '^[ -~]+$' AND char_length(${table.client}) <= 2048`,
+      "prototype_versions_client_length",
+      sql`char_length(${table.client}) <= 2048`,
     ),
   ],
 );
@@ -257,6 +255,14 @@ export const authorizationGrants = pgTable(
   {
     id: text().primaryKey(),
     payload: payload(),
+    // Who gave it, and to which client. Read from the payload, so that they
+    // cannot differ.
+    accountId: text("account_id")
+      .notNull()
+      .generatedAlwaysAs(sql`(payload ->> 'accountId')`),
+    clientId: text("client_id")
+      .notNull()
+      .generatedAlwaysAs(sql`(payload ->> 'clientId')`),
     expiresAt: expiresAt(),
   },
   (table) => [
@@ -265,6 +271,7 @@ export const authorizationGrants = pgTable(
       "authorization_grants_payload_object",
       sql`jsonb_typeof(${table.payload}) = 'object'`,
     ),
+    index("authorization_grants_account_id").on(table.accountId),
     index("authorization_grants_expires_at").on(table.expiresAt),
   ],
 );
