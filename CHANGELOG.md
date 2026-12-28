@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/Thomgrus/draftbox/compare/v0.3.0...v0.4.0) (2026-12-28)
+
+
+### Features
+
+* leave deleting to the person, never to an agent ([#119](https://github.com/Thomgrus/draftbox/issues/119)) ([486235a](https://github.com/Thomgrus/draftbox/commit/486235a77c1c3dd70666f006416de17980551410))
+
+
+### Bug Fixes
+
+* tell whose limit refused the script that publishes a folder ([#120](https://github.com/Thomgrus/draftbox/issues/120)) ([a1bf8de](https://github.com/Thomgrus/draftbox/commit/a1bf8deabf4633d9d6a4b1ce4ccc51fabff97265))
+
 ## [0.3.0](https://github.com/Thomgrus/draftbox/compare/v0.2.0...v0.3.0) (2026-12-28)
 
 
