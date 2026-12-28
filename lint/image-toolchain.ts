@@ -55,7 +55,9 @@ const versions = {
 
 for (const [where, [written, expected]] of Object.entries(versions)) {
   if (written !== expected) {
-    console.error(`${where} is ${written}, and not ${expected}`);
+    console.error(
+      `${where} is ${written}, mise.toml or package.json asks for ${expected}`,
+    );
     process.exitCode = 1;
   }
 }

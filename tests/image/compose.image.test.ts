@@ -35,17 +35,20 @@ const settingsAt = (port: number, identity: number) => ({
   DRAFTBOX_CREATORS: OWNER,
   DRAFTBOX_OIDC_ISSUER: `https://identity.localhost:${identity}`,
   DRAFTBOX_OIDC_CLIENT_ID: "draftbox",
-  DRAFTBOX_OIDC_CLIENT_SECRET: "draftbox-secret",
+  // With what Compose takes for a variable where nothing quotes it.
+  DRAFTBOX_OIDC_CLIENT_SECRET: "draftbox$secret",
   DRAFTBOX_DATABASE_PASSWORD: randomUUID(),
   DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: randomUUID(),
 });
 
+const EXAMPLE = "deploy/.env.example";
+
 let directory: string;
 let settings: ReturnType<typeof settingsAt>;
 
-// Runs a command of Compose on the file that an installation starts, and
-// on what the entrance adds to it.
-function compose(...command: readonly string[]) {
+// Runs a command of Compose on the file that an installation starts, with
+// the image it pins, and on what the entrance adds to it.
+function composePinned(...command: readonly string[]) {
   return docker([
     "compose",
     `--project-name=${PROJECT}`,
@@ -56,17 +59,27 @@ function compose(...command: readonly string[]) {
   ]);
 }
 
-async function up() {
-  const { code, said } = await compose("up", "--detach", "--wait");
+// The same with the image that mise run image built.
+const compose: typeof composePinned = (...command) =>
+  composePinned("--file=tests/image/local.yaml", ...command);
+
+async function up(run: typeof composePinned) {
+  const { code, said } = await run("up", "--detach", "--wait");
   if (code === 0) return;
-  const { out } = (await compose("logs", "--no-color")).said;
+  const { out } = (await run("logs", "--no-color")).said;
   throw new Error(`not started: ${said.error}${out}`);
 }
 
-const written = (values: Record<string, string>) =>
-  Object.entries(values)
-    .map(([name, value]) => `${name}=${value}\n`)
-    .join("");
+// deploy/.env.example, filled in as someone does: between the quotes where
+// it has some.
+async function filled(values: Record<string, string>) {
+  const example = await readFile(EXAMPLE, "utf8");
+  return example.replaceAll(
+    /^([A-Z_]+)=('?).*\2$/gmu,
+    (_, name: string, quote: string) =>
+      `${name}=${quote}${values[name] ?? ""}${quote}`,
+  );
+}
 
 beforeAll(async () => {
   directory = await temporaryDirectory("draftbox-compose-");
@@ -80,21 +93,25 @@ beforeAll(async () => {
   const identity = await freePort();
   settings = settingsAt(port, identity);
   const files = {
-    ENTRANCE_CERT: join(directory, "cert.pem"),
-    ENTRANCE_KEY: join(directory, "key.pem"),
+    cert: join(directory, "cert.pem"),
+    key: join(directory, "key.pem"),
   };
-  await writeFile(files.ENTRANCE_CERT, cert);
-  await writeFile(files.ENTRANCE_KEY, key);
+  await writeFile(files.cert, cert);
+  await writeFile(files.key, key);
   await writeFile(
     join(directory, "settings.env"),
-    written({
-      ...settings,
-      ...files,
-      ENTRANCE_PORT: String(port),
-      IDENTITY_PORT: String(identity),
-    }),
+    [
+      await filled(settings),
+      `ENTRANCE_CERT=${files.cert}`,
+      `ENTRANCE_KEY=${files.key}`,
+      `ENTRANCE_PORT=${port}`,
+      `IDENTITY_PORT=${identity}`,
+    ].join("\n"),
   );
-  await up();
+  // First as deploy/compose.yaml has it, then on the image of the run, as an
+  // installation moves to a newer one.
+  await up(composePinned);
+  await up(compose);
 }, START);
 
 afterAll(async () => {
@@ -233,12 +250,19 @@ const Container = z.object({
   }),
 });
 
+// The address that a network gives this machine, if it gives one.
+const Network = z.object({
+  IPAM: z.object({
+    Config: z.array(z.object({ Gateway: z.string().optional() })),
+  }),
+});
+
 describe("deploy/compose.yaml", () => {
   test("starts with what .env.example names, and tells which one is missing", async () => {
-    const example = parseEnv(await readFile("deploy/.env.example", "utf8"));
+    const example = parseEnv(await readFile(EXAMPLE, "utf8"));
     const file = join(directory, "missing.env");
     const starting = async (values: Record<string, string>) => {
-      await writeFile(file, written(values));
+      await writeFile(file, await filled(values));
       return docker([
         ...["compose", `--env-file=${file}`, "--file=deploy/compose.yaml"],
         ...["--profile=*", "config", "--images"],
@@ -258,6 +282,17 @@ describe("deploy/compose.yaml", () => {
     }
   });
 
+  test("gives the application a secret whole, whatever it holds", async () => {
+    const reading = "console.log(process.env.DRAFTBOX_OIDC_CLIENT_SECRET)";
+
+    const { said } = await compose(
+      ...["exec", "--no-TTY", "application", "/nodejs/bin/node"],
+      ...["--eval", reading],
+    );
+
+    expect(said.out).toBe(`${settings.DRAFTBOX_OIDC_CLIENT_SECRET}\n`);
+  });
+
   test(
     "publishes a version through the entrance, and still serves it once everything was taken down and started again",
     async () => {
@@ -266,7 +301,7 @@ describe("deploy/compose.yaml", () => {
       const { allowed, sent, site } = await published(owner);
       const before = await owner.visit(site);
       const down = await compose("down");
-      await up();
+      await up(compose);
       const after = await owner.visit(site);
 
       expect(allowed).toBe(settings.DRAFTBOX_ORIGIN);
@@ -352,6 +387,19 @@ describe("deploy/compose.yaml", () => {
       return /^\S+\t00000000\t/mu.test(said.out);
     });
     expect(out).toEqual([true, false, false]);
+  });
+
+  test("gives this machine no address on the networks that lead nowhere", async () => {
+    const { said } = await docker([
+      ...["network", "inspect", `${PROJECT}_database`, `${PROJECT}_entrance`],
+      `${PROJECT}_outside`,
+    ]);
+
+    const gateways = z
+      .array(Network)
+      .parse(JSON.parse(said.out))
+      .map(({ IPAM }) => IPAM.Config.some(({ Gateway }) => Gateway));
+    expect(gateways).toEqual([false, false, true]);
   });
 
   test("gives the application a role that owns its database alone, and nobody a password of the administrator", async () => {

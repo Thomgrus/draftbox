@@ -1,0 +1,8 @@
+# The image that mise run image built, in place of the one that
+# deploy/compose.yaml pins.
+services:
+  application: &local
+    image: draftbox:local
+  migrate: *local
+  sweep: *local
+  uploads: *local

@@ -1,9 +1,8 @@
 # What compose.image.test.ts adds to deploy/compose.yaml, as an
 # installation adds its own compose.override.yaml: an entrance, on the two
-# networks it has to join, and the image that mise run image built. Compose
-# reads the paths from the directory of deploy/compose.yaml.
+# networks it has to join. Compose reads the paths from the directory of
+# deploy/compose.yaml.
 x-trusting: &trusting
-  image: draftbox:local
   environment:
     NODE_EXTRA_CA_CERTS: /run/entrance/cert.pem
   volumes:
@@ -17,10 +16,6 @@ services:
       entrance:
         condition: service_healthy
   sweep: *trusting
-  migrate:
-    image: draftbox:local
-  uploads:
-    image: draftbox:local
   entrance:
     image: draftbox:local
     command: [tests/image/entrance.ts]

@@ -59,6 +59,10 @@ updates:
       docker-compose:
         patterns:
           - "*"
+        # On its own: lint holds it up until mise.toml has the same version,
+        # which would hold up a fix of the others too.
+        exclude-patterns:
+          - versity/versitygw
     ignore:
       # Another major version cannot read the volume of the one before.
       - dependency-name: postgres
