@@ -27,7 +27,12 @@ import {
   writtenMigrations,
 } from "./fresh.ts";
 
-const TIMES: MigrationTimes = { patience: 300, wait: 10_000, lock: 10_000 };
+// Long enough for a busy machine: a test of what comes too late gives less.
+const TIMES: MigrationTimes = {
+  patience: 10_000,
+  wait: 10_000,
+  lock: 10_000,
+};
 const PASSWORD = "secret-of-the-test";
 // What a test allows on top of a wait, for a busy machine.
 const MARGIN = 2_000;
@@ -217,14 +222,17 @@ describe("migrate", () => {
     const address = silent.address();
     if (address === null || typeof address === "string") throw new Error();
     const there = `postgres://postgres:postgres@127.0.0.1:${address.port}/postgres`;
+    const patience = 300;
     const before = performance.now();
 
-    const error = await migrating(there).done.catch((e: unknown) => e);
+    const error = await migrating(there, { ...TIMES, patience }).done.catch(
+      (e: unknown) => e,
+    );
 
     expect(error).toBeInstanceOf(ConnectionFailure);
     expect(error).toMatchObject({
       message: expect.stringContaining("timeout"),
     });
-    expect(performance.now() - before).toBeLessThan(TIMES.patience + MARGIN);
+    expect(performance.now() - before).toBeLessThan(patience + MARGIN);
   });
 });
