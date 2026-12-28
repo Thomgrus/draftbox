@@ -1,3 +1,4 @@
+import { setTimeout as wait } from "node:timers/promises";
 import { httpApp } from "../adapters/http/app.ts";
 import type { Routed } from "../adapters/http/routed.ts";
 import { uploadSource } from "../adapters/s3/browser-uploads.ts";
@@ -34,6 +35,7 @@ import type {
   SpaceRepository,
 } from "../application/ports/driven.ts";
 import { prepareVersion } from "../application/prepare-version.ts";
+import { publishTexts } from "../application/publish-texts.ts";
 import { publishVersion } from "../application/publish-version.ts";
 import { renameSpace } from "../application/rename-space.ts";
 import {
@@ -96,10 +98,18 @@ export function draftbox(
     listSpacesSharedWithMe: listSpacesSharedWithMe(deps),
     viewSpace: viewSpace(deps),
   };
+  const publishing = {
+    createPrototype: createPrototype(deps),
+    prepareVersion: prepareVersion(deps),
+    publishVersion: publishVersion(deps),
+  };
   return httpApp({
     ...reading,
+    ...publishing,
     agents: agentTools(config, {
       ...reading,
+      createPrototype: publishing.createPrototype,
+      publishTexts: publishTexts({ ...deps, ...publishing, wait }),
       viewPrototypeVersions: viewPrototypeVersions(deps),
       given: adapters.authorizationServer.given,
       report: adapters.report,
@@ -122,7 +132,6 @@ export function draftbox(
     prototypesDomain: config.prototypesDomain,
     canCreateSpace: canCreateSpace(deps),
     createSpace: createSpace(deps),
-    createPrototype: createPrototype(deps),
     deletePrototype: deletePrototype(deps),
     deleteSpace: deleteSpace(deps),
     viewPrototype: viewPrototype(deps),
@@ -132,8 +141,6 @@ export function draftbox(
     revokeAccess: revokeAccess(deps),
     listAllowedAgents: listAllowedAgents(deps),
     revokeAgent: revokeAgent(deps),
-    prepareVersion: prepareVersion(deps),
-    publishVersion: publishVersion(deps),
     servePrototypeFile: servePrototypeFile(deps),
   });
 }

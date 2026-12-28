@@ -139,6 +139,18 @@ export interface PrototypeFileStore {
     content: VersionFile,
     from: Date,
   ): Promise<UploadTarget>;
+  // Sends bytes to upload targets, as a browser does: what a target takes,
+  // and for how long, is the same whoever sends. A content that the
+  // prototype holds already stays as it is, which is no failure. Neither is
+  // one that another request was sending or removing at that moment: it may
+  // be there after or not, which missing tells. Rejects when the storage
+  // does not take one, with others sent or not.
+  send(
+    uploads: readonly {
+      readonly target: UploadTarget;
+      readonly bytes: Uint8Array<ArrayBuffer>;
+    }[],
+  ): Promise<void>;
   // Removes everything the storage keeps for the prototype: the contents
   // it holds and whatever else was put at its address. Removing what is
   // not there is no failure, so it can be asked again. Rejects, with the

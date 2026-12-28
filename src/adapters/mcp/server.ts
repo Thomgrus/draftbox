@@ -15,6 +15,7 @@ import {
   parseClientId,
 } from "../../domain/agent.ts";
 import { parseEmail } from "../../domain/email.ts";
+import { LIMITS } from "../../domain/limits.ts";
 import { type ToolDeps, toolsFor } from "./tools.ts";
 
 // What an access token was given for, as the authorization server says it.
@@ -26,10 +27,6 @@ type GivenToken = {
   // In seconds since the epoch.
   readonly expiresAt: number;
 };
-
-// The longest body of a request, in bytes: a call of a tool that reads
-// takes a few hundred. The library takes 4 MiB unless told.
-const MAX_BODY_SIZE = 64 * 1024;
 
 // What the library has no field for, of who a token acts for.
 const Extra = z.object({ person: z.string() });
@@ -119,7 +116,7 @@ export function agentServer(
         const { auth, agent } = await verified(request);
         const caught: Error[] = [];
         const handler = createMcpHandler(() => toolsFor(agent, deps), {
-          maxRequestBodySize: MAX_BODY_SIZE,
+          maxRequestBodySize: LIMITS.agentCallSize,
           onerror: (error) => caught.push(error),
         });
         const answer = await handler.fetch(request, { authInfo: auth });

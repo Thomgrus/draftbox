@@ -73,6 +73,10 @@ export const LIMITS = {
   // How many spaces an agent is given in one answer. Anyone may share a
   // space with someone, so the whole list of them has no bound.
   spacesPerAgentAnswer: 50,
+  // In bytes. The longest call of an agent. The text of a site is the most
+  // that one holds, and a model writes each character of it: a site that
+  // takes more is not one to send so.
+  agentCallSize: 1024 * 1024,
   // In milliseconds. How long someone has to answer a client that asks to
   // act for them, each time the authorization server sends them to a page:
   // the time to sign in, then as long again to read what is asked.

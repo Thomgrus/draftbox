@@ -451,6 +451,58 @@ describe("what the storage answers", () => {
   });
 });
 
+describe("a storage that was busy with a content that is sent", () => {
+  // Answers so to that many uploads, and takes none of them.
+  const busy = (times: number) => {
+    let left = times;
+    return (address: string) => {
+      if (address.startsWith("/api/") || left === 0) return undefined;
+      left -= 1;
+      return new Response(null, { status: 409 });
+    };
+  };
+
+  test("is sent it again after a wait: the version is published", async () => {
+    const { publish, versions, asked, waited } = await setup(busy(1));
+
+    expect(await publish([INDEX])).toEqual({ kind: "published" });
+    expect(toStorage(asked)).toHaveLength(2);
+    expect(waited).toEqual([2000]);
+    expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
+  });
+
+  test("is not sent it for ever: the third time, the content is said not to be sent, and nothing is published", async () => {
+    const { publish, versions, asked, waited } = await setup(busy(9));
+
+    expect(await publish([INDEX])).toEqual({ kind: "unsent" });
+    expect(toStorage(asked)).toHaveLength(3);
+    expect(waited).toEqual([2000, 2000]);
+    expect(await versions()).toEqual([]);
+  });
+
+  test("is not what ends a publication whose content it then took and lost", async () => {
+    const once = busy(1);
+    const { publish, waited, store } = await setup(async (address) => {
+      if (address === VERSIONS) await store.files.removeAll(PROTOTYPE);
+      return once(address);
+    });
+
+    expect(await publish([INDEX])).toEqual({ kind: "failed" });
+    expect(waited).toEqual([2000]);
+  });
+
+  test("is not waited for once the publication is cancelled", async () => {
+    const browser = await setup(busy(9), () => new Promise(() => {}));
+    const { publish, cancel, asked, waited } = browser;
+    const waiting = publish([INDEX]);
+    await expect.poll(() => waited).toEqual([2000]);
+    cancel();
+
+    expect(await waiting).toEqual({ kind: "cancelled" });
+    expect(toStorage(asked)).toHaveLength(1);
+  });
+});
+
 describe("a publication whose answer is lost", () => {
   // The application publishes, and its answer never comes, or comes as
   // what stands before it writes it: so many times.

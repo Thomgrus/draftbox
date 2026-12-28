@@ -1,6 +1,6 @@
 import type { VersionFile } from "../../domain/version.ts";
 
-// Where a browser sends the bytes of one content, and with which headers.
+// Where to send the bytes of one content, and with which headers.
 export type UploadTarget = {
   readonly url: string;
   readonly method: "PUT";

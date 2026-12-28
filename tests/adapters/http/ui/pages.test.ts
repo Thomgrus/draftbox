@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { Exchange } from "../../../../src/adapters/http/authorization.ts";
 import { pages } from "../../../../src/adapters/http/ui/pages.tsx";
 import * as routes from "../../../../src/adapters/http/ui/routes.ts";
+import type { AgentRequest } from "../../../../src/adapters/http/ui/views/agent-request.tsx";
 import { canCreateSpace } from "../../../../src/application/can-create-space.ts";
 import { createPrototype } from "../../../../src/application/create-prototype.ts";
 import { createSpace } from "../../../../src/application/create-space.ts";
@@ -2619,19 +2620,19 @@ describe("the request of an agent", () => {
     return { incoming, outgoing: new ServerResponse(incoming) };
   }
 
-  const question = {
+  const question: AgentRequest = {
     client: {
       name: clientNameOf("Example Agent"),
       describedAt: new URL("https://agent.example/client.json"),
     },
     scopes: ["read"],
-  } as const;
+  };
 
   // The pages over an authorization server that has this waiting for the
   // owner: a question, one that it cannot put any more, or nothing to ask
   // them. With what it was asked for and told to do.
   function asking(
-    waiting: typeof question | "no client" | "nothing to ask" | undefined,
+    waiting: AgentRequest | "no client" | "nothing to ask" | undefined,
     local?: "listener" | "application",
   ) {
     const did: unknown[][] = [];
@@ -2904,6 +2905,99 @@ describe("the request of an agent", () => {
     expect(answer.body).toContain(">Continuer</a>");
   });
 
+  test("reads so in both languages, whether or not the client gives a name, and once it is over", async () => {
+    const named = asking(
+      { ...question, scopes: ["read", "publish"] },
+      "listener",
+    );
+    const unnamed = asking({
+      ...question,
+      client: { ...question.client, name: undefined },
+    });
+    const failed = asking("no client");
+    const over = asking(undefined);
+    // The words of the page, without those around every page.
+    const read = async ({ ask, exchange }: typeof named, language = {}) => {
+      const { body } = await ask(AT, { as: owner, exchange, ...language });
+      const [, main = ""] = /<main[^>]*>(.*)<\/main>/s.exec(body) ?? [];
+      return main.split(/<[^>]*>/).filter((text) => text.trim() !== "");
+    };
+
+    expect(await read(named)).toMatchInlineSnapshot(`
+      [
+        "Let an application use draftbox for you?",
+        "The name it gives itself",
+        "Example Agent",
+        "Nothing vouches for this name: anyone can choose it.",
+        "It is described at",
+        "agent.example",
+        "/client.json",
+        "Your answer goes to",
+        "agent.example",
+        "It would act as",
+        "owner@example.com",
+        "Your answer goes to an application on this computer.",
+        "Any program running on it could have asked under this name. Allow only if you have just started this yourself.",
+        "It asks to",
+        "See your spaces, your prototypes and their versions, but not who they are shared with.",
+        "Create prototypes and publish versions in your spaces.",
+        "If you allow it, it can do so for 30 days at most.",
+        "Allow",
+        "Refuse",
+      ]
+    `);
+    expect(await read(named, FRENCH)).toMatchInlineSnapshot(`
+      [
+        "Autoriser une application à utiliser draftbox pour vous ?",
+        "Le nom qu’elle se donne",
+        "Example Agent",
+        "Rien ne garantit ce nom : n’importe qui peut le choisir.",
+        "Elle est décrite sur",
+        "agent.example",
+        "/client.json",
+        "Votre réponse est envoyée à",
+        "agent.example",
+        "Elle agirait en tant que",
+        "owner@example.com",
+        "Votre réponse est envoyée à une application sur cet ordinateur.",
+        "N’importe quel programme qui y tourne a pu faire cette demande sous ce nom. N’autorisez que si vous venez de la lancer vous-même.",
+        "Elle demande à",
+        "Voir vos espaces, vos prototypes et leurs versions, mais pas avec qui ils sont partagés.",
+        "Créer des prototypes et publier des versions dans vos espaces.",
+        "Si vous l’autorisez, elle le pourra pendant 30 jours au plus.",
+        "Autoriser",
+        "Refuser",
+      ]
+    `);
+    expect((await read(unnamed))[2]).toMatchInlineSnapshot(
+      `"It gives no name that can be shown."`,
+    );
+    expect((await read(unnamed, FRENCH))[2]).toMatchInlineSnapshot(
+      `"Elle ne donne aucun nom qui puisse être affiché."`,
+    );
+    expect(await read(over)).toMatchInlineSnapshot(`
+      [
+        "This request cannot go on",
+        "It is over, it did not start in this browser, or it is for someone else. Go back to the application that sent you here and start again.",
+        "Back to the home page",
+      ]
+    `);
+    expect(await read(over, FRENCH)).toMatchInlineSnapshot(`
+      [
+        "Cette demande ne peut pas aboutir",
+        "Elle est terminée, n’a pas commencé dans ce navigateur, ou s’adresse à quelqu’un d’autre. Retournez dans l’application qui vous a envoyé ici et recommencez.",
+        "Retour à l’accueil",
+      ]
+    `);
+    expect(await read(failed, FRENCH)).toMatchInlineSnapshot(`
+      [
+        "Cette demande ne peut pas aboutir",
+        "L’application qui vous a envoyé ici a fait une demande à laquelle draftbox ne peut pas répondre, la demande est terminée, ou une erreur s’est produite. Retournez dans l’application et recommencez.",
+        "Retour à l’accueil",
+      ]
+    `);
+  });
+
   test("tells who is asked that the request cannot go on when the client cannot be described any more", async () => {
     const { ask, exchange, reported } = asking("no client");
 
@@ -2998,6 +3092,7 @@ describe("the applications that someone allowed", () => {
       '<p class="none">No application can use draftbox for you.',
     );
     expect(english.body).not.toContain("<li>");
+    expect(french.body).toContain('<a href="/agents">Applications</a>');
     expect(french.body).toContain("<h1>Applications connectées</h1>");
     expect(french.body).toContain(
       '<p class="none">Aucune application ne peut utiliser draftbox pour vous.',

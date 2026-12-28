@@ -473,6 +473,34 @@ describe("S3 file store", () => {
     );
   });
 
+  test("sends a content once to a failing storage, and fails with what it answered", async () => {
+    const asked: unknown[] = [];
+    const { files } = await standIn((request, response) => {
+      asked.push(request.method);
+      response.writeHead(503).end();
+    });
+    const target = await files.uploadTarget(hero.id, page, new Date());
+
+    await expect(files.send([{ target, bytes: PAGE }])).rejects.toEqual(
+      new StorageError(503),
+    );
+    expect(asked).toEqual(["PUT"]);
+  });
+
+  test("sends a content once to a storage busy with the same one, and leaves it to missing to tell whether it is there", async () => {
+    const asked: unknown[] = [];
+    const { files } = await standIn((request, response) => {
+      asked.push(request.method);
+      response.writeHead(request.method === "PUT" ? 409 : 404).end();
+    });
+    const target = await files.uploadTarget(hero.id, page, new Date());
+
+    await files.send([{ target, bytes: PAGE }]);
+
+    expect(asked).toEqual(["PUT"]);
+    expect(await files.missing(hero.id, [page])).toEqual([page]);
+  });
+
   test("asks storage about sixteen contents at once, and no more", async () => {
     const waiting: ServerResponse[] = [];
     let asked = 0;

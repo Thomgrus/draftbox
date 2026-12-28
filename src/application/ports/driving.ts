@@ -242,6 +242,34 @@ export interface PublishVersion {
   >;
 }
 
+// The actor, the owner of the prototype's space, publishes files whose text it
+// gives, all of those of the new version: PrepareVersion, the contents that are
+// missing sent to the storage, then PublishVersion, each with what it says of
+// the version and of the actor. Nothing is published until the storage holds
+// every content. While the sweep or another request on the same contents is in
+// the way, it is gone through again a few times, for seconds: removal-under-way
+// or files-missing when one still is. Rejects when the storage does not take a
+// content. Whatever it ends with, it can be asked again with the same files.
+export interface PublishTexts {
+  execute(command: {
+    readonly actor: Actor<"publish">;
+    readonly prototypeId: PrototypeId;
+    readonly files: readonly {
+      readonly path: string;
+      // Stored in UTF-8.
+      readonly text: string;
+    }[];
+  }): Promise<
+    Result<
+      PrototypeVersion,
+      | "prototype-not-found"
+      | "removal-under-way"
+      | ManifestError
+      | "files-missing"
+    >
+  >;
+}
+
 // A file comes with the way to its bytes, which are read only when content is
 // called: who has the file's content already needs none of them.
 type ServedContent =

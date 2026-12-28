@@ -13,6 +13,7 @@ import {
 } from "../../src/adapters/postgres/authorization-adapter.ts";
 import { postgresDatabase } from "../../src/adapters/postgres/database.ts";
 import { postgresStore } from "../../src/adapters/postgres/store.ts";
+import type { PrototypeFileStore } from "../../src/application/ports/driven.ts";
 import { agentAuthorization } from "../../src/composition/agents.ts";
 import { parseConfig } from "../../src/composition/config.ts";
 import { draftbox } from "../../src/composition/draftbox.ts";
@@ -72,14 +73,30 @@ export type Answer = {
   readonly body: string;
 };
 
+// The origins that the application reaches for good, such as that of a
+// storage.
+export const reached = new Set<string>();
+
 // Stands for the network between the server and the clients: the library
 // reaches no address of this machine.
-vi.stubGlobal("fetch", async (input: string | URL | Request) => {
-  const document = documents.get(String(input));
+const reach = fetch;
+vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
+  const [input] = asked;
+  const address = String(input instanceof Request ? input.url : input);
+  if (reached.has(new URL(address).origin)) return reach(...asked);
+  const document = documents.get(address);
   return document === undefined
     ? new Response(null, { status: 404 })
     : Response.json(document);
 });
+
+type Server = Awaited<ReturnType<typeof agentAuthorization>>;
+
+// Tokens that stand on every application of a test beside those that its
+// authorization server gave, and what each is for: a test that is not about
+// getting one spares itself the way there, and spares it the mutants of all
+// that is on that way.
+export const standing = new Map<string, Awaited<ReturnType<Server["given"]>>>();
 
 const stops: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -88,7 +105,8 @@ afterEach(async () => {
 
 // The application as it listens, with what it reported and the routes it
 // told of, and what a client that speaks in the clear to it gets, having
-// named the host of the application as what encrypts in front of it would.
+// named the host of the application, unless told another, as what encrypts
+// in front of it would.
 export async function serverWith(overrides: {
   // Where the application answers, APP unless told.
   readonly origin?: string;
@@ -96,8 +114,10 @@ export async function serverWith(overrides: {
   readonly storage?: (kind: string) => Partial<ReturnType<typeof kept>>;
   // What the application stores the rest with.
   readonly store?: Partial<typeof store>;
+  // Where it keeps files, in memory unless told.
+  readonly files?: PrototypeFileStore;
 }) {
-  const { origin = APP } = overrides;
+  const { origin = APP, files = inMemoryStore().files } = overrides;
   const reported: unknown[] = [];
   const routed: string[] = [];
   const server = await agentAuthorization(
@@ -114,9 +134,12 @@ export async function serverWith(overrides: {
   const app = draftbox(configAt(origin), {
     ...store,
     ...overrides.store,
-    files: inMemoryStore().files,
+    files,
     identity: identity.provider,
-    authorizationServer: server,
+    authorizationServer: {
+      ...server,
+      given: async (token) => standing.get(token) ?? server.given(token),
+    },
     assets: new Map(),
     report: (error) => reported.push(error),
     ready: async () => true,
@@ -142,7 +165,7 @@ export async function serverWith(overrides: {
           port,
           method,
           path,
-          headers: { ...headers, host: new URL(origin).host },
+          headers: { host: new URL(origin).host, ...headers },
         },
         (answer) => {
           let text = "";
@@ -177,6 +200,7 @@ afterAll(() => pool.end());
 beforeEach(async () => {
   ({ send, reported, routed } = await serverWith({}));
   documents.clear();
+  standing.clear();
   documents.set(CLIENT, {
     client_id: CLIENT,
     client_name: "Example Agent",

@@ -10,14 +10,14 @@ import {
 } from "./contract.ts";
 import type { SiteFile } from "./site.ts";
 
-// How a publication ended. unreadable: a file of the site could not be
-// read. unsent: the storage did not take a content, or gave no answer
-// about one. removing: the application was still removing a content the
-// version needs when asked for the last time. unknown: the application
-// was asked to publish and did not say whether it did, so the version may
-// be published or not. failed is whatever else went wrong that whoever
-// publishes can only try again. But for published and unknown, nothing
-// is published.
+// How a publication ended. unreadable: a file of the site could not be read.
+// unsent: the storage did not take a content, gave no answer about one, or
+// was busy with one each time and did not have it after. removing: the
+// application was still removing a content the version needs when asked for
+// the last time. unknown: the application was asked to publish and did not
+// say whether it did, so the version may be published or not. failed is
+// whatever else went wrong that whoever publishes can only try again. But for
+// published and unknown, nothing is published.
 export type Outcome =
   | { readonly kind: "published" }
   | { readonly kind: "refused"; readonly why: Refusal }
@@ -67,6 +67,10 @@ const WAITS_FOR_AN_ANSWER = [1000, 3000];
 // content until another sweep takes it over, the removal time later at
 // the soonest.
 const WAITS_FOR_A_REMOVAL = [1000, 2000, 4000, 8000];
+
+// How long another request on a content that was sent is left to end before
+// the application is asked again which are missing, in milliseconds.
+const WAIT_FOR_ANOTHER_REQUEST = 2000;
 
 // The refusal that a code of the API tells of, if it is one.
 function refusalIn(code: unknown): Outcome | undefined {
@@ -274,7 +278,11 @@ export async function publish(
     const held = new Map<unknown, Blob>(
       contents.map(({ hash, bytes }) => [hash, bytes]),
     );
+    // Whether another request was on a content when it was last sent.
+    let busy = false;
     for (let round = 0; round < ROUNDS; round += 1) {
+      if (busy) await deps.wait(WAIT_FOR_ANOTHER_REQUEST, until);
+      busy = false;
       const asked = await prepared(files);
       if (asked.status !== 200) {
         const { code } = fields(asked.body);
@@ -298,9 +306,11 @@ export async function publish(
           .catch(() => {
             throw new Unsent();
           });
-        // 412: a content is there already, which the storage keeps. The
-        // publication tells whether it is the one.
-        if (!answer.ok && answer.status !== 412) throw new Unsent();
+        // 412: a content is there already, which the storage keeps. 409:
+        // another request was sending or removing it. The publication tells
+        // whether the right one is there.
+        if (answer.status === 409) busy = true;
+        else if (!answer.ok && answer.status !== 412) throw new Unsent();
         sent += 1;
         tell({ phase: "sending", done: sent, total: missing.length });
       });
@@ -309,7 +319,7 @@ export async function publish(
       const heard = await publication(files, WAITS_FOR_AN_ANSWER);
       if (heard !== FILES_MISSING) return heard;
     }
-    return { kind: "failed" };
+    return { kind: busy ? "unsent" : "failed" };
   }
 
   const ended = await run()

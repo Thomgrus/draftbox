@@ -12,15 +12,16 @@ Two parties run software of their own: the agent the person means to
 connect, and a rogue. The rogue has a client of its own, starts requests
 under the name of either client, takes a code or a refresh token of the
 agent once, and hands the agent a code of its own. A grant is what one
-approval gives one client. A call to `/mcp` is no step, since it changes
-nothing: the model says in which states one would be answered. TLC checks
-it with `mise run model`, which is part of `mise run check`.
+approval gives one client. A call to `/mcp` is no step, since none changes
+anything that is followed here, a grant, a token or a right, whatever it
+creates or publishes: the model says in which states one would be answered.
+TLC checks it with `mise run model`, which is part of `mise run check`.
 
 Of this, the authorization server is built, with its storage, the page
 that asks the person, the page of connected agents, and `/mcp`, with the
-tools that read. The consent that gives deleting is not: for it, the model
-is the design the code is to follow, and one of its rules is a proposal that
-nobody has decided on, marked below.
+tools that read, create and publish. The consent that gives deleting is not:
+for it, the model is the design the code is to follow, and one of its rules
+is a proposal that nobody has decided on, marked below.
 
 ## What is checked
 
@@ -130,7 +131,7 @@ choice than a constant says changes the constant first, in
 | FinishRefresh | `Refresh`, `ConsumeOnce` | the same file, as for a code | Adapter `consume`, then `upsert` of each token |
 | Forget | `KeepUsed` | `src/adapters/postgres/authorization-records.ts`, which `src/application/sweep.ts` runs: it removes a row past its time and no other. `ttl` in `server.ts`, from `src/domain/limits.ts`: a refresh token ends when its grant does, and an access token no later | `ttl.RefreshToken` giving what is left of the grant |
 | Revoke | `Revokes` | `removeGrants` in `src/adapters/postgres/grant-removal.ts`, one statement that removes grants and, with them, their rows. The page of connected agents calls it through `src/application/revoke-agent.ts` and `revoke` of `src/adapters/postgres/agent-grant-repository.ts`, for every grant that who is signed in gave one client; the authorization server through `destroy` and `revokeByGrantId` of `authorization-adapter.ts`, for one grant | Adapter `destroy` of the grant. `revokeGrantPolicy` changes nothing here: the adapter removes the grant whenever the provider revokes its tokens |
-| Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | `src/adapters/mcp/server.ts`: `verified` takes the token from the `Authorization` header alone, at each request, asks `given` of `src/adapters/authorization-server/server.ts` for it and compares its audience. `src/adapters/mcp/tools.ts`: each tool runs through `needing`, which names its scope. `src/domain/agent.ts`: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing and for a space take a person alone | `AccessToken.find`, which reads the row of the token: past its time or gone with its grant, there is none |
+| Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | `src/adapters/mcp/server.ts`: `verified` takes the token from the `Authorization` header alone, at each request, asks `given` of `src/adapters/authorization-server/server.ts` for it and compares its audience. `src/adapters/mcp/tools.ts`: each tool runs through `needing`, which names its scope, `read` or `publish`, and hands its use case the agent and never the person. `src/domain/agent.ts`: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing and for a space take a person alone | `AccessToken.find`, which reads the row of the token: past its time or gone with its grant, there is none |
 | A browser route answering a token | `ApiCookieOnly` | `src/adapters/http/api.ts` and the pages, which read the cookie only: `tests/composition/mcp.database.test.ts` sends them a token | none |
 | Leak, Plant | `Theft` | none: what the rogue does | none |
 
@@ -152,14 +153,19 @@ approved while it runs is one approved after, and stays.
 The steps of the storage, PresentCode to Forget, were last read against
 the code on top of commit `9149ccc`. SignIn, SignOut, Request, Approve
 with the plain gesture and the lifetimes of Forget were last read against
-the code on top of commit `7d024de`, Answers with the browser routes on top
-of commit `a54f0cb`, and Revoke, with the page that revokes, on top of
-commit `8a97fb7`. The gesture for deleting was last confirmed against the
-design alone, with no code to read, on top of commit `f427a7d`. Move these
-forward only after reading the steps against the code at the new commit.
+the code on top of commit `7d024de`, the browser routes on top of commit
+`a54f0cb`, Revoke, with the page that revokes, on top of commit `8a97fb7`,
+and Answers, with the tools that write, on top of commit `29d0e1b`. The
+gesture for deleting was last confirmed against the design alone, with no
+code to read, on top of commit `f427a7d`. Move these forward only after
+reading the steps against the code at the new commit.
 
 Answers is two reads in the code, the token and then the rights: a grant
 revoked between them has that one call answered, as if it had come before.
+A call that publishes sends files to the storage after its token was read,
+and may wait for a sweep: one that is under way when the grant is revoked
+still publishes, seconds later. It reads the rights again right before it
+does, and a prototype that was deleted meanwhile gets no version.
 
 Approve is the request that gives the code. The page before it stores no
 grant, only the answer of the person on the request that waits: signing out
