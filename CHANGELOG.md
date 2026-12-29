@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/Thomgrus/draftbox/compare/v0.4.0...v0.5.0) (2026-12-29)
+
+
+### Features
+
+* host draftbox on one machine with Docker Compose ([#122](https://github.com/Thomgrus/draftbox/issues/122)) ([348c8ac](https://github.com/Thomgrus/draftbox/commit/348c8ac942f26eb14877d7ded3c0241b6442260e))
+* let the server reach its storage at an address of its own ([#125](https://github.com/Thomgrus/draftbox/issues/125)) ([7bdad6a](https://github.com/Thomgrus/draftbox/commit/7bdad6aee2b74f94df8d17866f3f17e15ce6d836))
+
 ## [0.4.0](https://github.com/Thomgrus/draftbox/compare/v0.3.0...v0.4.0) (2026-12-28)
 
 
