@@ -61,6 +61,9 @@ let refusing: PrototypeFileStore;
 
 let env: Awaited<ReturnType<typeof environment>>;
 
+const storeWith = (different: Record<string, string>) =>
+  s3FileStore(unwrap(parseConfig({ ...env, ...different })).storage, PATIENCE);
+
 beforeAll(async () => {
   reached.add(new URL(inject("storage").endpoint).origin);
   env = await environment("https://accounts.example");
@@ -68,11 +71,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   // Not once for all: a mutant that runs outside of a test runs every test.
-  const storeWith = (different: Record<string, string>) =>
-    s3FileStore(
-      unwrap(parseConfig({ ...env, ...different })).storage,
-      PATIENCE,
-    );
   files = storeWith({});
   refusing = storeWith({ DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: "other" });
   await pool.query("TRUNCATE spaces CASCADE");
@@ -417,8 +415,7 @@ describe("what goes wrong while an agent writes", () => {
 
   test.each([
     ["to say what it has", () => refusing],
-    // The targets are what lets a content in.
-    ["a content", () => ({ ...files, uploadTarget: refusing.uploadTarget })],
+    ["a content", () => ({ ...files, send: refusing.send })],
   ])(
     "in a storage that refuses %s is reported, publishes nothing, and is over once it works again",
     async (_, failing) => {
@@ -450,14 +447,15 @@ describe("what goes wrong while an agent writes", () => {
     });
     const origin = `http://127.0.0.1:${port}`;
     reached.add(origin);
+    const elsewhere = storeWith({ DRAFTBOX_STORAGE_INTERNAL_ENDPOINT: origin });
     let left = uploads;
     return {
       ...files,
-      async uploadTarget(...content) {
-        const target = await files.uploadTarget(...content);
-        if (left === 0) return target;
-        left -= 1;
-        return { ...target, url: origin };
+      async send(prototypeId, contents, from) {
+        const first = contents.slice(0, left);
+        left -= first.length;
+        await elsewhere.send(prototypeId, first, from);
+        await files.send(prototypeId, contents.slice(first.length), from);
       },
     };
   }

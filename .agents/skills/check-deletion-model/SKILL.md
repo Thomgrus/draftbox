@@ -90,9 +90,9 @@ It does when it changes what a step of the model stands for:
 | Step | Code |
 | --- | --- |
 | Create | `src/application/create-prototype.ts`, `PrototypeRepository.insert`, which refuses the id of a row of `deleted_prototypes`, and a space that is gone |
-| Prepare, Expire | `src/application/prepare-version.ts`, `PrototypeVersionRepository.claim`, `LIMITS.uploadTime`: one transaction holds the row of the prototype, refuses when a content is being removed, and claims the contents in rows of `loose_contents`. The time of a claim and of a target is counted from an instant read before the prototype is looked for, so a target made late stops working no later |
-| Tell | `src/application/prepare-version.ts`, `PrototypeFileStore.missing` and `uploadTarget`, once the claim is stored, with no transaction open |
-| Upload | the storage itself, which asks the database nothing. It takes a content at an upload target alone, from a browser or, for the files whose text an agent gives, from the application, through `PrototypeFileStore.send`, or from the script that an agent runs to publish a folder, `src/publisher`, which is told the targets as a browser is, so a content that the application sends late is refused as that of a browser is |
+| Prepare, Expire | `src/application/claim-contents.ts`, which `src/application/prepare-version.ts` and `src/application/publish-texts.ts` both begin with, `PrototypeVersionRepository.claim`, `LIMITS.uploadTime`: one transaction holds the row of the prototype, refuses when a content is being removed, and claims the contents in rows of `loose_contents`. The time of a claim and of a target is counted from an instant read before the prototype is looked for, so a target made late, or a content the application sends late, is taken no later |
+| Tell | `src/application/claim-contents.ts`, `PrototypeFileStore.missing`, then `src/application/prepare-version.ts`, `uploadTarget`, once the claim is stored, with no transaction open |
+| Upload | the storage itself, which asks the database nothing. It takes a content at an upload target alone, from a browser or, for the files whose text an agent gives, from the application, through `PrototypeFileStore.send`, or from the script that an agent runs to publish a folder, `src/publisher`, which is told the targets as a browser is, so all send for as long as the claim leaves them. `send` signs a target of its own, for the address at which the server reaches the storage, counted from the instant of its claim: a content that the application sends late is refused as that of a browser is |
 | Begin, See | `src/application/publish-version.ts`: `PrototypeVersionRepository.removal`, then `PrototypeFileStore.missing`, with no transaction open |
 | Publish, Refuse | `PrototypeVersionRepository.publish`: one transaction holds the row of the prototype, refuses when `removal` changed or a content of the version is being removed, stores the version, drops those past `LIMITS.versionsPerPrototype` and writes their contents in `loose_contents`. It stores nothing for a prototype that is gone |
 | Delete | `src/application/delete-prototype.ts`, `PrototypeRepository.delete`: one transaction removes the rows, those of `loose_contents` too, and writes the row of `deleted_prototypes`, with an instant asked for once the prototype is held. `src/application/delete-space.ts`, `SpaceRepository.delete`: the same step for every prototype of a space at once, in one transaction with the rows of the space, through `removePrototypes` in `src/adapters/postgres/prototype-removal.ts`, which both deletions share. It takes the tickets that publish the prototype along |
@@ -108,14 +108,14 @@ kept open while the storage is asked, is a change to the model first.
 
 `src/application/publish-texts.ts` adds no step. It runs those of a browser
 one after the other, Prepare, Tell, Upload, Begin, See and Publish, and all
-of them again from Prepare when the sweep was in the way, so each target it
-sends to comes from a claim of its own. Nor does a ticket: a script that
+of them again from Prepare when the sweep was in the way, so what it sends
+each time is counted from a claim of its own. Nor does a ticket: a script that
 shows one runs the steps of a browser, through `src/adapters/http/versions.ts`,
 which both share.
 
 Last confirmed when the sweep came to ask the database before each lot of
 requests, on top of commit `d35bd18`, and for what the application uploads
-itself, from Prepare to Publish, on top of commit `29d0e1b`, and for the tickets, in
+itself, from Prepare to Publish, on top of commit `348c8ac`, and for the tickets, in
 Upload and Delete, on top of commit `c43e49e`. Move
 this forward only after reading the steps above against the code at the new
 commit.

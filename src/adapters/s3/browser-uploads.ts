@@ -1,25 +1,19 @@
-import { AwsClient } from "aws4fetch";
 import { XMLBuilder } from "fast-xml-parser";
+import { bucketUnder, signerOf } from "./bucket.ts";
 import {
   StorageError,
   StorageUnreachableError,
   UPLOAD_HEADERS,
 } from "./file-store.ts";
-import type { S3Settings } from "./settings.ts";
-
-function bucketOf(settings: S3Settings): string {
-  const endpoint = new URL(settings.endpoint);
-  const directory = endpoint.pathname.replace(/\/$/, "");
-  return `${endpoint.origin}${directory}/${settings.bucket}`;
-}
+import type { S3InternalBucket, S3PublicBucket } from "./settings.ts";
 
 // What every upload target of the file store starts with, and nothing
 // else of the storage does: the bucket, as a source of a content security
 // policy, where the last slash lets in what is under it. A storage serves
 // the buckets of everyone from one host, and a page that may send to the
 // host could send to any of them.
-export function uploadSource(settings: S3Settings): string {
-  return `${bucketOf(settings)}/`;
+export function uploadSource(settings: S3PublicBucket): string {
+  return `${bucketUnder(settings.publicEndpoint, settings.bucket)}/`;
 }
 
 // How long a browser may go without asking the storage again whether it
@@ -36,7 +30,7 @@ const xml = new XMLBuilder();
 // milliseconds.
 export async function allowUploadsFrom(
   origin: string,
-  settings: S3Settings,
+  settings: S3InternalBucket,
   patience: number,
 ): Promise<void> {
   const rules = xml.build({
@@ -50,18 +44,13 @@ export async function allowUploadsFrom(
       },
     },
   });
-  const signer = new AwsClient({
-    accessKeyId: settings.accessKeyId,
-    secretAccessKey: settings.secretAccessKey,
-    region: settings.region,
-    service: "s3",
-  });
+  const bucket = bucketUnder(settings.internalEndpoint, settings.bucket);
   const sum = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(rules),
   );
   // The storage takes the rules only with a sum of them.
-  const signed = await signer.sign(`${bucketOf(settings)}?cors`, {
+  const signed = await signerOf(settings).sign(`${bucket}?cors`, {
     method: "PUT",
     headers: { "x-amz-checksum-sha256": new Uint8Array(sum).toBase64() },
     body: rules,
