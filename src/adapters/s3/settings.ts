@@ -44,9 +44,10 @@ const THIS_MACHINE = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 // Parts that a signature and the request it signs spell the same way.
 const PATH = /^(\/[A-Za-z0-9._~-]+)*\/?$/;
 
-// Without encryption, whoever is on the way reads the files and the signed
-// requests, though never the secret that signs them. An installation that
-// names such an address says that the network up to it is its own.
+// Without encryption, whoever is on the way reads the files, changes what
+// the server reads, and can send a signed request again while it is valid,
+// though the secret that signs never travels. An installation that names
+// such an address says that the network up to it is its own.
 function isInternalEndpoint(input: string): input is S3InternalEndpoint {
   if (!URL.canParse(input)) return false;
   const url = new URL(input);

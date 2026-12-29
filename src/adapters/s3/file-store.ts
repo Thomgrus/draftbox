@@ -7,7 +7,11 @@ import { LIMITS } from "../../domain/limits.ts";
 import type { PrototypeId } from "../../domain/prototype.ts";
 import type { ContentHash, VersionFile } from "../../domain/version.ts";
 import { bucketUnder, signerOf } from "./bucket.ts";
-import type { S3InternalBucket, S3Settings } from "./settings.ts";
+import type {
+  S3InternalBucket,
+  S3PublicBucket,
+  S3Settings,
+} from "./settings.ts";
 
 // The storage answered with a status this adapter has no use for.
 export class StorageError extends Error {
@@ -130,10 +134,17 @@ export function s3FileStore(
   settings: S3Settings,
   patience: number,
 ): PrototypeFileStore {
-  const bucket = bucketUnder(settings.publicEndpoint, settings.bucket);
+  return { ...askedStore(settings, patience), ...targetStore(settings) };
+}
+
+// All that is made for others to ask the storage with, which is handed no
+// address but the one that is for them.
+function targetStore(
+  settings: S3PublicBucket,
+): Pick<PrototypeFileStore, "uploadTarget"> {
   const signer = signerOf(settings);
+  const bucket = bucketUnder(settings.publicEndpoint, settings.bucket);
   return {
-    ...askedStore(settings, patience),
     uploadTarget: (prototypeId, content, from) =>
       targetIn(bucket, signer, prototypeId, content, from),
   };
