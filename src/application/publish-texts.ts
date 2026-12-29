@@ -1,9 +1,6 @@
+import { type ClaimDeps, claimContents } from "./claim-contents.ts";
 import type { PrototypeFileStore } from "./ports/driven.ts";
-import type {
-  PrepareVersion,
-  PublishTexts,
-  PublishVersion,
-} from "./ports/driving.ts";
+import type { PublishTexts, PublishVersion } from "./ports/driving.ts";
 
 // How long it waits, each time in turn, before it goes through a
 // publication again that the sweep or another request on the same contents
@@ -11,13 +8,14 @@ import type {
 // then, and whoever asked is waiting.
 const WAITS = [500, 1500];
 
-export function publishTexts(deps: {
-  readonly prepareVersion: PrepareVersion;
-  readonly publishVersion: PublishVersion;
-  readonly files: Pick<PrototypeFileStore, "send">;
-  // Resolves that many milliseconds later.
-  readonly wait: (milliseconds: number) => Promise<unknown>;
-}): PublishTexts {
+export function publishTexts(
+  deps: ClaimDeps & {
+    readonly publishVersion: PublishVersion;
+    readonly files: Pick<PrototypeFileStore, "send">;
+    // Resolves that many milliseconds later.
+    readonly wait: (milliseconds: number) => Promise<unknown>;
+  },
+): PublishTexts {
   return {
     async execute({ actor, prototypeId, files }) {
       const contents = await Promise.all(
@@ -40,14 +38,17 @@ export function publishTexts(deps: {
       };
 
       async function once() {
-        const prepared = await deps.prepareVersion.execute(command);
-        if (!prepared.ok) return prepared;
+        const claimed = await claimContents(deps, command);
+        if (!claimed.ok) return claimed;
+        const { missing, from } = claimed.value;
         await deps.files.send(
+          prototypeId,
           [...held].flatMap(([hash, bytes]) =>
-            prepared.value
-              .filter(({ content }) => content.hash === hash)
-              .map(({ target }) => ({ target, bytes })),
+            missing
+              .filter((content) => content.hash === hash)
+              .map((content) => ({ content, bytes })),
           ),
+          from,
         );
         return deps.publishVersion.execute(command);
       }

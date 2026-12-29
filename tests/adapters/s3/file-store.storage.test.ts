@@ -32,6 +32,7 @@ function storeAt(
   different: {
     readonly bucket: string;
     readonly endpoint?: string;
+    readonly internalEndpoint?: string;
     readonly secretAccessKey?: string;
   },
   patience = PATIENCE,
@@ -125,6 +126,73 @@ describe("S3 file store", () => {
 
     expect(sent).toBe(taken);
     expect(await files.missing(hero.id, [page])).toEqual(taken ? [] : [page]);
+  });
+
+  test("sends bytes itself for as long as a target would take them, and no longer", async () => {
+    const { files } = await open();
+    const sending = (late: number) =>
+      files.send(
+        hero.id,
+        [{ content: page, bytes: PAGE }],
+        new Date(Date.now() - LIMITS.uploadTime - late),
+      );
+
+    await expect(sending(60_000)).rejects.toEqual(new StorageError(403));
+    expect(await files.missing(hero.id, [page])).toEqual([page]);
+    await sending(-60_000);
+    expect(await files.missing(hero.id, [page])).toEqual([]);
+  });
+
+  test("asks the storage at the address that is for the server, whatever it asks, and never at the one for others", async () => {
+    const { bucket } = await open();
+    const passed: unknown[] = [];
+    const outside = await standIn((request, response) => {
+      passed.push(request.url);
+      response.writeHead(503).end();
+    });
+    const files = storeAt({
+      bucket,
+      endpoint: outside.endpoint,
+      internalEndpoint: storage.endpoint,
+    });
+    const now = new Date();
+
+    await files.send(hero.id, [{ content: page, bytes: PAGE }], now);
+    const held = await files.missing(hero.id, [page]);
+    const read = await new Response(await files.read(hero.id, page)).text();
+    await files.remove(hero.id, [page.hash], async () => true);
+    const removed = await files.missing(hero.id, [page]);
+    await files.send(hero.id, [{ content: page, bytes: PAGE }], now);
+    await files.removeAll(hero.id);
+    const gone = await files.missing(hero.id, [page]);
+
+    expect(held).toEqual([]);
+    expect(read).toBe("<h1>Hero</h1>");
+    expect(removed).toEqual([page]);
+    expect(gone).toEqual([page]);
+    expect(passed).toEqual([]);
+  });
+
+  test("makes targets that the storage takes at the address for others, and at no other", async () => {
+    const { bucket } = await open();
+    // The same storage, by another name: it checks what a signature says
+    // of the host against the one it was asked at.
+    const outside = new URL(storage.endpoint);
+    outside.hostname = "localhost";
+    const files = storeAt({
+      bucket,
+      endpoint: outside.origin,
+      internalEndpoint: storage.endpoint,
+    });
+
+    const target = await files.uploadTarget(hero.id, page, new Date());
+    const elsewhere = target.url.replace(outside.origin, storage.endpoint);
+
+    expect(new URL(target.url).origin).toBe(outside.origin);
+    expect(await send({ ...target, url: elsewhere }, PAGE)).toBe(false);
+    expect(await files.missing(hero.id, [page])).toEqual([page]);
+    expect(await send(target, PAGE)).toBe(true);
+    expect(await files.missing(hero.id, [page])).toEqual([]);
   });
 
   test("removes what was put at the address of a prototype any other way, whatever its name", async () => {
@@ -479,11 +547,10 @@ describe("S3 file store", () => {
       asked.push(request.method);
       response.writeHead(503).end();
     });
-    const target = await files.uploadTarget(hero.id, page, new Date());
 
-    await expect(files.send([{ target, bytes: PAGE }])).rejects.toEqual(
-      new StorageError(503),
-    );
+    await expect(
+      files.send(hero.id, [{ content: page, bytes: PAGE }], new Date()),
+    ).rejects.toEqual(new StorageError(503));
     expect(asked).toEqual(["PUT"]);
   });
 
@@ -493,9 +560,8 @@ describe("S3 file store", () => {
       asked.push(request.method);
       response.writeHead(request.method === "PUT" ? 409 : 404).end();
     });
-    const target = await files.uploadTarget(hero.id, page, new Date());
 
-    await files.send([{ target, bytes: PAGE }]);
+    await files.send(hero.id, [{ content: page, bytes: PAGE }], new Date());
 
     expect(asked).toEqual(["PUT"]);
     expect(await files.missing(hero.id, [page])).toEqual([page]);
