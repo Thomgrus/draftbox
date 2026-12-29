@@ -45,3 +45,25 @@ updates:
       # another major version of Node changes that name, and mise.toml.
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    # Nothing of the image of the application, which is one of these: were
+    # it to make a release, each release would ask for the next.
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      docker-compose:
+        patterns:
+          - "*"
+        # On its own: lint holds it up until mise.toml has the same version,
+        # which would hold up a fix of the others too.
+        exclude-patterns:
+          - versity/versitygw
+    ignore:
+      # Another major version cannot read the volume of the one before.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]

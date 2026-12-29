@@ -1,0 +1,49 @@
+# What compose.image.test.ts adds to deploy/compose.yaml, as an
+# installation adds its own compose.override.yaml: an entrance, on the two
+# networks it has to join. Compose reads the paths from the directory of
+# deploy/compose.yaml.
+x-trusting: &trusting
+  environment:
+    NODE_EXTRA_CA_CERTS: /run/entrance/cert.pem
+  volumes:
+    - ${ENTRANCE_CERT}:/run/entrance/cert.pem:ro
+
+services:
+  application:
+    <<: *trusting
+    # It starts only once the identity provider answers.
+    depends_on:
+      entrance:
+        condition: service_healthy
+  sweep: *trusting
+  entrance:
+    image: draftbox:local
+    command: [tests/image/entrance.ts]
+    environment:
+      DRAFTBOX_ORIGIN: ${DRAFTBOX_ORIGIN}
+      DRAFTBOX_STORAGE_ENDPOINT: ${DRAFTBOX_STORAGE_ENDPOINT}
+      DRAFTBOX_OIDC_ISSUER: ${DRAFTBOX_OIDC_ISSUER}
+      DRAFTBOX_OIDC_CLIENT_ID: ${DRAFTBOX_OIDC_CLIENT_ID}
+      DRAFTBOX_OIDC_CLIENT_SECRET: ${DRAFTBOX_OIDC_CLIENT_SECRET}
+    volumes:
+      - ${ENTRANCE_CERT}:/run/entrance/cert.pem:ro
+      - ${ENTRANCE_KEY}:/run/entrance/key.pem:ro
+      - ../tests/image/entrance.ts:/app/tests/image/entrance.ts:ro
+      - ../dev/services/provider.ts:/app/dev/services/provider.ts:ro
+    networks:
+      entrance:
+      outside:
+        aliases: [files.localhost, identity.localhost]
+    ports:
+      - 127.0.0.1:${ENTRANCE_PORT}:${ENTRANCE_PORT}
+      - 127.0.0.1:${IDENTITY_PORT}:${IDENTITY_PORT}
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - --eval
+        - >-
+          const { port } = new URL(process.env.DRAFTBOX_OIDC_ISSUER);
+          require("node:net").connect(port).once("connect", process.exit)
+      start_period: 1m
+      start_interval: 1s

@@ -10,6 +10,9 @@ export type Account = { readonly email?: string; readonly verified?: boolean };
 // machine: it has no accounts of its own and asks for no proof.
 export async function startProvider(at: {
   readonly port: number;
+  // The name it goes by among the containers of a test, which it then
+  // answers from outside its own. Without one, it is at 127.0.0.1 alone.
+  readonly name?: string;
   // The key and the certificate it answers with.
   readonly tls: { readonly key: string; readonly cert: string };
   readonly client: { readonly id: string; readonly secret: string };
@@ -19,7 +22,7 @@ export async function startProvider(at: {
   // What gets each request before the provider does, if anything.
   readonly first?: Parameters<Provider["use"]>[0];
 }): Promise<{ readonly issuer: string; readonly stop: () => Promise<void> }> {
-  const issuer = `https://127.0.0.1:${at.port}`;
+  const issuer = `https://${at.name ?? "127.0.0.1"}:${at.port}`;
   const provider = new Provider(issuer, {
     clients: [
       {
@@ -47,7 +50,7 @@ export async function startProvider(at: {
   });
   if (at.first !== undefined) provider.use(at.first);
   const server = createServer(at.tls, provider.callback());
-  server.listen(at.port, "127.0.0.1");
+  server.listen(at.port, at.name === undefined ? "127.0.0.1" : "0.0.0.0");
   await once(server, "listening");
   return {
     issuer,

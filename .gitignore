@@ -35,3 +35,6 @@ playwright-report/
 
 mise.local.toml
 mise.local.lock
+
+# What an installation on this machine adds to deploy/compose.yaml.
+deploy/compose.override.yaml

@@ -1,6 +1,4 @@
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { networkInterfaces } from "node:os";
@@ -21,6 +19,7 @@ import { freshDatabase, schemaTables } from "../adapters/postgres/fresh.ts";
 import { APP, environment, recordsOf } from "../composition/installation.ts";
 import { otlpReceiver, sendingTo } from "../composition/otlp-receiver.ts";
 import { freePort, temporaryDirectory } from "../run-resources.ts";
+import { docker } from "./docker.ts";
 
 // What the image tells of how it runs.
 const ImageConfig = z.object({
@@ -62,27 +61,6 @@ afterAll(async () => {
   await world.stop();
   await rm(directory, { recursive: true, force: true });
 });
-
-// What docker says and the status it ends with. The values of env reach
-// it by name alone, never on its command line.
-async function docker(
-  args: readonly string[],
-  env: Record<string, string> = {},
-) {
-  const child = spawn("docker", args, {
-    env: { ...process.env, ...env },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  const said = { out: "", error: "" };
-  child.stdout.on("data", (chunk) => {
-    said.out += chunk;
-  });
-  child.stderr.on("data", (chunk) => {
-    said.error += chunk;
-  });
-  const [code] = await once(child, "close");
-  return { code, said };
-}
 
 const passing = (env: Record<string, string>) =>
   Object.keys(env).map((name) => `--env=${name}`);
