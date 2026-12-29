@@ -2,20 +2,16 @@
 # installation adds its own compose.override.yaml: an entrance, on the two
 # networks it has to join. Compose reads the paths from the directory of
 # deploy/compose.yaml.
-x-trusting: &trusting
-  environment:
-    NODE_EXTRA_CA_CERTS: /run/entrance/cert.pem
-  volumes:
-    - ${ENTRANCE_CERT}:/run/entrance/cert.pem:ro
-
 services:
   application:
-    <<: *trusting
+    environment:
+      NODE_EXTRA_CA_CERTS: /run/entrance/cert.pem
+    volumes:
+      - ${ENTRANCE_CERT}:/run/entrance/cert.pem:ro
     # It starts only once the identity provider answers.
     depends_on:
       entrance:
         condition: service_healthy
-  sweep: *trusting
   entrance:
     image: draftbox:local
     command: [tests/image/entrance.ts]
@@ -33,7 +29,9 @@ services:
     networks:
       entrance:
       outside:
-        aliases: [files.localhost, identity.localhost]
+        # Not the host of the storage, which no container finds then: what
+        # they ask of it goes by its address on entrance, or fails.
+        aliases: [identity.localhost]
     ports:
       - 127.0.0.1:${ENTRANCE_PORT}:${ENTRANCE_PORT}
       - 127.0.0.1:${IDENTITY_PORT}:${IDENTITY_PORT}
