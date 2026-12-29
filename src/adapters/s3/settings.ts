@@ -3,52 +3,75 @@ import type { Result } from "../../domain/result.ts";
 
 // Where the storage answers: a URL as URLs are spelled, with a path when the
 // storage sits behind one. Whether its host exists is left to the first
-// request.
-type S3Endpoint = Brand<string, "S3Endpoint">;
+// request. It has two addresses, which a signature covers and which are not
+// the same to everyone: the one that whoever is given an upload target sends
+// to, and the one at which this server asks.
+type S3PublicEndpoint = Brand<string, "S3PublicEndpoint">;
+type S3InternalEndpoint = Brand<string, "S3InternalEndpoint">;
 type S3Region = Brand<string, "S3Region">;
 // Spelled so that it is one part of a path. Whether the storage has such a
 // bucket is another matter.
-type S3Bucket = Brand<string, "S3Bucket">;
+type S3BucketName = Brand<string, "S3BucketName">;
 type S3AccessKeyId = Brand<string, "S3AccessKeyId">;
 type S3SecretAccessKey = Brand<string, "S3SecretAccessKey">;
 
-// What it takes to reach one bucket of a storage that speaks the S3 protocol.
-export type S3Settings = {
-  readonly endpoint: S3Endpoint;
+// One bucket of a storage that speaks the S3 protocol, and the keys to it.
+export type S3Bucket = {
   readonly region: S3Region;
-  readonly bucket: S3Bucket;
+  readonly bucket: S3BucketName;
   readonly accessKeyId: S3AccessKeyId;
   readonly secretAccessKey: S3SecretAccessKey;
 };
 
-// By address or by the one name every machine gives itself: the server
-// reaches the storage, and other names depend on how it looks names up.
+// The bucket as whoever is given an upload target reaches it. No request of
+// this server takes it.
+export type S3PublicBucket = S3Bucket & {
+  readonly publicEndpoint: S3PublicEndpoint;
+};
+
+// The bucket as this server reaches it. No upload target given to anyone
+// else is made from it.
+export type S3InternalBucket = S3Bucket & {
+  readonly internalEndpoint: S3InternalEndpoint;
+};
+
+export type S3Settings = S3PublicBucket & S3InternalBucket;
+
+// By address or by the one name every machine gives itself: other names
+// depend on how a machine looks names up.
 const THIS_MACHINE = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 
 // Parts that a signature and the request it signs spell the same way.
 const PATH = /^(\/[A-Za-z0-9._~-]+)*\/?$/;
 
-// The keys sign each request and the files travel in it, so only a storage
-// on this machine may do without encryption.
-function isEndpoint(input: string): input is S3Endpoint {
+// Without encryption, whoever is on the way reads the files, changes what
+// the server reads, and can send a signed request again while it is valid,
+// though the secret that signs never travels. An installation that names
+// such an address says that the network up to it is its own.
+function isInternalEndpoint(input: string): input is S3InternalEndpoint {
   if (!URL.canParse(input)) return false;
   const url = new URL(input);
   const spelled = `${url.origin}${url.pathname}`;
-  const safe =
-    url.protocol === "https:" ||
-    (url.protocol === "http:" && THIS_MACHINE.test(url.hostname));
   return (
     (spelled === input || spelled === `${input}/`) &&
     PATH.test(url.pathname) &&
-    safe
+    ["https:", "http:"].includes(url.protocol)
   );
+}
+
+// Files travel to it over networks that are nobody's own, so only a storage
+// on this machine may do without encryption.
+function isPublicEndpoint(input: string): input is S3PublicEndpoint {
+  if (!isInternalEndpoint(input)) return false;
+  const { protocol, hostname } = new URL(input);
+  return protocol === "https:" || THIS_MACHINE.test(hostname);
 }
 
 function isRegion(input: string): input is S3Region {
   return /^[a-z0-9-]+$/.test(input);
 }
 
-function isBucket(input: string): input is S3Bucket {
+function isBucket(input: string): input is S3BucketName {
   return /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(input);
 }
 
@@ -69,6 +92,7 @@ function isSecretAccessKey(input: string): input is S3SecretAccessKey {
 export type S3SettingsError =
   | "missing-storage-endpoint"
   | "invalid-storage-endpoint"
+  | "invalid-storage-internal-endpoint"
   | "missing-storage-region"
   | "invalid-storage-region"
   | "missing-storage-bucket"
@@ -80,6 +104,8 @@ export type S3SettingsError =
 
 export function parseS3Settings(input: {
   readonly endpoint: string | undefined;
+  // The endpoint again, unless the server has a way of its own.
+  readonly internalEndpoint?: string | undefined;
   readonly region: string | undefined;
   readonly bucket: string | undefined;
   readonly accessKeyId: string | undefined;
@@ -89,8 +115,12 @@ export function parseS3Settings(input: {
   if (endpoint === undefined) {
     return { ok: false, error: "missing-storage-endpoint" };
   }
-  if (!isEndpoint(endpoint)) {
+  if (!isPublicEndpoint(endpoint)) {
     return { ok: false, error: "invalid-storage-endpoint" };
+  }
+  const { internalEndpoint = endpoint } = input;
+  if (!isInternalEndpoint(internalEndpoint)) {
+    return { ok: false, error: "invalid-storage-internal-endpoint" };
   }
   if (region === undefined) {
     return { ok: false, error: "missing-storage-region" };
@@ -118,6 +148,13 @@ export function parseS3Settings(input: {
   }
   return {
     ok: true,
-    value: { endpoint, region, bucket, accessKeyId, secretAccessKey },
+    value: {
+      publicEndpoint: endpoint,
+      internalEndpoint,
+      region,
+      bucket,
+      accessKeyId,
+      secretAccessKey,
+    },
   };
 }

@@ -114,6 +114,22 @@ describe("letting a browser send to the upload targets", () => {
     expect(put.headers.get("access-control-allow-origin")).toBe(APP);
   });
 
+  test("asks the storage at the address that is for the server", async () => {
+    const { settings, target } = await open();
+    const away = settingsOf({
+      bucket: settings.bucket,
+      endpoint: "http://127.0.0.1:1",
+      internalEndpoint: storage.endpoint,
+    });
+
+    await allowUploadsFrom(APP, away, PATIENCE);
+
+    const sent = Object.keys(target.headers);
+    expect(await asked(target.url, APP, "PUT", sent)).toMatchObject({
+      allowed: true,
+    });
+  });
+
   test("lets no other origin send, nor the origin do anything else: another method, or a header no target has", async () => {
     const { settings, target } = await open();
     const sent = Object.keys(target.headers);
@@ -202,7 +218,10 @@ describe("the source of the upload targets", () => {
   ])(
     "of a storage at %s is its bucket, and what is under it: %s",
     async (endpoint, source) => {
-      const settings = settingsOf({ endpoint });
+      const settings = settingsOf({
+        endpoint,
+        internalEndpoint: "http://storage:7070",
+      });
       const elsewhere = settingsOf({ endpoint, bucket: "bucket-of-another" });
       const files = s3FileStore(settings, PATIENCE);
       const others = s3FileStore(elsewhere, PATIENCE);

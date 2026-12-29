@@ -114,6 +114,7 @@ type ConfigError =
 
 type StorageEnv = {
   readonly DRAFTBOX_STORAGE_ENDPOINT?: string | undefined;
+  readonly DRAFTBOX_STORAGE_INTERNAL_ENDPOINT?: string | undefined;
   readonly DRAFTBOX_STORAGE_REGION?: string | undefined;
   readonly DRAFTBOX_STORAGE_BUCKET?: string | undefined;
   readonly DRAFTBOX_STORAGE_ACCESS_KEY_ID?: string | undefined;
@@ -129,6 +130,7 @@ type OriginEnv = { readonly DRAFTBOX_ORIGIN?: string | undefined };
 function parseStorage(env: StorageEnv): Result<S3Settings, S3SettingsError> {
   return parseS3Settings({
     endpoint: env.DRAFTBOX_STORAGE_ENDPOINT,
+    internalEndpoint: env.DRAFTBOX_STORAGE_INTERNAL_ENDPOINT,
     region: env.DRAFTBOX_STORAGE_REGION,
     bucket: env.DRAFTBOX_STORAGE_BUCKET,
     accessKeyId: env.DRAFTBOX_STORAGE_ACCESS_KEY_ID,

@@ -1,7 +1,9 @@
-import { describe, expect, test } from "vitest";
-import type { PrototypeFileStore } from "../../src/application/ports/driven.ts";
+import { describe, expect, test, vi } from "vitest";
+import type {
+  Clock,
+  PrototypeFileStore,
+} from "../../src/application/ports/driven.ts";
 import type { PublishVersion } from "../../src/application/ports/driving.ts";
-import { prepareVersion } from "../../src/application/prepare-version.ts";
 import { publishTexts } from "../../src/application/publish-texts.ts";
 import { publishVersion } from "../../src/application/publish-version.ts";
 import { foundSpaceAccess } from "../../src/domain/access.ts";
@@ -24,6 +26,7 @@ function setup(
     readonly publish?: (real: PublishVersion) => PublishVersion;
     // What happens while it waits.
     readonly meanwhile?: () => Promise<unknown>;
+    readonly clock?: Clock;
   } = {},
 ) {
   const store = inMemoryStore({
@@ -35,12 +38,15 @@ function setup(
   const waited: number[] = [];
   const sent: number[] = [];
   const useCase = publishTexts({
-    prepareVersion: prepareVersion(deps),
+    ...deps,
+    clock: overrides.clock ?? deps.clock,
     publishVersion: overrides.publish?.(real) ?? real,
     files: {
-      async send(uploads) {
+      ...store.files,
+      async send(prototypeId, uploads, from) {
         sent.push(uploads.length);
-        await (overrides.send ?? store.files.send)(uploads);
+        const send = overrides.send ?? store.files.send;
+        await send(prototypeId, uploads, from);
       },
     },
     async wait(milliseconds) {
@@ -88,6 +94,30 @@ describe("PublishTexts", () => {
     expect(sent).toEqual([1, 1]);
   });
 
+  test("counts the time that what it sends has to arrive from the instant of the claim, each time it goes through it", async () => {
+    let read = 0;
+    const claims: Date[] = [];
+    const sends: Date[] = [];
+    const { store, publish } = setup({
+      clock: { now: () => new Date(now.getTime() + 1000 * read++) },
+      async send(_, uploads, from) {
+        expect(uploads).toHaveLength(2);
+        sends.push(from);
+      },
+    });
+    const { claim } = store.versions;
+    vi.spyOn(store.versions, "claim").mockImplementation((id, hashes, from) => {
+      claims.push(from);
+      return claim(id, hashes, from);
+    });
+
+    await publish();
+
+    expect(sends).toHaveLength(3);
+    expect(sends).toEqual(claims);
+    expect(new Set(sends.map(Number)).size).toBe(3);
+  });
+
   test("makes one version of the same files published twice", async () => {
     const { publish } = setup();
     const first = unwrap(await publish());
@@ -113,8 +143,12 @@ describe("PublishTexts", () => {
   test("publishes nothing when the storage takes a part of the contents, and everything once asked again", async () => {
     let failing = true;
     const { store, publish, latest } = setup({
-      async send(uploads) {
-        await store.files.send(failing ? uploads.slice(0, 1) : uploads);
+      async send(id, uploads, from) {
+        await store.files.send(
+          id,
+          failing ? uploads.slice(0, 1) : uploads,
+          from,
+        );
         if (failing) throw new Error("storage");
       },
     });
@@ -158,9 +192,9 @@ describe("PublishTexts", () => {
   const left = (store: ReturnType<typeof setup>["store"]) =>
     expect(
       publishTexts({
-        prepareVersion: prepareVersion({ ...store, clock: { now: () => now } }),
+        ...store,
+        clock: { now: () => now },
         publishVersion: { execute: () => Promise.reject(new Error("lost")) },
-        files: store.files,
         wait: async () => {},
       }).execute({ actor: owner, prototypeId: hero.id, files: [page, style] }),
     ).rejects.toThrow("lost");

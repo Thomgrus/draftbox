@@ -250,13 +250,14 @@ export interface PublishVersion {
 }
 
 // The actor, the owner of the prototype's space, publishes files whose text it
-// gives, all of those of the new version: PrepareVersion, the contents that are
-// missing sent to the storage, then PublishVersion, each with what it says of
-// the version and of the actor. Nothing is published until the storage holds
-// every content. While the sweep or another request on the same contents is in
-// the way, it is gone through again a few times, for seconds: removal-under-way
-// or files-missing when one still is. Rejects when the storage does not take a
-// content. Whatever it ends with, it can be asked again with the same files.
+// gives, all of those of the new version: the contents are claimed as
+// PrepareVersion does, those that are missing sent to the storage, then
+// PublishVersion, each with what it says of the version and of the actor.
+// Nothing is published until the storage holds every content. While the sweep
+// or another request on the same contents is in the way, it is gone through
+// again a few times, for seconds: removal-under-way or files-missing when one
+// still is. Rejects when the storage does not take a content. Whatever it ends
+// with, it can be asked again with the same files.
 export interface PublishTexts {
   execute(command: {
     readonly actor: Actor<"publish">;

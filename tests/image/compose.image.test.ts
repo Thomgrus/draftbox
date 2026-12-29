@@ -294,7 +294,7 @@ describe("deploy/compose.yaml", () => {
   });
 
   test(
-    "publishes a version through the entrance, and still serves it once everything was taken down and started again",
+    "publishes a version through the entrance, which passes no request of the application on to the storage, and still serves it once everything was taken down and started again",
     async () => {
       const owner = browser();
 
@@ -372,13 +372,14 @@ describe("deploy/compose.yaml", () => {
     }
   });
 
-  test("lets the application out, and neither the database nor the storage", async () => {
+  test("lets the application out, and neither the database, the storage nor the sweep", async () => {
     const ROUTES = "/proc/net/route";
     const reading = `console.log(fs.readFileSync("${ROUTES}", "utf8"))`;
     const routes = await Promise.all([
       compose("exec", "-T", "application", "/nodejs/bin/node", "-e", reading),
       compose("exec", "-T", "database", "cat", ROUTES),
       compose("exec", "-T", "storage", "cat", ROUTES),
+      compose("run", "--rm", "-T", "sweep", "-e", reading),
     ]);
 
     // Whether there is a way to every address: the route to 0.0.0.0.
@@ -386,7 +387,7 @@ describe("deploy/compose.yaml", () => {
       expect(code).toBe(0);
       return /^\S+\t00000000\t/mu.test(said.out);
     });
-    expect(out).toEqual([true, false, false]);
+    expect(out).toEqual([true, false, false, false]);
   });
 
   test("gives this machine no address on the networks that lead nowhere", async () => {

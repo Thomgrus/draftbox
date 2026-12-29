@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
   parseConfig,
@@ -37,7 +38,8 @@ describe("parseConfig", () => {
         creators: new Set(["owner@example.com", "second@example.com"]),
         database: "postgres://user:secret@db.example/draftbox",
         storage: {
-          endpoint: "https://s3.eu-west-3.amazonaws.com",
+          publicEndpoint: "https://s3.eu-west-3.amazonaws.com",
+          internalEndpoint: "https://s3.eu-west-3.amazonaws.com",
           region: "eu-west-3",
           bucket: "draftbox-files",
           accessKeyId: "key-id",
@@ -202,7 +204,54 @@ describe("parseConfig", () => {
   ])("takes %s as the storage endpoint", (endpoint) => {
     expect(
       parseConfig({ ...env, DRAFTBOX_STORAGE_ENDPOINT: endpoint }),
-    ).toMatchObject({ ok: true, value: { storage: { endpoint } } });
+    ).toMatchObject({
+      ok: true,
+      value: {
+        storage: { publicEndpoint: endpoint, internalEndpoint: endpoint },
+      },
+    });
+  });
+
+  test("takes an address of the storage for the server alone, without encryption at any host", async () => {
+    const publicEndpoint = env.DRAFTBOX_STORAGE_ENDPOINT;
+    const label = fc.stringMatching(/^[a-z]([a-z0-9]|-[a-z0-9]){0,9}$/);
+    await fc.assert(
+      fc.property(
+        fc.constantFrom("http", "https"),
+        fc.array(label, { minLength: 1, maxLength: 3 }),
+        fc.constantFrom("", ":7070", ":9000"),
+        fc.constantFrom("", "/", "/behind/a.path", "/behind/"),
+        (scheme, labels, port, path) => {
+          const address = `${scheme}://${labels.join(".")}${port}${path}`;
+          expect(
+            parseConfig({
+              ...env,
+              DRAFTBOX_STORAGE_INTERNAL_ENDPOINT: address,
+            }),
+          ).toMatchObject({
+            ok: true,
+            value: { storage: { publicEndpoint, internalEndpoint: address } },
+          });
+        },
+      ),
+    );
+  });
+
+  test.each([
+    ["empty", ""],
+    ["no address", "storage:7070"],
+    ["of another scheme", "ftp://storage"],
+    ["spelled with capitals", "http://Storage:7070"],
+    ["spelled with a space around", "http://storage:7070 "],
+    ["with the port of its scheme", "http://storage:80"],
+    ["with an encoded slash in its path", "http://storage/a%2Fb"],
+    ["with a password", "http://:secret@storage"],
+    ["with a query", "http://storage/?a=1"],
+    ["with a fragment", "http://storage/#a"],
+  ])("refuses an address of the storage for the server that is %s", (_, to) => {
+    expect(
+      parseConfig({ ...env, DRAFTBOX_STORAGE_INTERNAL_ENDPOINT: to }),
+    ).toEqual({ ok: false, error: "invalid-storage-internal-endpoint" });
   });
 
   test.each([

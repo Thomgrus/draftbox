@@ -99,6 +99,14 @@ export function inMemoryStore(
   const keyOf = (prototypeId: PrototypeId, { hash, size }: StoredContent) =>
     `${prototypeId}/${hash}/${size}`;
   const at = ({ url }: UploadTarget) => url.slice("memory:".length);
+  const targetOf = (
+    prototypeId: PrototypeId,
+    content: StoredContent,
+  ): UploadTarget => ({
+    url: `memory:${keyOf(prototypeId, content)}`,
+    method: "PUT",
+    headers: {},
+  });
   // What storage does of bytes sent to a target: whether it took them.
   function take(target: UploadTarget, bytes: Uint8Array): boolean {
     const key = at(target);
@@ -306,13 +314,11 @@ export function inMemoryStore(
         contents.filter(
           (content) => !uploaded.has(keyOf(prototypeId, content)),
         ),
-      uploadTarget: async (prototypeId, content) => ({
-        url: `memory:${keyOf(prototypeId, content)}`,
-        method: "PUT",
-        headers: {},
-      }),
-      async send(uploads) {
-        for (const { target, bytes } of uploads) {
+      uploadTarget: async (prototypeId, content) =>
+        targetOf(prototypeId, content),
+      async send(prototypeId, uploads) {
+        for (const { content, bytes } of uploads) {
+          const target = targetOf(prototypeId, content);
           if (!take(target, bytes) && !uploaded.has(at(target))) {
             throw new Error("content not taken");
           }

@@ -16,9 +16,9 @@
 # with the Host header as it came, which the signatures of the storage
 # cover, and bodies as large as a file of a prototype may be.
 #
-# The application and the sweep ask the storage at that same public
-# address. A proxy on this machine spares them the way round by the
-# router with the host of the storage as an alias on outside.
+# That host is for browsers, and for the script that publishes a folder.
+# What runs here asks the storage on entrance, and never leaves it for a
+# file.
 name: draftbox
 
 # What every service is held to, unless it says why not.
@@ -38,7 +38,7 @@ x-confined: &confined
 x-draftbox: &draftbox
   <<: *confined
   # Runs as a user of its own that is not root.
-  image: ghcr.io/thomgrus/draftbox:0.4.0@sha256:e41240408b04d0591480dc9e3253c62072cc392f3055c208b8fea0fa36e7677e
+  image: ghcr.io/thomgrus/draftbox:0.5.0@sha256:149c11b2410501ea19e9d0a14a21bb37c701c76897369fd8c285a65b245370ac
 
 x-versitygw: &versitygw
   <<: *confined
@@ -53,15 +53,16 @@ x-database-url: &database-url
   DATABASE_URL: postgres://draftbox:${DRAFTBOX_DATABASE_PASSWORD:?set it in .env}@database/draftbox
 
 x-bucket: &bucket
+  DRAFTBOX_STORAGE_ENDPOINT: ${DRAFTBOX_STORAGE_ENDPOINT:?set it in .env}
+  # In the clear, on a network that these services and the entrance have to
+  # themselves.
+  DRAFTBOX_STORAGE_INTERNAL_ENDPOINT: http://storage:7070
   # The storage holds this one bucket and takes one key: what names them
   # is no secret, and nothing to choose.
   DRAFTBOX_STORAGE_REGION: us-east-1
   DRAFTBOX_STORAGE_BUCKET: draftbox
   DRAFTBOX_STORAGE_ACCESS_KEY_ID: draftbox
   DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: ${DRAFTBOX_STORAGE_SECRET_ACCESS_KEY:?set it in .env}
-
-x-public-storage: &public-storage
-  DRAFTBOX_STORAGE_ENDPOINT: ${DRAFTBOX_STORAGE_ENDPOINT:?set it in .env}
 
 services:
   database:
@@ -140,11 +141,9 @@ services:
   uploads:
     <<: *draftbox
     command: [dist/composition/allow-uploads.js]
-    # From within the storage, which answers there before any entrance does.
-    network_mode: service:storage
     environment:
       <<: [*origin, *bucket]
-      DRAFTBOX_STORAGE_ENDPOINT: http://127.0.0.1:7070
+    networks: [entrance]
     depends_on:
       storage:
         condition: service_healthy
@@ -162,7 +161,7 @@ services:
     <<: *draftbox
     mem_limit: 512m
     environment:
-      <<: [*origin, *database-url, *bucket, *public-storage]
+      <<: [*origin, *database-url, *bucket]
       DRAFTBOX_PROTOTYPES_DOMAIN: ${DRAFTBOX_PROTOTYPES_DOMAIN:?set it in .env}
       DRAFTBOX_CREATORS: ${DRAFTBOX_CREATORS:?set it in .env}
       DRAFTBOX_OIDC_ISSUER: ${DRAFTBOX_OIDC_ISSUER:?set it in .env}
@@ -203,8 +202,8 @@ services:
       - ./dist/composition/telemetry.js
       - dist/composition/sweep.js
     environment:
-      <<: [*database-url, *bucket, *public-storage]
-    networks: [database, outside]
+      <<: [*database-url, *bucket]
+    networks: [database, entrance]
 
 networks:
   # Neither leads out, nor to the host, which has no address there.
@@ -213,8 +212,8 @@ networks:
     driver_opts:
       com.docker.network.bridge.gateway_mode_ipv4: isolated
   entrance: *closed
-  # Out to the identity provider, to what describes the clients of agents
-  # and to the public address of the storage.
+  # Out to the identity provider and to what describes the clients of
+  # agents.
   outside:
 
 volumes:

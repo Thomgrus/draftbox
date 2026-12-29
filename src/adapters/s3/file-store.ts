@@ -1,11 +1,17 @@
-import { AwsClient } from "aws4fetch";
+import type { AwsClient } from "aws4fetch";
 import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
 import type { PrototypeFileStore } from "../../application/ports/driven.ts";
+import type { UploadTarget } from "../../application/ports/upload.ts";
 import { LIMITS } from "../../domain/limits.ts";
 import type { PrototypeId } from "../../domain/prototype.ts";
 import type { ContentHash, VersionFile } from "../../domain/version.ts";
-import type { S3Settings } from "./settings.ts";
+import { bucketUnder, signerOf } from "./bucket.ts";
+import type {
+  S3InternalBucket,
+  S3PublicBucket,
+  S3Settings,
+} from "./settings.ts";
 
 // The storage answered with a status this adapter has no use for.
 export class StorageError extends Error {
@@ -74,6 +80,48 @@ async function inBatches<T, A>(
   return [...first, ...(await inBatches(items.slice(AT_ONCE), ask))];
 }
 
+// Where a content goes in the bucket at this address.
+function addressIn(
+  bucket: string,
+  prototypeId: PrototypeId,
+  hash: ContentHash,
+) {
+  return new URL(`${bucket}/${prototypeId}/${hash}`);
+}
+
+// A target for a content in the bucket at this address. The signature covers
+// the host: it works for whoever reaches the storage there, and no other way.
+async function targetIn(
+  bucket: string,
+  signer: AwsClient,
+  prototypeId: PrototypeId,
+  content: VersionFile,
+  from: Date,
+): Promise<UploadTarget> {
+  const address = addressIn(bucket, prototypeId, content.hash);
+  // The protocol counts in seconds.
+  address.searchParams.set("X-Amz-Expires", String(LIMITS.uploadTime / 1000));
+  // What the sender has to send. The storage checks the bytes against the
+  // checksum, and keeps the type with the object: were it left to the
+  // sender, the object would say what the sender likes about itself.
+  const headers = {
+    [CHECKSUM]: checksumOf(content.hash),
+    "content-type": "application/octet-stream",
+    "if-none-match": "*",
+  } satisfies Record<(typeof UPLOAD_HEADERS)[number], string>;
+  const signed = await signer.sign(address, {
+    method: "PUT",
+    headers: { ...headers, "content-length": String(content.size) },
+    aws: {
+      signQuery: true,
+      allHeaders: true,
+      // The protocol writes an instant as 20260301T083000Z.
+      datetime: from.toISOString().replace(/[-:]|\.\d+/g, ""),
+    },
+  });
+  return { url: signed.url, method: "PUT", headers };
+}
+
 // Keeps each prototype's contents in a bucket of a storage that speaks the S3
 // protocol, at the address made of the endpoint, the bucket, the prototype's
 // id and the content's hash. The storage has to check the SHA-256 that an
@@ -86,22 +134,30 @@ export function s3FileStore(
   settings: S3Settings,
   patience: number,
 ): PrototypeFileStore {
-  // Only signs. Its own fetch asks a failing storage again, many times.
-  const signer = new AwsClient({
-    accessKeyId: settings.accessKeyId,
-    secretAccessKey: settings.secretAccessKey,
-    region: settings.region,
-    service: "s3",
-  });
-  const endpoint = new URL(settings.endpoint);
-  const directory = endpoint.pathname.replace(/\/$/, "");
-  function addressOf(prototypeId: PrototypeId, hash: ContentHash) {
-    const address = new URL(endpoint);
-    address.pathname = `${directory}/${settings.bucket}/${prototypeId}/${hash}`;
-    return address;
-  }
-  const bucket = new URL(endpoint);
-  bucket.pathname = `${directory}/${settings.bucket}`;
+  return { ...askedStore(settings, patience), ...targetStore(settings) };
+}
+
+// All that is made for others to ask the storage with, which is handed no
+// address but the one that is for them.
+function targetStore(
+  settings: S3PublicBucket,
+): Pick<PrototypeFileStore, "uploadTarget"> {
+  const signer = signerOf(settings);
+  const bucket = bucketUnder(settings.publicEndpoint, settings.bucket);
+  return {
+    uploadTarget: (prototypeId, content, from) =>
+      targetIn(bucket, signer, prototypeId, content, from),
+  };
+}
+
+// All that asks the storage, which is handed no address but the one that is
+// for this server.
+function askedStore(
+  settings: S3InternalBucket,
+  patience: number,
+): Omit<PrototypeFileStore, "uploadTarget"> {
+  const signer = signerOf(settings);
+  const bucket = bucketUnder(settings.internalEndpoint, settings.bucket);
 
   async function patiently(
     request: Request | string,
@@ -140,7 +196,7 @@ export function s3FileStore(
   }
 
   async function holds(prototypeId: PrototypeId, content: VersionFile) {
-    const response = await ask(addressOf(prototypeId, content.hash), {
+    const response = await ask(addressIn(bucket, prototypeId, content.hash), {
       method: "HEAD",
       headers: { "x-amz-checksum-mode": "ENABLED" },
     });
@@ -159,36 +215,15 @@ export function s3FileStore(
       );
       return missing.flat();
     },
-    async uploadTarget(prototypeId, content, from) {
-      const address = addressOf(prototypeId, content.hash);
-      // The protocol counts in seconds.
-      address.searchParams.set(
-        "X-Amz-Expires",
-        String(LIMITS.uploadTime / 1000),
-      );
-      // What the sender has to send. The storage checks the bytes against
-      // the checksum, and keeps the type with the object: were it left to
-      // the sender, the object would say what the sender likes about itself.
-      const headers = {
-        [CHECKSUM]: checksumOf(content.hash),
-        "content-type": "application/octet-stream",
-        "if-none-match": "*",
-      } satisfies Record<(typeof UPLOAD_HEADERS)[number], string>;
-      const signed = await signer.sign(address, {
-        method: "PUT",
-        headers: { ...headers, "content-length": String(content.size) },
-        aws: {
-          signQuery: true,
-          allHeaders: true,
-          // The protocol writes an instant as 20260301T083000Z.
-          datetime: from.toISOString().replace(/[-:]|\.\d+/g, ""),
-        },
-      });
-      return { url: signed.url, method: "PUT", headers };
-    },
-    async send(uploads) {
-      await inBatches(uploads, async ({ target, bytes }) => {
-        const { url, method, headers } = target;
+    async send(prototypeId, uploads, from) {
+      await inBatches(uploads, async ({ content, bytes }) => {
+        const { url, method, headers } = await targetIn(
+          bucket,
+          signer,
+          prototypeId,
+          content,
+          from,
+        );
         const answer = await patiently(url, { method, headers, body: bytes });
         // 412: a content is there already, which the storage keeps. 409: it
         // was being sent or removed by another request.
@@ -227,9 +262,9 @@ export function s3FileStore(
           if (removed.has(key) || segments.some((s) => DOT_SEGMENT.test(s))) {
             throw new UnremovableObjectError(key);
           }
-          const object = new URL(bucket);
-          object.pathname += `/${segments.map(encodeURIComponent).join("/")}`;
-          return object;
+          return new URL(
+            `${bucket}/${segments.map(encodeURIComponent).join("/")}`,
+          );
         });
         await inBatches(objects, discard);
         removed = new Set(keys);
@@ -241,12 +276,12 @@ export function s3FileStore(
         await Promise.all(
           hashes
             .slice(done, done + AT_ONCE)
-            .map((hash) => discard(addressOf(prototypeId, hash))),
+            .map((hash) => discard(addressIn(bucket, prototypeId, hash))),
         );
       }
     },
     async read(prototypeId, content) {
-      const response = await ask(addressOf(prototypeId, content.hash));
+      const response = await ask(addressIn(bucket, prototypeId, content.hash));
       if (!response.ok) return refused(response);
       // The type allows an answer without a body, which holds no byte.
       return response.body ?? new Blob().stream();
