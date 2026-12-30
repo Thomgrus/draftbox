@@ -192,7 +192,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: 2.2.0
-        version: 2.2.0(hono@5.0.5)
+        version: 2.2.0(hono@5.0.6)
       '@modelcontextprotocol/server':
         specifier: 2.6.0
         version: 2.6.0
@@ -233,14 +233,14 @@ importers:
         specifier: 5.12.2
         version: 5.12.2
       hono:
-        specifier: 5.0.5
-        version: 5.0.5
+        specifier: 5.0.6
+        version: 5.0.6
       import-in-the-middle:
         specifier: 3.7.2
         version: 3.7.2
       oidc-provider:
-        specifier: 9.16.3
-        version: 9.16.3(supports-color@7.2.0)
+        specifier: 9.16.4
+        version: 9.16.4(supports-color@7.2.0)
       openid-client:
         specifier: 6.9.1
         version: 6.9.1
@@ -2896,8 +2896,8 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  hono@5.0.5:
-    resolution: {integrity: sha512-mvf36xYOsOlniL5LK7y1wyFKoF3YjoMDn82/IXNgTsYy9XXkpgr3/sfasrgo+ezNMwFjdS9uTOIjiHvtSztumw==}
+  hono@5.0.6:
+    resolution: {integrity: sha512-1mYlei4WmYX7vg/+hN1Ok4MLmC2U6quQBOG4xBfwVIuAzmfWMckdF8N7oNqRNZrsGLF7iuhMvvxt660gf/C5SQ==}
     engines: {node: '>=22.12.0'}
 
   http-assert@1.5.0:
@@ -3229,8 +3229,8 @@ packages:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
 
-  oidc-provider@9.16.3:
-    resolution: {integrity: sha512-5Qps3HsU4Nn42BED8JCA4aovHvN0pl5s/+F4dOUzuCmBnvCBq648pKAauHs2Fy4+vNqjrmH2b4Z7QtE54g//KA==}
+  oidc-provider@9.16.4:
+    resolution: {integrity: sha512-omQyOHpjwOWgoEa7oUM4+vnmPgeCrgJ9MAvspkEBAjmPOv/FKulcFNlsZAp0VrXJP6CuvwT61KRwHTqfH18lvQ==}
 
   on-exit-leak-free@2.1.2:
     resolution: {integrity: sha512-0eJJY6hXLGf1udHwfNftBqH+g73EU4B504nZeKpz1sYRKafAghwxEJunB2O7rDZkL4PGfsMVnTXZ2EjibbqcsA==}
@@ -4489,9 +4489,9 @@ snapshots:
       protobufjs: 7.6.6
       yargs: 17.7.3
 
-  '@hono/node-server@2.2.0(hono@5.0.5)':
+  '@hono/node-server@2.2.0(hono@5.0.6)':
     dependencies:
-      hono: 5.0.5
+      hono: 5.0.6
 
   '@inquirer/ansi@2.1.2': {}
 
@@ -6076,7 +6076,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  hono@5.0.5: {}
+  hono@5.0.6: {}
 
   http-assert@1.5.0:
     dependencies:
@@ -6346,7 +6346,7 @@ snapshots:
 
   obug@3.0.0: {}
 
-  oidc-provider@9.16.3(supports-color@7.2.0):
+  oidc-provider@9.16.4(supports-color@7.2.0):
     dependencies:
       debug: 4.4.3(supports-color@7.2.0)
       jose: 6.3.1
