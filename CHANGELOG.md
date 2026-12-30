@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/Thomgrus/draftbox/compare/v0.5.0...v0.6.0) (2026-12-29)
+
+
+### Features
+
+* have Compose reach the storage without leaving the machine ([#126](https://github.com/Thomgrus/draftbox/issues/126)) ([b95ec16](https://github.com/Thomgrus/draftbox/commit/b95ec16ecdf333fdeceae487dd23ac7bddda924b))
+
+
+### Dependencies
+
+* **deps:** bump the npm group with 2 updates ([#124](https://github.com/Thomgrus/draftbox/issues/124)) ([a9200da](https://github.com/Thomgrus/draftbox/commit/a9200da3748974f2a138c52912b38bc3ce367c96))
+
 ## [0.5.0](https://github.com/Thomgrus/draftbox/compare/v0.4.0...v0.5.0) (2026-12-29)
 
 
