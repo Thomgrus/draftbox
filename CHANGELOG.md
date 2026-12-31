@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/Thomgrus/draftbox/compare/v0.6.0...v0.7.0) (2026-12-31)
+
+
+### Features
+
+* write who gets in and who is refused to a security journal ([#137](https://github.com/Thomgrus/draftbox/issues/137)) ([56e4287](https://github.com/Thomgrus/draftbox/commit/56e42873156793a0cc46acc8dd370a03c839a407))
+
+
+### Dependencies
+
+* **deps:** bump minimatch from 11.0.18 to 11.0.31 ([#130](https://github.com/Thomgrus/draftbox/issues/130)) ([266c4d8](https://github.com/Thomgrus/draftbox/commit/266c4d87d575da05afc1e4e6762fcff133d46b71))
+* **deps:** bump the npm group across 1 directory with 5 updates ([#132](https://github.com/Thomgrus/draftbox/issues/132)) ([8f56a78](https://github.com/Thomgrus/draftbox/commit/8f56a78d94c5de173b2b87e45a5c02c4f71ce239))
+
 ## [0.6.0](https://github.com/Thomgrus/draftbox/compare/v0.5.0...v0.6.0) (2026-12-29)
 
 
