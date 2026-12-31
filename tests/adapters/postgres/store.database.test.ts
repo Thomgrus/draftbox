@@ -570,6 +570,7 @@ describe("Postgres store", () => {
       const meanwhile: unknown[] = [];
       const prepare = prepareVersion({
         ...store,
+        journal: { record: () => {} },
         files: {
           async missing() {
             meanwhile.push(await store.prototypes.findById(hero.id));
@@ -596,6 +597,7 @@ describe("Postgres store", () => {
       const meanwhile: unknown[] = [];
       const publish = publishVersion({
         ...store,
+        journal: { record: () => {} },
         files: {
           async missing() {
             meanwhile.push(await store.prototypes.findById(hero.id));

@@ -9,10 +9,12 @@ import type {
   PrototypeSessionRepository,
   PrototypeVersionRepository,
   PublishingTicketRepository,
+  SecurityJournal,
   SessionRepository,
   SpaceAccessRepository,
   SpaceRepository,
 } from "../../src/application/ports/driven.ts";
+import type { SecurityEvent } from "../../src/application/ports/security-event.ts";
 import type { UploadTarget } from "../../src/application/ports/upload.ts";
 import {
   foundSpaceAccess,
@@ -74,6 +76,9 @@ export function inMemoryStore(
   readonly agentGrants: AgentGrantRepository;
   readonly publishingTickets: PublishingTicketRepository;
   readonly agentAllowances: AgentAllowanceRepository;
+  readonly journal: SecurityJournal;
+  // What the journal was told, the first first.
+  readonly events: readonly SecurityEvent[];
   // Stands for the authorization server, once a person allowed a client.
   readonly allow: ReturnType<typeof inMemoryAgentGrants>["allow"];
   // Stands for the browser sending one content to storage, which works out
@@ -89,6 +94,7 @@ export function inMemoryStore(
   // Makes that many milliseconds go by for what sweeps are removing.
   readonly age: (milliseconds: number) => void;
 } {
+  const events: SecurityEvent[] = [];
   const stored = new Map<SpaceSlug, StoredSpace>(
     (seed.spaces ?? []).map((entry) => [entry.space.slug, { ...entry }]),
   );
@@ -196,6 +202,8 @@ export function inMemoryStore(
     deleted.set(id, at);
   }
   return {
+    events,
+    journal: { record: (event) => void events.push(event) },
     spaces: {
       async insert(space, owner, mayFound) {
         const owned = [...stored.values()].filter(

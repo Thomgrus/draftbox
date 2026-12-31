@@ -33,6 +33,7 @@ import type {
   PrototypeSessionRepository,
   PrototypeVersionRepository,
   PublishingTicketRepository,
+  SecurityJournal,
   SessionRepository,
   SpaceAccessRepository,
   SpaceRepository,
@@ -58,7 +59,7 @@ import {
   viewPrototype,
   viewPrototypeVersions,
 } from "../application/view-prototype.ts";
-import { viewSpace } from "../application/view-space.ts";
+import { viewOwnedSpace, viewSpace } from "../application/view-space.ts";
 import type { Email } from "../domain/email.ts";
 import { agentTools } from "./agents.ts";
 import type { Config } from "./config.ts";
@@ -88,6 +89,7 @@ export function draftbox(
     // each under its name.
     readonly assets: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
     readonly report: (error: unknown) => void;
+    readonly journal: SecurityJournal;
     // Whether the instance can serve requests now. Never rejects.
     readonly ready: () => Promise<boolean>;
     // Told the route of each request, for its telemetry.
@@ -152,6 +154,7 @@ export function draftbox(
     deletePrototype: deletePrototype(deps),
     deleteSpace: deleteSpace(deps),
     viewPrototype: viewPrototype(deps),
+    viewOwnedSpace: viewOwnedSpace(deps),
     renameSpace: renameSpace(deps),
     listSpaceAccess: listSpaceAccess(deps),
     grantAccess: grantAccess(deps),

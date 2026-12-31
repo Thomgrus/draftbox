@@ -1,23 +1,21 @@
 import { allowed } from "../domain/agent.ts";
 import { LIMITS } from "../domain/limits.ts";
-import { ownedPrototype } from "./owned-prototype.ts";
+import { type OwningDeps, ownedPrototype } from "./owned-prototype.ts";
 import type {
-  PrototypeRepository,
   PublishingTicketRepository,
   PublishingTicketSecrets,
-  SpaceAccessRepository,
 } from "./ports/driven.ts";
 import type {
   IssuePublishingTicket,
   ResolvePublishingTicket,
 } from "./ports/driving.ts";
 
-export function issuePublishingTicket(deps: {
-  readonly prototypes: Pick<PrototypeRepository, "findById">;
-  readonly access: Pick<SpaceAccessRepository, "find">;
-  readonly publishingTickets: Pick<PublishingTicketRepository, "insert">;
-  readonly ticketSecrets: PublishingTicketSecrets;
-}): IssuePublishingTicket {
+export function issuePublishingTicket(
+  deps: OwningDeps & {
+    readonly publishingTickets: Pick<PublishingTicketRepository, "insert">;
+    readonly ticketSecrets: PublishingTicketSecrets;
+  },
+): IssuePublishingTicket {
   return {
     async execute({ actor, prototypeId }) {
       const prototype = await ownedPrototype(deps, actor.person, prototypeId);

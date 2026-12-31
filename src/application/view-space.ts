@@ -5,12 +5,14 @@ import {
 } from "../domain/access.ts";
 import { acting } from "../domain/agent.ts";
 import { newestFirst } from "../domain/prototype.ts";
+import { type ManagingDeps, managedSpace } from "./managed-space.ts";
 import type {
   PrototypeRepository,
+  SecurityJournal,
   SpaceAccessRepository,
   SpaceRepository,
 } from "./ports/driven.ts";
-import type { ViewSpace } from "./ports/driving.ts";
+import type { ViewOwnedSpace, ViewSpace } from "./ports/driving.ts";
 
 const NOT_FOUND = { ok: false, error: "space-not-found" } as const;
 
@@ -18,6 +20,7 @@ export function viewSpace(deps: {
   readonly spaces: Pick<SpaceRepository, "findBySlugs">;
   readonly access: Pick<SpaceAccessRepository, "find">;
   readonly prototypes: Pick<PrototypeRepository, "findBySpace">;
+  readonly journal: SecurityJournal;
 }): ViewSpace {
   return {
     async execute({ actor, space: slug }) {
@@ -29,7 +32,14 @@ export function viewSpace(deps: {
       const visible = prototypes.filter((prototype) =>
         canViewPrototype(access, prototype.id, person),
       );
-      if (visible.length === 0 && !isMember(access, person)) return NOT_FOUND;
+      if (visible.length === 0 && !isMember(access, person)) {
+        deps.journal.record({
+          kind: "access-refused",
+          space: slug,
+          target: { scope: "space" },
+        });
+        return NOT_FOUND;
+      }
       return {
         ok: true,
         value: {
@@ -37,6 +47,26 @@ export function viewSpace(deps: {
           owned: canManageSpace(access, person),
           prototypes: newestFirst(visible),
         },
+      };
+    },
+  };
+}
+
+export function viewOwnedSpace(
+  deps: ManagingDeps & {
+    readonly spaces: Pick<SpaceRepository, "findBySlugs">;
+    readonly prototypes: Pick<PrototypeRepository, "findBySpace">;
+  },
+): ViewOwnedSpace {
+  return {
+    async execute({ actor, space: slug }) {
+      const [space] = await deps.spaces.findBySlugs([slug]);
+      const access = await managedSpace(deps, actor, slug);
+      if (space === undefined || access === undefined) return NOT_FOUND;
+      const prototypes = await deps.prototypes.findBySpace(slug);
+      return {
+        ok: true,
+        value: { space, prototypes: newestFirst(prototypes) },
       };
     },
   };

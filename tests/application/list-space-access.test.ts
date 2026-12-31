@@ -148,6 +148,7 @@ describe("ListSpaceAccess", () => {
         spaces: { ...store.spaces, ...removed },
         access: { ...store.access, ...removed },
         prototypes: store.prototypes,
+        journal: store.journal,
       });
 
       expect(await list.execute({ actor: owner, space: landing.slug })).toEqual(

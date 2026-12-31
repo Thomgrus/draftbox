@@ -21,6 +21,7 @@ import {
   connected,
   decided,
   documents,
+  events,
   exchange,
   formOf,
   grants,
@@ -1407,5 +1408,95 @@ describe("the applications that a person allowed", () => {
 
     expect(page.status).toBe(400);
     expect(formOf(page)).toBe("");
+  });
+});
+
+describe("what the journal is told of agents", () => {
+  const ALLOWED = {
+    kind: "agent-allowed",
+    client: CLIENT,
+    scopes: ["read", "publish"],
+  };
+  const REUSED = { kind: "agent-token-reused", client: CLIENT };
+  const told = (from: typeof events = events) =>
+    from.filter(({ kind }) => kind.startsWith("agent-"));
+
+  test("tells of an agent once it is allowed, and once more when it is revoked, and of nothing that its tokens do in between", async () => {
+    const person = browser();
+    const page = await asked(person, owner);
+    const before = told().length;
+    const { code } = sentTo(await decided(person, page, "allow"));
+    const tokens = await exchange(code ?? "");
+    await refresh(tokens.json.refresh_token);
+    const allowed = [...told()];
+    await person.go("/agents/revocation", { client: CLIENT });
+    // Over with its grant, and used by nobody else.
+    await refresh(tokens.json.refresh_token);
+
+    expect(before).toBe(0);
+    expect(allowed).toEqual([ALLOWED]);
+    expect(told()).toEqual([
+      ALLOWED,
+      { kind: "agent-revoked", client: CLIENT },
+    ]);
+  });
+
+  test("tells of no agent that is refused", async () => {
+    const person = browser();
+
+    await decided(person, await asked(person, owner), "refuse");
+
+    expect(told()).toEqual([]);
+  });
+
+  test("tells of a refresh token that comes back once used", async () => {
+    const { refresh_token } = await connected(owner);
+    await refresh(refresh_token);
+
+    await refresh(refresh_token);
+
+    expect(told()).toEqual([ALLOWED, REUSED]);
+  });
+
+  test("tells of a code that comes back once used", async () => {
+    const person = browser();
+    const page = await asked(person, owner);
+    const { code } = sentTo(await decided(person, page, "allow"));
+    await exchange(code ?? "");
+
+    await exchange(code ?? "");
+
+    expect(told()).toEqual([ALLOWED, REUSED]);
+  });
+
+  test("tells of a refresh token that another request used since it was read", async () => {
+    const { refresh_token } = await connected(owner);
+    await refresh(refresh_token);
+    const late = await serverWith({
+      storage: (kind) => ({
+        async find(id) {
+          const found = await kept(kind).find(id);
+          return found && { ...found, consumed: undefined };
+        },
+      }),
+    });
+    const form = { grant_type: "refresh_token", refresh_token };
+    const again = () =>
+      late.send(
+        "POST",
+        TOKEN,
+        { "content-type": "application/x-www-form-urlencoded" },
+        new URLSearchParams({ client_id: CLIENT, ...form }).toString(),
+      );
+
+    const answers = [await again(), await again()];
+
+    for (const { status, body } of answers) {
+      expect(status).toBe(400);
+      expect(JSON.parse(body)).toMatchObject({ error: "invalid_grant" });
+    }
+    expect(told(late.events)).toEqual([REUSED]);
+    expect(late.reported).toEqual([]);
+    expect(await grants()).toEqual([]);
   });
 });

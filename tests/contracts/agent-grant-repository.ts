@@ -129,8 +129,9 @@ export function agentGrantRepositoryContract(open: OpenAgentGrants): void {
       await allow({ ...allowed, client: other });
       await allow({ ...allowed, person: guest });
 
-      await repository.revoke(owner, agent);
+      const revoked = await repository.revoke(owner, agent);
 
+      expect(revoked).toBe(true);
       expect(await repository.usableOf(owner)).toMatchObject([
         { client: other },
       ]);
@@ -143,8 +144,9 @@ export function agentGrantRepositoryContract(open: OpenAgentGrants): void {
       const { repository, allow } = await open();
       await allow({ ...allowed, person: guest });
 
-      await repository.revoke(owner, agent);
+      const revoked = await repository.revoke(owner, agent);
 
+      expect(revoked).toBe(false);
       expect(await repository.usableOf(guest)).toHaveLength(1);
     });
   });

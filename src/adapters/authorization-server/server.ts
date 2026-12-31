@@ -12,9 +12,11 @@ import Provider, {
   type KoaContextWithOIDC,
 } from "oidc-provider";
 import { z } from "zod";
+import type { SecurityJournal } from "../../application/ports/driven.ts";
 import {
   AGENT_SCOPES,
   type AgentScope,
+  type ClientId,
   type ClientName,
   clientNameOf,
   connecting,
@@ -22,6 +24,7 @@ import {
 } from "../../domain/agent.ts";
 import type { Email } from "../../domain/email.ts";
 import { LIMITS } from "../../domain/limits.ts";
+import { UsedAgain } from "./used-again.ts";
 
 // What Node made of a request, and what it gives to answer it: the
 // authorization server reads the one and answers on the other by itself.
@@ -112,9 +115,16 @@ const Asked = z.object({
 const Described = z.object({
   clientName: z.string().optional().transform(clientNameOf),
 });
+const Known = z.object({
+  clientId: z
+    .string()
+    .transform(parseClientId)
+    .pipe(z.object({ ok: z.literal(true), value: z.custom<ClientId>() }))
+    .transform(({ value }) => value),
+});
 const Allowed = z.object({
   account: z.object({ accountId: z.string() }),
-  client: Described.extend({ clientId: z.string() }),
+  client: Described.extend(Known.shape),
   params: z.object({ scope: z.string() }),
 });
 const Lasting = z.object({ exp: z.number(), remainingTTL: z.number() });
@@ -285,6 +295,8 @@ export async function authorizationServer(deps: {
   ) => Promise<Email | undefined>;
   // Told of what goes wrong while the server answers. Never throws.
   readonly report: (error: unknown) => void;
+  // Told of the agents that get a grant, and of what is used twice.
+  readonly journal: SecurityJournal;
 }): Promise<{
   // Answers a request at one of its own addresses.
   readonly answer: (exchange: Exchange) => Promise<void>;
@@ -421,6 +433,11 @@ export async function authorizationServer(deps: {
       const grant = new Grant({ ...account, ...client });
       grant.addResourceScope(resource, params.scope);
       await grant.save();
+      deps.journal.record({
+        kind: "agent-allowed",
+        client: client.clientId,
+        scopes: connecting(params.scope),
+      });
       return grant;
     },
     ttl: {
@@ -481,6 +498,18 @@ export async function authorizationServer(deps: {
   provider.onerror = (error) => {
     deps.report(new AuthorizationServerFailure(error));
   };
+
+  // A code or a refresh token that was used came back: the library read it
+  // used and ended its grant, which it does for nothing else here, or the
+  // storage found it used when it was to use it up.
+  function reused({ oidc }: KoaContextWithOIDC) {
+    const { clientId } = Known.parse(oidc.client);
+    deps.journal.record({ kind: "agent-token-reused", client: clientId });
+  }
+  provider.on("grant.revoked", reused);
+  provider.on("grant.error", (ctx, error) => {
+    if (error instanceof UsedAgain) reused(ctx);
+  });
 
   provider.use(async (ctx, next) => {
     // The library does not go from one person to another within what it

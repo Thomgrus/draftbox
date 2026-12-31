@@ -4,14 +4,13 @@ import type {
   PassRepository,
   PassTickets,
   PassVerifiers,
-  PrototypeRepository,
   PrototypeSessionRepository,
   PrototypeSessionTokens,
   SessionTokens,
-  SpaceAccessRepository,
 } from "./ports/driven.ts";
 import type { BeginPass, IssuePass, RedeemPass } from "./ports/driving.ts";
 import { type SessionDeps, seen } from "./resolve-session.ts";
+import type { ViewingDeps } from "./viewable-prototype.ts";
 
 export function beginPass(deps: {
   readonly verifiers: PassVerifiers;
@@ -51,15 +50,14 @@ export function issuePass(
 const REFUSED = { ok: false, error: "pass-refused" } as const;
 
 export function redeemPass(
-  deps: SessionDeps & {
-    readonly passes: Pick<PassRepository, "take">;
-    readonly tickets: Pick<PassTickets, "idOf">;
-    readonly verifiers: Pick<PassVerifiers, "challengeOf">;
-    readonly prototypes: Pick<PrototypeRepository, "findById">;
-    readonly access: Pick<SpaceAccessRepository, "find">;
-    readonly prototypeSessions: Pick<PrototypeSessionRepository, "insert">;
-    readonly prototypeTokens: PrototypeSessionTokens;
-  },
+  deps: SessionDeps &
+    ViewingDeps & {
+      readonly passes: Pick<PassRepository, "take">;
+      readonly tickets: Pick<PassTickets, "idOf">;
+      readonly verifiers: Pick<PassVerifiers, "challengeOf">;
+      readonly prototypeSessions: Pick<PrototypeSessionRepository, "insert">;
+      readonly prototypeTokens: PrototypeSessionTokens;
+    },
 ): RedeemPass {
   const mayView = canViewPrototype(deps);
   return {

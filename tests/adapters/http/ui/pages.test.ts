@@ -19,7 +19,10 @@ import { renameSpace } from "../../../../src/application/rename-space.ts";
 import { revokeAccess } from "../../../../src/application/revoke-access.ts";
 import { revokeAgent } from "../../../../src/application/revoke-agent.ts";
 import { viewPrototype } from "../../../../src/application/view-prototype.ts";
-import { viewSpace } from "../../../../src/application/view-space.ts";
+import {
+  viewOwnedSpace,
+  viewSpace,
+} from "../../../../src/application/view-space.ts";
 import { grant } from "../../../../src/domain/access.ts";
 import { clientNameOf, parseClientId } from "../../../../src/domain/agent.ts";
 import { parseEmail } from "../../../../src/domain/email.ts";
@@ -91,6 +94,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     listMySpaces: listMySpaces(store),
     listSpacesSharedWithMe: listSpacesSharedWithMe(store),
     viewSpace: viewSpace(store),
+    viewOwnedSpace: viewOwnedSpace(store),
     viewPrototype: viewPrototype(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
     deletePrototype: deletePrototype({ ...store, clock }),
@@ -1362,12 +1366,41 @@ describe("the deletion of a prototype", () => {
     expect(after.body).toContain("Hero &amp; &lt;more&gt;</a>");
   });
 
+  test.each<[string, string, Record<string, string>?]>([
+    ["asks to delete the prototype", DELETION],
+    ["deletes the prototype", DELETION, {}],
+    ["shares the prototype", `${PROTOTYPE}/access`, { email: owner }],
+    ["takes a prototype back", `${PROTOTYPE}/access/removal`, { email: owner }],
+    ["shares the space", `${SPACE}/access`, { email: owner }],
+    ["takes the space back", `${SPACE}/access/removal`, { email: owner }],
+    ["asks for the settings of the space", `${SPACE}/settings`],
+    ["renames the space", `${SPACE}/settings`, { name: "Mine" }],
+    ["asks to delete the space", `${SPACE}/deletion`],
+    ["deletes the space", `${SPACE}/deletion`, {}],
+  ])(
+    "tells the journal once of someone who views the space and %s",
+    async (_, path, form) => {
+      const { ask, store } = await withPrototypes();
+      const before = store.events.length;
+
+      const answer = await ask(path, {
+        as: outsider,
+        ...(form && { method: "POST", form }),
+      });
+
+      expect(answer.status).toBe(404);
+      expect(store.events.slice(before)).toMatchObject([
+        { kind: "access-refused", space: "space1xxxxxx" },
+      ]);
+    },
+  );
+
   test("is not found at an address that is not one of a space, whatever is asked of the spaces", async () => {
     const { ask, store } = await withPrototypes();
-    const real = viewSpace(store);
+    const real = viewOwnedSpace(store);
     const { ask: lax } = await withSpace({
       // Reads the one space, whatever the space it is asked.
-      viewSpace: {
+      viewOwnedSpace: {
         execute: ({ actor }) =>
           real.execute({
             actor,
@@ -2058,11 +2091,11 @@ describe("the deletion of a space", () => {
   test("is not found at an address that is not one of a space, whatever is asked of the spaces", async () => {
     const { store } = await withPrototypes(1);
     const slug = unwrap(parseSpaceSlug("space1xxxxxx"));
-    const views = viewSpace(store);
+    const views = viewOwnedSpace(store);
     const deletes = deleteSpace({ ...store, clock: { now: () => new Date() } });
     // Reads and deletes the one space, whatever the space it is asked.
     const { ask: lax } = await withPrototypes(1, {
-      viewSpace: {
+      viewOwnedSpace: {
         execute: ({ actor }) => views.execute({ actor, space: slug }),
       },
       deleteSpace: {

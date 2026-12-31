@@ -1,35 +1,28 @@
-import { canManageSpace } from "../domain/access.ts";
 import { acting } from "../domain/agent.ts";
 import {
   mayAddPrototype,
   type Prototype,
   parsePrototypeLabel,
 } from "../domain/prototype.ts";
+import { type ManagingDeps, managedSpace } from "./managed-space.ts";
 import type {
   Clock,
   IdGenerator,
   PrototypeRepository,
-  SpaceAccessRepository,
 } from "./ports/driven.ts";
 import type { CreatePrototype } from "./ports/driving.ts";
 
-export function createPrototype(deps: {
-  readonly access: Pick<SpaceAccessRepository, "find">;
-  readonly ids: Pick<IdGenerator, "prototypeId">;
-  readonly clock: Clock;
-  readonly prototypes: Pick<PrototypeRepository, "insert">;
-}): CreatePrototype {
+export function createPrototype(
+  deps: ManagingDeps & {
+    readonly ids: Pick<IdGenerator, "prototypeId">;
+    readonly clock: Clock;
+    readonly prototypes: Pick<PrototypeRepository, "insert">;
+  },
+): CreatePrototype {
   return {
     async execute({ actor, space, label }) {
-      // Nothing changes the owner of a space, but the space may be deleted
-      // right after: storing the prototype then finds none.
-      const access = await deps.access.find(space);
-      if (
-        access === undefined ||
-        !canManageSpace(access, acting(actor).person)
-      ) {
-        return { ok: false, error: "space-not-found" };
-      }
+      const access = await managedSpace(deps, acting(actor).person, space);
+      if (access === undefined) return { ok: false, error: "space-not-found" };
       const parsedLabel = parsePrototypeLabel(label);
       if (!parsedLabel.ok) {
         return parsedLabel;

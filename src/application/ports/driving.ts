@@ -194,6 +194,15 @@ export interface ViewSpace {
   }): Promise<Result<SpaceView, "space-not-found">>;
 }
 
+// The same for its owner alone: a missing space and an actor who does not own
+// it both read as space-not-found.
+export interface ViewOwnedSpace {
+  execute(query: {
+    readonly actor: Email;
+    readonly space: SpaceSlug;
+  }): Promise<Result<Omit<SpaceView, "owned">, "space-not-found">>;
+}
+
 // The actor, the owner of the prototype's space, describes the files of a new
 // version of the prototype. A missing prototype and an actor who does not own
 // its space both read as prototype-not-found.
@@ -430,7 +439,9 @@ export interface BeginSignIn {
 export interface CompleteSignIn {
   execute(command: {
     readonly returned: URLSearchParams;
-    readonly transaction: SignInTransaction;
+    // undefined when the browser shows none: it began no sign-in here, or
+    // was led to the end of someone else's.
+    readonly transaction: SignInTransaction | undefined;
     readonly presented: SessionToken | undefined;
   }): Promise<Result<SessionToken, "sign-in-refused">>;
 }

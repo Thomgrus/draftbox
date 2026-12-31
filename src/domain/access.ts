@@ -64,6 +64,20 @@ function grantCount(access: SpaceAccess): number {
     .reduce((count, viewers) => count + viewers.size, access.viewers.size);
 }
 
+// Whether email was given the target, by a grant of its own: a viewer of the
+// space holds none on its prototypes for that.
+function holds(
+  access: SpaceAccess,
+  email: Email,
+  target: AccessTarget,
+): boolean {
+  const viewers =
+    target.scope === "space"
+      ? access.viewers
+      : access.prototypeViewers.get(target.prototypeId);
+  return viewers?.has(email) === true;
+}
+
 function withGrant(
   access: SpaceAccess,
   email: Email,
@@ -83,7 +97,8 @@ function withGrant(
 }
 
 // Lets email view the target. Granting to the owner changes nothing, as they
-// view it all already, and neither does granting what email already has.
+// view it all already, and neither does granting what email already has: the
+// access is then the very one that was given.
 // Prototype shares are kept apart from space roles.
 export function grant(
   access: SpaceAccess,
@@ -92,7 +107,9 @@ export function grant(
   target: AccessTarget,
 ): Result<SpaceAccess, "not-owner" | "too-many-grants"> {
   if (!canManageSpace(access, actor)) return { ok: false, error: "not-owner" };
-  if (email === access.owner) return { ok: true, value: access };
+  if (email === access.owner || holds(access, email, target)) {
+    return { ok: true, value: access };
+  }
   const granted = withGrant(access, email, target);
   return grantCount(granted) > LIMITS.grantsPerSpace
     ? { ok: false, error: "too-many-grants" }
@@ -101,7 +118,8 @@ export function grant(
 
 // Takes back what grant gave: a viewer's role on the space, or a share of one
 // prototype. The owner keeps their role, and revoking a space role leaves
-// prototype shares in place.
+// prototype shares in place. The access is the very one that was given when
+// email had nothing to take back.
 export function revoke(
   access: SpaceAccess,
   actor: Email,
@@ -109,6 +127,7 @@ export function revoke(
   target: AccessTarget,
 ): Result<SpaceAccess, "not-owner"> {
   if (!canManageSpace(access, actor)) return { ok: false, error: "not-owner" };
+  if (!holds(access, email, target)) return { ok: true, value: access };
   if (target.scope === "space") {
     const viewers = new Set(access.viewers);
     viewers.delete(email);

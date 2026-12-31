@@ -30,6 +30,7 @@ import type {
   VersionFile,
   VersionSummary,
 } from "../../domain/version.ts";
+import type { SecurityEvent } from "./security-event.ts";
 import type { SignInStart, SignInTransaction } from "./sign-in.ts";
 import type { UploadTarget } from "./upload.ts";
 
@@ -359,8 +360,8 @@ export interface AgentGrantRepository {
   // Ends every grant that person gave client, usable or not, with its
   // codes, tokens and tickets, as one step: none of them opens anything
   // from then on, nor does one that a request under way was about to
-  // store. Nothing when there is none.
-  revoke(person: Email, client: ClientId): Promise<void>;
+  // store. Tells whether there was any.
+  revoke(person: Email, client: ClientId): Promise<boolean>;
 }
 
 // The tickets that agents were given to publish. The clock is that of the
@@ -452,6 +453,12 @@ export interface IdentityProvider {
     returned: URLSearchParams,
     transaction: SignInTransaction,
   ): Promise<Result<Email, "sign-in-refused">>;
+}
+
+// Where security events are kept, for whoever watches over an installation.
+export interface SecurityJournal {
+  // Never throws, and nothing waits for it.
+  record(event: SecurityEvent): void;
 }
 
 export interface Clock {

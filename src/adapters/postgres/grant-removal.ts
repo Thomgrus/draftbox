@@ -5,18 +5,20 @@ import { authorizationGrants } from "./schema.ts";
 // Deletes the grants that a condition tells, each with its codes and
 // tokens, which go with it. It holds the grants first, in the order of
 // their ids: two that delete some of the same would otherwise wait for
-// each other.
+// each other. Tells whether there was any.
 export async function removeGrants(
   database: Database,
   condition: SQL | undefined,
-): Promise<void> {
+): Promise<boolean> {
   const held = database
     .select({ id: authorizationGrants.id })
     .from(authorizationGrants)
     .where(condition)
     .orderBy(asc(authorizationGrants.id))
     .for("update");
-  await database
+  const removed = await database
     .delete(authorizationGrants)
-    .where(inArray(authorizationGrants.id, held));
+    .where(inArray(authorizationGrants.id, held))
+    .returning({ id: authorizationGrants.id });
+  return removed.length > 0;
 }

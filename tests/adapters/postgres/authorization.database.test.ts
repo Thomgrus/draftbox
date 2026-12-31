@@ -702,7 +702,7 @@ describe("Postgres publishing tickets that several things end at once", () => {
     );
 
     expect(ended).toEqual([
-      { status: "fulfilled", value: undefined },
+      { status: "fulfilled", value: true },
       { status: "fulfilled", value: { ok: false, error: "grant-not-found" } },
     ]);
     expect(await left()).toEqual([]);

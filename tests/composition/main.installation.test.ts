@@ -13,6 +13,7 @@ import {
   inject,
   onTestFinished,
   test,
+  vi,
 } from "vitest";
 import { certificate, startProvider } from "../adapters/oidc/provider.ts";
 import { freePort, temporaryDirectory } from "../run-resources.ts";
@@ -299,7 +300,7 @@ describe("main, with telemetry", () => {
     child.kill("SIGTERM");
 
     expect([session, callback, filled, page, listed, nowhere]).toEqual([
-      401, 400, 404, 404, 401, 404,
+      401, 403, 404, 404, 401, 404,
     ]);
     expect(await ended).toEqual({ code: 0, signal: null });
     expect(said.error).toBe("");
@@ -333,7 +334,7 @@ describe("main, with telemetry", () => {
     ).toEqual(
       expect.arrayContaining([
         ["GET /api/session", "/api/session", 401],
-        ["GET /sign-in/callback", "/sign-in/callback", 400],
+        ["GET /sign-in/callback", "/sign-in/callback", 403],
         ["GET /*", "/*", 404],
         ["GET /spaces/:slug", "/spaces/:slug", 404],
         [
@@ -680,11 +681,12 @@ describe("main, with telemetry", () => {
     back: Record<string, string>,
   ) {
     const receiver = await otlpReceiver();
-    const { child, ended, answers, exchange } = await run({
+    const { child, said, ended, exchange } = await run({
       ...sendingTo(receiver),
       ...different,
     });
-    await answers();
+    // Asked and not read in what it writes, which a level may leave out.
+    await vi.waitFor(() => exchange("/livez"), { timeout: 20_000 });
     const before = world.redeeming().length;
 
     const sent = await exchange("/sign-in", first);
@@ -706,11 +708,30 @@ describe("main, with telemetry", () => {
       spans.find((span) => span.attributes["http.route"] === path);
     return {
       spans,
+      written: recordsOf(said.out),
+      sent: receiver.logs(),
+      text: said.out + receiver.text(),
       first: served("/sign-in"),
       back: served("/sign-in/callback"),
       redeeming: world.redeeming().slice(before),
     };
   }
+
+  test("writes who gets in and sends it, naming nobody, whatever the level of the rest", async () => {
+    const signedIn = await signIn({ DRAFTBOX_LOG_LEVEL: "error" }, {}, {});
+
+    expect(signedIn.written).toMatchObject([
+      { level: "info", event: "authn_login_success", msg: "someone signed in" },
+    ]);
+    expect(signedIn.sent).toMatchObject([
+      {
+        body: "someone signed in",
+        attributes: { event: "authn_login_success" },
+        traceId: signedIn.back?.traceId,
+      },
+    ]);
+    expect(signedIn.text).not.toContain(OWNER);
+  });
 
   const CALLER = {
     trace: "4bf92f3577b34da6a3ce929d0e0e4736",

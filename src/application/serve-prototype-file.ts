@@ -1,30 +1,21 @@
-import { canViewPrototype } from "../domain/access.ts";
 import { serve } from "../domain/serving.ts";
 import type {
   PrototypeFileStore,
-  PrototypeRepository,
   PrototypeVersionRepository,
-  SpaceAccessRepository,
 } from "./ports/driven.ts";
 import type { ServePrototypeFile } from "./ports/driving.ts";
+import { type ViewingDeps, viewablePrototype } from "./viewable-prototype.ts";
 
-export function servePrototypeFile(deps: {
-  readonly prototypes: Pick<PrototypeRepository, "findById">;
-  readonly access: Pick<SpaceAccessRepository, "find">;
-  readonly versions: Pick<PrototypeVersionRepository, "latest">;
-  readonly files: Pick<PrototypeFileStore, "read">;
-}): ServePrototypeFile {
+export function servePrototypeFile(
+  deps: ViewingDeps & {
+    readonly versions: Pick<PrototypeVersionRepository, "latest">;
+    readonly files: Pick<PrototypeFileStore, "read">;
+  },
+): ServePrototypeFile {
   return {
     async execute({ viewer, prototypeId, path }) {
-      const prototype = await deps.prototypes.findById(prototypeId);
+      const prototype = await viewablePrototype(deps, viewer, prototypeId);
       if (prototype === undefined) return { ok: false, error: "not-found" };
-      const access = await deps.access.find(prototype.spaceId);
-      if (
-        access === undefined ||
-        !canViewPrototype(access, prototype.id, viewer)
-      ) {
-        return { ok: false, error: "not-found" };
-      }
       const latest = await deps.versions.latest(prototype.id);
       if (latest === undefined) return { ok: false, error: "not-found" };
       const served = serve(latest.files, path);

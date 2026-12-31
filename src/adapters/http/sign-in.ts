@@ -128,11 +128,9 @@ export function signInPages(deps: {
       c.header("set-cookie", NO_PAGE_WANTED_COOKIE, { append: true });
     },
     async (c) => {
-      const transaction = presentedSignIn(c.req.raw);
-      if (transaction === undefined) return c.body(null, 400);
       const signedIn = await deps.completeSignIn.execute({
         returned: new URL(c.req.url).searchParams,
-        transaction,
+        transaction: presentedSignIn(c.req.raw),
         presented: presentedToken(c.req.raw),
       });
       if (!signedIn.ok) return c.body(null, 403);

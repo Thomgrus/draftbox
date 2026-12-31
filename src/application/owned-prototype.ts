@@ -1,26 +1,22 @@
-import { canManageSpace } from "../domain/access.ts";
 import type { Email } from "../domain/email.ts";
 import type { Prototype, PrototypeId } from "../domain/prototype.ts";
-import type {
-  PrototypeRepository,
-  SpaceAccessRepository,
-} from "./ports/driven.ts";
+import { type ManagingDeps, managedSpace } from "./managed-space.ts";
+import type { PrototypeRepository } from "./ports/driven.ts";
 
-// The prototype that has this id, when the actor owns its space. Nothing
-// changes the owner of a space, but the prototype may be deleted right
-// after.
+export type OwningDeps = ManagingDeps & {
+  readonly prototypes: Pick<PrototypeRepository, "findById">;
+};
+
+// The prototype that has this id, when the actor owns its space. It may be
+// deleted right after.
 export async function ownedPrototype(
-  deps: {
-    readonly prototypes: Pick<PrototypeRepository, "findById">;
-    readonly access: Pick<SpaceAccessRepository, "find">;
-  },
+  deps: OwningDeps,
   actor: Email,
   prototypeId: PrototypeId,
 ): Promise<Prototype | undefined> {
   const prototype = await deps.prototypes.findById(prototypeId);
   if (prototype === undefined) return undefined;
-  const access = await deps.access.find(prototype.spaceId);
-  return access !== undefined && canManageSpace(access, actor)
-    ? prototype
-    : undefined;
+  const target = { scope: "prototype", prototypeId } as const;
+  const access = await managedSpace(deps, actor, prototype.spaceId, target);
+  return access && prototype;
 }

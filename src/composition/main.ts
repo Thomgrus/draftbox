@@ -1,4 +1,5 @@
 import { openLogger } from "../adapters/log/logger.ts";
+import { securityJournal } from "../adapters/log/security-journal.ts";
 import { DEFAULT_LOG_LEVEL, parseLogLevel } from "../adapters/log/settings.ts";
 import { end, exit } from "../adapters/node/exit.ts";
 import { parseListenSettings } from "../adapters/node/settings.ts";
@@ -25,6 +26,10 @@ process.on("uncaughtException", (error) => {
 function report(error: unknown): void {
   log.error({ err: error }, "draftbox reports an error");
 }
+
+// Written whatever the level of the rest: an installation that is to be
+// quiet still tells who was refused.
+const journal = securityJournal(openLogger("info"));
 
 // Ends the process with what stops it from starting, which .env.example
 // tells how to set right.
@@ -56,6 +61,7 @@ const application = await run(config, settings, {
   drain,
   grace: GRACE,
   report,
+  journal,
   routed,
 }).catch(refuse);
 // Before it says that it answers: a signal that comes first would end the
