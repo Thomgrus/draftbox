@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-const ATTEMPTS = 100;
+// Half a minute, for a busy machine. One that stops is known at once.
+const ATTEMPTS = 600;
 const PAUSE = 50;
 
 // Resolves once something answers at the address, whatever it answers.
