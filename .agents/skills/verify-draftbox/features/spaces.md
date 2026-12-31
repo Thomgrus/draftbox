@@ -23,7 +23,8 @@ Preconditions: signed in as `OWNER`, who alone may create spaces.
 - Create: `getByLabel("Name").fill("Clients")`, then
   `getByRole("button", { name: "Create the space" })`. The page of the
   space opens, at `/spaces/<slug>`, with the name as its heading.
-- Refused: fill the name with spaces and press Enter. The title starts with
+- Refused: fill the name with spaces, or with a character that shows
+  nothing such as U+200B, and press Enter. The title starts with
   `Error:`, the region `There is a problem` has the focus and the field has
   `aria-invalid="true"`.
 - Listed: back at `/`, a link has the name of the space, with the day it

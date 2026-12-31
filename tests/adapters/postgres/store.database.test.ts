@@ -969,6 +969,21 @@ describe("Postgres store", () => {
     expect((await store.versions.latest(hero.id))?.client).toBe(longest);
   });
 
+  test("still reads a space and a prototype that were stored with a name that shows nothing", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    await pool.query("UPDATE spaces SET name = U&'\\200B'");
+    await pool.query("UPDATE prototypes SET label = U&'\\200B'");
+
+    expect(await store.spaces.findBySlugs([landing.slug])).toEqual([
+      { ...landing, name: "\u200b" },
+    ]);
+    expect(await store.prototypes.findBySpace(landing.slug)).toEqual([
+      { ...hero, label: "\u200b" },
+    ]);
+  });
+
   test("refuses to read a stored value that the domain rejects", async () => {
     const store = await open();
     await store.spaces.insert(landing, owner, always);

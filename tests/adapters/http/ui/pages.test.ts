@@ -386,7 +386,7 @@ describe("the spaces of who is signed in", () => {
     });
     expect(english.body).toContain("<title>Error: Spaces · draftbox</title>");
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, without control characters such as tabs or line breaks.</a></section><h1>Spaces</h1>',
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><h1>Spaces</h1>',
     );
     expect(english.body).toContain(
       '<input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
@@ -398,7 +398,7 @@ describe("the spaces of who is signed in", () => {
     expect(french.status).toBe(422);
     expect(french.body).toContain("<title>Erreur : Espaces · draftbox</title>");
     expect(french.body).toContain(
-      '<h2 id="problem">Il y a un problème</h2><a id="refusal" href="#name">Saisissez un nom de 1 à 100 caractères, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
+      '<h2 id="problem">Il y a un problème</h2><a id="refusal" href="#name">Saisissez un nom de 1 à 100 caractères, dont au moins un visible, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
     );
     expect(long.status).toBe(422);
     expect(after.body).toContain("You have no space yet.");
@@ -631,7 +631,7 @@ describe("the page of a space", () => {
     expect(english.status).toBe(422);
     expect(english.body).toContain("<title>Error: Clients · draftbox</title>");
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#label">Enter a label of 1 to 100 characters, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><h1>Clients</h1>',
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#label">Enter a label of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><h1>Clients</h1>',
     );
     expect(english.body).toContain(
       '<input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
@@ -642,7 +642,7 @@ describe("the page of a space", () => {
     expect(french.status).toBe(422);
     expect(french.body).toContain("<title>Erreur : Clients · draftbox</title>");
     expect(french.body).toContain(
-      '<a id="refusal" href="#label">Saisissez un libellé de 1 à 100 caractères, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
+      '<a id="refusal" href="#label">Saisissez un libellé de 1 à 100 caractères, dont au moins un visible, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
     );
     expect(after.body).toContain("This space has no prototype yet.");
   });
@@ -1914,7 +1914,7 @@ describe("the settings of a space", () => {
       "<title>Error: Settings · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><h1>Clients</h1>',
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><h1>Clients</h1>',
     );
     expect(english.body).toContain(
       '<input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
@@ -1924,7 +1924,7 @@ describe("the settings of a space", () => {
       "<title>Erreur : Réglages · Clients · draftbox</title>",
     );
     expect(french.body).toContain(
-      '<a id="refusal" href="#name">Saisissez un nom de 1 à 100 caractères, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
+      '<a id="refusal" href="#name">Saisissez un nom de 1 à 100 caractères, dont au moins un visible, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
     );
   });
 

@@ -98,14 +98,17 @@ describe("CreateSpace", () => {
     expect(await spacesOf(outsider)).toEqual([]);
   });
 
-  test("refuses an invalid name and creates nothing", async () => {
-    const { create, spacesOf } = setup();
+  test.each(["   ", "\u200b", "\u3164 \u2800"])(
+    "refuses the name %j and creates nothing",
+    async (name) => {
+      const { create, spacesOf } = setup();
 
-    const result = await create.execute({ actor: creator, name: "   " });
+      const result = await create.execute({ actor: creator, name });
 
-    expect(result).toEqual({ ok: false, error: "invalid-space-name" });
-    expect(await spacesOf(creator)).toEqual([]);
-  });
+      expect(result).toEqual({ ok: false, error: "invalid-space-name" });
+      expect(await spacesOf(creator)).toEqual([]);
+    },
+  );
 
   test("refuses a slug that is already taken and grants nothing on it", async () => {
     const { create, spacesOf } = setup();

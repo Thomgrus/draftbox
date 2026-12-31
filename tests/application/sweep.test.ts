@@ -6,7 +6,7 @@ import { parseEmail } from "../../src/domain/email.ts";
 import { LIMITS } from "../../src/domain/limits.ts";
 import { parsePassChallenge, parsePassId } from "../../src/domain/pass.ts";
 import {
-  type Prototype,
+  type NewPrototype,
   parsePrototypeId,
   parsePrototypeLabel,
 } from "../../src/domain/prototype.ts";
@@ -29,7 +29,7 @@ const landing: Space = {
   createdAt: new Date("2026-01-01T00:00:00Z"),
 };
 
-function prototypeOf(id: string): Prototype {
+function prototypeOf(id: string): NewPrototype {
   return {
     id: unwrap(parsePrototypeId(id)),
     spaceId: landing.slug,

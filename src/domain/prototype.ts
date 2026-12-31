@@ -2,11 +2,16 @@ import type { Brand } from "./brand.ts";
 import { LIMITS } from "./limits.ts";
 import type { Result } from "./result.ts";
 import type { SpaceSlug } from "./space.ts";
-import { isPlainText } from "./text.ts";
+import { isPlainText, isSeenText } from "./text.ts";
 
 export type PrototypeId = Brand<string, "PrototypeId">;
 
-export type PrototypeLabel = Brand<string, "PrototypeLabel">;
+// A label that someone can see something of, as every new one is.
+export type SeenPrototypeLabel = Brand<string, "SeenPrototypeLabel">;
+
+// The label of a stored prototype, which may be from before that was asked.
+export type PrototypeLabel =
+  SeenPrototypeLabel | Brand<string, "PrototypeLabel">;
 
 export type PrototypeFilePath = Brand<string, "PrototypeFilePath">;
 
@@ -18,6 +23,9 @@ export type Prototype = {
   readonly label: PrototypeLabel;
   readonly createdAt: Date;
 };
+
+// A prototype that is about to be stored.
+export type NewPrototype = Prototype & { readonly label: SeenPrototypeLabel };
 
 // The newest first, and those of one instant by id.
 export function newestFirst(
@@ -47,8 +55,6 @@ export function parsePrototypeId(
     : { ok: false, error: "invalid-prototype-id" };
 }
 
-// Each stored prototype is read through this: a label that was taken once
-// has to be taken for good.
 function isPrototypeLabel(input: string): input is PrototypeLabel {
   return (
     input.length > 0 &&
@@ -57,11 +63,25 @@ function isPrototypeLabel(input: string): input is PrototypeLabel {
   );
 }
 
-export function parsePrototypeLabel(
+// Each stored prototype is read through this: a label that was taken once
+// has to be taken for good.
+export function parseStoredPrototypeLabel(
   input: string,
 ): Result<PrototypeLabel, "invalid-prototype-label"> {
+  return isPrototypeLabel(input)
+    ? { ok: true, value: input }
+    : { ok: false, error: "invalid-prototype-label" };
+}
+
+function isSeenPrototypeLabel(input: string): input is SeenPrototypeLabel {
+  return isPrototypeLabel(input) && isSeenText(input);
+}
+
+export function parsePrototypeLabel(
+  input: string,
+): Result<SeenPrototypeLabel, "invalid-prototype-label"> {
   const label = input.trim();
-  return isPrototypeLabel(label)
+  return isSeenPrototypeLabel(label)
     ? { ok: true, value: label }
     : { ok: false, error: "invalid-prototype-label" };
 }

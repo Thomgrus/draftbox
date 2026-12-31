@@ -9,7 +9,11 @@ import type {
   PassTicket,
   PassVerifier,
 } from "../../domain/pass.ts";
-import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
+import type {
+  NewPrototype,
+  Prototype,
+  PrototypeId,
+} from "../../domain/prototype.ts";
 import type {
   PublishingTicket,
   PublishingTicketId,
@@ -23,7 +27,12 @@ import type {
   SessionId,
   SessionToken,
 } from "../../domain/session.ts";
-import type { Space, SpaceName, SpaceSlug } from "../../domain/space.ts";
+import type {
+  NewSpace,
+  SeenSpaceName,
+  Space,
+  SpaceSlug,
+} from "../../domain/space.ts";
 import type {
   ContentHash,
   PrototypeVersion,
@@ -41,7 +50,7 @@ export interface SpaceRepository {
   // storing are one step that no other insert for the same owner interleaves
   // with.
   insert(
-    space: Space,
+    space: NewSpace,
     owner: Email,
     mayFound: (owned: number) => boolean,
   ): Promise<Result<void, "too-many-spaces" | "slug-taken">>;
@@ -50,7 +59,7 @@ export interface SpaceRepository {
   findBySlugs(slugs: readonly SpaceSlug[]): Promise<readonly Space[]>;
   // Gives the space another name and changes nothing else of it. False,
   // and nothing stored, when no space has this slug.
-  rename(slug: SpaceSlug, name: SpaceName): Promise<boolean>;
+  rename(slug: SpaceSlug, name: SeenSpaceName): Promise<boolean>;
   // Deletes the space with who views it and every prototype it holds, each
   // as PrototypeRepository.delete does and all left to remove at one
   // instant, as one step: an addition of a prototype, a change of access
@@ -93,7 +102,7 @@ export interface PrototypeRepository {
   // refuses. Counting and storing are one step that no other insert into
   // the same space and no deletion of it interleaves with.
   insert(
-    prototype: Prototype,
+    prototype: NewPrototype,
     mayAdd: (held: number) => boolean,
   ): Promise<
     Result<

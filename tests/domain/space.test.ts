@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { parseSpaceName, parseSpaceSlug } from "../../src/domain/space.ts";
+import {
+  parseSpaceName,
+  parseSpaceSlug,
+  parseStoredSpaceName,
+} from "../../src/domain/space.ts";
 
 describe("parseSpaceSlug", () => {
   test("accepts twelve lowercase letters or digits", () => {
@@ -32,10 +36,6 @@ describe("parseSpaceName", () => {
     });
   });
 
-  test("accepts a name that shows nothing, as stored spaces may have one", () => {
-    expect(parseSpaceName("\u3164")).toEqual({ ok: true, value: "\u3164" });
-  });
-
   test("trims and accepts up to 100 characters", () => {
     expect(parseSpaceName(` ${"a".repeat(100)} `)).toEqual({
       ok: true,
@@ -45,9 +45,30 @@ describe("parseSpaceName", () => {
 
   test.each([
     ["a whitespace-only name", "   "],
+    ["a name that shows nothing", "\u3164"],
     ["more than 100 characters", "a".repeat(101)],
   ])("rejects %s", (_, input) => {
     expect(parseSpaceName(input)).toEqual({
+      ok: false,
+      error: "invalid-space-name",
+    });
+  });
+});
+
+describe("parseStoredSpaceName", () => {
+  test.each([
+    ["shows nothing", "\u3164"],
+    ["has 100 characters", "a".repeat(100)],
+  ])("accepts a name that %s", (_, input) => {
+    expect(parseStoredSpaceName(input)).toEqual({ ok: true, value: input });
+  });
+
+  test.each([
+    ["no name", ""],
+    ["more than 100 characters", "a".repeat(101)],
+    ["a control character", "Landing\u0000pages"],
+  ])("rejects %s", (_, input) => {
+    expect(parseStoredSpaceName(input)).toEqual({
       ok: false,
       error: "invalid-space-name",
     });

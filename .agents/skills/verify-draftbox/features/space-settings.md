@@ -24,7 +24,7 @@ Preconditions: signed in as `OWNER`, on a space they created.
 - Rename: the field `Name` holds the name the space has. Fill it with
   another and press `getByRole("button", { name: "Rename" })`. The heading
   of the page is the new name, and so is the link at `/`.
-- Refused: a name of spaces. The heading keeps the name the space has.
+- Refused: a name of spaces, or one that shows nothing. The heading keeps the name the space has.
 - Delete: `getByRole("link", { name: "Delete the space" })` leads to a page
   headed `Delete the space <name>?` that says how many prototypes go with
   it. `Cancel` goes back to the settings.

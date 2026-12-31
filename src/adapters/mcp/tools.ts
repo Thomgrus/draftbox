@@ -131,15 +131,16 @@ const REFUSALS = {
     "decides who may.",
   "invalid-space-name":
     `Nothing was created: a name has from 1 to ${LIMITS.spaceNameLength} ` +
-    "characters, on one line. Call again with another name.",
+    "characters, on one line, and at least one that shows. Call again with " +
+    "another name.",
   "too-many-spaces":
     `Nothing was created: a person owns ${LIMITS.spacesPerOwner} spaces at ` +
     "most, and this one already does. Tell them: they can delete one in its " +
     "settings, or name one of them to use instead.",
   "invalid-prototype-label":
     "Nothing was created: a name has from 1 to " +
-    `${LIMITS.prototypeLabelLength} characters, on one line. Call again ` +
-    "with another name.",
+    `${LIMITS.prototypeLabelLength} characters, on one line, and at least ` +
+    "one that shows. Call again with another name.",
   "too-many-prototypes":
     `Nothing was created: a space holds ${LIMITS.prototypesPerSpace} ` +
     "prototypes at most, and this one does. Tell the person, who can delete " +
