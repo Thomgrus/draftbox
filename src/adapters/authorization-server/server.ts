@@ -410,7 +410,6 @@ export async function authorizationServer(deps: {
         return undefined;
       }
       // The library insists on the claims of an ID token, and makes none.
-      // Stryker disable next-line ObjectLiteral,ArrowFunction: never called
       return { accountId: id, claims: () => ({ sub: id }) };
     },
     // A grant is made of the answer that this request got on its page, in

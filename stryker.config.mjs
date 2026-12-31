@@ -67,8 +67,16 @@ function mutate(shard) {
 }
 
 export default {
-  plugins: ["@stryker-mutator/vitest-runner"],
+  plugins: [
+    "@stryker-mutator/vitest-runner",
+    "@stryker-mutator/typescript-checker",
+  ],
   testRunner: "vitest",
+  // A mutant that tsc refuses is no program anyone can ship: it is left
+  // out, and no test is written for what a type already forbids. The
+  // checker drops the options of tsconfig.json about unused and
+  // unreachable code, so a mutant that only leaves code unused still runs.
+  checkers: ["typescript"],
   mutate: mutate(process.env.MUTATE_SHARD),
   // Not copied to where the mutants run: a link to a folder, which Stryker
   // cannot copy, and which no test reads.

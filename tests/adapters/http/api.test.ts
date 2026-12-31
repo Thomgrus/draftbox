@@ -430,42 +430,6 @@ describe("every route", () => {
   });
 });
 
-// Use cases that would accept anything: what is refused is refused before
-// them.
-const accepting: Overrides = {
-  viewPrototype: {
-    execute: async () => {
-      throw new Error("asked");
-    },
-  },
-  deleteSpace: {
-    execute: async () => {
-      throw new Error("asked");
-    },
-  },
-  deletePrototype: {
-    execute: async () => {
-      throw new Error("asked");
-    },
-  },
-  createPrototype: {
-    execute: async () => {
-      throw new Error("asked");
-    },
-  },
-  viewSpace: {
-    execute: async () => {
-      throw new Error("asked");
-    },
-  },
-  prepareVersion: { execute: async () => ({ ok: true, value: [] }) },
-  publishVersion: {
-    execute: async () => {
-      throw new Error("asked");
-    },
-  },
-};
-
 describe("spaces", () => {
   test("creates a space and lists it to its owner", async () => {
     const { call } = setup();
@@ -596,9 +560,9 @@ describe("prototypes", () => {
     ["POST", { label: "Hero v2" }],
     ["GET", undefined],
   ])(
-    "answers %s on a slug no space can have as a missing space, without asking the use case",
+    "answers %s on a slug no space can have as a missing space",
     async (method, body) => {
-      const { call } = setup(accepting);
+      const { call } = setup();
 
       expect(
         await call(method, "/api/spaces/Not-A-Slug/prototypes", { body }),
@@ -859,8 +823,8 @@ describe("a prototype", () => {
     );
   });
 
-  test("answers an id no prototype can have as a missing prototype, without asking the use case", async () => {
-    const { call } = setup(accepting);
+  test("answers an id no prototype can have as a missing prototype", async () => {
+    const { call } = setup();
 
     expect(await call("GET", "/api/prototypes/Not-An-Id")).toEqual(
       refusal(404, "prototype-not-found"),
@@ -900,8 +864,8 @@ describe("deleting a prototype", () => {
     ).toMatchObject({ prototypes: [{ id: prototypeId }] });
   });
 
-  test("answers an id no prototype can have as a missing prototype, without asking the use case", async () => {
-    const { call } = setup(accepting);
+  test("answers an id no prototype can have as a missing prototype", async () => {
+    const { call } = setup();
 
     expect(await call("DELETE", "/api/prototypes/Not-An-Id")).toEqual(
       refusal(404, "prototype-not-found"),
@@ -939,8 +903,8 @@ describe("deleting a space", () => {
     });
   });
 
-  test("answers a slug no space can have as a missing space, without asking the use case", async () => {
-    const { call } = setup(accepting);
+  test("answers a slug no space can have as a missing space", async () => {
+    const { call } = setup();
 
     expect(await call("DELETE", "/api/spaces/Not-A-Slug")).toEqual(
       refusal(404, "space-not-found"),
@@ -997,9 +961,9 @@ describe("versions", () => {
     ["", "publish"],
     ["/prepare", "prepare"],
   ])(
-    "answers an id no prototype can have as a missing prototype, without asking the use case, to %s",
+    "answers an id no prototype can have as a missing prototype, to %s",
     async (suffix) => {
-      const { call } = setup(accepting);
+      const { call } = setup();
 
       expect(
         await call("POST", `/api/prototypes/Not-An-Id/versions${suffix}`, {
