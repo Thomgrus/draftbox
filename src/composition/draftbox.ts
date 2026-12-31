@@ -114,6 +114,7 @@ export function draftbox(
   };
   const spending = { spendAllowance: spendAllowance(deps) };
   const publishing = {
+    createSpace: createSpace(deps),
     createPrototype: createPrototype(deps),
     prepareVersion: prepareVersion(deps),
     publishVersion: publishVersion(deps),
@@ -125,6 +126,7 @@ export function draftbox(
     agents: agentTools(config, {
       ...reading,
       ...spending,
+      createSpace: publishing.createSpace,
       createPrototype: publishing.createPrototype,
       publishTexts: publishTexts({ ...deps, ...publishing, wait }),
       viewPrototypeVersions: viewPrototypeVersions(deps),
@@ -150,7 +152,6 @@ export function draftbox(
     assets: adapters.assets,
     prototypesDomain: config.prototypesDomain,
     canCreateSpace: canCreateSpace(deps),
-    createSpace: createSpace(deps),
     deletePrototype: deletePrototype(deps),
     deleteSpace: deleteSpace(deps),
     viewPrototype: viewPrototype(deps),

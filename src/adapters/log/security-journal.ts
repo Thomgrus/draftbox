@@ -45,7 +45,10 @@ function written(event: SecurityEvent): {
       return {
         level: "warn",
         message: "founding a space was refused",
-        fields: { event: "authz_fail" },
+        fields: {
+          event: "authz_fail",
+          ...(event.client !== undefined && { client: hostOf(event.client) }),
+        },
       };
     case "access-refused":
       return {
@@ -80,6 +83,17 @@ function written(event: SecurityEvent): {
         level: "info",
         message: "an agent was revoked",
         fields: { event: "authn_token_revoked", client: hostOf(event.client) },
+      };
+    case "agent-founded":
+      return {
+        level: "info",
+        message: "an agent founded a space",
+        fields: {
+          event: "authz_change",
+          change: "founded",
+          client: hostOf(event.client),
+          space: event.space,
+        },
       };
     case "agent-token-reused":
       return {

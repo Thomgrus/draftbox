@@ -2725,7 +2725,7 @@ describe("the request of an agent", () => {
       "<dd><strong>agent.example</strong><small>/client.json</small></dd>",
     );
     expect(page.body).toContain("<li>See your spaces");
-    expect(page.body).not.toContain("<li>Create prototypes");
+    expect(page.body).not.toContain("<li>Create spaces and prototypes");
     expect(page.body).not.toContain("http-equiv");
     expect(did).toEqual([["pending", exchange, "u1", owner], ["question"]]);
   });
@@ -2973,7 +2973,7 @@ describe("the request of an agent", () => {
         "Any program running on it could have asked under this name. Allow only if you have just started this yourself.",
         "It asks to",
         "See your spaces, your prototypes and their versions, but not who they are shared with.",
-        "Create prototypes and publish versions in your spaces.",
+        "Create spaces and prototypes, and publish versions in the spaces you own.",
         "If you allow it, it can do so for 30 days at most.",
         "Allow",
         "Refuse",
@@ -2996,7 +2996,7 @@ describe("the request of an agent", () => {
         "N’importe quel programme qui y tourne a pu faire cette demande sous ce nom. N’autorisez que si vous venez de la lancer vous-même.",
         "Elle demande à",
         "Voir vos espaces, vos prototypes et leurs versions, mais pas avec qui ils sont partagés.",
-        "Créer des prototypes et publier des versions dans vos espaces.",
+        "Créer des espaces et des prototypes, et publier des versions dans vos espaces.",
         "Si vous l’autorisez, elle le pourra pendant 30 jours au plus.",
         "Autoriser",
         "Refuser",
@@ -3143,7 +3143,7 @@ describe("the applications that someone allowed", () => {
     expect(page.body).toContain(
       "<li><h2><bdi>Example Agent</bdi></h2>" +
         '<p class="hint"><strong>agent.example</strong><small>/client.json</small></p>' +
-        "<p>See your spaces, your prototypes and their versions, but not who they are shared with. Create prototypes and publish versions in your spaces.</p>" +
+        "<p>See your spaces, your prototypes and their versions, but not who they are shared with. Create spaces and prototypes, and publish versions in the spaces you own.</p>" +
         '<p class="hint">Last allowed on <time datetime="2026-03-05T23:30:00.000Z">March 5, 2026</time>. ' +
         `Access ends on <time datetime="${ends.toISOString().slice(0, 10)}`,
     );
@@ -3168,13 +3168,13 @@ describe("the applications that someone allowed", () => {
 
     expect(page.body).toContain("<h2>It gives no name that can be shown.</h2>");
     expect(page.body).toContain(
-      "<p>Create prototypes and publish versions in your spaces.</p>",
+      "<p>Create spaces and prototypes, and publish versions in the spaces you own.</p>",
     );
     expect(page.body).toContain(
       'aria-label="Revoke agent.example/client.json"',
     );
     expect(french.body).toContain(
-      "<p>Créer des prototypes et publier des versions dans vos espaces.</p>",
+      "<p>Créer des espaces et des prototypes, et publier des versions dans vos espaces.</p>",
     );
   });
 

@@ -29,8 +29,17 @@ test.each<[SecurityEvent, object]>([
     { level: "warn", event: "authn_login_fail", msg: "a sign-in was refused" },
   ],
   [
-    { kind: "founding-refused" },
+    { kind: "founding-refused", client: undefined },
     { level: "warn", event: "authz_fail", msg: "founding a space was refused" },
+  ],
+  [
+    { kind: "founding-refused", client },
+    {
+      level: "warn",
+      event: "authz_fail",
+      client: "agent.example",
+      msg: "founding a space was refused",
+    },
   ],
   [
     { kind: "access-refused", ...whole },
@@ -84,6 +93,17 @@ test.each<[SecurityEvent, object]>([
       event: "authn_token_revoked",
       client: "agent.example",
       msg: "an agent was revoked",
+    },
+  ],
+  [
+    { kind: "agent-founded", client, space },
+    {
+      level: "info",
+      event: "authz_change",
+      change: "founded",
+      client: "agent.example",
+      space,
+      msg: "an agent founded a space",
     },
   ],
   [

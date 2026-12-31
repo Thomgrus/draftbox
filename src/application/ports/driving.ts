@@ -39,7 +39,7 @@ import type { Upload } from "./upload.ts";
 // too-many-spaces when the actor already owns as many spaces as one may.
 export interface CreateSpace {
   execute(command: {
-    readonly actor: Email;
+    readonly actor: Actor<"publish">;
     readonly name: string;
   }): Promise<
     Result<

@@ -1,3 +1,4 @@
+import { acting } from "../domain/agent.ts";
 import { mayFoundSpace, parseSpaceName, type Space } from "../domain/space.ts";
 import type {
   Clock,
@@ -17,8 +18,9 @@ export function createSpace(deps: {
 }): CreateSpace {
   return {
     async execute({ actor, name }) {
-      if (!deps.creators.includes(actor)) {
-        deps.journal.record({ kind: "founding-refused" });
+      const { person, client } = acting(actor);
+      if (!deps.creators.includes(person)) {
+        deps.journal.record({ kind: "founding-refused", client });
         return { ok: false, error: "creator-not-allowed" };
       }
       const parsedName = parseSpaceName(name);
@@ -30,8 +32,15 @@ export function createSpace(deps: {
         name: parsedName.value,
         createdAt: deps.clock.now(),
       };
-      const inserted = await deps.spaces.insert(space, actor, mayFoundSpace);
+      const inserted = await deps.spaces.insert(space, person, mayFoundSpace);
       if (!inserted.ok) return inserted;
+      if (client !== undefined) {
+        deps.journal.record({
+          kind: "agent-founded",
+          client,
+          space: space.slug,
+        });
+      }
       return { ok: true, value: space };
     },
   };

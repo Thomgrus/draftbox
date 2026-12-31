@@ -284,8 +284,7 @@ type ActorOf<UseCase extends { execute(input: never): unknown }> = Parameters<
 >[0]["actor"];
 
 describe("who may run a use case", () => {
-  test("is a person alone for sharing, for deleting, for agents and for what is done to a space", () => {
-    expectTypeOf<ActorOf<CreateSpace>>().toEqualTypeOf<Email>();
+  test("is a person alone for sharing, for deleting, for agents and for what is done to a space that exists", () => {
     expectTypeOf<ActorOf<CanCreateSpace>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<RenameSpace>>().toEqualTypeOf<Email>();
     expectTypeOf<ActorOf<DeleteSpace>>().toEqualTypeOf<Email>();
@@ -310,6 +309,7 @@ describe("who may run a use case", () => {
     expectTypeOf<ActorOf<PrepareVersion>>().toEqualTypeOf<Publisher>();
     expectTypeOf<ActorOf<PublishVersion>>().toEqualTypeOf<Publisher>();
     expectTypeOf<ActorOf<PublishTexts>>().toEqualTypeOf<Publisher>();
+    expectTypeOf<ActorOf<CreateSpace>>().toEqualTypeOf<Publisher>();
   });
 
   test("is no agent that holds another scope, or that was not asked for one", () => {

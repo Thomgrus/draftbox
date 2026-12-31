@@ -9,11 +9,12 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { MCP_METADATA } from "../../src/adapters/http/authorization-addresses.ts";
-import { grant, revoke } from "../../src/domain/access.ts";
+import { listMySpaces } from "../../src/application/list-my-spaces.ts";
+import { foundSpaceAccess, grant, revoke } from "../../src/domain/access.ts";
 import { type Email, parseEmail } from "../../src/domain/email.ts";
 import { LIMITS } from "../../src/domain/limits.ts";
 import type { Prototype } from "../../src/domain/prototype.ts";
-import type { Space } from "../../src/domain/space.ts";
+import { parseSpaceSlug, type Space } from "../../src/domain/space.ts";
 import { APPLICATION_HEADERS } from "../adapters/http/expected-headers.ts";
 import {
   always,
@@ -31,6 +32,7 @@ import {
   CLIENT,
   connected,
   decided,
+  events,
   exchange,
   MCP,
   owner,
@@ -314,7 +316,7 @@ describe("an agent that the person did not allow to read", () => {
 });
 
 describe("the tools", () => {
-  test("are three that only read and three that write, which nothing changes while a client is there", async () => {
+  test("are three that only read and four that write, which nothing changes while a client is there", async () => {
     const client = await agentOf(owner);
 
     const { tools } = await client.listTools();
@@ -328,6 +330,14 @@ describe("the tools", () => {
       { name: "list_spaces", annotations: reading },
       { name: "view_space", annotations: reading },
       { name: "view_prototype", annotations: reading },
+      {
+        name: "create_space",
+        annotations: {
+          ...writing,
+          destructiveHint: false,
+          idempotentHint: false,
+        },
+      },
       {
         name: "create_prototype",
         annotations: {
@@ -605,6 +615,115 @@ describe("the tools", () => {
   });
 });
 
+describe("an agent that asks for a space", () => {
+  const Created = z.object({ slug: z.string() });
+  const creating = async (token: string, name = "Clients of 2026", to = send) =>
+    (await agentWith(token, { to: () => to })).callTool({
+      name: "create_space",
+      arguments: { name },
+    });
+  const owned = async (by: Email) =>
+    (await listMySpaces(store).execute({ actor: by })).map(({ slug }) => slug);
+
+  test("creates one that the person owns, shared with nobody, where it can then create a prototype", async () => {
+    const token = await tokenOf(owner);
+
+    const created = await creating(token);
+
+    const { slug } = Created.parse(created.structuredContent);
+    expect(created.structuredContent).toEqual({
+      slug,
+      name: "Clients of 2026",
+      url: `${APP}/spaces/${slug}`,
+      createdAt: expect.any(String),
+    });
+    const client = await agentWith(token);
+    expect(await client.callTool({ name: "list_spaces" })).toMatchObject({
+      structuredContent: {
+        spaces: [
+          { slug, owned: true },
+          { slug: landing.slug, owned: true },
+        ],
+      },
+    });
+    expect(
+      await client.callTool({
+        name: "create_prototype",
+        arguments: { space: slug, name: "Hero" },
+      }),
+    ).toMatchObject({ structuredContent: { name: "Hero" } });
+    const access = await store.access.find(unwrap(parseSpaceSlug(slug)));
+    expect(access).toEqual(foundSpaceAccess(person));
+    expect(events.at(-1)).toEqual({
+      kind: "agent-founded",
+      client: CLIENT,
+      space: slug,
+    });
+  });
+
+  test("is refused where the person would be, and is told what to do", async () => {
+    const mine = tokenFor(owner, ["publish"]);
+    const theirs = tokenFor(stranger, ["publish"]);
+
+    const refusals = [
+      await creating(theirs),
+      await creating(mine, " "),
+      await creating(mine, "Clients\nof 2026"),
+    ];
+    for (let i = 1; i < LIMITS.spacesPerOwner; i += 1) {
+      await store.spaces.insert(
+        space(`z${String(i).padStart(11, "0")}`),
+        person,
+        always,
+      );
+    }
+    refusals.push(await creating(mine));
+
+    expect(refusals.map(({ isError }) => isError)).toEqual(
+      refusals.map(() => true),
+    );
+    expect(refusals.map(textOf)).toMatchInlineSnapshot(`
+      [
+        "[{"type":"text","text":"Nothing was created: the person may not create spaces here, and calling again changes nothing. Tell them that whoever runs draftbox decides who may."}]",
+        "[{"type":"text","text":"Nothing was created: a name has from 1 to 100 characters, on one line. Call again with another name."}]",
+        "[{"type":"text","text":"Nothing was created: a name has from 1 to 100 characters, on one line. Call again with another name."}]",
+        "[{"type":"text","text":"Nothing was created: a person owns 50 spaces at most, and this one already does. Tell them: they can delete one in its settings, or name one of them to use instead."}]",
+      ]
+    `);
+    expect(await owned(stranger)).toEqual([clients.slug]);
+    expect(await owned(person)).toHaveLength(LIMITS.spacesPerOwner);
+    expect(events).toEqual([{ kind: "founding-refused", client: CLIENT }]);
+    expect(reported).toEqual([]);
+  });
+
+  test("is told to look for the space before it asks again when its creation failed", async () => {
+    const failure = new RangeError("no answer");
+    const broken = await serverWith({
+      store: {
+        spaces: { ...store.spaces, insert: () => Promise.reject(failure) },
+      },
+    });
+
+    const answer = await creating(
+      tokenFor(owner, ["publish"]),
+      "Clients",
+      broken.send,
+    );
+
+    expect(answer).toMatchObject({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "draftbox failed, through no fault of the call, and the space may have been created or not. Look for it with list_spaces before calling again.",
+        },
+      ],
+    });
+    expect(broken.reported).toEqual([failure]);
+    expect(broken.events).toEqual([]);
+  });
+});
+
 describe("the rights of an agent", () => {
   test("are those of the person at each call, and not at the one before", async () => {
     await share(clients, stranger, person);
@@ -671,7 +790,7 @@ describe("how agents are answered", () => {
     });
 
     expect(client.getNegotiatedProtocolVersion()).toBe(version);
-    expect((await client.listTools()).tools).toHaveLength(6);
+    expect((await client.listTools()).tools).toHaveLength(7);
     expect(await client.callTool({ name: "list_spaces" })).toMatchObject({
       structuredContent: { spaces: [{ slug: landing.slug }] },
     });

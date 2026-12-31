@@ -22,6 +22,10 @@ test("someone whom an agent sends here signs in, is asked, allows, and finds the
   await expect(
     page.getByText("Your answer goes to an application on this computer."),
   ).toBeVisible();
+  await expect(page.getByRole("main").getByRole("listitem")).toHaveText([
+    /^See your spaces/,
+    /^Create spaces and prototypes, and publish versions/,
+  ]);
   await capture(page, "agent-request");
   const question = page.url();
   const leave = await stayAfterAnswer(page);

@@ -210,6 +210,7 @@ describe("an agent that the person allowed to read alone", () => {
     const token = await tokenOf(owner, { scope: "read" });
 
     for (const name of [
+      "create_space",
       "create_prototype",
       "publish_text_files",
       "publish_folder",
@@ -263,7 +264,7 @@ describe("what an agent is refused", () => {
     for (const answer of answers) {
       expect(answer).toEqual(
         refusal(
-          "Nothing was created: the person owns no space with this slug. There may be none, or it is a space of someone else, where only its owner creates prototypes. Call list_spaces for the slugs of those they own.",
+          "Nothing was created: the person owns no space with this slug. There may be none, or it is a space of someone else, where only its owner creates prototypes. Call list_spaces for the slugs of those they own or, when the person asks for a new one, create_space.",
         ),
       );
     }

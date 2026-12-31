@@ -172,7 +172,9 @@ describe("connecting an agent", () => {
     expect(page.body).toContain(`<dd>${owner}</dd>`);
     expect(page.body).toContain("an application on this computer");
     expect(page.body).toContain("<li>See your spaces");
-    expect(page.body).toContain("<li>Create prototypes and publish");
+    expect(page.body).toContain(
+      "<li>Create spaces and prototypes, and publish",
+    );
     expect(page.body).toContain("for 30 days at most");
     expect(
       [
@@ -755,7 +757,7 @@ describe("what a client may ask for", () => {
     const tokens = await exchange(code ?? "");
 
     expect(page.body).toContain("<li>See your spaces");
-    expect(page.body).not.toContain("<li>Create prototypes");
+    expect(page.body).not.toContain("<li>Create spaces and prototypes");
     expect(tokens.json.scope).toBe("read");
     expect(await grants()).toMatchObject([
       { payload: { resources: { [MCP]: "read" } } },
@@ -804,7 +806,7 @@ describe("what a client may ask for", () => {
       await decided(person, page, "allow");
 
       expect(page.body).toContain("<li>See your spaces");
-      expect(page.body).toContain("<li>Create prototypes");
+      expect(page.body).toContain("<li>Create spaces and prototypes");
       expect(await grants()).toMatchObject([
         { payload: { resources: { [MCP]: "read publish" } } },
       ]);
@@ -841,7 +843,7 @@ describe("what a client may ask for", () => {
       });
 
       expect(page.body).toContain("<li>See your spaces");
-      expect(page.body).not.toContain("<li>Create prototypes");
+      expect(page.body).not.toContain("<li>Create spaces and prototypes");
       expect(tokens.json.scope).toBe("read");
     },
   );

@@ -329,7 +329,21 @@ describe("what the journal is told of people and their agents", () => {
     await create.execute({ actor: owner, name: "Customers" });
     await create.execute({ actor: stranger, name: "Customers" });
 
-    expect(events).toEqual([{ kind: "founding-refused" }]);
+    expect(events).toEqual([{ kind: "founding-refused", client: undefined }]);
+  });
+
+  test("tells of a space that an agent founds, and of one it may not found, through which client", async () => {
+    const { deps, events } = setup();
+    const create = createSpace(deps);
+
+    await create.execute({ actor: agentOf(stranger), name: "Customers" });
+    await create.execute({ actor: agentOf(owner), name: "" });
+    await create.execute({ actor: agentOf(owner), name: "Customers" });
+
+    expect(events).toEqual<SecurityEvent[]>([
+      { kind: "founding-refused", client },
+      { kind: "agent-founded", client, space: missing.slug },
+    ]);
   });
 
   test("tells once of an agent that is revoked, and not of one that was never allowed", async () => {
