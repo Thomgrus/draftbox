@@ -15,7 +15,9 @@ import { signedInWith } from "../adapters/http/session-cookie.ts";
 import {
   AGENT_REQUEST_FAILED,
   agentRequestPath,
+  prototypeDeletionPath,
   prototypePath,
+  spaceDeletionPath,
   spacePath,
 } from "../adapters/http/ui/routes.ts";
 import { agentServer } from "../adapters/mcp/server.ts";
@@ -81,7 +83,10 @@ export function agentTools(
     issuer: origin,
     addresses: {
       space: (slug) => `${origin}${spacePath(slug)}`,
+      spaceDeletion: (slug) => `${origin}${spaceDeletionPath(slug)}`,
       prototype: (slug, id) => `${origin}${prototypePath(slug, id)}`,
+      prototypeDeletion: (slug, id) =>
+        `${origin}${prototypeDeletionPath(slug, id)}`,
       site: (id) => `${originAt(origin, `${id}.${prototypesDomain}`)}/`,
       publisher: `${origin}${PUBLISHER}`,
       versions: `${origin}${TICKETED_VERSIONS}`,

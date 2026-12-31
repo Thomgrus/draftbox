@@ -19,7 +19,8 @@ leads to the page of the prototype, beside a link `Open` to its site.
 - The `Prototypes` tab of the other pages of a space.
 - `/spaces/<slug>` directly, signing in on the way.
 - The `Delete the prototype` link of the page of a prototype, which leads
-  to `/spaces/<slug>/prototypes/<id>/deletion`.
+  to `/spaces/<slug>/prototypes/<id>/deletion`. An agent gives that address
+  to the owner too, who signs in on the way.
 
 ## Driving it with Playwright
 
