@@ -179,6 +179,32 @@ test("someone whose session ends while they are asked signs in again, and their 
   expect(agent.answers.map((answer) => answer.get("error"))).toEqual([null]);
 });
 
+test("someone whose session ends before they open the application signs in again, and has the browser open it at a click", async ({
+  page,
+  context,
+}) => {
+  const agent = agentOpenedAt("com.example.agent:/callback");
+  await page.goto(agent.asking);
+  await prove(page, "owner@example.com");
+  await page.getByRole("button", { name: "Allow" }).click();
+  const open = page.getByRole("link", { name: "Open the application" });
+  await expect(open).toBeVisible();
+  // Of the identity provider too: they prove who they are again.
+  await context.clearCookies({ name: /^(?!__(Host|Secure)-authorization)/ });
+
+  await open.click();
+  await prove(page, "owner@example.com");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "One last step",
+  );
+  const answered = page.waitForResponse("**/oauth/authorize/*");
+  await open.click();
+
+  expect(await (await answered).headerValue("location")).toMatch(
+    /^com\.example\.agent:\/callback\?code=/,
+  );
+});
+
 test("an answer goes on to an agent at a host that no content security policy can spell", async ({
   page,
 }) => {

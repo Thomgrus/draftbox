@@ -2663,9 +2663,15 @@ describe("the request of an agent", () => {
 
   // The pages over an authorization server that has this waiting for the
   // owner: a question, one that it cannot put any more, or nothing to ask
-  // them. With what it was asked for and told to do.
+  // them, before they answer or since. With what it was asked for and told
+  // to do.
   function asking(
-    waiting: AgentRequest | "no client" | "nothing to ask" | undefined,
+    waiting:
+      | AgentRequest
+      | "no client"
+      | "nothing to ask"
+      | "answered"
+      | undefined,
     local?: "listener" | "application",
   ) {
     const did: unknown[][] = [];
@@ -2679,12 +2685,14 @@ describe("the request of an agent", () => {
         async pending(given, uid, person) {
           did.push(["pending", given, uid, person]);
           if (waiting === undefined || person !== owner) return undefined;
-          if (waiting === "nothing to ask") {
-            return { asks: false, goOn: doing("goOn", ON) };
+          const redirect = { to: "agent.example", local };
+          if (waiting === "nothing to ask" || waiting === "answered") {
+            const answers = waiting === "answered" ? redirect : undefined;
+            return { asks: false, answers, goOn: doing("goOn", ON) };
           }
           return {
             asks: true,
-            redirect: { to: "agent.example", local },
+            redirect,
             async question() {
               did.push(["question"]);
               return waiting === "no client" ? undefined : waiting;
@@ -2781,13 +2789,31 @@ describe("the request of an agent", () => {
     expect(did).toEqual([]);
   });
 
-  test("goes on when there is nothing to ask who is signed in", async () => {
-    const { ask, did, exchange } = asking("nothing to ask");
+  test.each([
+    ["nothing to ask", "application"],
+    ["answered", undefined],
+    ["answered", "listener"],
+  ] as const)(
+    "goes on by itself for who has %s, when the answer goes to a local %s",
+    async (waiting, local) => {
+      const { ask, did, exchange } = asking(waiting, local);
 
-    const answer = await ask(AT, { as: owner, exchange });
+      const answer = await ask(AT, { as: owner, exchange });
 
-    expect(answer.status).toBe(303);
-    expect(answer.headers).toMatchObject({ location: ON });
+      expect(answer.status).toBe(303);
+      expect(answer.headers).toMatchObject({ location: ON });
+      expect(did).toEqual([["pending", exchange, "u1", owner], ["goOn"]]);
+    },
+  );
+
+  test("waits for a click once the person answered, when the browser is to open an application", async () => {
+    const { ask, did, exchange } = asking("answered", "application");
+
+    const page = await ask(AT, { as: owner, exchange });
+
+    expect(page.status).toBe(200);
+    expect(page.body).toContain("<h1>One last step</h1>");
+    expect(goesOnTo(page)).toEqual([undefined, ON]);
     expect(did).toEqual([["pending", exchange, "u1", owner], ["goOn"]]);
   });
 

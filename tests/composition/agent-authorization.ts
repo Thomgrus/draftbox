@@ -401,6 +401,10 @@ export const nextOf = (page: Answer) =>
   /<meta http-equiv="refresh" content="0; url=([^"]+)"/.exec(page.body)?.[1] ??
   "";
 
+// Where the page that waits for a click sends the browser on to.
+export const linkOf = (page: Answer) =>
+  /<a class="button" href="([^"]+)">/.exec(page.body)?.[1] ?? "";
+
 // Answers the page that asks, and goes on to where the client is sent.
 export async function decided(
   person: ReturnType<typeof browser>,
