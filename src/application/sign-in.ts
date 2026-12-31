@@ -8,6 +8,8 @@ import type {
 } from "./ports/driven.ts";
 import type { BeginSignIn, CompleteSignIn } from "./ports/driving.ts";
 
+const REFUSED = { ok: false, error: "sign-in-refused" } as const;
+
 export function beginSignIn(deps: {
   readonly identity: Pick<IdentityProvider, "begin">;
 }): BeginSignIn {
@@ -23,7 +25,10 @@ export function completeSignIn(deps: {
 }): CompleteSignIn {
   return {
     async execute({ returned, transaction, presented }) {
-      const proven = await deps.identity.finish(returned, transaction);
+      const proven =
+        transaction === undefined
+          ? REFUSED
+          : await deps.identity.finish(returned, transaction);
       if (!proven.ok) {
         deps.journal.record({ kind: "sign-in-refused" });
         return proven;

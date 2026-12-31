@@ -2,6 +2,7 @@ import type { Level, Logger } from "pino";
 import type { SecurityJournal } from "../../application/ports/driven.ts";
 import type { SecurityEvent } from "../../application/ports/security-event.ts";
 import type { AccessTarget } from "../../domain/access.ts";
+import type { ClientId } from "../../domain/agent.ts";
 import type { SpaceSlug } from "../../domain/space.ts";
 
 type Reached = { readonly space: SpaceSlug; readonly target: AccessTarget };
@@ -10,6 +11,10 @@ const reached = ({ space, target }: Reached) =>
   target.scope === "prototype"
     ? { space, prototype: target.prototypeId }
     : { space };
+
+// Whose client it is. The rest of its address is the client's to choose, and
+// could tell who it is for.
+const hostOf = (client: ClientId) => new URL(client).host;
 
 // How an event is written. Its name is the one that the OWASP Logging
 // Vocabulary has for it, which tools that watch logs know, and what it is
@@ -66,7 +71,7 @@ function written(event: SecurityEvent): {
         message: "an agent was allowed",
         fields: {
           event: "authn_token_created",
-          client: event.client,
+          client: hostOf(event.client),
           scopes: event.scopes.join(" "),
         },
       };
@@ -74,13 +79,13 @@ function written(event: SecurityEvent): {
       return {
         level: "info",
         message: "an agent was revoked",
-        fields: { event: "authn_token_revoked", client: event.client },
+        fields: { event: "authn_token_revoked", client: hostOf(event.client) },
       };
     case "agent-token-reused":
       return {
         level: "warn",
         message: "a token came back once used, and its grant is over",
-        fields: { event: "authn_token_reuse", client: event.client },
+        fields: { event: "authn_token_reuse", client: hostOf(event.client) },
       };
   }
 }

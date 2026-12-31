@@ -323,7 +323,7 @@ describe("signing in", () => {
 
     const returned = await get(`/sign-in/callback?${back}`, spoil(cookie));
 
-    expect(returned).toMatchObject({ status: 400, location: null });
+    expect(returned).toMatchObject({ status: 403, location: null });
     expect(returned.cookies).toEqual(FORGOTTEN);
   });
 

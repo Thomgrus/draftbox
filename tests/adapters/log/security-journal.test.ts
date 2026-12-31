@@ -10,7 +10,9 @@ import { recorder } from "./records.ts";
 
 const space = unwrap(parseSpaceSlug("k3x9q2m7a1b4"));
 const prototype = unwrap(parsePrototypeId("p1aaaaaaaaaa"));
-const client = unwrap(parseClientId("https://agent.example/client.json"));
+const client = unwrap(
+  parseClientId("https://agent.example/of/alice?for=alice@example.com"),
+);
 const whole = { space, target: { scope: "space" } } as const;
 const one = {
   space,
@@ -70,7 +72,7 @@ test.each<[SecurityEvent, object]>([
     {
       level: "info",
       event: "authn_token_created",
-      client,
+      client: "agent.example",
       scopes: "read publish",
       msg: "an agent was allowed",
     },
@@ -80,7 +82,7 @@ test.each<[SecurityEvent, object]>([
     {
       level: "info",
       event: "authn_token_revoked",
-      client,
+      client: "agent.example",
       msg: "an agent was revoked",
     },
   ],
@@ -89,7 +91,7 @@ test.each<[SecurityEvent, object]>([
     {
       level: "warn",
       event: "authn_token_reuse",
-      client,
+      client: "agent.example",
       msg: "a token came back once used, and its grant is over",
     },
   ],

@@ -439,7 +439,9 @@ export interface BeginSignIn {
 export interface CompleteSignIn {
   execute(command: {
     readonly returned: URLSearchParams;
-    readonly transaction: SignInTransaction;
+    // undefined when the browser shows none: it began no sign-in here, or
+    // was led to the end of someone else's.
+    readonly transaction: SignInTransaction | undefined;
     readonly presented: SessionToken | undefined;
   }): Promise<Result<SessionToken, "sign-in-refused">>;
 }

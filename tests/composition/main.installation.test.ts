@@ -300,7 +300,7 @@ describe("main, with telemetry", () => {
     child.kill("SIGTERM");
 
     expect([session, callback, filled, page, listed, nowhere]).toEqual([
-      401, 400, 404, 404, 401, 404,
+      401, 403, 404, 404, 401, 404,
     ]);
     expect(await ended).toEqual({ code: 0, signal: null });
     expect(said.error).toBe("");
@@ -334,7 +334,7 @@ describe("main, with telemetry", () => {
     ).toEqual(
       expect.arrayContaining([
         ["GET /api/session", "/api/session", 401],
-        ["GET /sign-in/callback", "/sign-in/callback", 400],
+        ["GET /sign-in/callback", "/sign-in/callback", 403],
         ["GET /*", "/*", 404],
         ["GET /spaces/:slug", "/spaces/:slug", 404],
         [

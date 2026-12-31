@@ -309,9 +309,15 @@ describe("what the journal is told of people and their agents", () => {
       transaction: second.transaction,
       presented: undefined,
     });
+    await complete.execute({
+      returned: await prove(second.url, { email: guest }),
+      transaction: undefined,
+      presented: undefined,
+    });
 
     expect(events).toEqual([
       { kind: "signed-in" },
+      { kind: "sign-in-refused" },
       { kind: "sign-in-refused" },
     ]);
   });
