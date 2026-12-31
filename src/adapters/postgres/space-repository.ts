@@ -1,7 +1,7 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import type { SpaceRepository } from "../../application/ports/driven.ts";
 import { parsePrototypeId } from "../../domain/prototype.ts";
-import { parseSpaceName, parseSpaceSlug } from "../../domain/space.ts";
+import { parseSpaceSlug, parseStoredSpaceName } from "../../domain/space.ts";
 import { type Database, LOCK_THEN_READ } from "./database.ts";
 import { removePrototypes } from "./prototype-removal.ts";
 import { stored } from "./row.ts";
@@ -73,7 +73,7 @@ export function postgresSpaceRepository(database: Database): SpaceRepository {
         .where(inArray(spaces.slug, [...slugs]));
       return found.map((row) => ({
         slug: stored(parseSpaceSlug(row.slug)),
-        name: stored(parseSpaceName(row.name)),
+        name: stored(parseStoredSpaceName(row.name)),
         createdAt: row.createdAt,
       }));
     },

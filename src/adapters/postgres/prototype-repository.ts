@@ -3,7 +3,7 @@ import type { PrototypeRepository } from "../../application/ports/driven.ts";
 import {
   type Prototype,
   parsePrototypeId,
-  parsePrototypeLabel,
+  parseStoredPrototypeLabel,
 } from "../../domain/prototype.ts";
 import { parseSpaceSlug } from "../../domain/space.ts";
 import { type Database, LOCK_THEN_READ } from "./database.ts";
@@ -15,7 +15,7 @@ function prototypeOf(row: typeof prototypes.$inferSelect): Prototype {
   return {
     id: stored(parsePrototypeId(row.id)),
     spaceId: stored(parseSpaceSlug(row.spaceSlug)),
-    label: stored(parsePrototypeLabel(row.label)),
+    label: stored(parseStoredPrototypeLabel(row.label)),
     createdAt: row.createdAt,
   };
 }
