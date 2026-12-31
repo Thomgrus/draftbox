@@ -555,6 +555,14 @@ export async function authorizationServer(deps: {
         const login = { accountId: person };
         return { asks: false, goOn: () => resolve({ login }) };
       }
+      // An answer carries no sign-in of before: the library would take it
+      // for who is there when the browser comes back for the code, and
+      // refuse the client outright, where whoever signed out since is to
+      // be sent to sign in again.
+      const answer = (result: InteractionResults) =>
+        provider.interactionResult(incoming, outgoing, result, {
+          mergeWithLastSubmission: false,
+        });
 
       const asked = Asked.parse(found.params);
       return {
@@ -572,8 +580,8 @@ export async function authorizationServer(deps: {
             }
           );
         },
-        allow: () => resolve({ consent: {} }),
-        refuse: () => resolve({ error: "access_denied" }),
+        allow: () => answer({ consent: {} }),
+        refuse: () => answer({ error: "access_denied" }),
       };
     },
 
