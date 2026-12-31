@@ -69,7 +69,7 @@ describe("parseConfig", () => {
         DRAFTBOX_PUBLISHER: " Ada Example ",
         DRAFTBOX_CONTACT: "Privacy@Example.com",
         DRAFTBOX_PRIVACY_EN:
-          "\n  One, on  \n  two\nlines. \n\nTwo.\r\n \t\r\n\r\nThree.\n",
+          "\n\n  One, on  \n  two\nlines. \n\nTwo.\r\n \t\r\n\r\nThree.\n\n",
         DRAFTBOX_PRIVACY_FR: "Un\u00a0: seul.",
       }),
     ).toMatchObject({

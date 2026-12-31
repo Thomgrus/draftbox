@@ -2600,6 +2600,9 @@ describe("the page about privacy", () => {
     expect(page.body).toContain(
       '<a href="mailto:privacy@example.com">privacy@example.com</a>',
     );
+    expect(page.body).toContain(
+      '<a href="https://www.cnil.fr/fr/adresser-une-plainte" hreflang="fr">',
+    );
     expect(signedIn.status).toBe(200);
     expect(signedIn.body).toContain("<span>owner@example.com</span>");
     expect(french.body).toContain("<title>Confidentialité · draftbox</title>");
