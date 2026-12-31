@@ -17,7 +17,7 @@ export function grantAccess(deps: {
       if (!(await spaceHolds(deps.prototypes, space, target))) {
         return { ok: false, error: "space-not-found" };
       }
-      let changes = false;
+      let changes: boolean | undefined;
       const updated = await deps.access.update(space, (current) => {
         const next = grant(current, actor, email, target);
         changes = next.ok && next.value !== current;

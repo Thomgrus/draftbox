@@ -116,9 +116,11 @@ const Described = z.object({
   clientName: z.string().optional().transform(clientNameOf),
 });
 const Known = z.object({
-  clientId: z.custom<ClientId>(
-    (id) => typeof id === "string" && parseClientId(id).ok,
-  ),
+  clientId: z
+    .string()
+    .transform(parseClientId)
+    .pipe(z.object({ ok: z.literal(true), value: z.custom<ClientId>() }))
+    .transform(({ value }) => value),
 });
 const Allowed = z.object({
   account: z.object({ accountId: z.string() }),
