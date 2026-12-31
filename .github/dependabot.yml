@@ -1,9 +1,13 @@
 version: 2
+# A release that turns out to be malicious is most often taken down within
+# days: each update waits a week. Those that fix a vulnerability do not wait.
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     # fix(deps) when what an installation runs changes, which makes a
     # release, chore(deps-dev) when only the tooling does.
     commit-message:
@@ -19,6 +23,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: ci
       include: scope
@@ -31,6 +37,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     # The images that the image of the application is built from and runs
     # on: what an installation runs changes, which makes a release.
     commit-message:
@@ -50,6 +58,8 @@ updates:
     directory: /deploy
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     # Nothing of the image of the application, which is one of these: were
     # it to make a release, each release would ask for the next.
     commit-message:
