@@ -122,6 +122,7 @@ function setup(overrides: Overrides = {}) {
     who,
     passAt,
     reported,
+    events: store.events,
     prove: identity.prove,
     decline: identity.decline,
     session: signIn(store, clock),
@@ -317,7 +318,7 @@ describe("signing in", () => {
     ["what is no transaction", () => "__Host-sign-in=a b"],
     ["a transaction under another name", (cookie: string) => `x${cookie}`],
   ])("does not take back a browser that keeps %s", async (_, spoil) => {
-    const { get, begun, prove } = setup();
+    const { get, begun, prove, events } = setup();
     const { url, cookie } = await begun();
     const back = await prove(url, { email: guest });
 
@@ -325,6 +326,7 @@ describe("signing in", () => {
 
     expect(returned).toMatchObject({ status: 403, location: null });
     expect(returned.cookies).toEqual(FORGOTTEN);
+    expect(events).toEqual([{ kind: "sign-in-refused" }]);
   });
 
   test("reports a sign-in that fails, answers with an error and has the browser forget the transaction", async () => {
