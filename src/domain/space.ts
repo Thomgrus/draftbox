@@ -1,17 +1,24 @@
 import type { Brand } from "./brand.ts";
 import { LIMITS } from "./limits.ts";
 import type { Result } from "./result.ts";
-import { isPlainText } from "./text.ts";
+import { isPlainText, isSeenText } from "./text.ts";
 
 export type SpaceSlug = Brand<string, "SpaceSlug">;
 
-export type SpaceName = Brand<string, "SpaceName">;
+// A name that someone can see something of, as every new one is.
+export type SeenSpaceName = Brand<string, "SeenSpaceName">;
+
+// The name of a stored space, which may be from before that was asked.
+export type SpaceName = SeenSpaceName | Brand<string, "SpaceName">;
 
 export type Space = {
   readonly slug: SpaceSlug;
   readonly name: SpaceName;
   readonly createdAt: Date;
 };
+
+// A space that is about to be stored.
+export type NewSpace = Space & { readonly name: SeenSpaceName };
 
 const SPACE_SLUG_FORMAT = /^[a-z0-9]{12}$/;
 
@@ -27,8 +34,6 @@ export function parseSpaceSlug(
     : { ok: false, error: "invalid-space-slug" };
 }
 
-// Each stored space is read through this: a name that was taken once has to
-// be taken for good.
 function isSpaceName(input: string): input is SpaceName {
   return (
     input.length > 0 &&
@@ -37,11 +42,25 @@ function isSpaceName(input: string): input is SpaceName {
   );
 }
 
-export function parseSpaceName(
+// Each stored space is read through this: a name that was taken once has to
+// be taken for good.
+export function parseStoredSpaceName(
   input: string,
 ): Result<SpaceName, "invalid-space-name"> {
+  return isSpaceName(input)
+    ? { ok: true, value: input }
+    : { ok: false, error: "invalid-space-name" };
+}
+
+function isSeenSpaceName(input: string): input is SeenSpaceName {
+  return isSpaceName(input) && isSeenText(input);
+}
+
+export function parseSpaceName(
+  input: string,
+): Result<SeenSpaceName, "invalid-space-name"> {
   const name = input.trim();
-  return isSpaceName(name)
+  return isSeenSpaceName(name)
     ? { ok: true, value: name }
     : { ok: false, error: "invalid-space-name" };
 }

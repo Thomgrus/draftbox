@@ -128,14 +128,17 @@ describe("CreatePrototype", () => {
     },
   );
 
-  test("refuses an invalid label and creates nothing", async () => {
-    const { createAs, listAs } = setup();
+  test.each(["   ", "\u200b", "\u3164 \u2800"])(
+    "refuses the label %j and creates nothing",
+    async (label) => {
+      const { createAs, listAs } = setup();
 
-    const result = await createAs(owner, "   ");
+      const result = await createAs(owner, label);
 
-    expect(result).toEqual({ ok: false, error: "invalid-prototype-label" });
-    expect(await listAs(owner)).toEqual({ ok: true, value: [] });
-  });
+      expect(result).toEqual({ ok: false, error: "invalid-prototype-label" });
+      expect(await listAs(owner)).toEqual({ ok: true, value: [] });
+    },
+  );
 
   test("refuses an id that is already taken and keeps the first prototype", async () => {
     const { createAs, listAs } = setup([firstId, firstId]);

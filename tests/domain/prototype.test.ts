@@ -3,6 +3,7 @@ import {
   parsePrototypeFilePath,
   parsePrototypeId,
   parsePrototypeLabel,
+  parseStoredPrototypeLabel,
 } from "../../src/domain/prototype.ts";
 
 describe("parsePrototypeId", () => {
@@ -27,13 +28,6 @@ describe("parsePrototypeId", () => {
 });
 
 describe("parsePrototypeLabel", () => {
-  test("accepts a label that shows nothing, as stored prototypes may have one", () => {
-    expect(parsePrototypeLabel("\u3164")).toEqual({
-      ok: true,
-      value: "\u3164",
-    });
-  });
-
   test.each([
     ["a control character", "Hero\u0000v2"],
     ["ill-formed Unicode", "Hero\uD800v2"],
@@ -53,9 +47,33 @@ describe("parsePrototypeLabel", () => {
 
   test.each([
     ["a whitespace-only label", "   "],
+    ["a label that shows nothing", "\u3164"],
     ["more than 100 characters", "a".repeat(101)],
   ])("rejects %s", (_, input) => {
     expect(parsePrototypeLabel(input)).toEqual({
+      ok: false,
+      error: "invalid-prototype-label",
+    });
+  });
+});
+
+describe("parseStoredPrototypeLabel", () => {
+  test.each([
+    ["shows nothing", "\u3164"],
+    ["has 100 characters", "a".repeat(100)],
+  ])("accepts a label that %s", (_, input) => {
+    expect(parseStoredPrototypeLabel(input)).toEqual({
+      ok: true,
+      value: input,
+    });
+  });
+
+  test.each([
+    ["no label", ""],
+    ["more than 100 characters", "a".repeat(101)],
+    ["a control character", "Hero\u0000v2"],
+  ])("rejects %s", (_, input) => {
+    expect(parseStoredPrototypeLabel(input)).toEqual({
       ok: false,
       error: "invalid-prototype-label",
     });

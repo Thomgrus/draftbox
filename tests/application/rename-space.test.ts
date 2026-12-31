@@ -53,7 +53,7 @@ describe("RenameSpace", () => {
     expect(await stored()).toEqual({ ...landing, name: "Customers" });
   });
 
-  test.each(["", "   ", "a\tb", "x".repeat(101)])(
+  test.each(["", "   ", "\u200b", "a\tb", "x".repeat(101)])(
     "refuses the owner the name %j, and keeps the name the space has",
     async (name) => {
       const { renameAs, stored } = setup();

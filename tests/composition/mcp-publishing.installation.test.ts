@@ -370,7 +370,7 @@ describe("what an agent is refused", () => {
       [
         [
           {
-            "text": "Nothing was created: a name has from 1 to 100 characters, on one line. Call again with another name.",
+            "text": "Nothing was created: a name has from 1 to 100 characters, on one line, and at least one that shows. Call again with another name.",
             "type": "text",
           },
         ],

@@ -29,7 +29,7 @@ Preconditions: signed in as `OWNER`, on the page of a space they created.
   `getByRole("button", { name: "Add the prototype" })`. A link named
   exactly `Landing page` leads to the page of the prototype, and a link
   `Open Landing page` to `https://<id>.prototypes.localhost:9543/`.
-- Refused: a label of spaces. Same proof as a refused space, on the field
+- Refused: a label of spaces, or one that shows nothing. Same proof as a refused space, on the field
   `Label`.
 - Guest: signed in as someone the space is shared with, the page has the
   list, its links to the sites, no `Label` field, no `Sections of the
