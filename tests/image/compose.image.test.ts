@@ -293,6 +293,32 @@ describe("deploy/compose.yaml", () => {
     expect(said.out).toBe(`${settings.DRAFTBOX_OIDC_CLIENT_SECRET}\n`);
   });
 
+  test("gives the application what the installation says about privacy, line by line, and nothing of it when it says nothing", async () => {
+    const said = {
+      DRAFTBOX_PUBLISHER: "Ada Example",
+      DRAFTBOX_CONTACT: "privacy@example.com",
+      DRAFTBOX_PRIVACY_EN: "One.\n\nTwo.",
+      DRAFTBOX_PRIVACY_FR: "Un.\n\nDeux, d’Ada.",
+    };
+    const file = join(directory, "privacy.env");
+    await writeFile(
+      file,
+      [
+        await readFile(join(directory, "settings.env"), "utf8"),
+        ...Object.entries(said).map(([name, value]) => `${name}='${value}'`),
+      ].join("\n"),
+    );
+    const names = JSON.stringify(Object.keys(said));
+    const reading = `console.log(JSON.stringify(Object.fromEntries(${names}.map((name) => [name, process.env[name]]))))`;
+    const run = ["run", "--rm", "--no-TTY", "--no-deps", "application"];
+
+    const whole = await compose(`--env-file=${file}`, ...run, "-e", reading);
+    const none = await compose(...run, "-e", reading);
+
+    expect(JSON.parse(whole.said.out)).toEqual(said);
+    expect(JSON.parse(none.said.out)).toEqual({});
+  });
+
   test(
     "publishes a version through the entrance, which passes no request of the application on to the storage, and still serves it once everything was taken down and started again",
     async () => {

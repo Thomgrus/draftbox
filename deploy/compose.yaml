@@ -167,6 +167,12 @@ services:
       DRAFTBOX_OIDC_ISSUER: ${DRAFTBOX_OIDC_ISSUER:?set it in .env}
       DRAFTBOX_OIDC_CLIENT_ID: ${DRAFTBOX_OIDC_CLIENT_ID:?set it in .env}
       DRAFTBOX_OIDC_CLIENT_SECRET: ${DRAFTBOX_OIDC_CLIENT_SECRET:?set it in .env}
+      # Of no value here: each is passed on as .env has it, and left out
+      # when .env does not.
+      DRAFTBOX_PUBLISHER:
+      DRAFTBOX_CONTACT:
+      DRAFTBOX_PRIVACY_EN:
+      DRAFTBOX_PRIVACY_FR:
     networks: [database, entrance, outside]
     depends_on:
       migrate:

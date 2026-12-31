@@ -19,3 +19,4 @@ files: a new page gets its feature in the change that adds it.
 - [The settings of a space](./space-settings.md)
 - [The request of an agent](./agent-request.md)
 - [The applications someone allowed](./connected-agents.md)
+- [The page about privacy](./privacy.md)
