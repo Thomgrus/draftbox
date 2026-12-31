@@ -14,7 +14,8 @@ The owner of a space gives it another name, or deletes it.
 - The `Settings` tab of a space, shown to its owner alone.
 - `/spaces/<slug>/settings` directly.
 - The `Delete the space` link of the settings, which leads to
-  `/spaces/<slug>/deletion`.
+  `/spaces/<slug>/deletion`. An agent gives that address to the owner too,
+  who signs in on the way.
 
 ## Driving it with Playwright
 

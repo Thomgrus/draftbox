@@ -409,6 +409,7 @@ describe("the tools", () => {
       prototype: {
         ...prototypeIn(hero),
         url: `${APP}/spaces/${landing.slug}/prototypes/${hero.id}`,
+        deletionUrl: `${APP}/spaces/${landing.slug}/prototypes/${hero.id}/deletion`,
       },
       space: spaceOf(landing),
       versions: [
@@ -426,6 +427,38 @@ describe("the tools", () => {
         { type: "text", text: JSON.stringify(prototype.structuredContent) },
       ]),
     );
+  });
+
+  test("give the owner the pages that ask before they delete, where they sign in first and nothing is deleted by going", async () => {
+    const client = await agentOf(owner);
+    const Deletable = z.object({ deletionUrl: z.url() });
+    const viewed = await client.callTool({
+      name: "view_space",
+      arguments: { space: landing.slug },
+    });
+    const prototype = await client.callTool({
+      name: "view_prototype",
+      arguments: { prototype: hero.id },
+    });
+    const { space } = z
+      .object({ space: Deletable })
+      .parse(viewed.structuredContent);
+    const { prototype: its } = z
+      .object({ prototype: Deletable })
+      .parse(prototype.structuredContent);
+
+    const asks = [
+      await askedAt(space.deletionUrl, browser(), owner),
+      await askedAt(its.deletionUrl, browser(), owner),
+    ];
+    const other = await askedAt(its.deletionUrl, browser(), stranger);
+
+    expect(asks.map(({ status }) => status)).toEqual([200, 200]);
+    expect(asks[0]?.body).toContain("<h1>Delete the space Landing pages?</h1>");
+    expect(asks[1]?.body).toContain("<h1>Delete Hero v2?</h1>");
+    expect(other.status).toBe(404);
+    expect(await store.spaces.findBySlugs([landing.slug])).toEqual([landing]);
+    expect(await store.prototypes.findById(hero.id)).toEqual(hero);
   });
 
   test("tell nothing of who a space or a prototype is shared with", async () => {
