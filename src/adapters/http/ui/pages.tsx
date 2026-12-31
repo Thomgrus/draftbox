@@ -513,7 +513,6 @@ export function pages(deps: {
       // The language is kept when someone chooses it, not when it is read.
       // The option takes false or a list: true is not a value it has, and
       // Hono reads it as false.
-      // Stryker disable next-line BooleanLiteral: true is not of the type
       caches: false,
     }),
   );
