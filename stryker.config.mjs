@@ -26,22 +26,25 @@ const excluded = [
 // rather than ten. Shard k takes the files of group k that no group before it
 // takes, and the last shard the files that no group takes: whatever the
 // groups hold, each file runs in one shard. The groups only balance the time,
-// as measured on GitHub. The domain is split because it holds most of the
-// static mutants, each of which runs the tests that import its file, from
-// the first, until one fails.
+// as measured on GitHub. A mutant that compiles runs the tests that cover
+// it, and type checking one costs more than that here: the checker takes
+// half the processes of a runner, and the files with the most mutants
+// that compile get a shard of their own.
 const groups = [
   ["src/adapters/http/ui/**/*.ts", "src/adapters/http/ui/**/*.tsx"],
-  ["src/domain/serving.ts", "src/domain/space.ts", "src/domain/version.ts"],
-  ["src/domain/prototype.ts"],
-  ["src/domain/agent.ts"],
   [
-    "src/adapters/http/**/*.ts",
-    "src/adapters/mcp/**/*.ts",
-    "src/domain/session.ts",
+    "src/domain/agent.ts",
+    "src/domain/prototype.ts",
+    "src/domain/serving.ts",
+    "src/domain/space.ts",
+    "src/domain/version.ts",
   ],
+  ["src/adapters/http/**/*.ts"],
+  ["src/adapters/mcp/**/*.ts", "src/domain/session.ts"],
   ["src/domain/**/*.ts"],
   ["src/adapters/postgres/**/*.ts"],
   ["src/adapters/**/*.ts"],
+  ["src/application/**/*.ts"],
 ];
 
 const not = (patterns) => patterns.map((pattern) => `!${pattern}`);
@@ -67,8 +70,16 @@ function mutate(shard) {
 }
 
 export default {
-  plugins: ["@stryker-mutator/vitest-runner"],
+  plugins: [
+    "@stryker-mutator/vitest-runner",
+    "@stryker-mutator/typescript-checker",
+  ],
   testRunner: "vitest",
+  // A mutant that tsc refuses is no program anyone can ship: it is left
+  // out, and no test is written for what a type already forbids. The
+  // checker drops the options of tsconfig.json about unused and
+  // unreachable code, so a mutant that only leaves code unused still runs.
+  checkers: ["typescript"],
   mutate: mutate(process.env.MUTATE_SHARD),
   // Not copied to where the mutants run: a link to a folder, which Stryker
   // cannot copy, and which no test reads.
