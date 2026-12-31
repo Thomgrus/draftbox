@@ -1,0 +1,109 @@
+import { hostname } from "node:os";
+import { expect, test } from "vitest";
+import { securityJournal } from "../../../src/adapters/log/security-journal.ts";
+import type { SecurityEvent } from "../../../src/application/ports/security-event.ts";
+import { parseClientId } from "../../../src/domain/agent.ts";
+import { parsePrototypeId } from "../../../src/domain/prototype.ts";
+import { parseSpaceSlug } from "../../../src/domain/space.ts";
+import { unwrap } from "../../unwrap.ts";
+import { recorder } from "./records.ts";
+
+const space = unwrap(parseSpaceSlug("k3x9q2m7a1b4"));
+const prototype = unwrap(parsePrototypeId("p1aaaaaaaaaa"));
+const client = unwrap(parseClientId("https://agent.example/client.json"));
+const whole = { space, target: { scope: "space" } } as const;
+const one = {
+  space,
+  target: { scope: "prototype", prototypeId: prototype },
+} as const;
+
+test.each<[SecurityEvent, object]>([
+  [
+    { kind: "signed-in" },
+    { level: "info", event: "authn_login_success", msg: "someone signed in" },
+  ],
+  [
+    { kind: "sign-in-refused" },
+    { level: "warn", event: "authn_login_fail", msg: "a sign-in was refused" },
+  ],
+  [
+    { kind: "founding-refused" },
+    { level: "warn", event: "authz_fail", msg: "someone may found no space" },
+  ],
+  [
+    { kind: "access-refused", ...whole },
+    { level: "warn", event: "authz_fail", space, msg: "access was refused" },
+  ],
+  [
+    { kind: "access-refused", ...one },
+    {
+      level: "warn",
+      event: "authz_fail",
+      space,
+      prototype,
+      msg: "access was refused",
+    },
+  ],
+  [
+    { kind: "access-granted", ...one },
+    {
+      level: "info",
+      event: "authz_change",
+      change: "granted",
+      space,
+      prototype,
+      msg: "access was given",
+    },
+  ],
+  [
+    { kind: "access-revoked", ...whole },
+    {
+      level: "info",
+      event: "authz_change",
+      change: "revoked",
+      space,
+      msg: "access was taken back",
+    },
+  ],
+  [
+    { kind: "agent-allowed", client, scopes: ["read", "publish"] },
+    {
+      level: "info",
+      event: "authn_token_created",
+      client,
+      scopes: "read publish",
+      msg: "an agent was allowed",
+    },
+  ],
+  [
+    { kind: "agent-revoked", client },
+    {
+      level: "info",
+      event: "authn_token_revoked",
+      client,
+      msg: "an agent was revoked",
+    },
+  ],
+  [
+    { kind: "agent-token-reused", client },
+    {
+      level: "warn",
+      event: "authn_token_reuse",
+      client,
+      msg: "a token came back once used, and its grant is over",
+    },
+  ],
+])("writes $kind by its name in the vocabulary of OWASP", (event, record) => {
+  const { log, records } = recorder();
+
+  securityJournal(log).record(event);
+
+  expect(records()).toEqual([
+    {
+      ...record,
+      time: expect.any(String),
+      pid: process.pid,
+      hostname: hostname(),
+    },
+  ]);
+});

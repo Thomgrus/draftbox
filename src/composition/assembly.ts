@@ -9,6 +9,7 @@ import { openPostgres } from "../adapters/postgres/store.ts";
 import { s3FileStore } from "../adapters/s3/file-store.ts";
 import { systemClock } from "../adapters/system/clock.ts";
 import { systemStopwatch } from "../adapters/system/stopwatch.ts";
+import type { SecurityJournal } from "../application/ports/driven.ts";
 import type { Sweep } from "../application/ports/driving.ts";
 import { sweep } from "../application/sweep.ts";
 import { agentAuthorization } from "./agents.ts";
@@ -32,16 +33,22 @@ const STORAGE_PATIENCE = 10_000;
 // default, so that it hears a no rather than nothing.
 const READINESS_PATIENCE = 500;
 
+// What the application tells of itself while it runs.
+type Told = {
+  // Told of what goes wrong once the application answers. Never throws.
+  readonly report: (error: unknown) => void;
+  readonly journal: SecurityJournal;
+  // Told the route of each request, for its telemetry.
+  readonly routed?: Routed | undefined;
+};
+
 // The application on what an installation runs it with: its database, its
 // storage and its identity provider. Fails when the identity provider or
 // the database does not answer, so that an installation that cannot work
 // does not start. The storage is first asked when a file is.
 export async function assemble(
   config: Config,
-  // Told of what goes wrong once the application answers. Never throws.
-  report: (error: unknown) => void,
-  // Told the route of each request, for its telemetry.
-  routed?: Routed,
+  told: Told,
 ): Promise<{
   readonly answer: ReturnType<typeof draftbox>;
   // From then on, the application says that it cannot serve, so that what
@@ -50,6 +57,7 @@ export async function assemble(
   // Lets go of the database. Nothing is answered after it.
   readonly close: () => Promise<void>;
 }> {
+  const { report, journal } = told;
   // Before the database, which would have a connection to let go of.
   const assets = await readAssets(ASSETS);
   const identity = await oidcIdentityProvider(
@@ -62,7 +70,7 @@ export async function assemble(
   const authorizationServer = await agentAuthorization(
     config.origin,
     postgres,
-    report,
+    { report, journal },
   );
   let withdrawn = false;
   // Nearly every request reads the database, a session to begin with. The
@@ -89,10 +97,9 @@ export async function assemble(
       files: s3FileStore(config.storage, STORAGE_PATIENCE),
       identity,
       authorizationServer,
+      ...told,
       assets,
-      report,
       ready,
-      routed,
     }),
     withdraw() {
       withdrawn = true;
@@ -126,7 +133,7 @@ export async function sweepOnce(
 export async function run(
   config: Config,
   settings: ListenSettings,
-  options: {
+  options: Told & {
     // How long it goes on answering once it stops, while it says that it
     // cannot serve, in milliseconds: what routes requests to it takes
     // that long to stop.
@@ -134,8 +141,6 @@ export async function run(
     // How long a request under way has to finish once it takes no more,
     // in milliseconds.
     readonly grace: number;
-    readonly report: (error: unknown) => void;
-    readonly routed?: Routed | undefined;
   },
 ): Promise<{
   // Says that it cannot serve, takes no more request once the drain is
@@ -143,7 +148,7 @@ export async function run(
   // Asked again, waits for the same end.
   readonly stop: () => Promise<void>;
 }> {
-  const application = await assemble(config, options.report, options.routed);
+  const application = await assemble(config, options);
   const server = await listen(application.answer, settings, options).catch(
     async (error: unknown) => {
       // What stopped it from listening is what fails, whatever closing

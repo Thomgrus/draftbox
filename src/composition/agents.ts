@@ -21,7 +21,10 @@ import {
 import { agentServer } from "../adapters/mcp/server.ts";
 import { systemClock } from "../adapters/system/clock.ts";
 import { randomSessionTokens } from "../adapters/system/session-tokens.ts";
-import type { SessionRepository } from "../application/ports/driven.ts";
+import type {
+  SecurityJournal,
+  SessionRepository,
+} from "../application/ports/driven.ts";
 import { resolveSession } from "../application/resolve-session.ts";
 
 type Server = Parameters<typeof authorizationServer>[0];
@@ -37,8 +40,11 @@ export async function agentAuthorization(
     readonly store: { readonly sessions: SessionRepository };
     readonly authorization: Pick<Server, "storage" | "features">;
   },
-  // Told of what goes wrong while the server answers. Never throws.
-  report: (error: unknown) => void,
+  told: {
+    // Told of what goes wrong while the server answers. Never throws.
+    readonly report: (error: unknown) => void;
+    readonly journal: SecurityJournal;
+  },
 ) {
   const session = resolveSession({
     sessions: kept.store.sessions,
@@ -57,7 +63,7 @@ export async function agentAuthorization(
     },
     ...kept.authorization,
     signedIn: (cookies) => signedInWith(cookies, session),
-    report,
+    ...told,
   });
 }
 

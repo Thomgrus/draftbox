@@ -4,19 +4,16 @@ import {
   type ManifestError,
   type VersionFile,
 } from "../domain/version.ts";
+import type { OwningDeps } from "./owned-prototype.ts";
 import { ownerManifest } from "./owner-manifest.ts";
 import type {
   Clock,
   PrototypeFileStore,
-  PrototypeRepository,
   PrototypeVersionRepository,
-  SpaceAccessRepository,
 } from "./ports/driven.ts";
 import type { VersionCommand } from "./ports/driving.ts";
 
-export type ClaimDeps = {
-  readonly prototypes: Pick<PrototypeRepository, "findById">;
-  readonly access: Pick<SpaceAccessRepository, "find">;
+export type ClaimDeps = OwningDeps & {
   readonly files: Pick<PrototypeFileStore, "missing">;
   readonly versions: Pick<PrototypeVersionRepository, "claim">;
   readonly clock: Clock;

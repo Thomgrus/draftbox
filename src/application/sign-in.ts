@@ -2,6 +2,7 @@ import { openSession } from "./open-session.ts";
 import type {
   Clock,
   IdentityProvider,
+  SecurityJournal,
   SessionRepository,
   SessionTokens,
 } from "./ports/driven.ts";
@@ -18,15 +19,21 @@ export function completeSignIn(deps: {
   readonly sessions: Pick<SessionRepository, "insert" | "delete">;
   readonly tokens: SessionTokens;
   readonly clock: Clock;
+  readonly journal: SecurityJournal;
 }): CompleteSignIn {
   return {
     async execute({ returned, transaction, presented }) {
       const proven = await deps.identity.finish(returned, transaction);
-      if (!proven.ok) return proven;
+      if (!proven.ok) {
+        deps.journal.record({ kind: "sign-in-refused" });
+        return proven;
+      }
       if (presented !== undefined) {
         await deps.sessions.delete(deps.tokens.idOf(presented));
       }
-      return { ok: true, value: await openSession(deps, proven.value) };
+      const token = await openSession(deps, proven.value);
+      deps.journal.record({ kind: "signed-in" });
+      return { ok: true, value: token };
     },
   };
 }

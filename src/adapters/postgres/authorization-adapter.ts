@@ -6,6 +6,7 @@ import {
   type Configuration,
   errors,
 } from "oidc-provider";
+import { UsedAgain } from "../authorization-server/used-again.ts";
 import type { Database } from "./database.ts";
 import { guarded, PostgresRefusal, withoutValues } from "./failure.ts";
 import { removeGrants } from "./grant-removal.ts";
@@ -199,8 +200,16 @@ export function postgresAuthorizationAdapter(
             )
             .returning({ id: authorizationGrants.id }),
         );
-        const won = await database.with(used, ended).select().from(used);
-        if (won.length === 0) throw new errors.InvalidGrant();
+        const [found] = await database
+          .with(used, ended)
+          .select({ used: used.id, ended: ended.id })
+          .from(authorizationTokens)
+          .leftJoin(used, eq(used.id, authorizationTokens.id))
+          .leftJoin(ended, eq(ended.id, authorizationTokens.grantId))
+          .where(at(id));
+        if (found?.used) return;
+        // One of the others ends the grant, and tells that it did.
+        throw found?.ended ? new UsedAgain() : new errors.InvalidGrant();
       },
       async destroy(id) {
         await database.delete(authorizationTokens).where(at(id));

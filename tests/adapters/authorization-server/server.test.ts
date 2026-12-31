@@ -40,6 +40,7 @@ async function serving() {
     features: WITHOUT_UNSTORED_KINDS,
     signedIn: async () => undefined,
     report: (error) => reported.push(error),
+    journal: { record: () => {} },
   });
   const server = createServer((incoming, outgoing) =>
     answer({ incoming, outgoing }),

@@ -30,6 +30,7 @@ import type {
   VersionFile,
   VersionSummary,
 } from "../../domain/version.ts";
+import type { SecurityEvent } from "./security-event.ts";
 import type { SignInStart, SignInTransaction } from "./sign-in.ts";
 import type { UploadTarget } from "./upload.ts";
 
@@ -452,6 +453,12 @@ export interface IdentityProvider {
     returned: URLSearchParams,
     transaction: SignInTransaction,
   ): Promise<Result<Email, "sign-in-refused">>;
+}
+
+// Where security events are kept, for whoever watches over an installation.
+export interface SecurityJournal {
+  // Never throws, and nothing waits for it.
+  record(event: SecurityEvent): void;
 }
 
 export interface Clock {

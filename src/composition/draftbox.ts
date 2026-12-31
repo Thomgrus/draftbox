@@ -33,6 +33,7 @@ import type {
   PrototypeSessionRepository,
   PrototypeVersionRepository,
   PublishingTicketRepository,
+  SecurityJournal,
   SessionRepository,
   SpaceAccessRepository,
   SpaceRepository,
@@ -88,6 +89,7 @@ export function draftbox(
     // each under its name.
     readonly assets: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
     readonly report: (error: unknown) => void;
+    readonly journal: SecurityJournal;
     // Whether the instance can serve requests now. Never rejects.
     readonly ready: () => Promise<boolean>;
     // Told the route of each request, for its telemetry.

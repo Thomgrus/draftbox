@@ -79,6 +79,7 @@ describe("RenameSpace", () => {
     const { store } = setup();
     const rename = renameSpace({
       access: store.access,
+      journal: store.journal,
       spaces: { rename: async () => false },
     });
 

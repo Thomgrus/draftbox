@@ -1,23 +1,22 @@
 import { acting } from "../domain/agent.ts";
 import { LIMITS } from "../domain/limits.ts";
 import { contentsOf, versionAfter } from "../domain/version.ts";
+import type { OwningDeps } from "./owned-prototype.ts";
 import { ownerManifest } from "./owner-manifest.ts";
 import type {
   Clock,
   PrototypeFileStore,
-  PrototypeRepository,
   PrototypeVersionRepository,
-  SpaceAccessRepository,
 } from "./ports/driven.ts";
 import type { PublishVersion } from "./ports/driving.ts";
 
-export function publishVersion(deps: {
-  readonly prototypes: Pick<PrototypeRepository, "findById">;
-  readonly access: Pick<SpaceAccessRepository, "find">;
-  readonly files: Pick<PrototypeFileStore, "missing">;
-  readonly versions: Pick<PrototypeVersionRepository, "removal" | "publish">;
-  readonly clock: Clock;
-}): PublishVersion {
+export function publishVersion(
+  deps: OwningDeps & {
+    readonly files: Pick<PrototypeFileStore, "missing">;
+    readonly versions: Pick<PrototypeVersionRepository, "removal" | "publish">;
+    readonly clock: Clock;
+  },
+): PublishVersion {
   return {
     async execute(command) {
       const manifest = await ownerManifest(deps, command);

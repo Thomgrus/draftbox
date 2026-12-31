@@ -1,0 +1,29 @@
+import type { AccessTarget } from "../../domain/access.ts";
+import type { AgentScope, ClientId } from "../../domain/agent.ts";
+import type { SpaceSlug } from "../../domain/space.ts";
+
+// What part of the application was reached for.
+type Reached = { readonly space: SpaceSlug; readonly target: AccessTarget };
+
+// What whoever watches over an installation is told of who gets in and what
+// they may do. It tells what happened and to what, never who it was: no
+// event has a place for a person, their address or a secret of theirs.
+export type SecurityEvent =
+  | { readonly kind: "signed-in" }
+  | { readonly kind: "sign-in-refused" }
+  // Someone signed in may found no space here.
+  | { readonly kind: "founding-refused" }
+  // Someone signed in, or an agent of theirs, reached for what is there and
+  // not theirs to reach. They are told that it does not exist.
+  | ({ readonly kind: "access-refused" } & Reached)
+  | ({ readonly kind: "access-granted" } & Reached)
+  | ({ readonly kind: "access-revoked" } & Reached)
+  | {
+      readonly kind: "agent-allowed";
+      readonly client: ClientId;
+      readonly scopes: readonly AgentScope[];
+    }
+  | { readonly kind: "agent-revoked"; readonly client: ClientId }
+  // A code or a refresh token of the client came back once used: two hold
+  // it, or the client sent it twice. Its grant is over.
+  | { readonly kind: "agent-token-reused"; readonly client: ClientId };

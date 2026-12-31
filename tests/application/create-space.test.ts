@@ -18,6 +18,7 @@ function setup(spaceSlug = () => slug, store = inMemoryStore()) {
     ids: { spaceSlug },
     clock: { now: () => now },
     spaces: store.spaces,
+    journal: store.journal,
   });
   const list = listMySpaces(store);
   return {

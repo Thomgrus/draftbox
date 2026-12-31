@@ -7,6 +7,7 @@ import { acting } from "../domain/agent.ts";
 import { newestFirst } from "../domain/prototype.ts";
 import type {
   PrototypeRepository,
+  SecurityJournal,
   SpaceAccessRepository,
   SpaceRepository,
 } from "./ports/driven.ts";
@@ -18,6 +19,7 @@ export function viewSpace(deps: {
   readonly spaces: Pick<SpaceRepository, "findBySlugs">;
   readonly access: Pick<SpaceAccessRepository, "find">;
   readonly prototypes: Pick<PrototypeRepository, "findBySpace">;
+  readonly journal: SecurityJournal;
 }): ViewSpace {
   return {
     async execute({ actor, space: slug }) {
@@ -29,7 +31,14 @@ export function viewSpace(deps: {
       const visible = prototypes.filter((prototype) =>
         canViewPrototype(access, prototype.id, person),
       );
-      if (visible.length === 0 && !isMember(access, person)) return NOT_FOUND;
+      if (visible.length === 0 && !isMember(access, person)) {
+        deps.journal.record({
+          kind: "access-refused",
+          space: slug,
+          target: { scope: "space" },
+        });
+        return NOT_FOUND;
+      }
       return {
         ok: true,
         value: {

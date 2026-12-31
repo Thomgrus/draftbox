@@ -60,9 +60,10 @@ function to(response: Response) {
 async function installation(different: Record<string, string> = {}) {
   const env = { ...(await environment(world.issuer)), ...different };
   const reported: unknown[] = [];
-  const application = await assemble(unwrap(parseConfig(env)), (error) =>
-    reported.push(error),
-  );
+  const application = await assemble(unwrap(parseConfig(env)), {
+    report: (error) => reported.push(error),
+    journal: { record: () => {} },
+  });
   const ask = (url: string, headers: Record<string, string> = {}) =>
     application.answer(new Request(url, { headers }));
   // Signs in with the provider, from an answer that sends there, and
@@ -248,7 +249,12 @@ async function listening(taken?: number, drain = 0) {
     run(
       unwrap(config),
       { host: "127.0.0.1", port },
-      { drain, grace: 5_000, report: (error) => reported.push(error) },
+      {
+        drain,
+        grace: 5_000,
+        report: (error) => reported.push(error),
+        journal: { record: () => {} },
+      },
     );
   return { port, reported, connections, start };
 }

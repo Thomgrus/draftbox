@@ -13,7 +13,11 @@ import {
 } from "../../src/adapters/postgres/authorization-adapter.ts";
 import { postgresDatabase } from "../../src/adapters/postgres/database.ts";
 import { postgresStore } from "../../src/adapters/postgres/store.ts";
-import type { PrototypeFileStore } from "../../src/application/ports/driven.ts";
+import type {
+  PrototypeFileStore,
+  SecurityJournal,
+} from "../../src/application/ports/driven.ts";
+import type { SecurityEvent } from "../../src/application/ports/security-event.ts";
 import { agentAuthorization } from "../../src/composition/agents.ts";
 import { parseConfig } from "../../src/composition/config.ts";
 import { draftbox } from "../../src/composition/draftbox.ts";
@@ -122,6 +126,10 @@ export async function serverWith(overrides: {
 }) {
   const { origin = APP, files = inMemoryStore().files } = overrides;
   const reported: unknown[] = [];
+  const events: SecurityEvent[] = [];
+  const journal: SecurityJournal = {
+    record: (event) => void events.push(event),
+  };
   const routed: string[] = [];
   const server = await agentAuthorization(
     origin,
@@ -132,7 +140,7 @@ export async function serverWith(overrides: {
         features: WITHOUT_UNSTORED_KINDS,
       },
     },
-    (error) => reported.push(error),
+    { report: (error) => reported.push(error), journal },
   );
   const app = draftbox(configAt(origin), {
     ...store,
@@ -145,6 +153,7 @@ export async function serverWith(overrides: {
     },
     assets: overrides.assets ?? new Map(),
     report: (error) => reported.push(error),
+    journal,
     ready: async () => true,
     routed: (route) => routed.push(route),
   });
@@ -190,17 +199,19 @@ export async function serverWith(overrides: {
       sent.end(body);
     });
   }
-  return { send, reported, routed };
+  return { send, reported, routed, events };
 }
 
 export let send: Awaited<ReturnType<typeof serverWith>>["send"];
 export let reported: unknown[];
 export let routed: string[];
+// What the journal of security events was told, the first first.
+export let events: readonly SecurityEvent[];
 
 afterAll(() => pool.end());
 
 beforeEach(async () => {
-  ({ send, reported, routed } = await serverWith({}));
+  ({ send, reported, routed, events } = await serverWith({}));
   documents.clear();
   standing.clear();
   documents.set(CLIENT, {

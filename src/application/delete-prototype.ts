@@ -1,18 +1,15 @@
-import { ownedPrototype } from "./owned-prototype.ts";
-import type {
-  Clock,
-  PrototypeRepository,
-  SpaceAccessRepository,
-} from "./ports/driven.ts";
+import { type OwningDeps, ownedPrototype } from "./owned-prototype.ts";
+import type { Clock, PrototypeRepository } from "./ports/driven.ts";
 import type { DeletePrototype } from "./ports/driving.ts";
 
 const NOT_FOUND = { ok: false, error: "prototype-not-found" } as const;
 
-export function deletePrototype(deps: {
-  readonly prototypes: Pick<PrototypeRepository, "findById" | "delete">;
-  readonly access: Pick<SpaceAccessRepository, "find">;
-  readonly clock: Clock;
-}): DeletePrototype {
+export function deletePrototype(
+  deps: OwningDeps & {
+    readonly prototypes: Pick<PrototypeRepository, "delete">;
+    readonly clock: Clock;
+  },
+): DeletePrototype {
   return {
     async execute({ actor, prototypeId }) {
       const prototype = await ownedPrototype(deps, actor, prototypeId);

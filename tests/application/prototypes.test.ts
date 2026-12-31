@@ -59,6 +59,7 @@ function setup(
   let nextDate = 0;
   const create = createPrototype({
     access: store.access,
+    journal: store.journal,
     prototypes: store.prototypes,
     ids: {
       prototypeId() {
@@ -179,6 +180,7 @@ describe("ViewSpace", () => {
         spaces: { ...store.spaces, ...removed },
         access: { ...store.access, ...removed },
         prototypes: store.prototypes,
+        journal: store.journal,
       });
 
       expect(await view.execute({ actor: owner, space: landing.slug })).toEqual(
