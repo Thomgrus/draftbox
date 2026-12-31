@@ -9,7 +9,7 @@ import type {
 } from "../../src/application/ports/driven.ts";
 import { parseEmail } from "../../src/domain/email.ts";
 import {
-  type Prototype,
+  type NewPrototype,
   type PrototypeId,
   parsePrototypeId,
   parsePrototypeLabel,
@@ -19,9 +19,9 @@ import {
   parseSessionId,
 } from "../../src/domain/session.ts";
 import {
+  type NewSpace,
   parseSpaceName,
   parseSpaceSlug,
-  type Space,
 } from "../../src/domain/space.ts";
 import {
   type PrototypeVersion,
@@ -51,7 +51,7 @@ export const owner = unwrap(parseEmail("owner@example.com"));
 export const viewer = unwrap(parseEmail("viewer@example.com"));
 export const guest = unwrap(parseEmail("guest@example.com"));
 
-export function space(slug: string, name = "Landing pages"): Space {
+export function space(slug: string, name = "Landing pages"): NewSpace {
   return {
     slug: unwrap(parseSpaceSlug(slug)),
     name: unwrap(parseSpaceName(name)),
@@ -61,9 +61,9 @@ export function space(slug: string, name = "Landing pages"): Space {
 
 export function prototypeOf(
   id: string,
-  spaceOf: Space,
+  spaceOf: NewSpace,
   label = "Hero v2",
-): Prototype {
+): NewPrototype {
   return {
     id: unwrap(parsePrototypeId(id)),
     spaceId: spaceOf.slug,

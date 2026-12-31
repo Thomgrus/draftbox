@@ -19,7 +19,8 @@ leads to the page of the prototype, beside a link `Open` to its site.
 - The `Prototypes` tab of the other pages of a space.
 - `/spaces/<slug>` directly, signing in on the way.
 - The `Delete the prototype` link of the page of a prototype, which leads
-  to `/spaces/<slug>/prototypes/<id>/deletion`.
+  to `/spaces/<slug>/prototypes/<id>/deletion`. An agent gives that address
+  to the owner too, who signs in on the way.
 
 ## Driving it with Playwright
 
@@ -29,7 +30,7 @@ Preconditions: signed in as `OWNER`, on the page of a space they created.
   `getByRole("button", { name: "Add the prototype" })`. A link named
   exactly `Landing page` leads to the page of the prototype, and a link
   `Open Landing page` to `https://<id>.prototypes.localhost:9543/`.
-- Refused: a label of spaces. Same proof as a refused space, on the field
+- Refused: a label of spaces, or one that shows nothing. Same proof as a refused space, on the field
   `Label`.
 - Guest: signed in as someone the space is shared with, the page has the
   list, its links to the sites, no `Label` field, no `Sections of the

@@ -76,8 +76,8 @@ export const problemTitle = {
 
 export const invalidSpaceName = (longest: number) =>
   ({
-    en: `Enter a name of 1 to ${longest} characters, without control characters such as tabs or line breaks.`,
-    fr: `Saisissez un nom de 1 à ${longest} caractères, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.`,
+    en: `Enter a name of 1 to ${longest} characters, at least one of them visible, without control characters such as tabs or line breaks.`,
+    fr: `Saisissez un nom de 1 à ${longest} caractères, dont au moins un visible, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.`,
   }) satisfies Message;
 
 export const tooManySpaces = (most: number) =>
@@ -174,8 +174,8 @@ export const addPrototype = {
 
 export const invalidPrototypeLabel = (longest: number) =>
   ({
-    en: `Enter a label of 1 to ${longest} characters, without control characters such as tabs or line breaks.`,
-    fr: `Saisissez un libellé de 1 à ${longest} caractères, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.`,
+    en: `Enter a label of 1 to ${longest} characters, at least one of them visible, without control characters such as tabs or line breaks.`,
+    fr: `Saisissez un libellé de 1 à ${longest} caractères, dont au moins un visible, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.`,
   }) satisfies Message;
 
 export const tooManyPrototypes = (most: number) =>

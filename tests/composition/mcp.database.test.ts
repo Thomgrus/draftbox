@@ -409,6 +409,7 @@ describe("the tools", () => {
       prototype: {
         ...prototypeIn(hero),
         url: `${APP}/spaces/${landing.slug}/prototypes/${hero.id}`,
+        deletionUrl: `${APP}/spaces/${landing.slug}/prototypes/${hero.id}/deletion`,
       },
       space: spaceOf(landing),
       versions: [
@@ -426,6 +427,38 @@ describe("the tools", () => {
         { type: "text", text: JSON.stringify(prototype.structuredContent) },
       ]),
     );
+  });
+
+  test("give the owner the pages that ask before they delete, where they sign in first and nothing is deleted by going", async () => {
+    const client = await agentOf(owner);
+    const Deletable = z.object({ deletionUrl: z.url() });
+    const viewed = await client.callTool({
+      name: "view_space",
+      arguments: { space: landing.slug },
+    });
+    const prototype = await client.callTool({
+      name: "view_prototype",
+      arguments: { prototype: hero.id },
+    });
+    const { space } = z
+      .object({ space: Deletable })
+      .parse(viewed.structuredContent);
+    const { prototype: its } = z
+      .object({ prototype: Deletable })
+      .parse(prototype.structuredContent);
+
+    const asks = [
+      await askedAt(space.deletionUrl, browser(), owner),
+      await askedAt(its.deletionUrl, browser(), owner),
+    ];
+    const other = await askedAt(its.deletionUrl, browser(), stranger);
+
+    expect(asks.map(({ status }) => status)).toEqual([200, 200]);
+    expect(asks[0]?.body).toContain("<h1>Delete the space Landing pages?</h1>");
+    expect(asks[1]?.body).toContain("<h1>Delete Hero v2?</h1>");
+    expect(other.status).toBe(404);
+    expect(await store.spaces.findBySlugs([landing.slug])).toEqual([landing]);
+    expect(await store.prototypes.findById(hero.id)).toEqual(hero);
   });
 
   test("tell nothing of who a space or a prototype is shared with", async () => {
@@ -477,10 +510,19 @@ describe("the tools", () => {
 
   // Such names were taken before anything looked at what they show.
   test("give the slug or the id of what has a name that shows nothing", async () => {
-    const blank = space("b1a2b1a2b1a2", "\u3164");
-    const accent = prototypeOf("p6aaaaaaaaaa", blank, "\u0301");
+    const blank = space("b1a2b1a2b1a2");
+    const accent = prototypeOf("p6aaaaaaaaaa", blank);
     await store.spaces.insert(blank, stranger, always);
     await store.prototypes.insert(accent, always);
+    // As a version stored them that took such names.
+    await pool.query("UPDATE spaces SET name = $1 WHERE slug = $2", [
+      "\u3164",
+      blank.slug,
+    ]);
+    await pool.query("UPDATE prototypes SET label = $1 WHERE id = $2", [
+      "\u0301",
+      accent.id,
+    ]);
     await share(blank, stranger, person);
     const [client, its] = [await agentOf(owner), await agentOf(stranger)];
 
@@ -668,6 +710,7 @@ describe("an agent that asks for a space", () => {
     const refusals = [
       await creating(theirs),
       await creating(mine, " "),
+      await creating(mine, "\u200b"),
       await creating(mine, "Clients\nof 2026"),
     ];
     for (let i = 1; i < LIMITS.spacesPerOwner; i += 1) {
@@ -685,8 +728,9 @@ describe("an agent that asks for a space", () => {
     expect(refusals.map(textOf)).toMatchInlineSnapshot(`
       [
         "[{"type":"text","text":"Nothing was created: the person may not create spaces here, and calling again changes nothing. Tell them that whoever runs draftbox decides who may."}]",
-        "[{"type":"text","text":"Nothing was created: a name has from 1 to 100 characters, on one line. Call again with another name."}]",
-        "[{"type":"text","text":"Nothing was created: a name has from 1 to 100 characters, on one line. Call again with another name."}]",
+        "[{"type":"text","text":"Nothing was created: a name has from 1 to 100 characters, on one line, and at least one that shows. Call again with another name."}]",
+        "[{"type":"text","text":"Nothing was created: a name has from 1 to 100 characters, on one line, and at least one that shows. Call again with another name."}]",
+        "[{"type":"text","text":"Nothing was created: a name has from 1 to 100 characters, on one line, and at least one that shows. Call again with another name."}]",
         "[{"type":"text","text":"Nothing was created: a person owns 50 spaces at most, and this one already does. Tell them: they can delete one in its settings, or name one of them to use instead."}]",
       ]
     `);

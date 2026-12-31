@@ -14,7 +14,8 @@ The owner of a space gives it another name, or deletes it.
 - The `Settings` tab of a space, shown to its owner alone.
 - `/spaces/<slug>/settings` directly.
 - The `Delete the space` link of the settings, which leads to
-  `/spaces/<slug>/deletion`.
+  `/spaces/<slug>/deletion`. An agent gives that address to the owner too,
+  who signs in on the way.
 
 ## Driving it with Playwright
 
@@ -23,7 +24,7 @@ Preconditions: signed in as `OWNER`, on a space they created.
 - Rename: the field `Name` holds the name the space has. Fill it with
   another and press `getByRole("button", { name: "Rename" })`. The heading
   of the page is the new name, and so is the link at `/`.
-- Refused: a name of spaces. The heading keeps the name the space has.
+- Refused: a name of spaces, or one that shows nothing. The heading keeps the name the space has.
 - Delete: `getByRole("link", { name: "Delete the space" })` leads to a page
   headed `Delete the space <name>?` that says how many prototypes go with
   it. `Cancel` goes back to the settings.

@@ -1,7 +1,7 @@
 import { acting } from "../domain/agent.ts";
 import {
   mayAddPrototype,
-  type Prototype,
+  type NewPrototype,
   parsePrototypeLabel,
 } from "../domain/prototype.ts";
 import { type ManagingDeps, managedSpace } from "./managed-space.ts";
@@ -27,7 +27,7 @@ export function createPrototype(
       if (!parsedLabel.ok) {
         return parsedLabel;
       }
-      const prototype: Prototype = {
+      const prototype: NewPrototype = {
         id: deps.ids.prototypeId(),
         spaceId: space,
         label: parsedLabel.value,

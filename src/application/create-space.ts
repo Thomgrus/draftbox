@@ -1,5 +1,9 @@
 import { acting } from "../domain/agent.ts";
-import { mayFoundSpace, parseSpaceName, type Space } from "../domain/space.ts";
+import {
+  mayFoundSpace,
+  type NewSpace,
+  parseSpaceName,
+} from "../domain/space.ts";
 import type {
   Clock,
   CreatorAllowlist,
@@ -27,7 +31,7 @@ export function createSpace(deps: {
       if (!parsedName.ok) {
         return parsedName;
       }
-      const space: Space = {
+      const space: NewSpace = {
         slug: deps.ids.spaceSlug(),
         name: parsedName.value,
         createdAt: deps.clock.now(),
