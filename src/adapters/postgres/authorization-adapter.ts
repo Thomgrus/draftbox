@@ -101,8 +101,9 @@ export function postgresAuthorizationAdapter(
   const end = (expiresIn: number | undefined) =>
     sql`${now()} + make_interval(secs => ${expiresIn ?? null})`;
 
-  const revoke = (grantId: string) =>
-    removeGrants(database, eq(authorizationGrants.id, grantId));
+  async function revoke(grantId: string) {
+    await removeGrants(database, eq(authorizationGrants.id, grantId));
+  }
 
   const grants: Adapter = {
     ...nothing,

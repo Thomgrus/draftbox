@@ -62,11 +62,14 @@ export function inMemoryAgentGrants(deps: {
           .filter(([, allowed]) => allowed.person === person)
           .flatMap(usable),
       async revoke(person, client) {
+        let any = false;
         for (const [id, allowed] of kept) {
           if (allowed.person !== person || allowed.client !== client) continue;
+          any = true;
           kept.delete(id);
           drop(({ grant }) => grant === id);
         }
+        return any;
       },
     },
     tickets: {

@@ -23,8 +23,8 @@ import {
   viewPrototype,
   viewPrototypeVersions,
 } from "../../src/application/view-prototype.ts";
-import { viewSpace } from "../../src/application/view-space.ts";
-import { foundSpaceAccess } from "../../src/domain/access.ts";
+import { viewOwnedSpace, viewSpace } from "../../src/application/view-space.ts";
+import { foundSpaceAccess, grant } from "../../src/domain/access.ts";
 import {
   allowed,
   parseClientId,
@@ -49,6 +49,7 @@ import { inMemoryStore } from "./in-memory-store.ts";
 
 const owner = unwrap(parseEmail("owner@example.com"));
 const stranger = unwrap(parseEmail("stranger@example.com"));
+const viewer = unwrap(parseEmail("viewer@example.com"));
 const guest = unwrap(parseEmail("guest@example.com"));
 const client = unwrap(parseClientId("https://agent.example/client.json"));
 const now = new Date("2026-03-01T00:00:00Z");
@@ -68,9 +69,18 @@ const missing = {
   id: unwrap(parsePrototypeId("p9aaaaaaaaaa")),
 };
 
+const wholeSpace = { scope: "space" } as const;
+
 function setup() {
   const store = inMemoryStore({
-    spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+    spaces: [
+      {
+        space: landing,
+        access: unwrap(
+          grant(foundSpaceAccess(owner), owner, viewer, wholeSpace),
+        ),
+      },
+    ],
     prototypes: [hero],
   });
   const { provider, prove, decline } = inMemoryIdentityProvider();
@@ -101,9 +111,7 @@ const agentOf = (person: Email) =>
     ),
   );
 
-const wholeSpace = { scope: "space" } as const;
-
-// What each use case that asks for a space, or for a prototype, does.
+// What the owner of a space alone does, to it or to a prototype of it.
 const ON_A_SPACE: Record<
   string,
   (deps: Deps, actor: Email, space: SpaceSlug) => Promise<unknown>
@@ -111,7 +119,8 @@ const ON_A_SPACE: Record<
   renames: (deps, actor, space) =>
     renameSpace(deps).execute({ actor, space, name: "Customers" }),
   deletes: (deps, actor, space) => deleteSpace(deps).execute({ actor, space }),
-  views: (deps, actor, space) => viewSpace(deps).execute({ actor, space }),
+  "manages a page of": (deps, actor, space) =>
+    viewOwnedSpace(deps).execute({ actor, space }),
   "lists who has access to": (deps, actor, space) =>
     listSpaceAccess(deps).execute({ actor, space }),
   "adds a prototype to": (deps, actor, space) =>
@@ -121,10 +130,6 @@ const ON_A_PROTOTYPE: Record<
   string,
   (deps: Deps, actor: Email, prototypeId: PrototypeId) => Promise<unknown>
 > = {
-  "asks to view": (deps, viewer, prototypeId) =>
-    canViewPrototype(deps).execute({ viewer, prototypeId }),
-  "opens a file of": (deps, viewer, prototypeId) =>
-    servePrototypeFile(deps).execute({ viewer, prototypeId, path: "" }),
   manages: (deps, actor, prototypeId) =>
     viewPrototype(deps).execute({ actor, prototypeId }),
   "lists the versions of": (deps, actor, prototypeId) =>
@@ -142,93 +147,149 @@ const ON_A_PROTOTYPE: Record<
     }),
 };
 
-describe("what the journal is told of a space", () => {
+const reached = {
+  space: { space: landing.slug, target: wholeSpace },
+  prototype: {
+    space: landing.slug,
+    target: { scope: "prototype", prototypeId: hero.id },
+  },
+} as const;
+
+describe("what the journal is told of who acts as an owner", () => {
   test.each(Object.entries(ON_A_SPACE))(
-    "tells of who %s a space that is not theirs, and of no owner nor of a space that is not",
+    "tells of who %s a space that is not theirs, even one they view, and of no owner nor of a space that is not",
     async (_, act) => {
       const refused = setup();
       const letIn = setup();
 
       await act(refused.deps, stranger, landing.slug);
+      await act(refused.deps, viewer, landing.slug);
       await act(letIn.deps, owner, landing.slug);
       await act(letIn.deps, stranger, missing.slug);
 
       expect(refused.events).toEqual([
-        { kind: "access-refused", space: landing.slug, target: wholeSpace },
+        { kind: "access-refused", ...reached.space },
+        { kind: "access-refused", ...reached.space },
       ]);
       expect(letIn.events).toEqual([]);
     },
   );
-});
 
-describe("what the journal is told of a prototype", () => {
   test.each(Object.entries(ON_A_PROTOTYPE))(
-    "tells of who %s a prototype that is not theirs, and of no owner nor of a prototype that is not",
+    "tells of who %s a prototype that is not theirs, even one they view, and of no owner nor of a prototype that is not",
     async (_, act) => {
       const refused = setup();
       const letIn = setup();
 
       await act(refused.deps, stranger, hero.id);
+      await act(refused.deps, viewer, hero.id);
       await act(letIn.deps, owner, hero.id);
       await act(letIn.deps, stranger, missing.id);
 
       expect(refused.events).toEqual([
-        {
-          kind: "access-refused",
-          space: landing.slug,
-          target: { scope: "prototype", prototypeId: hero.id },
-        },
+        { kind: "access-refused", ...reached.prototype },
+        { kind: "access-refused", ...reached.prototype },
       ]);
       expect(letIn.events).toEqual([]);
     },
   );
 });
 
+describe("what the journal is told of who views", () => {
+  test("tells of who views a space they see nothing of, and of no other", async () => {
+    const { deps, events } = setup();
+    const view = viewSpace(deps);
+
+    await view.execute({ actor: stranger, space: landing.slug });
+    await view.execute({ actor: viewer, space: landing.slug });
+    await view.execute({ actor: owner, space: landing.slug });
+    await view.execute({ actor: stranger, space: missing.slug });
+
+    expect(events).toEqual([{ kind: "access-refused", ...reached.space }]);
+  });
+
+  test.each<
+    [string, (deps: Deps, viewer: Email, id: PrototypeId) => Promise<unknown>]
+  >([
+    [
+      "asks for a prototype",
+      (deps, viewer, prototypeId) =>
+        canViewPrototype(deps).execute({ viewer, prototypeId }),
+    ],
+    [
+      "opens a file of a prototype",
+      (deps, viewer, prototypeId) =>
+        servePrototypeFile(deps).execute({ viewer, prototypeId, path: "" }),
+    ],
+  ])("tells of who %s they may not view, and of no other", async (_, act) => {
+    const { deps, events } = setup();
+
+    await act(deps, stranger, hero.id);
+    await act(deps, viewer, hero.id);
+    await act(deps, owner, hero.id);
+    await act(deps, stranger, missing.id);
+
+    expect(events).toEqual([{ kind: "access-refused", ...reached.prototype }]);
+  });
+});
+
 describe("what the journal is told of sharing", () => {
   test.each([
-    ["given", grantAccess, "access-granted"],
-    ["taken back", revokeAccess, "access-revoked"],
-  ] as const)(
-    "tells of an access that is %s, of one that someone else tries to, and of no other",
-    async (_, share, kind) => {
+    ["the space", reached.space.target],
+    ["a prototype", reached.prototype.target],
+  ])(
+    "tells once of %s that is given and taken back, however many times it is asked",
+    async (_, target) => {
       const { deps, events } = setup();
-      const asked = { space: landing.slug, email: guest };
-      const target = { scope: "prototype", prototypeId: hero.id } as const;
-      const elsewhere = { ...target, prototypeId: missing.id };
+      const asked = { actor: owner, space: landing.slug, email: guest, target };
 
-      await share(deps).execute({ ...asked, actor: owner, target });
-      await share(deps).execute({ ...asked, actor: stranger, target });
-      await share(deps).execute({ ...asked, actor: owner, target: elsewhere });
+      await revokeAccess(deps).execute(asked);
+      await grantAccess(deps).execute(asked);
+      await grantAccess(deps).execute(asked);
+      await grantAccess(deps).execute({ ...asked, email: owner });
+      await revokeAccess(deps).execute(asked);
+      await revokeAccess(deps).execute(asked);
 
       expect(events).toEqual<SecurityEvent[]>([
-        { kind, space: landing.slug, target },
-        { kind: "access-refused", space: landing.slug, target },
+        { kind: "access-granted", space: landing.slug, target },
+        { kind: "access-revoked", space: landing.slug, target },
       ]);
     },
   );
 
-  test("tells of no access that a space which is gone does not take", async () => {
-    const { deps, events } = setup();
-    const grant = grantAccess({
-      ...deps,
-      access: { update: async () => ({ ok: false, error: "space-not-found" }) },
-    });
-    const revoke = revokeAccess({
-      ...deps,
-      access: { update: async () => ({ ok: false, error: "space-not-found" }) },
-    });
-    const asked = {
-      actor: owner,
-      space: landing.slug,
-      email: guest,
-      target: wholeSpace,
-    };
+  test.each([
+    ["gives", grantAccess],
+    ["takes back", revokeAccess],
+  ])(
+    "tells of who %s an access to what is not theirs, and of nothing for a space or a prototype that is not",
+    async (_, share) => {
+      const { deps, events } = setup();
+      const asked = { email: viewer, target: wholeSpace };
+      const elsewhere = {
+        scope: "prototype",
+        prototypeId: missing.id,
+      } as const;
 
-    await grant.execute(asked);
-    await revoke.execute(asked);
+      await share(deps).execute({
+        ...asked,
+        actor: viewer,
+        space: landing.slug,
+      });
+      await share(deps).execute({
+        ...asked,
+        actor: owner,
+        space: missing.slug,
+      });
+      await share(deps).execute({
+        actor: owner,
+        space: landing.slug,
+        email: viewer,
+        target: elsewhere,
+      });
 
-    expect(events).toEqual([]);
-  });
+      expect(events).toEqual([{ kind: "access-refused", ...reached.space }]);
+    },
+  );
 });
 
 describe("what the journal is told of people and their agents", () => {
@@ -265,9 +326,20 @@ describe("what the journal is told of people and their agents", () => {
     expect(events).toEqual([{ kind: "founding-refused" }]);
   });
 
-  test("tells of an agent that is revoked", async () => {
+  test("tells once of an agent that is revoked, and not of one that was never allowed", async () => {
     const { deps, events } = setup();
+    await deps.allow({
+      person: owner,
+      client,
+      name: undefined,
+      scopes: new Set(["read"]),
+      allowedAt: now,
+      lasts: 60,
+      holds: [],
+    });
 
+    await revokeAgent(deps).execute({ actor: stranger, client });
+    await revokeAgent(deps).execute({ actor: owner, client });
     await revokeAgent(deps).execute({ actor: owner, client });
 
     expect(events).toEqual([{ kind: "agent-revoked", client }]);

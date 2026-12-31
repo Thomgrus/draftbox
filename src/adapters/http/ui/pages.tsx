@@ -21,6 +21,7 @@ import type {
   ResolveSession,
   RevokeAccess,
   RevokeAgent,
+  ViewOwnedSpace,
   ViewPrototype,
   ViewSpace,
 } from "../../../application/ports/driving.ts";
@@ -180,6 +181,7 @@ export function pages(deps: {
   readonly listMySpaces: ListMySpaces;
   readonly listSpacesSharedWithMe: ListSpacesSharedWithMe;
   readonly viewSpace: ViewSpace;
+  readonly viewOwnedSpace: ViewOwnedSpace;
   readonly viewPrototype: ViewPrototype;
   readonly createPrototype: CreatePrototype;
   readonly deletePrototype: DeletePrototype;
@@ -314,8 +316,8 @@ export function pages(deps: {
   // What the owner of the space at slug sees of it. Nothing for anyone
   // else.
   async function ownedSpace(actor: Email, slug: SpaceSlug) {
-    const viewed = await deps.viewSpace.execute({ actor, space: slug });
-    return viewed.ok && viewed.value.owned ? viewed.value : undefined;
+    const viewed = await deps.viewOwnedSpace.execute({ actor, space: slug });
+    return viewed.ok ? viewed.value : undefined;
   }
 
   // The prototype of a space, with the space, for the owner of the space.

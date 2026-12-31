@@ -39,7 +39,7 @@ function written(event: SecurityEvent): {
     case "founding-refused":
       return {
         level: "warn",
-        message: "someone may found no space",
+        message: "founding a space was refused",
         fields: { event: "authz_fail" },
       };
     case "access-refused":

@@ -115,7 +115,7 @@ describe("grant", () => {
     const access = granted(founded, owner, target);
 
     expect(roleOf(access, owner)).toBe("owner");
-    expect(access).toEqual(founded);
+    expect(access).toBe(founded);
   });
 });
 
@@ -152,7 +152,14 @@ describe("grant, on a space that holds 500 grants", () => {
   test("changes nothing when the grant is already held", () => {
     const access = full();
 
-    expect(granted(access, viewer, onePrototype)).toEqual(access);
+    expect(granted(access, viewer, onePrototype)).toBe(access);
+  });
+
+  test("changes nothing when there is nothing to take back", () => {
+    const access = full();
+
+    expect(revoked(access, viewer, wholeSpace)).toBe(access);
+    expect(revoked(access, outsider, onePrototype)).toBe(access);
   });
 
   test("grants again once a grant is revoked", () => {

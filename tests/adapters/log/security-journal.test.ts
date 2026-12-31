@@ -28,7 +28,7 @@ test.each<[SecurityEvent, object]>([
   ],
   [
     { kind: "founding-refused" },
-    { level: "warn", event: "authz_fail", msg: "someone may found no space" },
+    { level: "warn", event: "authz_fail", msg: "founding a space was refused" },
   ],
   [
     { kind: "access-refused", ...whole },

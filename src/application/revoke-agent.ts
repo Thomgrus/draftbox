@@ -7,8 +7,8 @@ export function revokeAgent(deps: {
 }): RevokeAgent {
   return {
     async execute({ actor, client }) {
-      await deps.agentGrants.revoke(actor, client);
-      deps.journal.record({ kind: "agent-revoked", client });
+      const revoked = await deps.agentGrants.revoke(actor, client);
+      if (revoked) deps.journal.record({ kind: "agent-revoked", client });
     },
   };
 }

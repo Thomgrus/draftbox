@@ -17,11 +17,15 @@ export function revokeAccess(deps: {
       if (!(await spaceHolds(deps.prototypes, space, target))) {
         return { ok: false, error: "space-not-found" };
       }
-      const updated = await deps.access.update(space, (current) =>
-        revoke(current, actor, email, target),
-      );
+      let changes = false;
+      const updated = await deps.access.update(space, (current) => {
+        const next = revoke(current, actor, email, target);
+        changes = next.ok && next.value !== current;
+        return next;
+      });
       if (updated.ok) {
-        deps.journal.record({ kind: "access-revoked", space, target });
+        if (changes)
+          deps.journal.record({ kind: "access-revoked", space, target });
         return updated;
       }
       if (updated.error === "not-owner") {

@@ -360,8 +360,8 @@ export interface AgentGrantRepository {
   // Ends every grant that person gave client, usable or not, with its
   // codes, tokens and tickets, as one step: none of them opens anything
   // from then on, nor does one that a request under way was about to
-  // store. Nothing when there is none.
-  revoke(person: Email, client: ClientId): Promise<void>;
+  // store. Tells whether there was any.
+  revoke(person: Email, client: ClientId): Promise<boolean>;
 }
 
 // The tickets that agents were given to publish. The clock is that of the

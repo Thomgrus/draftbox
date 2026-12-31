@@ -59,7 +59,7 @@ import {
   viewPrototype,
   viewPrototypeVersions,
 } from "../application/view-prototype.ts";
-import { viewSpace } from "../application/view-space.ts";
+import { viewOwnedSpace, viewSpace } from "../application/view-space.ts";
 import type { Email } from "../domain/email.ts";
 import { agentTools } from "./agents.ts";
 import type { Config } from "./config.ts";
@@ -154,6 +154,7 @@ export function draftbox(
     deletePrototype: deletePrototype(deps),
     deleteSpace: deleteSpace(deps),
     viewPrototype: viewPrototype(deps),
+    viewOwnedSpace: viewOwnedSpace(deps),
     renameSpace: renameSpace(deps),
     listSpaceAccess: listSpaceAccess(deps),
     grantAccess: grantAccess(deps),
