@@ -54,7 +54,7 @@ describe("what the authorization server tells of itself", () => {
       issuer: APP,
       authorization_endpoint: `${APP}/oauth/authorize`,
       token_endpoint: `${APP}/oauth/token`,
-      scopes_supported: ["read", "publish"],
+      scopes_supported: ["read", "publish", "create-space"],
       response_types_supported: ["code"],
       response_modes_supported: ["query"],
       grant_types_supported: ["authorization_code", "refresh_token"],
@@ -1000,6 +1000,27 @@ describe("the tokens of an agent", () => {
       grant_type: "refresh_token",
       refresh_token,
       ...asks,
+    });
+
+    expect(named).toMatchObject({
+      status: 400,
+      json: { error: "invalid_scope" },
+    });
+    expect(await refresh(refresh_token)).toMatchObject({
+      status: 200,
+      json: { scope: "read publish" },
+    });
+  });
+
+  // A client may ask for more when it refreshes: a grant of before there
+  // was a scope to create spaces does not grow with what draftbox gives.
+  test("are not refreshed for creating spaces, which who allowed the client to publish did not allow", async () => {
+    const { refresh_token } = await connected(owner);
+
+    const named = await token({
+      grant_type: "refresh_token",
+      refresh_token,
+      scope: "read publish create-space",
     });
 
     expect(named).toMatchObject({

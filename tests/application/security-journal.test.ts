@@ -26,6 +26,7 @@ import {
 import { viewOwnedSpace, viewSpace } from "../../src/application/view-space.ts";
 import { foundSpaceAccess, grant } from "../../src/domain/access.ts";
 import {
+  type AgentScope,
   allowed,
   parseClientId,
   parseGrantId,
@@ -98,16 +99,16 @@ function setup() {
 
 type Deps = ReturnType<typeof setup>["deps"];
 
-const agentOf = (person: Email) =>
+const agentOf = <Scope extends AgentScope>(person: Email, scope: Scope) =>
   unwrap(
     allowed(
       {
         person,
         client,
         grant: unwrap(parseGrantId("g1")),
-        scopes: new Set(["publish"]),
+        scopes: new Set<AgentScope>([scope]),
       },
-      "publish",
+      scope,
     ),
   );
 
@@ -142,7 +143,7 @@ const ON_A_PROTOTYPE: Record<
     publishVersion(deps).execute({ actor, prototypeId, files: [] }),
   "has an agent ask for a ticket to publish": (deps, actor, prototypeId) =>
     issuePublishingTicket(deps).execute({
-      actor: agentOf(actor),
+      actor: agentOf(actor, "publish"),
       prototypeId,
     }),
 };
@@ -330,6 +331,21 @@ describe("what the journal is told of people and their agents", () => {
     await create.execute({ actor: stranger, name: "Customers" });
 
     expect(events).toEqual([{ kind: "founding-refused" }]);
+  });
+
+  test("tells of a space that an agent founds, through which client, and of one it may not found, as of a person", async () => {
+    const { deps, events } = setup();
+    const create = createSpace(deps);
+    const agent = (person: Email) => agentOf(person, "create-space");
+
+    await create.execute({ actor: agent(stranger), name: "Customers" });
+    await create.execute({ actor: agent(owner), name: "" });
+    await create.execute({ actor: agent(owner), name: "Customers" });
+
+    expect(events).toEqual<SecurityEvent[]>([
+      { kind: "founding-refused" },
+      { kind: "agent-founded", client, space: missing.slug },
+    ]);
   });
 
   test("tells once of an agent that is revoked, and not of one that was never allowed", async () => {

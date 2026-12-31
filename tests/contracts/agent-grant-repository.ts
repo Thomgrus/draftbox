@@ -82,6 +82,20 @@ export function agentGrantRepositoryContract(open: OpenAgentGrants): void {
       ]);
     });
 
+    test("tells what a grant gives, scope by scope: one that gives to publish gives no space to create", async () => {
+      const { repository, allow } = await open();
+      const every = new Set(["read", "publish", "create-space"] as const);
+      await allow({ ...allowed, person: guest, scopes: every });
+      await allow(allowed);
+
+      expect(await repository.usableOf(guest)).toMatchObject([
+        { scopes: every },
+      ]);
+      expect(await repository.usableOf(owner)).toMatchObject([
+        { scopes: new Set(["read", "publish"]) },
+      ]);
+    });
+
     test.each([
       [
         "a code, until the grant ends, the latest it can lead to",

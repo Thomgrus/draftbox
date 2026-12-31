@@ -81,6 +81,17 @@ function written(event: SecurityEvent): {
         message: "an agent was revoked",
         fields: { event: "authn_token_revoked", client: hostOf(event.client) },
       };
+    case "agent-founded":
+      return {
+        level: "info",
+        message: "an agent founded a space",
+        fields: {
+          event: "authz_change",
+          change: "founded",
+          client: hostOf(event.client),
+          space: event.space,
+        },
+      };
     case "agent-token-reused":
       return {
         level: "warn",

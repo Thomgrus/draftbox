@@ -11,7 +11,7 @@ type Reached = { readonly space: SpaceSlug; readonly target: AccessTarget };
 export type SecurityEvent =
   | { readonly kind: "signed-in" }
   | { readonly kind: "sign-in-refused" }
-  // Someone signed in may found no space here.
+  // Someone signed in may found no space here, nor may an agent of theirs.
   | { readonly kind: "founding-refused" }
   // Someone signed in, or an agent of theirs, reached for what is there and
   // not theirs to reach. They are told that it does not exist.
@@ -24,6 +24,12 @@ export type SecurityEvent =
       readonly scopes: readonly AgentScope[];
     }
   | { readonly kind: "agent-revoked"; readonly client: ClientId }
+  // An agent founded a space, which the person it acts for owns.
+  | {
+      readonly kind: "agent-founded";
+      readonly client: ClientId;
+      readonly space: SpaceSlug;
+    }
   // A code or a refresh token of the client came back once used: two hold
   // it, or the client sent it twice. Its grant is over.
   | { readonly kind: "agent-token-reused"; readonly client: ClientId };

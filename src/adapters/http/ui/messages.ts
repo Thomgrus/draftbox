@@ -639,6 +639,11 @@ export const agentPublishes = {
   fr: "Créer des prototypes et publier des versions dans vos espaces.",
 } satisfies Message;
 
+export const agentCreatesSpaces = {
+  en: "Create spaces that you own, shared with nobody until you share them.",
+  fr: "Créer des espaces qui vous appartiennent, partagés avec personne tant que vous ne les partagez pas.",
+} satisfies Message;
+
 // What the bar of every page calls the page of the clients someone allowed.
 export const agentsNav = {
   en: "Applications",

@@ -135,6 +135,14 @@ describe("clientNameOf", () => {
 });
 
 describe("connecting", () => {
+  test("gives every scope there is, in its own order", () => {
+    expect(connecting("create-space publish read")).toEqual([
+      "read",
+      "publish",
+      "create-space",
+    ]);
+  });
+
   test("gives reading and publishing to a client that also asks for deleting, as older versions told it to", () => {
     expect(connecting("read publish delete")).toEqual(["read", "publish"]);
   });
@@ -150,6 +158,7 @@ describe("connecting", () => {
     ["deleting alone, nothing", "delete", []],
     ["nothing, nothing", "", []],
     ["no scope, reading alone", undefined, ["read"]],
+    ["creating spaces alone", "create-space", ["create-space"]],
     ["a scope it does not know, nothing", "admin", []],
     ["a name that holds the one of a scope, nothing", "reader read-all", []],
     ["scopes that no space separates, nothing", "read,publish", []],

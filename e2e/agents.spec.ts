@@ -67,7 +67,7 @@ for (const locale of ["en-GB", "fr-FR"] as const) {
       expect(tokens.status()).toBe(200);
       expect(await tokens.json()).toMatchObject({
         token_type: "Bearer",
-        scope: "read publish",
+        scope: "read publish create-space",
       });
     });
 

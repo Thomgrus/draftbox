@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 import { postgresDatabase } from "../../src/adapters/postgres/database.ts";
 import { postgresStore } from "../../src/adapters/postgres/store.ts";
+import { listMySpaces } from "../../src/application/list-my-spaces.ts";
 import { parseClientId } from "../../src/domain/agent.ts";
 import { parseEmail } from "../../src/domain/email.ts";
 import { LIMITS } from "../../src/domain/limits.ts";
@@ -103,6 +104,23 @@ describe("an agent that spent its allowance", () => {
       (await store.prototypes.findBySpace(landing.slug)).map(({ id }) => id),
     ).toEqual([hero.id]);
     expect(reported).toEqual([]);
+  });
+
+  test("creates no space, which costs it as much as publishing does", async () => {
+    const { send } = await instance();
+    const token = tokenFor(owner, ["create-space"]);
+    const agent = await agentWith(token, { to: () => send });
+    const create = () =>
+      agent.callTool({ name: "create_space", arguments: { name: "Clients" } });
+    const { publish, "create-space": cost } = LIMITS.agentCallCost;
+    expect(cost).toBe(publish);
+
+    await leave(cost);
+    expect((await create()).isError).toBeUndefined();
+    expect(await create()).toMatchObject(waiting(60));
+
+    const owned = await listMySpaces(store).execute({ actor: person });
+    expect(owned).toHaveLength(2);
   });
 
   test("publishes nothing more with a ticket, and is told so in a 429", async () => {

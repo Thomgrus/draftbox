@@ -2940,7 +2940,7 @@ describe("the request of an agent", () => {
 
   test("reads so in both languages, whether or not the client gives a name, and once it is over", async () => {
     const named = asking(
-      { ...question, scopes: ["read", "publish"] },
+      { ...question, scopes: ["read", "publish", "create-space"] },
       "listener",
     );
     const unnamed = asking({
@@ -2974,6 +2974,7 @@ describe("the request of an agent", () => {
         "It asks to",
         "See your spaces, your prototypes and their versions, but not who they are shared with.",
         "Create prototypes and publish versions in your spaces.",
+        "Create spaces that you own, shared with nobody until you share them.",
         "If you allow it, it can do so for 30 days at most.",
         "Allow",
         "Refuse",
@@ -2997,6 +2998,7 @@ describe("the request of an agent", () => {
         "Elle demande à",
         "Voir vos espaces, vos prototypes et leurs versions, mais pas avec qui ils sont partagés.",
         "Créer des prototypes et publier des versions dans vos espaces.",
+        "Créer des espaces qui vous appartiennent, partagés avec personne tant que vous ne les partagez pas.",
         "Si vous l’autorisez, elle le pourra pendant 30 jours au plus.",
         "Autoriser",
         "Refuser",
@@ -3134,7 +3136,8 @@ describe("the applications that someone allowed", () => {
 
   test("are told by the name they give themselves, where they are described, what they can do, since when and until when", async () => {
     const { ask, store } = setup();
-    await store.allow(allowed());
+    const scopes = new Set(["create-space", "publish", "read"] as const);
+    await store.allow(allowed({ scopes }));
     const ends = new Date(Date.now() + 30 * DAY * 1000);
 
     const page = await ask("/agents", { as: owner });
@@ -3143,13 +3146,16 @@ describe("the applications that someone allowed", () => {
     expect(page.body).toContain(
       "<li><h2><bdi>Example Agent</bdi></h2>" +
         '<p class="hint"><strong>agent.example</strong><small>/client.json</small></p>' +
-        "<p>See your spaces, your prototypes and their versions, but not who they are shared with. Create prototypes and publish versions in your spaces.</p>" +
+        "<p>See your spaces, your prototypes and their versions, but not who they are shared with. Create prototypes and publish versions in your spaces. Create spaces that you own, shared with nobody until you share them.</p>" +
         '<p class="hint">Last allowed on <time datetime="2026-03-05T23:30:00.000Z">March 5, 2026</time>. ' +
         `Access ends on <time datetime="${ends.toISOString().slice(0, 10)}`,
     );
     expect(page.body).toContain("They can go on after you sign out");
     expect(page.body.match(/nothing vouches for/g)).toHaveLength(1);
     expect(french.body).toContain("<p>Voir vos espaces");
+    expect(french.body).toContain(
+      " Créer des espaces qui vous appartiennent, partagés avec personne tant que vous ne les partagez pas.</p>",
+    );
     expect(french.body).toContain(
       'Dernière autorisation le <time datetime="2026-03-05T23:30:00.000Z">5 mars 2026</time>. Fin de l’accès le <time',
     );

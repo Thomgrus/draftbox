@@ -87,6 +87,17 @@ test.each<[SecurityEvent, object]>([
     },
   ],
   [
+    { kind: "agent-founded", client, space },
+    {
+      level: "info",
+      event: "authz_change",
+      change: "founded",
+      client: "agent.example",
+      space,
+      msg: "an agent founded a space",
+    },
+  ],
+  [
     { kind: "agent-token-reused", client },
     {
       level: "warn",

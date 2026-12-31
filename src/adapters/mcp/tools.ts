@@ -6,6 +6,7 @@ import {
 import { z } from "zod";
 import type {
   CreatePrototype,
+  CreateSpace,
   IssuePublishingTicket,
   ListMySpaces,
   ListSpacesSharedWithMe,
@@ -46,6 +47,7 @@ export type ToolDeps = {
   readonly listSpacesSharedWithMe: ListSpacesSharedWithMe;
   readonly viewSpace: ViewSpace;
   readonly viewPrototypeVersions: ViewPrototypeVersions;
+  readonly createSpace: CreateSpace;
   readonly createPrototype: CreatePrototype;
   readonly publishTexts: PublishTexts;
   readonly issuePublishingTicket: IssuePublishingTicket;
@@ -70,9 +72,11 @@ const INSTRUCTIONS =
   "shared with. A space groups prototypes and has one owner. A prototype is " +
   "a site at an address of its own, which shows its latest version. You act " +
   "for one person: you see what they may see, and in the spaces they own " +
-  "you can create prototypes and publish versions of them. Everyone a " +
+  "you can create prototypes and publish versions of them. You can also " +
+  "create a space, which they own, when they ask for one. Everyone a " +
   "prototype is shared with sees a new version at once, in place of the one " +
-  "before: publish when the person asks for it. No tool deletes a prototype " +
+  "before: publish when the person asks for it. No tool shares a space or a " +
+  "prototype: the person does, on its page. No tool deletes a prototype " +
   "or a space, and only the owner of the space can: when the person asks " +
   "for it in a space they own, give them the url of the space, or that of " +
   "the prototype from view_prototype, not its siteUrl, to delete it there " +
@@ -92,7 +96,8 @@ const NO_PROTOTYPE =
 const NO_SPACE_OF_THEIRS =
   "Nothing was created: the person owns no space with this slug. There may " +
   "be none, or it is a space of someone else, where only its owner creates " +
-  "prototypes. Call list_spaces for the slugs of those they own.";
+  "prototypes. Call list_spaces for the slugs of those they own or, when " +
+  "the person asks for a new one, create_space.";
 
 const FAILED =
   "draftbox could not answer, through no fault of the call. Try once more " +
@@ -116,6 +121,17 @@ const REFUSALS = {
   "space-not-found": NO_SPACE,
   "invalid-prototype-id": NO_PROTOTYPE,
   "prototype-not-found": NO_PROTOTYPE,
+  "creator-not-allowed":
+    "Nothing was created: the person may not create spaces here, and " +
+    "calling again changes nothing. Tell them that whoever runs draftbox " +
+    "decides who may.",
+  "invalid-space-name":
+    `Nothing was created: a name has from 1 to ${LIMITS.spaceNameLength} ` +
+    "characters, on one line. Call again with another name.",
+  "too-many-spaces":
+    `Nothing was created: a person owns ${LIMITS.spacesPerOwner} spaces at ` +
+    "most, and this one already does. Tell them: they can delete one in its " +
+    "settings, or name one of them to use instead.",
   "invalid-prototype-label":
     "Nothing was created: a name has from 1 to " +
     `${LIMITS.prototypeLabelLength} characters, on one line. Call again ` +
@@ -153,6 +169,7 @@ const REFUSALS = {
   "file-too-large": FAILED,
   "version-too-large": FAILED,
   // Of what draftbox draws or works out by itself.
+  "slug-taken": FAILED,
   "prototype-id-taken": FAILED,
   "invalid-content-hash": FAILED,
   "invalid-file-size": FAILED,
@@ -161,6 +178,13 @@ const REFUSALS = {
 
 // What a tool says of its own in place of some of those.
 type OwnRefusals = Partial<Record<keyof typeof REFUSALS, string>>;
+
+const FOUNDING_REFUSALS: OwnRefusals = {
+  // Creating once more could make two.
+  failed:
+    "draftbox failed, through no fault of the call, and the space may have " +
+    "been created or not. Look for it with list_spaces before calling again.",
+};
 
 const CREATION_REFUSALS: OwnRefusals = {
   "invalid-space-slug": NO_SPACE_OF_THEIRS,
@@ -304,6 +328,7 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
   );
   const reading = needing("read", agent, deps);
   const publishing = needing("publish", agent, deps);
+  const founding = needing("create-space", agent, deps);
 
   server.registerTool(
     "list_spaces",
@@ -462,6 +487,41 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
   );
 
   server.registerTool(
+    "create_space",
+    {
+      title: "Create a space",
+      description:
+        "Creates a space that the person owns, with nothing in it and " +
+        "shared with nobody: they share it themselves, on its page. Use it " +
+        "when they ask for a new space, not to find a place for a " +
+        "prototype: for that, list_spaces gives those they own. Each call " +
+        "creates another one, even under the same name. Only some people " +
+        "may create spaces, as whoever runs draftbox decides, and each owns " +
+        `${LIMITS.spacesPerOwner} at most.`,
+      inputSchema: z.object({
+        name: z
+          .string()
+          .describe(
+            `What people know it by, ${LIMITS.spaceNameLength} characters ` +
+              "at most.",
+          ),
+      }),
+      outputSchema: SpaceOutput,
+      annotations: {
+        ...WRITING,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+      scopeChallenge: founding.scopeChallenge,
+    },
+    founding.answering(async (actor, { name }) => {
+      const created = await deps.createSpace.execute({ actor, name });
+      if (!created.ok) return created;
+      return { ok: true, value: spaceOutput(deps, created.value) };
+    }, FOUNDING_REFUSALS),
+  );
+
+  server.registerTool(
     "create_prototype",
     {
       title: "Create a prototype",
@@ -474,7 +534,10 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
       inputSchema: z.object({
         space: z
           .string()
-          .describe("The slug of a space the person owns, from list_spaces."),
+          .describe(
+            "The slug of a space the person owns, from list_spaces or " +
+              "create_space.",
+          ),
         name: z
           .string()
           .describe(

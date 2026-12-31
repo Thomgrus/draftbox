@@ -83,7 +83,7 @@ export const LIMITS = {
   // each with a call that reads a second or one that publishes every ten.
   agentAllowance: 600,
   agentAllowanceTime: 60 * 1000,
-  agentCallCost: { read: 1, publish: 10 },
+  agentCallCost: { read: 1, publish: 10, "create-space": 10 },
   // In milliseconds. How long someone has to answer a client that asks to
   // act for them, each time the authorization server sends them to a page:
   // the time to sign in, then as long again to read what is asked.
