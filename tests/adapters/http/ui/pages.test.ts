@@ -2790,21 +2790,18 @@ describe("the request of an agent", () => {
   });
 
   test.each([
-    ["nothing to ask", "application"],
-    ["answered", undefined],
-    ["answered", "listener"],
-  ] as const)(
-    "goes on by itself for who has %s, when the answer goes to a local %s",
-    async (waiting, local) => {
-      const { ask, did, exchange } = asking(waiting, local);
+    ["an application, before any answer", "nothing to ask", "application"],
+    ["a site, once answered", "answered", undefined],
+    ["a program that listens, once answered", "answered", "listener"],
+  ] as const)("goes on by itself to %s", async (_, waiting, local) => {
+    const { ask, did, exchange } = asking(waiting, local);
 
-      const answer = await ask(AT, { as: owner, exchange });
+    const answer = await ask(AT, { as: owner, exchange });
 
-      expect(answer.status).toBe(303);
-      expect(answer.headers).toMatchObject({ location: ON });
-      expect(did).toEqual([["pending", exchange, "u1", owner], ["goOn"]]);
-    },
-  );
+    expect(answer.status).toBe(303);
+    expect(answer.headers).toMatchObject({ location: ON });
+    expect(did).toEqual([["pending", exchange, "u1", owner], ["goOn"]]);
+  });
 
   test("waits for a click once the person answered, when the browser is to open an application", async () => {
     const { ask, did, exchange } = asking("answered", "application");

@@ -203,7 +203,7 @@ export function pages(deps: {
     ) => Promise<
       | {
           readonly asks: false;
-          // Undefined when they gave no answer yet.
+          // Undefined unless they answered, then signed out.
           readonly answers: AnswerGoes | undefined;
           readonly goOn: () => Promise<string>;
         }

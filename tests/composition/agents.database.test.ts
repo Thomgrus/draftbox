@@ -445,6 +445,41 @@ describe("connecting an agent", () => {
     expect(await grants()).toHaveLength(1);
   });
 
+  test("gives nothing to someone else who signs in where the person was to open the application, nor for the person through them", async () => {
+    const redirect_uri = "com.example.agent:/callback";
+    const client_id = clientWith({
+      application_type: "native",
+      redirect_uris: [redirect_uri],
+    });
+    const person = browser();
+    const page = await asked(person, owner, { client_id, redirect_uri });
+    const answered = await person.go(formOf(page), { decision: "allow" });
+    await closeSessions();
+    const sent = await person.follow(linkOf(answered));
+
+    const back = await person.signIn(sent.location, "guest@example.com");
+    const shown = await person.go(back.location);
+    const decided = await person.go(back.location, { decision: "allow" });
+    // What the button would lead to, whether it was shown or not.
+    const uid = back.location.split("/").at(-1);
+    const resumed = await person.follow(`${AUTHORIZATION}/${uid}`);
+
+    expect(new URL(back.location, APP).pathname).toMatch(
+      /^\/agents\/requests\/./,
+    );
+    for (const answer of [shown, decided]) {
+      expect(answer.status).toBe(404);
+      expect(answer.location).toBe("");
+      expect(answer.body).toContain("This request cannot go on");
+      expect(answer.body).not.toContain("Open the application");
+      expect(answer.body).not.toContain(owner);
+    }
+    expect(resumed.status).toBe(400);
+    expect(resumed.location).toBe("");
+    expect(await stored("AuthorizationCode")).toEqual([]);
+    expect(await grants()).toEqual([]);
+  });
+
   test("opens an application at one click for a client that asks for the person to sign in", async () => {
     const redirect_uri = "com.example.agent:/callback";
     const client_id = clientWith({

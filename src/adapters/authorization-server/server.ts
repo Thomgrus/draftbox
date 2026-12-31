@@ -57,8 +57,8 @@ export type Pending =
   | {
       // Nothing to ask them.
       readonly asks: false;
-      // Who gets the answer that they gave before they signed in again,
-      // or undefined when they gave none.
+      // Who gets the answer that they gave before they signed out, or
+      // undefined when they did not do both.
       readonly answers: Redirect | undefined;
       // Goes on, and resolves to where the browser does.
       readonly goOn: () => Promise<string>;
