@@ -39,8 +39,10 @@ run = [
   'test -z "$(git ls-files --others --exclude-standard db/drizzle)"',
   "hadolint Dockerfile",
   "shellcheck build.sh",
-  # Offline, so that it says the same everywhere. What it is not sure of is
-  # left out: it takes the image job, which publishes nothing, for a release.
+  # Offline, so that it says the same everywhere. Pedantic, or it lets
+  # through a workflow of one job that has every right; under medium, that
+  # is about names and comments. What it is not sure of is left out: it takes
+  # the image job, which publishes nothing, for a release.
   "zizmor --offline --persona pedantic --min-severity medium --min-confidence medium .github",
   "node lint/image-toolchain.ts",
   "node lint/image-dependencies.ts",
