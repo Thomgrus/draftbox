@@ -20,7 +20,7 @@ export function createSpace(deps: {
     async execute({ actor, name }) {
       const { person, client } = acting(actor);
       if (!deps.creators.includes(person)) {
-        deps.journal.record({ kind: "founding-refused" });
+        deps.journal.record({ kind: "founding-refused", client });
         return { ok: false, error: "creator-not-allowed" };
       }
       const parsedName = parseSpaceName(name);

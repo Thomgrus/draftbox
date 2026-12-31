@@ -11,8 +11,12 @@ type Reached = { readonly space: SpaceSlug; readonly target: AccessTarget };
 export type SecurityEvent =
   | { readonly kind: "signed-in" }
   | { readonly kind: "sign-in-refused" }
-  // Someone signed in may found no space here, nor may an agent of theirs.
-  | { readonly kind: "founding-refused" }
+  // Someone signed in may found no space here, and tried to, by themselves
+  // or through the client of an agent.
+  | {
+      readonly kind: "founding-refused";
+      readonly client: ClientId | undefined;
+    }
   // Someone signed in, or an agent of theirs, reached for what is there and
   // not theirs to reach. They are told that it does not exist.
   | ({ readonly kind: "access-refused" } & Reached)

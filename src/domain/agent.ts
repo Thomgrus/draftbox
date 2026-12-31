@@ -72,9 +72,7 @@ export function clientNameOf(
 
 // What a person can let an agent do for them. None includes another.
 // Deleting is none of them: an agent gives the person the page to do it on.
-// Creating a space is apart from publishing, which people allowed before
-// any agent could create one: what they allowed then stays what it was.
-export const AGENT_SCOPES = ["read", "publish", "create-space"] as const;
+export const AGENT_SCOPES = ["read", "publish"] as const;
 export type AgentScope = (typeof AGENT_SCOPES)[number];
 
 // Of the scopes a client asks for, as OAuth spells them in one string,

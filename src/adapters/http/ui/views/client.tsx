@@ -1,18 +1,12 @@
 // What the pages tell of a client that acts, or would act, for someone:
 // where it is described, and what it can do.
 import type { AgentScope } from "../../../../domain/agent.ts";
-import {
-  agentCreatesSpaces,
-  agentPublishes,
-  agentReads,
-  type Message,
-} from "../messages.ts";
+import { agentPublishes, agentReads, type Message } from "../messages.ts";
 
 // What each scope lets a client do, in plain words.
 export const DOES = {
   read: agentReads,
   publish: agentPublishes,
-  "create-space": agentCreatesSpaces,
 } satisfies Record<AgentScope, Message>;
 
 // The address of the document that describes a client, which is its id: two

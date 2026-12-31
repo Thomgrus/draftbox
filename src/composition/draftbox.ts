@@ -113,21 +113,20 @@ export function draftbox(
     viewSpace: viewSpace(deps),
   };
   const spending = { spendAllowance: spendAllowance(deps) };
-  const founding = { createSpace: createSpace(deps) };
   const publishing = {
+    createSpace: createSpace(deps),
     createPrototype: createPrototype(deps),
     prepareVersion: prepareVersion(deps),
     publishVersion: publishVersion(deps),
   };
   return httpApp({
     ...reading,
-    ...founding,
     ...publishing,
     ...spending,
     agents: agentTools(config, {
       ...reading,
-      ...founding,
       ...spending,
+      createSpace: publishing.createSpace,
       createPrototype: publishing.createPrototype,
       publishTexts: publishTexts({ ...deps, ...publishing, wait }),
       viewPrototypeVersions: viewPrototypeVersions(deps),

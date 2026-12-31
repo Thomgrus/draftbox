@@ -38,7 +38,6 @@ import {
   owner,
   pool,
   REDIRECT,
-  refresh,
   reported,
   routed,
   send,
@@ -155,7 +154,7 @@ describe("an agent that nobody connected yet", () => {
     );
 
     const { href, origin, searchParams } = present(sentAt);
-    expect(searchParams.get("scope")).toBe("read publish create-space");
+    expect(searchParams.get("scope")).toBe("read publish");
     expect(searchParams.get("resource")).toBe(MCP);
     const someone = browser();
     const page = await askedAt(href.replace(origin, ""), someone, owner);
@@ -164,7 +163,7 @@ describe("an agent that nobody connected yet", () => {
     const client = new Client(NAMED);
     await client.connect(transport());
 
-    expect(tokens).toMatchObject({ scope: "read publish create-space" });
+    expect(tokens).toMatchObject({ scope: "read publish" });
     expect(await client.callTool({ name: "list_spaces" })).toMatchObject({
       structuredContent: { spaces: [{ slug: landing.slug }] },
     });
@@ -181,7 +180,7 @@ describe("an agent that nobody connected yet", () => {
     expect(JSON.parse(answer.body)).toEqual({
       resource: MCP,
       authorization_servers: [APP],
-      scopes_supported: ["read", "publish", "create-space"],
+      scopes_supported: ["read", "publish"],
       bearer_methods_supported: ["header"],
       resource_name: "draftbox",
     });
@@ -202,7 +201,7 @@ describe("a call that no token which stands comes with", () => {
     });
     const challenge = String(answer.headers["www-authenticate"]);
     expect(challenge).toMatch(/^Bearer /);
-    expect(challenge).toContain('scope="read publish create-space"');
+    expect(challenge).toContain('scope="read publish"');
     expect(challenge).toContain(METADATA);
     expect(answer.body).not.toContain(landing.slug);
     expect(reported).toEqual([]);
@@ -627,9 +626,7 @@ describe("an agent that asks for a space", () => {
     (await listMySpaces(store).execute({ actor: by })).map(({ slug }) => slug);
 
   test("creates one that the person owns, shared with nobody, where it can then create a prototype", async () => {
-    const token = await tokenOf(owner, {
-      scope: "read publish create-space",
-    });
+    const token = await tokenOf(owner);
 
     const created = await creating(token);
 
@@ -664,32 +661,14 @@ describe("an agent that asks for a space", () => {
     });
   });
 
-  // What every person allowed before there was a scope for it.
-  test("is told what to ask the person for when they allowed it to read and to publish alone, before a tool runs, and once its token is replaced", async () => {
-    const { access_token, refresh_token } = await connected(owner);
-    const refreshed = await refresh(refresh_token);
-
-    for (const token of [access_token, refreshed.json.access_token]) {
-      const answer = await call(bearer(token), { name: "create_space" });
-
-      expect(answer.status).toBe(403);
-      const challenge = String(answer.headers["www-authenticate"]);
-      expect(challenge).toMatch(/^Bearer error="insufficient_scope", /);
-      expect(challenge).toContain('scope="create-space read publish"');
-      expect(challenge).toContain(METADATA);
-    }
-    expect(await owned(person)).toEqual([landing.slug]);
-  });
-
   test("is refused where the person would be, and is told what to do", async () => {
-    const [mine, theirs] = [owner, "stranger@example.com"].map((of) =>
-      tokenFor(of, ["create-space"]),
-    );
+    const mine = tokenFor(owner, ["publish"]);
+    const theirs = tokenFor(stranger, ["publish"]);
 
     const refusals = [
-      await creating(theirs ?? ""),
-      await creating(mine ?? "", " "),
-      await creating(mine ?? "", "Clients\nof 2026"),
+      await creating(theirs),
+      await creating(mine, " "),
+      await creating(mine, "Clients\nof 2026"),
     ];
     for (let i = 1; i < LIMITS.spacesPerOwner; i += 1) {
       await store.spaces.insert(
@@ -698,7 +677,7 @@ describe("an agent that asks for a space", () => {
         always,
       );
     }
-    refusals.push(await creating(mine ?? ""));
+    refusals.push(await creating(mine));
 
     expect(refusals.map(({ isError }) => isError)).toEqual(
       refusals.map(() => true),
@@ -713,7 +692,7 @@ describe("an agent that asks for a space", () => {
     `);
     expect(await owned(stranger)).toEqual([clients.slug]);
     expect(await owned(person)).toHaveLength(LIMITS.spacesPerOwner);
-    expect(events).toEqual([{ kind: "founding-refused" }]);
+    expect(events).toEqual([{ kind: "founding-refused", client: CLIENT }]);
     expect(reported).toEqual([]);
   });
 
@@ -726,13 +705,20 @@ describe("an agent that asks for a space", () => {
     });
 
     const answer = await creating(
-      tokenFor(owner, ["create-space"]),
+      tokenFor(owner, ["publish"]),
       "Clients",
       broken.send,
     );
 
-    expect(answer).toMatchObject({ isError: true });
-    expect(textOf(answer)).toContain("Look for it with list_spaces");
+    expect(answer).toMatchObject({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "draftbox failed, through no fault of the call, and the space may have been created or not. Look for it with list_spaces before calling again.",
+        },
+      ],
+    });
     expect(broken.reported).toEqual([failure]);
     expect(broken.events).toEqual([]);
   });

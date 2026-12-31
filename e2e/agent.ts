@@ -28,7 +28,7 @@ function requestOf(id: string, redirect: string) {
       client_id: id,
       redirect_uri: redirect,
       response_type: "code",
-      scope: "read publish create-space",
+      scope: "read publish",
       state: "begun",
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",

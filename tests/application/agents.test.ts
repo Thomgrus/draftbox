@@ -157,18 +157,13 @@ describe("an agent that may only read", () => {
     ).toEqual(prototypeNotFound);
   });
 
-  test("is refused the scopes to publish and to create spaces, as missing", () => {
+  test("is refused the scope to publish, as missing", () => {
     expect(allowed(agent, "publish")).toEqual(scopeMissing);
-    expect(allowed(agent, "create-space")).toEqual(scopeMissing);
   });
 });
 
 describe("an agent that may publish", () => {
   const actor = unwrap(allowed(agentWith("publish"), "publish"));
-
-  test("is refused the scope to create spaces, as missing", () => {
-    expect(allowed(agentWith("publish"), "create-space")).toEqual(scopeMissing);
-  });
 
   test("publishes in a space of the person it acts for, and the version tells through which client", async () => {
     const useCases = setup();
@@ -314,14 +309,13 @@ describe("who may run a use case", () => {
     expectTypeOf<ActorOf<PrepareVersion>>().toEqualTypeOf<Publisher>();
     expectTypeOf<ActorOf<PublishVersion>>().toEqualTypeOf<Publisher>();
     expectTypeOf<ActorOf<PublishTexts>>().toEqualTypeOf<Publisher>();
-    expectTypeOf<ActorOf<CreateSpace>>().toEqualTypeOf<Actor<"create-space">>();
+    expectTypeOf<ActorOf<CreateSpace>>().toEqualTypeOf<Publisher>();
   });
 
   test("is no agent that holds another scope, or that was not asked for one", () => {
     expectTypeOf<Allowed<"publish">>().toExtend<Actor<"publish">>();
     expectTypeOf<Allowed<"read">>().not.toExtend<Actor<"publish">>();
     expectTypeOf<Allowed<"publish">>().not.toExtend<Actor<"read">>();
-    expectTypeOf<Allowed<"publish">>().not.toExtend<Actor<"create-space">>();
     expectTypeOf<Allowed<"read" | "publish">>().not.toExtend<
       Actor<"publish">
     >();

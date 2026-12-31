@@ -54,7 +54,7 @@ describe("what the authorization server tells of itself", () => {
       issuer: APP,
       authorization_endpoint: `${APP}/oauth/authorize`,
       token_endpoint: `${APP}/oauth/token`,
-      scopes_supported: ["read", "publish", "create-space"],
+      scopes_supported: ["read", "publish"],
       response_types_supported: ["code"],
       response_modes_supported: ["query"],
       grant_types_supported: ["authorization_code", "refresh_token"],
@@ -172,7 +172,9 @@ describe("connecting an agent", () => {
     expect(page.body).toContain(`<dd>${owner}</dd>`);
     expect(page.body).toContain("an application on this computer");
     expect(page.body).toContain("<li>See your spaces");
-    expect(page.body).toContain("<li>Create prototypes and publish");
+    expect(page.body).toContain(
+      "<li>Create spaces and prototypes, and publish",
+    );
     expect(page.body).toContain("for 30 days at most");
     expect(
       [
@@ -755,7 +757,7 @@ describe("what a client may ask for", () => {
     const tokens = await exchange(code ?? "");
 
     expect(page.body).toContain("<li>See your spaces");
-    expect(page.body).not.toContain("<li>Create prototypes");
+    expect(page.body).not.toContain("<li>Create spaces and prototypes");
     expect(tokens.json.scope).toBe("read");
     expect(await grants()).toMatchObject([
       { payload: { resources: { [MCP]: "read" } } },
@@ -804,7 +806,7 @@ describe("what a client may ask for", () => {
       await decided(person, page, "allow");
 
       expect(page.body).toContain("<li>See your spaces");
-      expect(page.body).toContain("<li>Create prototypes");
+      expect(page.body).toContain("<li>Create spaces and prototypes");
       expect(await grants()).toMatchObject([
         { payload: { resources: { [MCP]: "read publish" } } },
       ]);
@@ -841,7 +843,7 @@ describe("what a client may ask for", () => {
       });
 
       expect(page.body).toContain("<li>See your spaces");
-      expect(page.body).not.toContain("<li>Create prototypes");
+      expect(page.body).not.toContain("<li>Create spaces and prototypes");
       expect(tokens.json.scope).toBe("read");
     },
   );
@@ -1000,27 +1002,6 @@ describe("the tokens of an agent", () => {
       grant_type: "refresh_token",
       refresh_token,
       ...asks,
-    });
-
-    expect(named).toMatchObject({
-      status: 400,
-      json: { error: "invalid_scope" },
-    });
-    expect(await refresh(refresh_token)).toMatchObject({
-      status: 200,
-      json: { scope: "read publish" },
-    });
-  });
-
-  // A client may ask for more when it refreshes: a grant of before there
-  // was a scope to create spaces does not grow with what draftbox gives.
-  test("are not refreshed for creating spaces, which who allowed the client to publish did not allow", async () => {
-    const { refresh_token } = await connected(owner);
-
-    const named = await token({
-      grant_type: "refresh_token",
-      refresh_token,
-      scope: "read publish create-space",
     });
 
     expect(named).toMatchObject({

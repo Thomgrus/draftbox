@@ -635,13 +635,8 @@ export const agentReads = {
 } satisfies Message;
 
 export const agentPublishes = {
-  en: "Create prototypes and publish versions in your spaces.",
-  fr: "Créer des prototypes et publier des versions dans vos espaces.",
-} satisfies Message;
-
-export const agentCreatesSpaces = {
-  en: "Create spaces that you own, shared with nobody until you share them.",
-  fr: "Créer des espaces qui vous appartiennent, partagés avec personne tant que vous ne les partagez pas.",
+  en: "Create spaces and prototypes, and publish versions in the spaces you own.",
+  fr: "Créer des espaces et des prototypes, et publier des versions dans vos espaces.",
 } satisfies Message;
 
 // What the bar of every page calls the page of the clients someone allowed.

@@ -17,7 +17,7 @@ const outsider = unwrap(parseEmail("outsider@example.com"));
 const slug = unwrap(parseSpaceSlug("k3x9q2m7a1b4"));
 const now = new Date("2026-01-01T00:00:00Z");
 
-// An agent that someone allowed to create spaces, and no more.
+// An agent that someone allowed to publish, and no more.
 const agentOf = (person: typeof creator) =>
   unwrap(
     allowed(
@@ -25,9 +25,9 @@ const agentOf = (person: typeof creator) =>
         person,
         client: unwrap(parseClientId("https://agent.example/client.json")),
         grant: unwrap(parseGrantId("approval-1")),
-        scopes: new Set(["create-space"]),
+        scopes: new Set(["publish"]),
       },
-      "create-space",
+      "publish",
     ),
   );
 

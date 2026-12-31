@@ -328,7 +328,6 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
   );
   const reading = needing("read", agent, deps);
   const publishing = needing("publish", agent, deps);
-  const founding = needing("create-space", agent, deps);
 
   server.registerTool(
     "list_spaces",
@@ -512,9 +511,9 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
         destructiveHint: false,
         idempotentHint: false,
       },
-      scopeChallenge: founding.scopeChallenge,
+      scopeChallenge: publishing.scopeChallenge,
     },
-    founding.answering(async (actor, { name }) => {
+    publishing.answering(async (actor, { name }) => {
       const created = await deps.createSpace.execute({ actor, name });
       if (!created.ok) return created;
       return { ok: true, value: spaceOutput(deps, created.value) };

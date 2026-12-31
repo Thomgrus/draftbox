@@ -45,7 +45,10 @@ function written(event: SecurityEvent): {
       return {
         level: "warn",
         message: "founding a space was refused",
-        fields: { event: "authz_fail" },
+        fields: {
+          event: "authz_fail",
+          ...(event.client !== undefined && { client: hostOf(event.client) }),
+        },
       };
     case "access-refused":
       return {

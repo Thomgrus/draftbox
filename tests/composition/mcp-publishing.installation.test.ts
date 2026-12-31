@@ -210,6 +210,7 @@ describe("an agent that the person allowed to read alone", () => {
     const token = await tokenOf(owner, { scope: "read" });
 
     for (const name of [
+      "create_space",
       "create_prototype",
       "publish_text_files",
       "publish_folder",

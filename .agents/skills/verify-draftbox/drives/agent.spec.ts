@@ -24,8 +24,7 @@ test("someone whom an agent sends here signs in, is asked, allows, and finds the
   ).toBeVisible();
   await expect(page.getByRole("main").getByRole("listitem")).toHaveText([
     /^See your spaces/,
-    /^Create prototypes and publish versions/,
-    /^Create spaces that you own/,
+    /^Create spaces and prototypes, and publish versions/,
   ]);
   await capture(page, "agent-request");
   const question = page.url();
