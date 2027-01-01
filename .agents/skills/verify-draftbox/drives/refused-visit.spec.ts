@@ -96,7 +96,9 @@ for (const colorScheme of ["light", "dark"] as const) {
         await capture(page, `sign-in-unfinished-${look}`);
 
         // Try again: back to the identity provider, then to the site.
-        await page.getByRole("main").getByRole("link").first().click();
+        await page
+          .getByRole("link", { name: /^(Try again|Réessayer)$/ })
+          .click();
         await prove(page, "a.rather.long.address@example.com");
         await expect(page).toHaveURL(/\/visits\/p1aaaaaaaaaa$/);
         await capture(page, `visit-wrong-account-${look}`);
