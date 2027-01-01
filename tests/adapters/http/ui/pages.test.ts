@@ -1385,7 +1385,7 @@ describe("the deletion of a prototype", () => {
       "<title>Delete Hero &amp; &lt;more&gt;? · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${PROTOTYPE}">Back to Hero &amp; &lt;more&gt;</a><div class="top"><h1>Delete Hero &amp; &lt;more&gt;?</h1></div><p>Its versions and its files are deleted, and https://proto1xxxxxx.prototypes.example/ stops answering, for you and for everyone it is shared with.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Delete the prototype</button><a class="button" href="${PROTOTYPE}">Cancel</a></form></main>`,
+      `<main id="main"><a class="back" href="${PROTOTYPE}">Back to Hero &amp; &lt;more&gt;</a><div class="top"><h1>Delete Hero &amp; &lt;more&gt;?</h1></div><p>Its versions and its files are deleted, and https://proto1xxxxxx.prototypes.example/ stops answering, for you and for everyone it is shared with.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${DELETION}"><a class="button" href="${PROTOTYPE}">Cancel</a><button class="button danger" type="submit">Delete the prototype</button></form></main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${DELETION}"/>`,
@@ -1394,7 +1394,7 @@ describe("the deletion of a prototype", () => {
       "<title>Supprimer Hero &amp; &lt;more&gt; ? · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${PROTOTYPE}">Retour à Hero &amp; &lt;more&gt;</a><div class="top"><h1>Supprimer Hero &amp; &lt;more&gt; ?</h1></div><p>Ses versions et ses fichiers sont supprimés, et https://proto1xxxxxx.prototypes.example/ ne répond plus, pour vous comme pour les personnes avec qui il est partagé.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Supprimer le prototype</button><a class="button" href="${PROTOTYPE}">Annuler</a></form></main>`,
+      `<main id="main"><a class="back" href="${PROTOTYPE}">Retour à Hero &amp; &lt;more&gt;</a><div class="top"><h1>Supprimer Hero &amp; &lt;more&gt; ?</h1></div><p>Ses versions et ses fichiers sont supprimés, et https://proto1xxxxxx.prototypes.example/ ne répond plus, pour vous comme pour les personnes avec qui il est partagé.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${DELETION}"><a class="button" href="${PROTOTYPE}">Annuler</a><button class="button danger" type="submit">Supprimer le prototype</button></form></main>`,
     );
     // Asking deletes nothing.
     expect(after.body).toContain("Hero &amp; &lt;more&gt;</a>");
@@ -2050,9 +2050,9 @@ describe("the deletion of a space", () => {
   // the space, which loses tells.
   const QUESTION = {
     en: (loses: string) =>
-      `<main id="main"><a class="back" href="${SETTINGS}">Back to the settings</a><div class="top"><h1>Delete the space Clients &amp; &lt;more&gt;?</h1></div><p>${loses}</p><p>Everyone you let into the space loses access to it.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><button class="button danger" type="submit">Delete the space</button><a class="button" href="${SETTINGS}">Cancel</a></form></main>`,
+      `<main id="main"><a class="back" href="${SETTINGS}">Back to the settings</a><div class="top"><h1>Delete the space Clients &amp; &lt;more&gt;?</h1></div><p>${loses}</p><p>Everyone you let into the space loses access to it.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><a class="button" href="${SETTINGS}">Cancel</a><button class="button danger" type="submit">Delete the space</button></form></main>`,
     fr: (loses: string) =>
-      `<main id="main"><a class="back" href="${SETTINGS}">Retour aux réglages</a><div class="top"><h1>Supprimer l’espace Clients &amp; &lt;more&gt; ?</h1></div><p>${loses}</p><p>Les personnes à qui vous avez ouvert l’espace perdent leur accès.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><button class="button danger" type="submit">Supprimer l’espace</button><a class="button" href="${SETTINGS}">Annuler</a></form></main>`,
+      `<main id="main"><a class="back" href="${SETTINGS}">Retour aux réglages</a><div class="top"><h1>Supprimer l’espace Clients &amp; &lt;more&gt; ?</h1></div><p>${loses}</p><p>Les personnes à qui vous avez ouvert l’espace perdent leur accès.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><a class="button" href="${SETTINGS}">Annuler</a><button class="button danger" type="submit">Supprimer l’espace</button></form></main>`,
   };
 
   // A setup where the space is named Clients & <more>, holds as many
@@ -2927,7 +2927,7 @@ describe("the request of an agent", () => {
 
   const OVER = "<h1>This request cannot go on</h1>";
 
-  test("asks who is signed in, when the request is theirs", async () => {
+  test("asks who is signed in, when the request is theirs, and offers to refuse first", async () => {
     const { ask, did, exchange } = asking(question);
 
     const page = await ask(AT, { as: owner, exchange });
@@ -2948,11 +2948,9 @@ describe("the request of an agent", () => {
       `<p>It would act as <strong>${owner}</strong></p>`,
     );
     expect(page.body).toContain(
-      `<form class="choice" method="post" action="${AT}">`,
-    );
-    expect(page.body).toContain(
-      '<button class="button" type="submit" name="decision" value="allow">Allow</button>' +
-        '<button class="button" type="submit" name="decision" value="refuse">Refuse</button>',
+      `<form class="choice" method="post" action="${AT}">` +
+        '<button class="button" type="submit" name="decision" value="refuse">Refuse</button>' +
+        '<button class="button" type="submit" name="decision" value="allow">Allow</button></form>',
     );
     expect(page.body).not.toContain("on this computer");
     expect(page.body).toContain(
@@ -3315,8 +3313,8 @@ describe("the request of an agent", () => {
         "/client.json",
         "Your answer goes to an application on this computer: agent.example",
         "Any program running on it could have asked under this name. Allow only if you have just started this yourself.",
-        "Allow",
         "Refuse",
+        "Allow",
         "If you allow it, you can revoke its access at any time, under Applications.",
       ]
     `);
@@ -3339,8 +3337,8 @@ describe("the request of an agent", () => {
         "/client.json",
         "Votre réponse est envoyée à une application sur cet ordinateur : agent.example",
         "N’importe quel programme qui y tourne a pu faire cette demande sous ce nom. N’autorisez que si vous venez de la lancer vous-même.",
-        "Autoriser",
         "Refuser",
+        "Autoriser",
         "Si vous l’autorisez, vous pourrez révoquer son accès à tout moment, dans Applications.",
       ]
     `);
@@ -3361,8 +3359,8 @@ describe("the request of an agent", () => {
         "/client.json",
         "Your answer goes to",
         "agent.example",
-        "Allow",
         "Refuse",
+        "Allow",
         "If you allow it, you can revoke its access at any time, under Applications.",
       ]
     `);
@@ -3383,8 +3381,8 @@ describe("the request of an agent", () => {
         "/client.json",
         "Votre réponse est envoyée à",
         "agent.example",
-        "Autoriser",
         "Refuser",
+        "Autoriser",
         "Si vous l’autorisez, vous pourrez révoquer son accès à tout moment, dans Applications.",
       ]
     `);
@@ -3951,7 +3949,7 @@ describe("the page of who cannot open a prototype", () => {
     }));
 
   const actions = (main: string, text: string, more: string) =>
-    `<div class="choice"><a class="button main" href="${main}">${text}</a><a class="button" href="/">${more}</a></div></section></main>`;
+    `<div class="choice"><a class="button" href="/">${more}</a><a class="button main" href="${main}">${text}</a></div></section></main>`;
 
   test("tells who may not view it which account they use and that it may be another's, and lets them change it, in both languages", async () => {
     const { ask, add } = await withSpace();
@@ -4074,10 +4072,10 @@ describe("the page of who was stopped on their way", () => {
       'aria-label="Account: outsider@example.com"',
     );
     expect(english.body).toContain(
-      '<h1>Sign-in did not finish</h1><p>It may have been cancelled or taken too long. Try again. If it happens again, check that your browser accepts cookies and that the service you sign in with has verified your e-mail address.</p><div class="choice"><a class="button main" href="/sign-in">Try again</a><a class="button" href="/">See my spaces</a></div>',
+      '<h1>Sign-in did not finish</h1><p>It may have been cancelled or taken too long. Try again. If it happens again, check that your browser accepts cookies and that the service you sign in with has verified your e-mail address.</p><div class="choice"><a class="button" href="/">See my spaces</a><a class="button main" href="/sign-in">Try again</a></div>',
     );
     expect(french.body).toContain(
-      '<h1>La connexion n’a pas abouti</h1><p>Elle a peut-être été annulée, ou a pris trop de temps. Réessayez. Si cela se reproduit, vérifiez que votre navigateur accepte les cookies et que le service avec lequel vous vous connectez a vérifié votre adresse e-mail.</p><div class="choice"><a class="button main" href="/sign-in">Réessayer</a><a class="button" href="/">Retour à l’accueil</a></div>',
+      '<h1>La connexion n’a pas abouti</h1><p>Elle a peut-être été annulée, ou a pris trop de temps. Réessayez. Si cela se reproduit, vérifiez que votre navigateur accepte les cookies et que le service avec lequel vous vous connectez a vérifié votre adresse e-mail.</p><div class="choice"><a class="button" href="/">Retour à l’accueil</a><a class="button main" href="/sign-in">Réessayer</a></div>',
     );
   });
 
@@ -4090,7 +4088,7 @@ describe("the page of who was stopped on their way", () => {
 
     expect(failed.status).toBe(200);
     expect(failed.body).toContain(
-      `<h1>Something went wrong</h1><p>The page could not be shown. Try again in a moment.</p><div class="choice"><a class="button main" href="${SITE}">Try again</a><a class="button" href="/">Back to the home page</a></div>`,
+      `<h1>Something went wrong</h1><p>The page could not be shown. Try again in a moment.</p><div class="choice"><a class="button" href="/">Back to the home page</a><a class="button main" href="${SITE}">Try again</a></div>`,
     );
     expect(reported).toEqual([]);
   });

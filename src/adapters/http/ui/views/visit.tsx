@@ -26,6 +26,7 @@ import {
 } from "../messages.ts";
 import { changeAccountPath, HOME } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
+import { Answers } from "./parts.tsx";
 
 // The pages of someone who followed an address and did not get there: why,
 // what to do next, and the way to the application. None goes on by itself,
@@ -43,14 +44,18 @@ function Stopped(props: {
       <section class="hero">
         <h1>{props.title[language]}</h1>
         {props.children}
-        <div class="choice">
-          <a class="button main" href={next.href}>
-            {next.text[language]}
-          </a>
-          <a class="button" href={HOME}>
-            {(frame.actor === undefined ? backHome : seeMySpaces)[language]}
-          </a>
-        </div>
+        <Answers
+          otherwise={
+            <a class="button" href={HOME}>
+              {(frame.actor === undefined ? backHome : seeMySpaces)[language]}
+            </a>
+          }
+          main={
+            <a class="button main" href={next.href}>
+              {next.text[language]}
+            </a>
+          }
+        />
       </section>
     </Layout>
   );

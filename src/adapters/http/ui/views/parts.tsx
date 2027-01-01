@@ -91,6 +91,29 @@ export function Heading(props: {
   );
 }
 
+// The two answers that a page offers, each a button or a link: first the
+// one that refuses, cancels or goes elsewhere, last the one that confirms
+// or goes on, on every page alike, for the eye and for the keyboard. A form
+// when one of them is to be sent, to action.
+export function Answers(props: {
+  readonly action?: string;
+  readonly otherwise: Child;
+  readonly main: Child;
+}) {
+  const { action, otherwise, main } = props;
+  return action === undefined ? (
+    <div class="choice">
+      {otherwise}
+      {main}
+    </div>
+  ) : (
+    <form class="choice" method="post" action={action}>
+      {otherwise}
+      {main}
+    </form>
+  );
+}
+
 // Some things of one kind, each a link under its name, with the day it was
 // created, and a link to what can be done to it, if anything. With nothing
 // to be done to it, its whole row is the link.

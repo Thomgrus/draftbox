@@ -21,6 +21,7 @@ import {
 import { agentRequestPath } from "../routes.ts";
 import { Can, Cannot, ClientAddress } from "./client.tsx";
 import { type Frame, Layout } from "./layout.tsx";
+import { Answers } from "./parts.tsx";
 
 // What a client asks of someone, as the page that asks them shows it.
 export type AgentRequest = {
@@ -108,14 +109,19 @@ export function AgentRequestPage(props: {
             {agentOnThisComputerDetail[language]}
           </p>
         ) : null}
-        <form class="choice" method="post" action={agentRequestPath(props.uid)}>
-          <button class="button" type="submit" name="decision" value="allow">
-            {allow[language]}
-          </button>
-          <button class="button" type="submit" name="decision" value="refuse">
-            {refuse[language]}
-          </button>
-        </form>
+        <Answers
+          action={agentRequestPath(props.uid)}
+          otherwise={
+            <button class="button" type="submit" name="decision" value="refuse">
+              {refuse[language]}
+            </button>
+          }
+          main={
+            <button class="button" type="submit" name="decision" value="allow">
+              {allow[language]}
+            </button>
+          }
+        />
         <p class="hint">{agentRevocable[language]}</p>
       </section>
     </Layout>
