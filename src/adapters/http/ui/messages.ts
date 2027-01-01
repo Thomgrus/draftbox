@@ -683,9 +683,11 @@ export const missingEntryPage = {
   fr: "Le dossier n’a pas de fichier index.html à sa racine.",
 } satisfies Message;
 
+// Of no name that a client gives itself: one could close a quotation and
+// write what draftbox would seem to say.
 export const agentRequestTitle = {
-  en: "Let an application use draftbox for you?",
-  fr: "Autoriser une application à utiliser draftbox pour vous ?",
+  en: "Allow this application?",
+  fr: "Autoriser cette application ?",
 } satisfies Message;
 
 export const agentName = {
@@ -703,6 +705,12 @@ export const agentNoName = {
   fr: "Elle ne donne aucun nom qui puisse être affiché.",
 } satisfies Message;
 
+// Before the address of whoever is asked.
+export const agentActsAs = {
+  en: "It would act as",
+  fr: "Elle agirait en tant que",
+} satisfies Message;
+
 export const agentDescribedAt = {
   en: "It is described at",
   fr: "Elle est décrite sur",
@@ -713,14 +721,10 @@ export const agentAnswerGoesTo = {
   fr: "Votre réponse est envoyée à",
 } satisfies Message;
 
-export const agentAccount = {
-  en: "It would act as",
-  fr: "Elle agirait en tant que",
-} satisfies Message;
-
+// Before the address the answer goes to.
 export const agentOnThisComputer = {
-  en: "Your answer goes to an application on this computer.",
-  fr: "Votre réponse est envoyée à une application sur cet ordinateur.",
+  en: "Your answer goes to an application on this computer:",
+  fr: "Votre réponse est envoyée à une application sur cet ordinateur :",
 } satisfies Message;
 
 export const agentOnThisComputerDetail = {
@@ -728,19 +732,73 @@ export const agentOnThisComputerDetail = {
   fr: "N’importe quel programme qui y tourne a pu faire cette demande sous ce nom. N’autorisez que si vous venez de la lancer vous-même.",
 } satisfies Message;
 
-export const agentAsksTo = {
-  en: "It asks to",
-  fr: "Elle demande à",
+// Each of these four is before what a client can or cannot do. days is how
+// long what a consent gives lasts at most.
+export const agentWillDo = (days: number) =>
+  ({
+    en: `For ${days} days at most, it will be able to`,
+    fr: `Pendant ${days} jours au plus, elle pourra`,
+  }) satisfies Message;
+
+export const agentWillNotDo = {
+  en: "It will not be able to",
+  fr: "Elle ne pourra pas",
 } satisfies Message;
 
+export const agentsDo = {
+  en: "What each can do",
+  fr: "Ce que chacune peut faire",
+} satisfies Message;
+
+export const agentsDoNot = {
+  en: "What none can do",
+  fr: "Ce qu’aucune ne peut faire",
+} satisfies Message;
+
+// What a client can do, for someone who owns spaces or may create some,
+// then for someone who does neither. What they may do can change while the
+// client has its access: each tells what it would come to do as well.
 export const agentReads = {
-  en: "See your spaces, your prototypes and their versions, but not who they are shared with.",
-  fr: "Voir vos espaces, vos prototypes et leurs versions, mais pas avec qui ils sont partagés.",
+  en: "See the spaces and prototypes you can open, yours and those shared with you, and the versions of yours.",
+  fr: "Voir les espaces et les prototypes que vous pouvez ouvrir, les vôtres et ceux partagés avec vous, et les versions des vôtres.",
 } satisfies Message;
 
+export const agentReadsShared = {
+  en: "See the spaces and prototypes you can open: for now, those shared with you.",
+  fr: "Voir les espaces et les prototypes que vous pouvez ouvrir : pour l’instant, ceux partagés avec vous.",
+} satisfies Message;
+
+// For someone who may create spaces, for someone who only owns some, then
+// for someone who does neither.
 export const agentPublishes = {
-  en: "Create spaces and prototypes, and publish versions in the spaces you own.",
-  fr: "Créer des espaces et des prototypes, et publier des versions dans vos espaces.",
+  en: "Create spaces and prototypes, and publish versions in the spaces you own. A new version replaces at once the one that people see.",
+  fr: "Créer des espaces et des prototypes, et publier des versions dans vos espaces. Une nouvelle version remplace aussitôt celle que les gens voient.",
+} satisfies Message;
+
+export const agentPublishesInOwned = {
+  en: "Create prototypes and publish versions in the spaces you own, and create spaces if you are ever allowed to. A new version replaces at once the one that people see.",
+  fr: "Créer des prototypes et publier des versions dans vos espaces, et créer des espaces si vous en obtenez un jour le droit. Une nouvelle version remplace aussitôt celle que les gens voient.",
+} satisfies Message;
+
+export const agentPublishesNothing = {
+  en: "Create and publish, but only once you may yourself: for now, you own no space and may not create any. A new version would replace at once the one that people see.",
+  fr: "Créer et publier, mais seulement quand vous en aurez vous-même le droit : pour l’instant, vous n’avez aucun espace à vous et ne pouvez pas en créer. Une nouvelle version remplacerait aussitôt celle que les gens voient.",
+} satisfies Message;
+
+// What no client can do, whatever it was allowed and for whom.
+export const agentNeverShares = {
+  en: "Share or delete a space or a prototype: the application can only give you the link to do it yourself.",
+  fr: "Partager ou supprimer un espace ou un prototype : l’application peut seulement vous donner le lien pour le faire vous-même.",
+} satisfies Message;
+
+export const agentNeverTells = {
+  en: "See who a space or a prototype is shared with.",
+  fr: "Voir avec qui un espace ou un prototype est partagé.",
+} satisfies Message;
+
+export const agentRevocable = {
+  en: "If you allow it, you can revoke its access at any time, under Applications.",
+  fr: "Si vous l’autorisez, vous pourrez révoquer son accès à tout moment, dans Applications.",
 } satisfies Message;
 
 // What the bar of every page calls the page of the clients someone allowed.
@@ -755,18 +813,25 @@ export const agentsTitle = {
 } satisfies Message;
 
 export const agentsDetail = {
-  en: "You allowed these applications to use draftbox for you. They can go on after you sign out, until their access ends or you revoke it.",
-  fr: "Vous avez autorisé ces applications à utiliser draftbox pour vous. Elles le peuvent encore après votre déconnexion, jusqu’à la fin de leur accès ou jusqu’à ce que vous le révoquiez.",
+  en: "Each application here can use draftbox for you, also after you sign out, until its access ends or you revoke it.",
+  fr: "Chaque application de cette page peut utiliser draftbox pour vous, même après votre déconnexion, jusqu’à la fin de son accès ou jusqu’à ce que vous le révoquiez.",
 } satisfies Message;
 
 export const agentsNamesUnchecked = {
-  en: "They choose their names, and nothing vouches for them: go by the address under each.",
-  fr: "Elles choisissent leur nom, et rien ne le garantit : fiez-vous à l’adresse qui le suit.",
+  en: "An application chooses its name, and nothing vouches for it: go by the address under it.",
+  fr: "Une application choisit son nom, et rien ne le garantit : fiez-vous à l’adresse qui le suit.",
 } satisfies Message;
 
 export const noAgents = {
   en: "No application can use draftbox for you. One that you allow shows here.",
   fr: "Aucune application ne peut utiliser draftbox pour vous. Celles que vous autorisez s’affichent ici.",
+} satisfies Message;
+
+// In the place of the name of a client that gives none that can be shown. A
+// client may call itself this: the pages show it unlike any name.
+export const agentUnnamed = {
+  en: "Unnamed application",
+  fr: "Application sans nom",
 } satisfies Message;
 
 // Each before a day.
@@ -775,10 +840,7 @@ export const agentLastAllowed = {
   fr: "Dernière autorisation le",
 } satisfies Message;
 
-export const agentUntil = {
-  en: "Access ends on",
-  fr: "Fin de l’accès le",
-} satisfies Message;
+export const agentUntil = { en: "until", fr: "jusqu’au" } satisfies Message;
 
 export const revokeAccess = {
   en: "Revoke access",
@@ -805,13 +867,6 @@ export const revokeAccessDetail = {
 } satisfies Message;
 
 export const revoke = { en: "Revoke", fr: "Révoquer" } satisfies Message;
-
-// days is how long what a consent gives lasts at most.
-export const agentKeepsFor = (days: number) =>
-  ({
-    en: `If you allow it, it can do so for ${days} days at most.`,
-    fr: `Si vous l’autorisez, elle le pourra pendant ${days} jours au plus.`,
-  }) satisfies Message;
 
 export const allow = { en: "Allow", fr: "Autoriser" } satisfies Message;
 

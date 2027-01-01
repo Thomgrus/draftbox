@@ -286,17 +286,12 @@
 
   /* As tall as what stands alone, and not laid out as it is: that would take
      away the mark that it opens. */
-  .agents summary,
   .more summary {
     width: fit-content;
     min-height: var(--target);
     padding-block: 0.625rem;
-    color: var(--alert);
-    cursor: pointer;
-  }
-
-  .more summary {
     color: var(--brand);
+    cursor: pointer;
   }
 
   .account summary,
@@ -581,11 +576,6 @@
     gap: 0 1rem;
     min-height: 3.25rem;
     padding-block: 0.25rem;
-  }
-
-  .agents li {
-    display: block;
-    padding-block: 1rem 0.5rem;
   }
 
   .list li + li {
@@ -900,6 +890,133 @@
     margin: 0;
   }
 
+  /* What an application asks: close together, for the two answers to be near
+     what they are about on a phone too, and the answers of one size. */
+  .asked h1 {
+    margin-bottom: 0.75rem;
+  }
+
+  .asked h2 {
+    margin-top: 1.5rem;
+  }
+
+  /* The name an application gives itself: apart from every sentence of the
+     page, so that none can pass for one of them. */
+  .asked bdi {
+    display: block;
+    font-size: 1.375rem;
+    line-height: 1.3;
+  }
+
+  .asked .choice {
+    margin-block: 1.5rem 1rem;
+  }
+
+  .asked .button {
+    min-width: 8rem;
+  }
+
+  /* The applications someone allowed: what each is, and beside it the way to
+     revoke it, which unfolds under both. */
+  .agents {
+    max-width: none;
+    padding: 0;
+    border-block: 1px solid var(--line);
+    list-style-type: "";
+  }
+
+  .agent {
+    position: relative;
+    padding-block: 0.875rem;
+  }
+
+  .agent + .agent {
+    border-top: 1px solid var(--line);
+  }
+
+  .agent > :is(h2, p, ul) {
+    max-width: none;
+    margin: 0;
+    padding-right: 7rem;
+  }
+
+  .agent h2 {
+    font-size: 1rem;
+  }
+
+  .agent .hint {
+    font-size: 0.875rem;
+  }
+
+  .agent small {
+    font-size: inherit;
+  }
+
+  .agent strong {
+    color: var(--ink);
+  }
+
+  .agent mark {
+    background: var(--done);
+    color: var(--ink);
+  }
+
+  /* What draftbox says in the place of a name, which no name looks like. */
+  .asked .unnamed,
+  .agent .unnamed {
+    font-style: italic;
+    font-weight: 400;
+  }
+
+  /* As tall as what stands alone, and not laid out as it is: that would take
+     away the mark that it opens. */
+  .revoke {
+    position: absolute;
+    top: 0.25rem;
+    right: 0;
+    min-height: var(--target);
+    padding-block: 0.625rem;
+    cursor: pointer;
+  }
+
+  .agent details p {
+    margin-block: 0.75rem;
+  }
+
+  /* What an application can do and what it cannot, each line under a mark,
+     for the titles over them to be told apart at a glance. A style of an
+     empty text, and not none, keeps them lists for Safari. */
+  .can,
+  .cannot {
+    padding: 0;
+    list-style-type: "";
+  }
+
+  :is(.can, .cannot) > * {
+    position: relative;
+    padding: 0.125rem 0 0.125rem 1.75rem;
+  }
+
+  :is(.can, .cannot) > ::before {
+    content: "";
+    position: absolute;
+    top: 0.45rem;
+    left: 0.25rem;
+    width: 0.45rem;
+    height: 0.75rem;
+    border: solid;
+    border-width: 0 2px 2px 0;
+    rotate: 40deg;
+  }
+
+  .cannot > ::before {
+    top: 0.8rem;
+    width: 0.8rem;
+    height: 0;
+    border-width: 0 0 2px;
+    rotate: none;
+  }
+
   /* What to know of something, each fact under what it is. */
   .facts dt {
     margin-top: 0.75rem;
@@ -916,18 +1033,6 @@
     display: block;
     color: var(--soft);
     font-weight: 400;
-  }
-
-  .agents li > * {
-    margin: 0 0 0.25rem;
-  }
-
-  .agents strong {
-    color: var(--ink);
-  }
-
-  .agents time {
-    font-size: inherit;
   }
 
   /* What to weigh before going on: told by more than its colour. */

@@ -410,7 +410,7 @@ export const nextOf = (page: Answer) =>
 
 // Where the page that waits for a click sends the browser on to.
 export const linkOf = (page: Answer) =>
-  /<a class="button" href="([^"]+)">/.exec(page.body)?.[1] ?? "";
+  /<a class="button main" href="([^"]+)">/.exec(page.body)?.[1] ?? "";
 
 // Answers the page that asks, and goes on to where the client is sent.
 export async function decided(

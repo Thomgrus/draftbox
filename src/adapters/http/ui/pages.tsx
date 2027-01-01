@@ -21,6 +21,7 @@ import type {
   ResolveSession,
   RevokeAccess,
   RevokeAgent,
+  StandingOf,
   ViewOwnedSpace,
   ViewPrototype,
   ViewSpace,
@@ -213,6 +214,7 @@ export function pages(deps: {
   readonly resolveSession: ResolveSession;
   readonly closeSession: CloseSession;
   readonly canCreateSpace: CanCreateSpace;
+  readonly standingOf: StandingOf;
   readonly createSpace: CreateSpace;
   readonly listSpaces: ListSpaces;
   readonly viewSpace: ViewSpace;
@@ -900,7 +902,10 @@ export function pages(deps: {
     const set = await frame(c);
     if (set.actor === undefined) return toSignIn(c, set, set.path);
     const agents = await deps.listAllowedAgents.execute({ actor: set.actor });
-    return c.html(<AgentsPage frame={set} agents={agents} />);
+    const standing = await deps.standingOf.execute({ actor: set.actor });
+    return c.html(
+      <AgentsPage frame={set} agents={agents} standing={standing} />,
+    );
   });
 
   app.post(AGENT_REVOCATION, async (c) => {
@@ -942,6 +947,7 @@ export function pages(deps: {
         frame={set}
         uid={uid}
         person={set.actor}
+        standing={await deps.standingOf.execute({ actor: set.actor })}
         request={request}
         redirect={pending.redirect}
       />,

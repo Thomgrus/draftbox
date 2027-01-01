@@ -21,11 +21,11 @@ import {
   spaceSettingsPath,
 } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
-import { Heading } from "./parts.tsx";
+import { Answers, Heading } from "./parts.tsx";
 
 // What the owner of a space finds before it, or a prototype of it, is
-// deleted for good: the question, what goes with it, the button that
-// deletes it and the way back.
+// deleted for good: the question, what goes with it, the way back and
+// the button that deletes it.
 function Deletion(props: {
   readonly frame: Frame;
   readonly title: Message;
@@ -46,14 +46,19 @@ function Deletion(props: {
       <p>
         <strong>{deletionIsFinal[language]}</strong>
       </p>
-      <form class="choice" method="post" action={props.action}>
-        <button class="button danger" type="submit">
-          {props.button[language]}
-        </button>
-        <a class="button" href={back.href}>
-          {cancel[language]}
-        </a>
-      </form>
+      <Answers
+        action={props.action}
+        otherwise={
+          <a class="button" href={back.href}>
+            {cancel[language]}
+          </a>
+        }
+        main={
+          <button class="button danger" type="submit">
+            {props.button[language]}
+          </button>
+        }
+      />
     </Layout>
   );
 }

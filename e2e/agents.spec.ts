@@ -119,8 +119,10 @@ for (const locale of ["en-GB", "fr-FR"] as const) {
       await page.goto("/");
       await page.getByRole("link", { name: "Applications" }).click();
       await expect(page.getByText("Example Agent")).toBeVisible();
-      await page.getByLabel(WORDS[locale].revokeAccess).click();
-      const revoke = page.getByRole("button", { name: WORDS[locale].revoke });
+      await page.getByLabel(WORDS[locale].revoke).click();
+      const revoke = page.getByRole("button", {
+        name: WORDS[locale].revokeAccess,
+      });
       await expect(revoke).toBeVisible();
       const { violations } = await new AxeBuilder({ page }).analyze();
       await revoke.click();
