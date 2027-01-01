@@ -33,7 +33,7 @@ export const LIMITS = {
   previewTries: 3,
   // How many pictures one run tries to take, and how long after it began it
   // starts no other, in milliseconds: on a schedule of every five minutes, a
-  // run is over before the next one. Were it not, both would do no harm.
+  // run is over before the next one, or nearly. That one then does nothing.
   previewsPerRun: 10,
   previewRunTime: 4 * 60 * 1000,
   // In milliseconds. A session ends this long after it was opened, however

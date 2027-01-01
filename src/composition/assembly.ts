@@ -139,18 +139,23 @@ export async function sweepOnce(
   }
 }
 
+// The lock of the database that one run takes pictures under at a time.
+const CAPTURE_LOCK = 0x6472_6167;
+
 // The pictures that one run takes of what an installation keeps, with the
-// camera it has. Resolves to what came of it, with the database let go of.
-// Each shot has an address of its own, which answers for that one version
-// and for as long as the shot lasts.
+// camera it has. Resolves to what came of it, with the database let go of,
+// and to undefined when another run is at it. Each shot has an address of
+// its own, which answers for that one version and for as long as the shot
+// lasts. The camera reaches every port of this machine, so a page could look
+// for what another run shows: one run at a time leaves it nothing to find.
 export async function captureOnce(
   config: CaptureConfig,
   report: (error: unknown) => void,
-): ReturnType<TakePreviews["execute"]> {
+): Promise<Awaited<ReturnType<TakePreviews["execute"]>> | undefined> {
   const postgres = openPostgres(config.database, DATABASE_PATIENCE, report);
   const camera = new URL(config.camera);
   try {
-    return await takePreviews({
+    const { execute } = takePreviews({
       ...postgres.store,
       files: s3FileStore(config.storage, STORAGE_PATIENCE),
       camera: gotenbergCamera(config.camera, SHOT_PATIENCE, (site) =>
@@ -161,7 +166,8 @@ export async function captureOnce(
         }),
       ),
       stopwatch: systemStopwatch,
-    }).execute();
+    });
+    return await postgres.alone(CAPTURE_LOCK, execute);
   } finally {
     await postgres.close();
   }

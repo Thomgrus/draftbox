@@ -318,10 +318,11 @@ describe("Postgres store", () => {
     await store.prototypes.insert(hero, always);
     await publishIn(store, hero.id, () => first);
     const record = (picture: Uint8Array | null, failures: number) =>
-      pool.query(
-        "INSERT INTO prototype_previews VALUES ($1, 1, $2, $3, now())",
-        [hero.id, picture, failures],
-      );
+      pool.query("INSERT INTO prototype_previews VALUES ($1, 1, $2, $3)", [
+        hero.id,
+        picture,
+        failures,
+      ]);
     const refused = { constraint: "prototype_previews_picture_or_failures" };
 
     await expect(record(pictureOf(1), 1)).rejects.toMatchObject(refused);

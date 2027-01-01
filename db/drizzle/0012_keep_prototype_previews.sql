@@ -3,7 +3,6 @@ CREATE TABLE "prototype_previews" (
 	"number" integer NOT NULL,
 	"picture" "bytea",
 	"failures" smallint NOT NULL,
-	"taken_at" timestamp with time zone NOT NULL,
 	CONSTRAINT "prototype_previews_picture_or_failures" CHECK (CASE WHEN "prototype_previews"."picture" IS NULL THEN "prototype_previews"."failures" > 0 ELSE "prototype_previews"."failures" = 0 END)
 );
 --> statement-breakpoint

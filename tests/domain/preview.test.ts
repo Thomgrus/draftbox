@@ -5,6 +5,9 @@ import { webp } from "../picture.ts";
 
 const REFUSED = { ok: false, error: "invalid-preview-picture" };
 const HEADER = 30;
+// Where it tells its features, and those that a still picture may have.
+const FEATURES_AT = 20;
+const STILL = 0x3c;
 // In bytes, header and all.
 const HEAVIEST = 256 * 1024;
 
@@ -36,7 +39,9 @@ describe("PreviewPicture", () => {
     ["another header", webp({ kind: "VP8L" })],
     ["longer than it tells", webp({ uncounted: 9 })],
     ["shorter than it tells", webp({ uncounted: 7 })],
+    ["of a header of another length", webp({ length: 11 })],
     ["one that moves", webp({ features: 0x22 })],
+    ["one of a feature that is for later", webp({ features: 0x120 })],
     ["wider", webp({ width: 641 })],
     ["as wide in its lowest bytes alone", webp({ width: 640 + 0x10000 })],
     ["less high", webp({ height: 399 })],
@@ -45,11 +50,20 @@ describe("PreviewPicture", () => {
     expect(parsePreviewPicture(bytes)).toEqual(REFUSED);
   });
 
-  test("is never what someone wrote at random", async () => {
+  test("is nothing with another byte anywhere in its header, but for what a still picture may tell of itself", async () => {
     await fc.assert(
-      fc.property(fc.uint8Array({ maxLength: 2 * HEADER }), (bytes) => {
-        expect(parsePreviewPicture(new Uint8Array(bytes))).toEqual(REFUSED);
-      }),
+      fc.property(
+        fc.nat({ max: HEADER - 1 }),
+        fc.integer({ min: 1, max: 0xff }),
+        (at, change) => {
+          const bytes = webp();
+          const changed = (bytes[at] ?? 0) ^ change;
+          bytes[at] = changed;
+          const harmless = at === FEATURES_AT && (changed & ~STILL) === 0;
+          expect(parsePreviewPicture(bytes).ok).toBe(harmless);
+        },
+      ),
+      { numRuns: 2_000 },
     );
   });
 });

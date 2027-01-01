@@ -1,7 +1,14 @@
 import { describe, expect, test } from "vitest";
-import type { Camera, Shot } from "../../src/application/ports/driven.ts";
+import type {
+  Camera,
+  PrototypeFileStore,
+  Shot,
+} from "../../src/application/ports/driven.ts";
 import type { Site } from "../../src/application/ports/site.ts";
-import { takePreviews } from "../../src/application/take-previews.ts";
+import {
+  CameraOutOfOrderError,
+  takePreviews,
+} from "../../src/application/take-previews.ts";
 import { foundSpaceAccess } from "../../src/domain/access.ts";
 import { LIMITS } from "../../src/domain/limits.ts";
 import { parseManifest } from "../../src/domain/version.ts";
@@ -65,10 +72,13 @@ async function read(site: Site, path: string) {
     : served;
 }
 
+const isPublished = (page: string) =>
+  [hero, pricing].some(({ id }) => page.startsWith(id));
+
 // A camera that opens the entry page of each site it is shown, writes down
 // what it says, and then does as it is told.
 function cameraThat(does: (page: string) => Shot | Promise<Shot>) {
-  const pages: unknown[] = [];
+  const pages: string[] = [];
   const camera: Camera = {
     async shoot(site) {
       const page = String(await read(site, "").catch(() => "broken"));
@@ -91,8 +101,13 @@ function setup(prototypes = [hero, pricing]) {
     pass(time: number) {
       elapsed += time;
     },
-    run: (camera: Camera) =>
-      takePreviews({ ...store, camera, stopwatch }).execute(),
+    run: (camera: Camera, files: Partial<PrototypeFileStore> = {}) =>
+      takePreviews({
+        ...store,
+        files: { ...store.files, ...files },
+        camera,
+        stopwatch,
+      }).execute(),
   };
 }
 
@@ -191,9 +206,62 @@ describe("TakePreviews", () => {
       expect(await run(camera)).toMatchObject({ taken: 0, failed, left });
     }
     expect(await run(camera)).toMatchObject({ failed: [], left: 0 });
-    expect(pages).toHaveLength(LIMITS.previewTries + 1);
+    // And each time a page that is known to be good.
+    expect(pages.filter((page) => page === `${hero.id} 1`)).toHaveLength(
+      LIMITS.previewTries,
+    );
+    expect(pages).toHaveLength(2 * LIMITS.previewTries + 1);
     expect(store.pictures().has(hero.id)).toBe(false);
   });
+
+  test("asks once in a run whether the camera is in order, however many versions fail", async () => {
+    const { store, run } = setup();
+    await publish(store, hero, 1);
+    await publish(store, pricing, 1);
+    const { pages, camera } = cameraThat((page) =>
+      isPublished(page) ? refused : taken,
+    );
+
+    expect(await run(camera)).toMatchObject({
+      failed: [{ prototypeId: hero.id }, { prototypeId: pricing.id }],
+      failures: [],
+    });
+    expect(pages.filter((page) => !isPublished(page))).toHaveLength(1);
+  });
+
+  const OUT_OF_ORDER =
+    "the camera cannot picture a page that is known to be good";
+  test.each<[string, Shot, object]>([
+    ["fails", refused, { message: `${OUT_OF_ORDER}: 503` }],
+    [
+      "does not answer",
+      { kind: "lost", failure: "gone" },
+      { message: `${OUT_OF_ORDER}: no-answer`, cause: "gone" },
+    ],
+  ])(
+    "stops at a camera that fails a version and then %s on a page that is known to be good, run after run, with no version the worse for it",
+    async (_, known, told) => {
+      const { store, run } = setup();
+      await publish(store, hero, 1);
+      await publish(store, pricing, 1);
+      const { pages, camera } = cameraThat((page) =>
+        isPublished(page) ? refused : known,
+      );
+
+      for (let runs = 1; runs <= LIMITS.previewTries + 1; runs += 1) {
+        const { failures, ...rest } = await run(camera);
+        expect(rest).toEqual({ taken: 0, failed: [], left: 2 });
+        expect(failures).toEqual([expect.any(CameraOutOfOrderError)]);
+        expect(failures).toMatchObject([told]);
+        expect(pages).toHaveLength(2 * runs);
+      }
+      // Set right, it pictures them all.
+      expect(await run(cameraThat(() => taken).camera)).toMatchObject({
+        taken: 2,
+        left: 0,
+      });
+    },
+  );
 
   test("stops at a camera that is missing, with no version the worse for it", async () => {
     const { store, run } = setup();
@@ -241,30 +309,112 @@ describe("TakePreviews", () => {
     expect(await run(camera)).toMatchObject({ taken: 1, left: 0 });
   });
 
-  test.each<[string, Shot]>([
+  const broken = new Error("storage gone");
+  const half = () =>
+    new ReadableStream<Uint8Array>({
+      start: (controller) => controller.enqueue(bytes.encode("half a ")),
+      pull: (controller) => controller.error(broken),
+    });
+  const reject = () => Promise.reject(broken);
+  const shots = [
     ["a picture", taken],
     ["a failure", refused],
+  ] as const;
+
+  test.each([
+    ...shots.map(([name, shot]) => [name, "give", shot, reject] as const),
+    ...shots.map(
+      ([name, shot]) =>
+        [name, "give to its end", shot, () => Promise.resolve(half())] as const,
+    ),
   ])(
-    "neither keeps nor counts %s of a version whose files the storage did not give, tells why and goes on",
-    async (_, shot) => {
+    "neither keeps nor counts %s of a version with a file that the storage has and did not %s, tells why and goes on",
+    async (_, __, shot, failing) => {
       const { store, run } = setup();
-      await publish(store, hero, 1, { day: 3, lacking: true });
+      await publish(store, hero, 1, { day: 3 });
       await publish(store, pricing, 1);
-      const { camera } = cameraThat((page) =>
+      const { pages, camera } = cameraThat((page) =>
         page === "broken" ? shot : taken,
       );
+      const read: PrototypeFileStore["read"] = (id, file) =>
+        id === hero.id ? failing() : store.files.read(id, file);
 
       for (let runs = 1; runs <= LIMITS.previewTries + 1; runs += 1) {
-        expect(await run(camera)).toEqual({
+        expect(await run(camera, { read })).toEqual({
           taken: runs === 1 ? 1 : 0,
           failed: [],
           left: 1,
-          failures: [new Error("content not held")],
+          failures: [broken],
         });
       }
       expect([...store.pictures().keys()]).toEqual([pricing.id]);
+      // And the camera is not suspected.
+      expect(pages).toHaveLength(LIMITS.previewTries + 2);
     },
   );
+
+  test("tells what the storage failed with first, when it then fails to say what it has", async () => {
+    const { store, run } = setup();
+    await publish(store, hero, 1, { lacking: true });
+    const { camera } = cameraThat(() => refused);
+
+    expect(
+      await run(camera, {
+        read: reject,
+        missing: () => Promise.reject(new Error("still gone")),
+      }),
+    ).toEqual({ taken: 0, failed: [], left: 1, failures: [broken] });
+  });
+
+  test.each(shots)(
+    "does not keep %s of a version with a file that the storage has not, and counts it against the version, which gives its place up in the end",
+    async (_, shot) => {
+      const { store, run } = setup();
+      await publish(store, hero, 1, { lacking: true });
+      const { pages, camera } = cameraThat(() => shot);
+
+      for (let tries = 1; tries <= LIMITS.previewTries; tries += 1) {
+        expect(await run(camera)).toEqual({
+          taken: 0,
+          failed: [{ prototypeId: hero.id, number: 1, reason: "file-missing" }],
+          left: tries === LIMITS.previewTries ? 0 : 1,
+          failures: [],
+        });
+      }
+      await run(camera);
+      expect(pages).toEqual(
+        Array.from({ length: LIMITS.previewTries }, () => "broken"),
+      );
+      expect(store.pictures()).toEqual(new Map());
+    },
+  );
+
+  test("takes a file that the camera lets go of before its end for one that it was given, and lets go of it too", async () => {
+    const { store, run } = setup();
+    await publish(store, hero, 1);
+    const released: unknown[] = [];
+    const endless = () =>
+      new ReadableStream<Uint8Array>({
+        pull: (controller) => controller.enqueue(bytes.encode("more ")),
+        cancel: (reason) => void released.push(reason),
+      });
+    const camera: Camera = {
+      async shoot(site) {
+        const served = await site("");
+        if (served?.kind !== "file") throw new Error("no page");
+        const reader = (await served.content()).getReader();
+        await reader.read();
+        await reader.cancel("enough");
+        return taken;
+      },
+    };
+
+    expect(await run(camera, { read: async () => endless() })).toMatchObject({
+      taken: 1,
+      failures: [],
+    });
+    expect(released).toEqual(["enough"]);
+  });
 
   test("tries so many prototypes at a run, and tells how many are left", async () => {
     const many = Array.from({ length: LIMITS.previewsPerRun + 2 }, (_, k) =>

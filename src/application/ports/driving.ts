@@ -199,9 +199,10 @@ export type FailedPreview = {
 
 // Takes the pictures that are missing, of the prototypes whose latest
 // version has none, the newest version first: as many as the limits let one
-// run take, and the next run goes on. It can run at any time, and more than
-// once at a time: nothing waits for it, and what it does not do is found
-// again by the next run.
+// run take, and the next run goes on. It can run at any time: nothing waits
+// for it, and what it does not do is found again by the next run. Not twice
+// at a time with one camera, though: a page that is pictured can reach all
+// that is shown to the camera at that moment.
 export interface TakePreviews {
   execute(): Promise<{
     // How many pictures were taken and kept.
@@ -211,8 +212,8 @@ export interface TakePreviews {
     // How many prototypes still wait for a picture.
     readonly left: number;
     // What kept it from taking a picture that is no fault of a version: the
-    // storage, which did not give a file, or the camera, after which it
-    // tries no other.
+    // storage, which did not give a file that it may have, or the camera,
+    // after which it tries no other.
     readonly failures: readonly unknown[];
   }>;
 }

@@ -166,7 +166,6 @@ export const prototypePreviews = pgTable(
     number: integer().notNull(),
     picture: bytea(),
     failures: smallint().notNull(),
-    takenAt: timestamp("taken_at", { withTimezone: true }).notNull(),
   },
   (table) => [
     foreignKey({

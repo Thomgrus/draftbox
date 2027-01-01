@@ -532,6 +532,30 @@ describe("the command that takes the pictures, with a real Gotenberg", () => {
   }
 
   test(
+    "blames no page for a camera that can reach none, and ends with a status that tells",
+    async () => {
+      const plain = await published(browser());
+
+      const ended = await compose(
+        "--file=tests/image/blind.yaml",
+        ...["run", "--rm", "--no-TTY", "capture"],
+      );
+
+      expect(ended.code).toBe(1);
+      expect(recordsOf(ended.said.out)).toMatchObject([
+        { level: "info", msg: "draftbox took pictures", taken: 0, failed: 0 },
+        {
+          level: "error",
+          msg: "draftbox was kept from taking pictures",
+          err: { message: expect.stringMatching(/known to be good: 403$/u) },
+        },
+      ]);
+      expect((await preview(plain.id)).failures).toBe(0);
+    },
+    START,
+  );
+
+  test(
     "pictures a site with its folders, is brought down by no page that means harm, and shows none of them anything but its own files",
     async () => {
       const owner = browser();

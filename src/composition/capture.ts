@@ -35,17 +35,24 @@ if (!level.ok) {
   fail(telemetry.error);
 } else {
   try {
-    const { taken, failed, left, failures } = await captureOnce(
-      config.value,
-      (error) => log.error({ err: error }, "draftbox reports an error"),
+    const captured = await captureOnce(config.value, (error) =>
+      log.error({ err: error }, "draftbox reports an error"),
     );
-    for (const each of failed) {
-      log.warn(each, "draftbox could not picture a version");
-    }
-    log.info({ taken, failed: failed.length, left }, "draftbox took pictures");
-    for (const failure of failures) {
-      log.error({ err: failure }, "draftbox was kept from taking pictures");
-      process.exitCode = 1;
+    if (captured === undefined) {
+      log.info("draftbox takes pictures already");
+    } else {
+      const { taken, failed, left, failures } = captured;
+      for (const each of failed) {
+        log.warn(each, "draftbox could not picture a version");
+      }
+      log.info(
+        { taken, failed: failed.length, left },
+        "draftbox took pictures",
+      );
+      for (const failure of failures) {
+        log.error({ err: failure }, "draftbox was kept from taking pictures");
+        process.exitCode = 1;
+      }
     }
   } catch (error) {
     fail(error);

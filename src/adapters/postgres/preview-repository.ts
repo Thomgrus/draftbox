@@ -27,7 +27,6 @@ export function postgresPreviewRepository(
           number: prototypeVersions.number,
           picture: sql<Uint8Array | null>`${shot.picture}::bytea`.as("picture"),
           failures: sql<number>`${shot.failures}::smallint`.as("failures"),
-          takenAt: sql<Date>`now()`.as("taken_at"),
         })
         .from(prototypeVersions)
         .where(
@@ -81,7 +80,6 @@ export function postgresPreviewRepository(
           number: excluded(number),
           picture: excluded(picture),
           failures: excluded(failures),
-          takenAt: excluded(prototypePreviews.takenAt),
         },
         setWhere: sql`${number} <= ${excluded(number)}`,
       });
@@ -97,7 +95,6 @@ export function postgresPreviewRepository(
           picture: excluded(picture),
           // One more of the same version, or the first of a newer one.
           failures: sql`CASE WHEN ${number} = ${excluded(number)} THEN ${failures} + 1 ELSE ${excluded(failures)} END`,
-          takenAt: excluded(prototypePreviews.takenAt),
         },
         setWhere: sql`${number} < ${excluded(number)} OR (${number} = ${excluded(number)} AND ${picture} IS NULL)`,
       });
