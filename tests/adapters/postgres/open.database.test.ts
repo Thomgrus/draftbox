@@ -14,6 +14,7 @@ import { parsePassId } from "../../../src/domain/pass.ts";
 import { atHero, hero, landing, visit } from "../../contracts/store.ts";
 import { freePort } from "../../run-resources.ts";
 import { unwrap } from "../../unwrap.ts";
+import { LET_GO } from "./fresh.ts";
 
 const PATIENCE = 300;
 const url = unwrap(parseDatabaseUrl(inject("databaseUrl")));
@@ -39,6 +40,61 @@ describe("openPostgres", () => {
       expect.any(Array),
     );
     expect(reported).toEqual([]);
+  });
+
+  test("does the work of one alone under a lock, and nothing of another who comes meanwhile, whatever became of the one before", async () => {
+    const { postgres, reported } = open();
+    const other = open().postgres;
+    const lock = 7_001;
+    const doing = Promise.withResolvers<string>();
+    const begun = Promise.withResolvers<void>();
+    const second = vi.fn(async () => "second");
+
+    const first = postgres.alone(lock, () => {
+      begun.resolve();
+      return doing.promise;
+    });
+    await begun.promise;
+    expect(await other.alone(lock, second)).toBeUndefined();
+    expect(second).not.toHaveBeenCalled();
+    expect(await other.alone(lock + 1, second)).toBe("second");
+    const failure = new Error("failed");
+    doing.reject(failure);
+
+    await expect(first).rejects.toBe(failure);
+    // Postgres lets go of the lock a moment after the connection is closed.
+    await expect.poll(() => other.alone(lock, second), LET_GO).toBe("second");
+    expect(reported).toEqual([]);
+  });
+
+  test("tells of the connection of a lock that breaks, and goes on with the work", async () => {
+    const named = new URL(url);
+    named.searchParams.set("application_name", "draftbox_alone");
+    const { postgres, reported } = open(unwrap(parseDatabaseUrl(named.href)));
+    const other = new Client({ connectionString: url });
+    await other.connect();
+    onTestFinished(() => other.end());
+
+    const done = await postgres.alone(7_003, async () => {
+      await other.query(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'draftbox_alone'",
+      );
+      await expect.poll(() => reported.length).toBeGreaterThan(0);
+      return "done";
+    });
+
+    expect(done).toBe("done");
+    expect(reported[0]).toBeInstanceOf(PostgresRefusal);
+  });
+
+  test("fails to work under a lock that Postgres refuses, as it tells", async () => {
+    const { postgres } = open();
+    const work = vi.fn(async () => "done");
+
+    const error = await postgres.alone(0.5, work).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(PostgresRefusal);
+    expect(work).not.toHaveBeenCalled();
   });
 
   test("fails to ask a database that does not answer", async () => {

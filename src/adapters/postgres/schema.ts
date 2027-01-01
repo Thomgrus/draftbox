@@ -2,12 +2,14 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   check,
+  customType,
   foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -18,6 +20,9 @@ import {
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull();
+
+// Bytes as they are, which Drizzle has no column for.
+const bytea = customType<{ data: Uint8Array }>({ dataType: () => "bytea" });
 
 export const spaces = pgTable(
   "spaces",
@@ -148,6 +153,29 @@ export const versionFiles = pgTable(
     check("version_files_path_present", sql`${table.path} <> ''`),
     check("version_files_hash_format", sql`${table.hash} ~ '^[0-9a-f]{64}$'`),
     check("version_files_size_not_negative", sql`${table.size} >= 0`),
+  ],
+);
+
+// What the entry page of a version looks like, or how many times nobody
+// could tell. One row for each prototype at most, which goes with its
+// version, in the transaction that deletes it, whatever that is.
+export const prototypePreviews = pgTable(
+  "prototype_previews",
+  {
+    prototypeId: text("prototype_id").primaryKey(),
+    number: integer().notNull(),
+    picture: bytea(),
+    failures: smallint().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.prototypeId, table.number],
+      foreignColumns: [prototypeVersions.prototypeId, prototypeVersions.number],
+    }).onDelete("cascade"),
+    check(
+      "prototype_previews_picture_or_failures",
+      sql`CASE WHEN ${table.picture} IS NULL THEN ${table.failures} > 0 ELSE ${table.failures} = 0 END`,
+    ),
   ],
 );
 

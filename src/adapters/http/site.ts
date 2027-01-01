@@ -23,6 +23,7 @@ import {
   presentedPrototypeToken,
   prototypeSessionCookie,
 } from "./session-cookie.ts";
+import { siteAnswer, sitePath } from "./site-answer.ts";
 import { isVisit, type Refusal, refuse } from "./visits.ts";
 
 const METHODS = ["GET", "HEAD"];
@@ -83,16 +84,6 @@ function prototypeAt(hostname: string, domain: string) {
   if (!hostname.endsWith(suffix)) return undefined;
   const parsed = parsePrototypeId(hostname.slice(0, -suffix.length));
   return parsed.ok ? parsed.value : undefined;
-}
-
-// Whether the browser already has the content, going by its If-None-Match.
-function hasAlready(request: Request, etag: string): boolean {
-  const known = request.headers.get("if-none-match");
-  if (known === null) return false;
-  return known
-    .split(",")
-    .map((candidate) => candidate.trim())
-    .some((tag) => tag === "*" || tag === etag || tag === `W/${etag}`);
 }
 
 // Serves each prototype's latest version at the root of its own subdomain of
@@ -169,12 +160,8 @@ export function prototypeSite(deps: {
     prototypeId: PrototypeId,
   ): Promise<Response | Refusal> {
     const request = context.req.raw;
-    let path: string;
-    try {
-      path = decodeURIComponent(url.pathname.slice(1));
-    } catch {
-      return nothingAt(prototypeId);
-    }
+    const path = sitePath(url);
+    if (path === undefined) return nothingAt(prototypeId);
     // A browser that kept no session after its pass would go round.
     const mayLeave = isVisit(request) && !presentedPassTaken(request);
     const viewer = await viewerOf(request, prototypeId);
@@ -193,20 +180,7 @@ export function prototypeSite(deps: {
         : unfinished(401, prototypeId);
     }
     if (!served.ok) return nothingAt(prototypeId);
-    if (served.value.kind === "redirect") {
-      const to = served.value.to.split("/").map(encodeURIComponent).join("/");
-      return empty(302, { location: `/${to}${url.search}` });
-    }
-    const { file, contentType, content } = served.value;
-    const etag = `"${file.hash}"`;
-    if (hasAlready(request, etag)) return empty(304, { etag });
-    return new Response(request.method === "HEAD" ? null : await content(), {
-      headers: {
-        "content-type": contentType,
-        "content-length": String(file.size),
-        etag,
-      },
-    });
+    return siteAnswer(request, url, served.value);
   }
 
   const app = new Hono();

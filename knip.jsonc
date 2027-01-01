@@ -5,14 +5,15 @@
   // dev/run.ts starts dev/stack.ts as a process of its own, the page of
   // a prototype loads what mise run build compiles of
   // src/browser/main.ts, an installation
-  // starts what it compiles of composition/main.ts and sweep.ts after
-  // telemetry.ts, and of allow-uploads.ts and migrate.ts, and tests of an
+  // starts what it compiles of composition/main.ts, sweep.ts and capture.ts
+  // after telemetry.ts, and of allow-uploads.ts and migrate.ts, and tests of an
   // installation load unhandled.ts and loaded.ts first, through
   // NODE_OPTIONS. tests/image/compose.yaml runs entrance.ts.
   "entry": [
     "dev/stack.ts",
     "src/browser/main.ts",
     "src/composition/allow-uploads.ts",
+    "src/composition/capture.ts",
     "src/composition/main.ts",
     "src/composition/migrate.ts",
     "src/composition/sweep.ts",

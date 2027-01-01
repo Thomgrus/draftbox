@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
+  parseCaptureConfig,
   parseConfig,
   parseDrain,
   parseSweepConfig,
@@ -481,6 +482,30 @@ describe("parseSweepConfig", () => {
     ["missing-storage-bucket", { ...env, DRAFTBOX_STORAGE_BUCKET: undefined }],
   ])("refuses with %s", (error, changed) => {
     expect(parseSweepConfig(changed)).toEqual({ ok: false, error });
+  });
+});
+
+describe("parseCaptureConfig", () => {
+  const camera = { DRAFTBOX_CAMERA: "http://camera:3000" };
+
+  test("reads what the sweep does, and where the camera is", () => {
+    const kept = parseSweepConfig(env);
+
+    expect(parseCaptureConfig({ ...env, ...camera })).toEqual({
+      ok: true,
+      value: {
+        ...(kept.ok && kept.value),
+        camera: camera.DRAFTBOX_CAMERA,
+      },
+    });
+  });
+
+  test.each([
+    ["missing-camera", env],
+    ["invalid-camera", { ...env, DRAFTBOX_CAMERA: "camera" }],
+    ["missing-database-url", { ...env, ...camera, DATABASE_URL: undefined }],
+  ])("refuses with %s", (error, changed) => {
+    expect(parseCaptureConfig(changed)).toEqual({ ok: false, error });
   });
 });
 
