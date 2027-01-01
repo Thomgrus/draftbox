@@ -14,6 +14,8 @@ shared with them, and lets who may create one.
 ## How to get to it (user POV)
 
 - `/`, once signed in.
+- The `Spaces` link at the top of every page, once signed in, marked on the
+  pages of the spaces.
 - The `All spaces` link of any page of a space.
 
 ## Driving it with Playwright
@@ -37,3 +39,5 @@ Preconditions: signed in as `OWNER`, who alone may create spaces.
 
 - An owner may own 50 spaces: a run that creates more is refused.
 - On a phone screen each date is under its name; on a desktop it is beside.
+- A row with one link opens from anywhere on it: click the list item, since
+  the link covers its date.

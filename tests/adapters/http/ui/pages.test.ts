@@ -252,12 +252,74 @@ describe("the home page", () => {
     const french = await ask("/", { as: owner, ...FRENCH });
 
     expect(english.body).toContain(
-      '<a href="/agents">Applications</a><form class="who" method="post" action="/sign-out"><span>owner@example.com</span><button type="submit">Sign out</button></form>',
+      '<details class="account"><summary aria-label="Account: owner@example.com"><span class="wide">owner@example.com</span><span class="narrow">Account</span></summary><div class="menu"><p>owner@example.com</p><form method="post" action="/sign-out"><button class="plain" type="submit">Sign out</button></form></div></details></header>',
     );
     expect(english.body).not.toContain('href="/sign-in"');
     expect(french.body).toContain(
-      '<button type="submit">Se déconnecter</button>',
+      '<summary aria-label="Compte : owner@example.com"><span class="wide">owner@example.com</span><span class="narrow">Compte</span></summary>',
     );
+    expect(french.body).toContain(
+      '<button class="plain" type="submit">Se déconnecter</button>',
+    );
+  });
+});
+
+describe("the bar", () => {
+  const bar = (name: string, spaces: string, applications: string) =>
+    `<nav class="sections" aria-label="${name}"><a href="/"${spaces}</a><a href="/agents"${applications}</a></nav>`;
+  const HERE = ' aria-current="true">';
+
+  test.each([
+    ["the spaces", "/", {}],
+    ["a space that is not there", "/spaces/space9xxxxxx", {}],
+    [
+      "a form of the spaces that is refused",
+      "/spaces",
+      { method: "POST", form: { name: " " } },
+    ],
+  ])("marks the spaces on the page of %s", async (_page, path, asked) => {
+    const { ask } = setup();
+
+    const english = await ask(path, { ...asked, as: owner });
+    const french = await ask(path, { ...asked, as: owner, ...FRENCH });
+
+    expect(english.body).toContain(
+      bar("Sections of draftbox", `${HERE}Spaces`, ">Applications"),
+    );
+    expect(french.body).toContain(
+      bar("Sections de draftbox", `${HERE}Espaces`, ">Applications"),
+    );
+  });
+
+  test.each([
+    ["the applications", "/agents", {}],
+    ["a request that cannot go on", "/agents/requests", {}],
+    [
+      "an answer to it",
+      "/agents/requests/u1",
+      { method: "POST", form: { decision: "allow" } },
+    ],
+  ])("marks the applications on the page of %s", async (_page, path, asked) => {
+    const { ask } = setup();
+
+    const page = await ask(path, { ...asked, as: owner });
+
+    expect(page.body).toContain(
+      bar("Sections of draftbox", ">Spaces", `${HERE}Applications`),
+    );
+  });
+
+  test("marks neither on a page of neither, and leads nowhere for who is not signed in", async () => {
+    const { ask } = setup();
+
+    const page = await ask("/nowhere", { as: owner });
+    const signedOut = await ask("/nowhere");
+
+    expect(page.body).toContain(
+      bar("Sections of draftbox", ">Spaces", ">Applications"),
+    );
+    expect(signedOut.body).not.toContain("<nav");
+    expect(signedOut.body).not.toContain("<details");
   });
 });
 
@@ -276,11 +338,11 @@ describe("the spaces of who is signed in", () => {
     expect(english.status).toBe(200);
     expect(english.body).toContain("<title>Spaces · draftbox</title>");
     expect(english.body).toContain(
-      `<main id="main"><h1>Spaces</h1><section><h2>My spaces</h2><p class="none">You have no space yet.</p></section>${FORM.en}</main>`,
+      `<main id="main"><div class="top"><h1>Spaces</h1></div><section><h2>My spaces</h2><p class="none">You have no space yet.</p></section>${FORM.en}</main>`,
     );
     expect(french.body).toContain("<title>Espaces · draftbox</title>");
     expect(french.body).toContain(
-      `<main id="main"><h1>Espaces</h1><section><h2>Mes espaces</h2><p class="none">Vous n’avez pas encore d’espace.</p></section>${FORM.fr}</main>`,
+      `<main id="main"><div class="top"><h1>Espaces</h1></div><section><h2>Mes espaces</h2><p class="none">Vous n’avez pas encore d’espace.</p></section>${FORM.fr}</main>`,
     );
   });
 
@@ -388,7 +450,7 @@ describe("the spaces of who is signed in", () => {
     });
     expect(english.body).toContain("<title>Error: Spaces · draftbox</title>");
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><h1>Spaces</h1>',
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><div class="top"><h1>Spaces</h1></div>',
     );
     expect(english.body).toContain(
       '<input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
@@ -510,14 +572,14 @@ describe("the page of a space", () => {
     expect(english.status).toBe(200);
     expect(english.body).toContain("<title>Clients · draftbox</title>");
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="/">All spaces</a><h1>Clients</h1>${TABS.en}<section><h2>Prototypes</h2><p class="none">This space has no prototype yet.</p></section>${ADD.en}</main>`,
+      `<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>${TABS.en}<section><h2>Prototypes</h2><p class="none">This space has no prototype yet.</p></section>${ADD.en}</main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${SPACE}"/>`,
     );
     expect(french.body).toContain("<title>Clients · draftbox</title>");
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="/">Tous les espaces</a><h1>Clients</h1>${TABS.fr}<section><h2>Prototypes</h2><p class="none">Cet espace n’a pas encore de prototype.</p></section>${ADD.fr}</main>`,
+      `<main id="main"><a class="back" href="/">Tous les espaces</a><div class="top"><h1>Clients</h1></div>${TABS.fr}<section><h2>Prototypes</h2><p class="none">Cet espace n’a pas encore de prototype.</p></section>${ADD.fr}</main>`,
     );
   });
 
@@ -554,7 +616,9 @@ describe("the page of a space", () => {
     expect(seen.body).toContain(
       '<a href="https://proto1xxxxxx.prototypes.example/">Hero</a><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time></li></ul></section></main>',
     );
-    expect(seen.body).toContain("<h1>Clients</h1><section>");
+    expect(seen.body).toContain(
+      '<div class="top"><h1>Clients</h1></div><section>',
+    );
     expect(tried.status).toBe(404);
     expect(tried.body).toContain("<h1>Page not found</h1>");
     expect(after.body).not.toContain("Mine");
@@ -633,7 +697,7 @@ describe("the page of a space", () => {
     expect(english.status).toBe(422);
     expect(english.body).toContain("<title>Error: Clients · draftbox</title>");
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#label">Enter a label of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><h1>Clients</h1>',
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#label">Enter a label of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>',
     );
     expect(english.body).toContain(
       '<input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
@@ -764,7 +828,7 @@ const PUBLISH = {
 function shared(email: string, language: "en" | "fr" = "en") {
   const [remove, from] =
     language === "en" ? ["Remove", "from"] : ["Retirer", "de"];
-  return `<li><span>${email}</span><form method="post" action="${PROTOTYPE}/access/removal"><input type="hidden" name="email" value="${email}"/><button type="submit" aria-label="${remove} ${email} ${from} Hero &amp; &lt;more&gt;">${remove}</button></form></li>`;
+  return `<li><span>${email}</span><form method="post" action="${PROTOTYPE}/access/removal"><input type="hidden" name="email" value="${email}"/><button class="plain" type="submit" aria-label="${remove} ${email} ${from} Hero &amp; &lt;more&gt;">${remove}</button></form></li>`;
 }
 
 describe("the page of a prototype", () => {
@@ -780,7 +844,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Address</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Open the prototype</a></section>${PUBLISH.en(version)}<section><h2>Versions</h2><p class="none">No version is published yet.</p></section><section><h2>Shared on its own with</h2><p class="none">It is shared with nobody on its own.</p><p>Everyone who views the whole space sees it too. <a href="${SPACE}/access">Manage access</a></p></section>${SHARE.en}<section><h2>Delete the prototype</h2><a class="button danger" href="${DELETION}">Delete the prototype</a></section></main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section><h2>Address</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Open the prototype</a></section>${PUBLISH.en(version)}<section><h2>Versions</h2><p class="none">No version is published yet.</p></section><section><h2>Shared on its own with</h2><p class="none">It is shared with nobody on its own.</p><p>Everyone who views the whole space sees it too. <a href="${SPACE}/access">Manage access</a></p></section>${SHARE.en}<section><h2>Delete the prototype</h2><a class="danger" href="${DELETION}">Delete the prototype</a></section></main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${PROTOTYPE}"/>`,
@@ -789,7 +853,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><h1>Hero &amp; &lt;more&gt;</h1><section><h2>Adresse</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Ouvrir le prototype</a></section>${PUBLISH.fr(version)}<section><h2>Versions</h2><p class="none">Aucune version n’est encore publiée.</p></section><section><h2>Partagé séparément avec</h2><p class="none">Il n’est partagé séparément avec personne.</p><p>Les personnes qui voient tout l’espace le voient aussi. <a href="${SPACE}/access">Gérer les accès</a></p></section>${SHARE.fr}<section><h2>Supprimer le prototype</h2><a class="button danger" href="${DELETION}">Supprimer le prototype</a></section></main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section><h2>Adresse</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Ouvrir le prototype</a></section>${PUBLISH.fr(version)}<section><h2>Versions</h2><p class="none">Aucune version n’est encore publiée.</p></section><section><h2>Partagé séparément avec</h2><p class="none">Il n’est partagé séparément avec personne.</p><p>Les personnes qui voient tout l’espace le voient aussi. <a href="${SPACE}/access">Gérer les accès</a></p></section>${SHARE.fr}<section><h2>Supprimer le prototype</h2><a class="danger" href="${DELETION}">Supprimer le prototype</a></section></main>`,
     );
   });
 
@@ -1052,7 +1116,7 @@ describe("the sharing of a prototype", () => {
       "<title>Error: Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#email">Enter an e-mail address, like name@example.com.</a></section><a class="back" href="${SPACE}">Back to Clients</a><h1>Hero &amp; &lt;more&gt;</h1>`,
+      `<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#email">Enter an e-mail address, like name@example.com.</a></section><a class="back" href="${SPACE}">Back to Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div>`,
     );
     expect(english.body).toContain(
       '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="a&quot;b@c" aria-invalid="true" aria-describedby="email-hint refusal"/>',
@@ -1301,7 +1365,7 @@ describe("the deletion of a prototype", () => {
       "<title>Delete Hero &amp; &lt;more&gt;? · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${PROTOTYPE}">Back to Hero &amp; &lt;more&gt;</a><h1>Delete Hero &amp; &lt;more&gt;?</h1><p>Its versions and its files are deleted, and https://proto1xxxxxx.prototypes.example/ stops answering, for you and for everyone it is shared with.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Delete the prototype</button><a class="button" href="${PROTOTYPE}">Cancel</a></form></main>`,
+      `<main id="main"><a class="back" href="${PROTOTYPE}">Back to Hero &amp; &lt;more&gt;</a><div class="top"><h1>Delete Hero &amp; &lt;more&gt;?</h1></div><p>Its versions and its files are deleted, and https://proto1xxxxxx.prototypes.example/ stops answering, for you and for everyone it is shared with.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Delete the prototype</button><a class="button" href="${PROTOTYPE}">Cancel</a></form></main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${DELETION}"/>`,
@@ -1310,7 +1374,7 @@ describe("the deletion of a prototype", () => {
       "<title>Supprimer Hero &amp; &lt;more&gt; ? · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${PROTOTYPE}">Retour à Hero &amp; &lt;more&gt;</a><h1>Supprimer Hero &amp; &lt;more&gt; ?</h1><p>Ses versions et ses fichiers sont supprimés, et https://proto1xxxxxx.prototypes.example/ ne répond plus, pour vous comme pour les personnes avec qui il est partagé.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Supprimer le prototype</button><a class="button" href="${PROTOTYPE}">Annuler</a></form></main>`,
+      `<main id="main"><a class="back" href="${PROTOTYPE}">Retour à Hero &amp; &lt;more&gt;</a><div class="top"><h1>Supprimer Hero &amp; &lt;more&gt; ?</h1></div><p>Ses versions et ses fichiers sont supprimés, et https://proto1xxxxxx.prototypes.example/ ne répond plus, pour vous comme pour les personnes avec qui il est partagé.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${DELETION}"><button class="button danger" type="submit">Supprimer le prototype</button><a class="button" href="${PROTOTYPE}">Annuler</a></form></main>`,
     );
     // Asking deletes nothing.
     expect(after.body).toContain("Hero &amp; &lt;more&gt;</a>");
@@ -1466,7 +1530,7 @@ function line(email: string, language: "en" | "fr" = "en") {
     language === "en"
       ? ["Remove", "from the whole space"]
       : ["Retirer", "de tout l’espace"];
-  return `<li><span>${email}</span><form method="post" action="${ACCESS}/removal"><input type="hidden" name="email" value="${email}"/><button type="submit" aria-label="${remove} ${email} ${from}">${remove}</button></form></li>`;
+  return `<li><span>${email}</span><form method="post" action="${ACCESS}/removal"><input type="hidden" name="email" value="${email}"/><button class="plain" type="submit" aria-label="${remove} ${email} ${from}">${remove}</button></form></li>`;
 }
 
 describe("the access of a space", () => {
@@ -1499,14 +1563,14 @@ describe("the access of a space", () => {
       "<title>Access · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="/">All spaces</a><h1>Clients</h1>${ACCESS_TABS.en}<section><h2>People who view the whole space</h2><p class="none">Nobody but you views the whole space.</p></section>${GIVE.en}</main>`,
+      `<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>${ACCESS_TABS.en}<section><h2>People who view the whole space</h2><p class="none">Nobody but you views the whole space.</p></section>${GIVE.en}</main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${ACCESS}"/>`,
     );
     expect(french.body).toContain("<title>Accès · Clients · draftbox</title>");
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="/">Tous les espaces</a><h1>Clients</h1>${ACCESS_TABS.fr}<section><h2>Personnes qui voient tout l’espace</h2><p class="none">Personne d’autre que vous ne voit tout l’espace.</p></section>${GIVE.fr}</main>`,
+      `<main id="main"><a class="back" href="/">Tous les espaces</a><div class="top"><h1>Clients</h1></div>${ACCESS_TABS.fr}<section><h2>Personnes qui voient tout l’espace</h2><p class="none">Personne d’autre que vous ne voit tout l’espace.</p></section>${GIVE.fr}</main>`,
     );
   });
 
@@ -1690,7 +1754,7 @@ describe("the access of a space", () => {
       "<title>Error: Access · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#email">Enter an e-mail address, like name@example.com.</a></section><a class="back" href="/">All spaces</a><h1>Clients</h1>',
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#email">Enter an e-mail address, like name@example.com.</a></section><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>',
     );
     expect(english.body).toContain(
       '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="a&quot;b@c" aria-invalid="true" aria-describedby="email-hint refusal"/>',
@@ -1826,13 +1890,13 @@ describe("the settings of a space", () => {
       "<title>Settings · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="/">All spaces</a><h1>Clients</h1>${SETTINGS_TABS.en}<section><h2>Rename the space</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Name</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Rename</button></form></section><section><h2>Delete the space</h2><a class="button danger" href="${SPACE}/deletion">Delete the space</a></section></main>`,
+      `<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>${SETTINGS_TABS.en}<section><h2>Rename the space</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Name</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Rename</button></form></section><section><h2>Delete the space</h2><a class="danger" href="${SPACE}/deletion">Delete the space</a></section></main>`,
     );
     expect(french.body).toContain(
       "<title>Réglages · Clients · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<h1>Clients</h1>${SETTINGS_TABS.fr}<section><h2>Renommer l’espace</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Nom</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Renommer</button></form></section><section><h2>Supprimer l’espace</h2><a class="button danger" href="${SPACE}/deletion">Supprimer l’espace</a></section></main>`,
+      `<div class="top"><h1>Clients</h1></div>${SETTINGS_TABS.fr}<section><h2>Renommer l’espace</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Nom</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Renommer</button></form></section><section><h2>Supprimer l’espace</h2><a class="danger" href="${SPACE}/deletion">Supprimer l’espace</a></section></main>`,
     );
   });
 
@@ -1916,7 +1980,7 @@ describe("the settings of a space", () => {
       "<title>Error: Settings · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><h1>Clients</h1>',
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>',
     );
     expect(english.body).toContain(
       '<input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
@@ -1966,9 +2030,9 @@ describe("the deletion of a space", () => {
   // the space, which loses tells.
   const QUESTION = {
     en: (loses: string) =>
-      `<main id="main"><a class="back" href="${SETTINGS}">Back to the settings</a><h1>Delete the space Clients &amp; &lt;more&gt;?</h1><p>${loses}</p><p>Everyone you let into the space loses access to it.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><button class="button danger" type="submit">Delete the space</button><a class="button" href="${SETTINGS}">Cancel</a></form></main>`,
+      `<main id="main"><a class="back" href="${SETTINGS}">Back to the settings</a><div class="top"><h1>Delete the space Clients &amp; &lt;more&gt;?</h1></div><p>${loses}</p><p>Everyone you let into the space loses access to it.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><button class="button danger" type="submit">Delete the space</button><a class="button" href="${SETTINGS}">Cancel</a></form></main>`,
     fr: (loses: string) =>
-      `<main id="main"><a class="back" href="${SETTINGS}">Retour aux réglages</a><h1>Supprimer l’espace Clients &amp; &lt;more&gt; ?</h1><p>${loses}</p><p>Les personnes à qui vous avez ouvert l’espace perdent leur accès.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><button class="button danger" type="submit">Supprimer l’espace</button><a class="button" href="${SETTINGS}">Annuler</a></form></main>`,
+      `<main id="main"><a class="back" href="${SETTINGS}">Retour aux réglages</a><div class="top"><h1>Supprimer l’espace Clients &amp; &lt;more&gt; ?</h1></div><p>${loses}</p><p>Les personnes à qui vous avez ouvert l’espace perdent leur accès.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><button class="button danger" type="submit">Supprimer l’espace</button><a class="button" href="${SETTINGS}">Annuler</a></form></main>`,
   };
 
   // A setup where the space is named Clients & <more>, holds as many
@@ -2172,14 +2236,14 @@ describe("the preferences", () => {
     expect(english.body).toContain(
       '<form class="preferences" method="post" action="/preferences"><input type="hidden" name="return" value="/spaces?of=mine"/>',
     );
-    expect(english.body).toContain("<legend>Language</legend>");
+    expect(english.body).toContain('<legend class="unseen">Language</legend>');
     expect(english.body).toContain(
-      '<button type="submit" name="language" value="en" lang="en" aria-current="true">English</button>',
+      '<button class="plain" type="submit" name="language" value="en" lang="en" aria-current="true">English</button>',
     );
     expect(english.body).toContain(
-      '<button type="submit" name="language" value="fr" lang="fr">Français</button>',
+      '<button class="plain" type="submit" name="language" value="fr" lang="fr">Français</button>',
     );
-    expect(english.body).toContain("<legend>Theme</legend>");
+    expect(english.body).toContain('<legend class="unseen">Theme</legend>');
     expect(english.body).toContain(choice("theme", "system", true, "System"));
     expect(english.body).toContain(choice("theme", "light", false, "Light"));
     expect(english.body).toContain(choice("theme", "dark", false, "Dark"));
@@ -2187,8 +2251,8 @@ describe("the preferences", () => {
     expect(french.body).toContain(
       'value="fr" lang="fr" aria-current="true">Français',
     );
-    expect(french.body).toContain("<legend>Langue</legend>");
-    expect(french.body).toContain("<legend>Thème</legend>");
+    expect(french.body).toContain('<legend class="unseen">Langue</legend>');
+    expect(french.body).toContain('<legend class="unseen">Thème</legend>');
     expect(french.body).toContain(choice("theme", "system", true, "Système"));
     expect(french.body).toContain(choice("theme", "light", false, "Clair"));
     expect(french.body).toContain(choice("theme", "dark", false, "Sombre"));
@@ -2604,7 +2668,7 @@ describe("the page about privacy", () => {
       '<a href="https://www.cnil.fr/fr/adresser-une-plainte" hreflang="fr">',
     );
     expect(signedIn.status).toBe(200);
-    expect(signedIn.body).toContain("<span>owner@example.com</span>");
+    expect(signedIn.body).toContain("owner@example.com");
     expect(french.body).toContain("<title>Confidentialité · draftbox</title>");
     for (const { body } of [page, signedIn, home]) {
       expect(body).toContain(LINK.en);
@@ -3283,7 +3347,6 @@ describe("the applications that someone allowed", () => {
       '<p class="none">No application can use draftbox for you.',
     );
     expect(english.body).not.toContain("<li>");
-    expect(french.body).toContain('<a href="/agents">Applications</a>');
     expect(french.body).toContain("<h1>Applications connectées</h1>");
     expect(french.body).toContain(
       '<p class="none">Aucune application ne peut utiliser draftbox pour vous.',

@@ -15,7 +15,7 @@ export async function signInAs(page: Page, email: string) {
   await page.goto("/");
   await page.getByRole("link", { name: "Sign in" }).click();
   await prove(page, email);
-  await page.getByRole("button", { name: "Sign out" }).waitFor();
+  await page.getByLabel(`Account: ${email}`).waitFor();
 }
 
 // Keeps what the page shows and what it tells a screen reader, under a

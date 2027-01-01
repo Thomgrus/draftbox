@@ -29,6 +29,23 @@ export const SIGN_OUT = "/sign-out";
 // A file may sit in a folder: its name is the rest of the address.
 export const ASSET = "/assets/:version/:name{.+}";
 
+// What the bar of every page leads to.
+export type Section = "spaces" | "agents";
+
+// What a path begins with, and the section its page belongs to. The home
+// page of someone signed in is the list of their spaces.
+const SECTIONS: ReadonlyMap<string | undefined, Section> = new Map([
+  ["", "spaces"],
+  ["spaces", "spaces"],
+  ["agents", "agents"],
+]);
+
+// The section that the page at path belongs to, if any.
+export function sectionOf(path: string): Section | undefined {
+  const [, first] = path.split("/");
+  return SECTIONS.get(first);
+}
+
 // Where a file of the pages is served, for as long as no file changes.
 export function assetPath(version: string, name: string): string {
   return `/assets/${version}/${name}`;

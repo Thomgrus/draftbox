@@ -54,7 +54,11 @@ export function Viewers(props: {
           <span>{email}</span>
           <form method="post" action={props.removal}>
             <input type="hidden" name="email" value={email} />
-            <button type="submit" aria-label={props.named(email)[language]}>
+            <button
+              class="plain"
+              type="submit"
+              aria-label={props.named(email)[language]}
+            >
               {remove[language]}
             </button>
           </form>

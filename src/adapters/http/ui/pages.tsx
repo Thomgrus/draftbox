@@ -92,6 +92,7 @@ import {
   SPACE_PROTOTYPES,
   SPACE_SETTINGS,
   SPACES,
+  sectionOf,
   spaceAccessPath,
   spaceDeletionPath,
   spacePath,
@@ -258,6 +259,7 @@ export function pages(deps: {
         : await signedIn(c.req.raw, deps.resolveSession),
       // A form is not a page to come back to.
       path: c.req.method === "GET" ? `${pathname}${search}` : HOME,
+      section: sectionOf(pathname),
       version,
       privacy: deps.privacy !== undefined,
     };

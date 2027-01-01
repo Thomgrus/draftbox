@@ -35,7 +35,7 @@ import {
   spacePath,
 } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
-import { dayOf, type Refused, sizeOf } from "./parts.tsx";
+import { dayOf, Heading, type Refused, sizeOf } from "./parts.tsx";
 import { PublishVersion } from "./publishing.tsx";
 import {
   AccessProblem,
@@ -71,10 +71,11 @@ export function PrototypePage(props: {
       {refused === undefined ? null : (
         <AccessProblem language={language} why={refused.why} />
       )}
-      <a class="back" href={spacePath(space.slug)}>
-        {say(backTo(space.name))}
-      </a>
-      <h1>{prototype.label}</h1>
+      <Heading
+        language={language}
+        back={{ href: spacePath(space.slug), text: backTo(space.name) }}
+        title={prototype.label}
+      />
       <section>
         <h2>{say(prototypeAddress)}</h2>
         <p>
@@ -150,7 +151,7 @@ export function PrototypePage(props: {
       <section>
         <h2>{say(deletePrototype)}</h2>
         <a
-          class="button danger"
+          class="danger"
           href={prototypeDeletionPath(space.slug, prototype.id)}
         >
           {say(deletePrototype)}
