@@ -31,7 +31,6 @@ const excluded = [
 // half the processes of a runner, and the files with the most mutants
 // that compile get a shard of their own.
 const groups = [
-  ["src/adapters/http/ui/**/*.ts", "src/adapters/http/ui/**/*.tsx"],
   [
     "src/domain/agent.ts",
     "src/domain/prototype.ts",
@@ -39,9 +38,12 @@ const groups = [
     "src/domain/space.ts",
     "src/domain/version.ts",
   ],
-  ["src/adapters/http/**/*.ts"],
   ["src/adapters/mcp/**/*.ts", "src/domain/session.ts"],
-  ["src/domain/**/*.ts"],
+  // The messages are apart from the pages: nearly each of their mutants
+  // runs every test of the pages, and the two take too long together.
+  ["src/adapters/http/ui/messages.ts", "src/domain/**/*.ts"],
+  ["src/adapters/http/ui/**/*.ts", "src/adapters/http/ui/**/*.tsx"],
+  ["src/adapters/http/**/*.ts"],
   ["src/adapters/postgres/**/*.ts"],
   ["src/adapters/**/*.ts"],
   ["src/application/**/*.ts"],
