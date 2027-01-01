@@ -1,11 +1,14 @@
 import { describe, expect, test } from "vitest";
 import type { SpaceAccess } from "../../src/domain/access.ts";
 import { parseEmail } from "../../src/domain/email.ts";
+import type { PrototypeId } from "../../src/domain/prototype.ts";
 import type { Result } from "../../src/domain/result.ts";
+import type { Holdings, SpaceSlug } from "../../src/domain/space.ts";
 import { unwrap } from "../unwrap.ts";
 import {
   always,
   clients,
+  files,
   guest,
   hero,
   landing,
@@ -14,6 +17,7 @@ import {
   portal,
   pricing,
   prototypeOf,
+  publishIn,
   type Store,
   space,
   viewer,
@@ -398,6 +402,71 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
       );
 
       expect(await store.access.sharedWith(owner)).toEqual(new Set());
+    });
+
+    test("tells what someone can view in each space, and when the last of that was published: all of it for its owner and its viewers, and for others what was shared with them alone", async () => {
+      const store = await open();
+      const empty = space("b1b2c3d4e5f6", "Empty");
+      await store.spaces.insert(landing, owner, always);
+      await store.spaces.insert(clients, owner, always);
+      await store.spaces.insert(empty, owner, always);
+      for (const prototype of [hero, pricing, portal]) {
+        await store.prototypes.insert(prototype, always);
+      }
+      const publish = (id: PrototypeId, number: number, day: number) =>
+        publishIn(store, id, () => ({
+          prototypeId: id,
+          number,
+          files,
+          createdAt: new Date(Date.UTC(2026, 1, day)),
+          client: undefined,
+        }));
+      await publish(hero.id, 1, 1);
+      await publish(hero.id, 2, 3);
+      await publish(pricing.id, 1, 9);
+      await store.access.update(
+        empty.slug,
+        to({ owner, viewers: new Set([viewer]), prototypeViewers: new Map() }),
+      );
+      await store.access.update(
+        landing.slug,
+        to({
+          owner,
+          viewers: new Set([viewer]),
+          // To someone who views all of it too, which counts it once.
+          prototypeViewers: new Map([[hero.id, new Set([guest, viewer])]]),
+        }),
+      );
+      await store.access.update(
+        clients.slug,
+        to({
+          owner,
+          viewers: new Set(),
+          prototypeViewers: new Map([[portal.id, new Set([guest])]]),
+        }),
+      );
+
+      const all = { prototypes: 2, published: new Date(Date.UTC(2026, 1, 9)) };
+      const one = { prototypes: 1, published: new Date(Date.UTC(2026, 1, 3)) };
+      const unpublished = { prototypes: 1, published: undefined };
+      expect(await store.access.viewableBy(owner)).toStrictEqual(
+        new Map<SpaceSlug, Holdings>([
+          [landing.slug, all],
+          [clients.slug, unpublished],
+        ]),
+      );
+      expect(await store.access.viewableBy(viewer)).toStrictEqual(
+        new Map([[landing.slug, all]]),
+      );
+      expect(await store.access.viewableBy(guest)).toStrictEqual(
+        new Map<SpaceSlug, Holdings>([
+          [landing.slug, one],
+          [clients.slug, unpublished],
+        ]),
+      );
+      expect(
+        await store.access.viewableBy(unwrap(parseEmail("no@example.com"))),
+      ).toEqual(new Map());
     });
   });
 }

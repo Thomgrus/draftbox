@@ -15,9 +15,8 @@ import type {
   ExplainVisit,
   GrantAccess,
   ListAllowedAgents,
-  ListMySpaces,
   ListSpaceAccess,
-  ListSpacesSharedWithMe,
+  ListSpaces,
   RenameSpace,
   ResolveSession,
   RevokeAccess,
@@ -54,6 +53,7 @@ import {
   agentRequestOverTitle,
   failedDetail,
   failedTitle,
+  formFailedDetail,
   type Message,
   mayNotCreate,
   notFoundDetail,
@@ -81,6 +81,9 @@ import {
   agentRequestPath,
   FAILED,
   HOME,
+  NEW_PROTOTYPE,
+  NEW_SPACE,
+  newPrototypePath,
   PREFERENCES,
   PRIVACY,
   PROTOTYPE,
@@ -94,9 +97,7 @@ import {
   SPACE_ACCESS,
   SPACE_ACCESS_REMOVAL,
   SPACE_DELETION,
-  SPACE_PROTOTYPES,
   SPACE_SETTINGS,
-  SPACES,
   sectionOf,
   signInPath,
   spaceAccessPath,
@@ -125,8 +126,17 @@ import { Problem } from "./views/problem.tsx";
 import { PrototypePage } from "./views/prototype.tsx";
 import { type RenameRefusal, SettingsPage } from "./views/settings.tsx";
 import type { AccessRefusal } from "./views/sharing.tsx";
-import { type PrototypeRefusal, SpacePage } from "./views/space.tsx";
-import { type SpaceRefusal, Spaces } from "./views/spaces.tsx";
+import {
+  NewPrototypePage,
+  type PrototypeRefusal,
+  SpacePage,
+} from "./views/space.tsx";
+import {
+  NewSpacePage,
+  type OwnedSpaces,
+  type SpaceRefusal,
+  Spaces,
+} from "./views/spaces.tsx";
 import {
   NothingServedPage,
   NothingToOpenPage,
@@ -187,6 +197,8 @@ type Env = {
   Variables: LanguageVariables & {
     // Set by the page that publishes a version, which runs a script.
     publishes?: true;
+    // Who is signed in, once that was found out.
+    actor?: Email | undefined;
   };
 };
 
@@ -198,8 +210,7 @@ export function pages(deps: {
   readonly canCreateSpace: CanCreateSpace;
   readonly standingOf: StandingOf;
   readonly createSpace: CreateSpace;
-  readonly listMySpaces: ListMySpaces;
-  readonly listSpacesSharedWithMe: ListSpacesSharedWithMe;
+  readonly listSpaces: ListSpaces;
   readonly viewSpace: ViewSpace;
   readonly viewOwnedSpace: ViewOwnedSpace;
   readonly viewPrototype: ViewPrototype;
@@ -264,16 +275,18 @@ export function pages(deps: {
     }),
   );
 
-  // What a page is set in. unsigned leaves out who is signed in, for when
-  // finding it out is what failed.
-  async function frame(c: Context<Env>, unsigned = false): Promise<Frame> {
+  // What a page is set in. Once something failed, who is signed in is told
+  // if it was found out before, and not asked again: that may be what
+  // failed.
+  async function frame(c: Context<Env>, failed = false): Promise<Frame> {
     const { pathname, search } = new URL(c.req.url);
+    if (!failed) {
+      c.set("actor", await signedIn(c.req.raw, deps.resolveSession));
+    }
     return {
       language: languageOf(c.var.language),
       theme: themeOf(getCookie(c, THEME_COOKIE)),
-      actor: unsigned
-        ? undefined
-        : await signedIn(c.req.raw, deps.resolveSession),
+      actor: c.var.actor,
       // A form is not a page to come back to.
       path: c.req.method === "GET" ? `${pathname}${search}` : HOME,
       section: sectionOf(pathname),
@@ -288,46 +301,51 @@ export function pages(deps: {
 
   async function problem(
     c: Context<Env>,
-    status: 400 | 403 | 404 | 500,
+    status: 400 | 403 | 404,
     title: Message,
     detail: Message,
   ) {
-    const set = await frame(c, status === 500);
+    const set = await frame(c);
     return c.html(
       <Problem frame={set} title={title} detail={detail} />,
       status,
     );
   }
 
-  // The spaces of whoever is signed in, those shared with them, and what
-  // just kept them from creating one, if anything did.
-  async function spaces(
-    c: Context<Env>,
-    set: Frame,
-    actor: Email,
-    refused?: Refused<SpaceRefusal>,
-  ) {
+  // The spaces of whoever is signed in, and those shared with them.
+  async function spaces(c: Context<Env>, set: Frame, actor: Email) {
+    const { owned, shared } = await deps.listSpaces.execute({ actor });
+    const mine = (): OwnedSpaces | undefined => {
+      if (deps.canCreateSpace.execute({ actor })) {
+        return { mayCreate: true, spaces: owned };
+      }
+      const [first, ...others] = owned;
+      return first && { mayCreate: false, spaces: [first, ...others] };
+    };
     return c.html(
-      <Spaces
-        frame={set}
-        spaces={await deps.listMySpaces.execute({ actor })}
-        shared={await deps.listSpacesSharedWithMe.execute({ actor })}
-        mayCreate={deps.canCreateSpace.execute({ actor })}
-        refused={refused}
-      />,
-      refused === undefined ? 200 : STATUS[refused.why],
+      <Spaces frame={set} actor={actor} owned={mine()} shared={shared} />,
     );
   }
 
-  // What whoever is signed in sees of a space, and what just kept them
-  // from adding a prototype to it, if anything did. The page of an address
-  // with nothing when they see nothing of it.
+  // The page that creates a space, for who may, and what just kept them
+  // from creating one, if anything did.
+  const newSpace = (
+    c: Context<Env>,
+    set: Frame,
+    refused?: Refused<SpaceRefusal>,
+  ) =>
+    c.html(
+      <NewSpacePage frame={set} refused={refused} />,
+      refused === undefined ? 200 : STATUS[refused.why],
+    );
+
+  // What whoever is signed in sees of a space. The page of an address with
+  // nothing when they see nothing of it.
   async function space(
     c: Context<Env>,
     set: Frame,
     actor: Email,
     slug: SpaceSlug,
-    refused?: Refused<PrototypeRefusal>,
   ) {
     const viewed = await deps.viewSpace.execute({ actor, space: slug });
     if (!viewed.ok) return c.notFound();
@@ -336,10 +354,31 @@ export function pages(deps: {
         frame={set}
         space={viewed.value.space}
         owned={viewed.value.owned}
-        prototypes={viewed.value.prototypes}
-        site={siteOf}
-        refused={refused}
+        prototypes={viewed.value.prototypes.map((prototype) => ({
+          ...prototype,
+          latest: prototype.latest && {
+            ...prototype.latest,
+            site: siteOf(prototype.id),
+          },
+        }))}
       />,
+    );
+  }
+
+  // The page that adds a prototype to a space, for its owner, and what just
+  // kept them from adding one, if anything did. The page of an address with
+  // nothing for anyone else.
+  async function newPrototype(
+    c: Context<Env>,
+    set: Frame,
+    actor: Email,
+    slug: SpaceSlug,
+    refused?: Refused<PrototypeRefusal>,
+  ) {
+    const viewed = await ownedSpace(actor, slug);
+    if (viewed === undefined) return c.notFound();
+    return c.html(
+      <NewPrototypePage frame={set} space={viewed.space} refused={refused} />,
       refused === undefined ? 200 : STATUS[refused.why],
     );
   }
@@ -551,7 +590,15 @@ export function pages(deps: {
   );
   app.onError(async (error, c) => {
     deps.report(error);
-    return problem(c, 500, failedTitle, failedDetail);
+    const set = await frame(c, true);
+    // Asking for a page again changes nothing. A form may have done what it
+    // asks for before it failed.
+    const page = pagePathOf(set.path);
+    const told =
+      c.req.method === "GET"
+        ? { detail: failedDetail, again: page && pageAt(deps.origin, page) }
+        : { detail: formFailedDetail };
+    return c.html(<Problem frame={set} title={failedTitle} {...told} />, 500);
   });
   app.notFound((c) => problem(c, 404, notFoundTitle, notFoundDetail));
   app.use(async (c, next) =>
@@ -573,9 +620,18 @@ export function pages(deps: {
       : spaces(c, set, set.actor);
   });
 
-  app.post(SPACES, async (c) => {
+  app.get(NEW_SPACE, async (c) => {
     const set = await frame(c);
     if (set.actor === undefined) return toSignIn(c, set, set.path);
+    return deps.canCreateSpace.execute({ actor: set.actor })
+      ? newSpace(c, set)
+      : problem(c, 403, refusedTitle, mayNotCreate);
+  });
+
+  app.post(NEW_SPACE, async (c) => {
+    const set = await frame(c);
+    // Back to the page of the form, once signed in.
+    if (set.actor === undefined) return toSignIn(c, set, NEW_SPACE);
     const input = SpaceInput.safeParse(await c.req.parseBody());
     if (!input.success) return c.body(null, 400);
     const { name } = input.data;
@@ -584,7 +640,7 @@ export function pages(deps: {
     if (created.error === "creator-not-allowed") {
       return problem(c, 403, refusedTitle, mayNotCreate);
     }
-    return spaces(c, set, set.actor, { sent: name, why: created.error });
+    return newSpace(c, set, { sent: name, why: created.error });
   });
 
   app.get(SPACE, async (c) => {
@@ -596,13 +652,22 @@ export function pages(deps: {
       : space(c, set, set.actor, slug.value);
   });
 
-  app.post(SPACE_PROTOTYPES, async (c) => {
+  app.get(NEW_PROTOTYPE, async (c) => {
+    const set = await frame(c);
+    const slug = parseSpaceSlug(c.req.param("slug"));
+    if (!slug.ok) return c.notFound();
+    return set.actor === undefined
+      ? toSignIn(c, set, set.path)
+      : newPrototype(c, set, set.actor, slug.value);
+  });
+
+  app.post(NEW_PROTOTYPE, async (c) => {
     const set = await frame(c);
     const slug = parseSpaceSlug(c.req.param("slug"));
     if (!slug.ok) return c.notFound();
     // Back to the page of the form, once signed in.
     if (set.actor === undefined) {
-      return toSignIn(c, set, spacePath(slug.value));
+      return toSignIn(c, set, newPrototypePath(slug.value));
     }
     const input = PrototypeInput.safeParse(await c.req.parseBody());
     if (!input.success) return c.body(null, 400);
@@ -612,9 +677,12 @@ export function pages(deps: {
       space: slug.value,
       label,
     });
-    if (created.ok) return c.redirect(spacePath(slug.value), 303);
+    // Where it is published.
+    if (created.ok) {
+      return c.redirect(prototypePath(slug.value, created.value.id), 303);
+    }
     if (created.error === "space-not-found") return c.notFound();
-    return space(c, set, set.actor, slug.value, {
+    return newPrototype(c, set, set.actor, slug.value, {
       sent: label,
       why: created.error,
     });

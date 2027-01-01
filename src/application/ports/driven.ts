@@ -28,6 +28,7 @@ import type {
   SessionToken,
 } from "../../domain/session.ts";
 import type {
+  Holdings,
   NewSpace,
   SeenSpaceName,
   Space,
@@ -35,6 +36,7 @@ import type {
 } from "../../domain/space.ts";
 import type {
   ContentHash,
+  LatestVersion,
   PrototypeVersion,
   VersionFile,
   VersionSummary,
@@ -96,6 +98,10 @@ export interface SpaceAccessRepository {
   // The spaces email does not own and is among the viewers of, or of one of
   // their prototypes.
   sharedWith(email: Email): Promise<ReadonlySet<SpaceSlug>>;
+  // What email can view in each space: all of it for a member, otherwise
+  // the prototypes shared with them alone. A space where that is nothing
+  // has no entry.
+  viewableBy(email: Email): Promise<ReadonlyMap<SpaceSlug, Holdings>>;
 }
 
 export interface PrototypeRepository {
@@ -210,6 +216,10 @@ export interface PrototypeVersionRepository {
     prototypeId: PrototypeId,
     most: number,
   ): Promise<readonly VersionSummary[]>;
+  // The latest version of each of these prototypes that has one.
+  latestOfEach(
+    prototypeIds: readonly PrototypeId[],
+  ): Promise<ReadonlyMap<PrototypeId, LatestVersion>>;
   // Writes down that the storage may come to hold contents with these
   // hashes for the prototype through upload targets counted from an
   // instant, so that sweep leaves them alone until none of those targets

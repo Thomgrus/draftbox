@@ -8,9 +8,10 @@ import { CHOOSE_ACCOUNT, SIGN_IN } from "../sign-in-addresses.ts";
 export { SIGN_IN } from "../sign-in-addresses.ts";
 
 export const HOME = "/";
-export const SPACES = "/spaces";
+// No slug and no id is spelled "new".
+export const NEW_SPACE = "/spaces/new";
 export const SPACE = "/spaces/:slug";
-export const SPACE_PROTOTYPES = "/spaces/:slug/prototypes";
+export const NEW_PROTOTYPE = "/spaces/:slug/prototypes/new";
 export const PROTOTYPE = "/spaces/:slug/prototypes/:id";
 export const PROTOTYPE_ACCESS = "/spaces/:slug/prototypes/:id/access";
 export const PROTOTYPE_ACCESS_REMOVAL =
@@ -75,9 +76,10 @@ export function spacePath(slug: SpaceSlug): string {
   return `/spaces/${slug}`;
 }
 
-// Where the form that adds a prototype to a space is sent.
-export function spacePrototypesPath(slug: SpaceSlug): string {
-  return `/spaces/${slug}/prototypes`;
+// Where the page that adds a prototype to a space is, and where its form is
+// sent.
+export function newPrototypePath(slug: SpaceSlug): string {
+  return `/spaces/${slug}/prototypes/new`;
 }
 
 // Where the page of a prototype of a space is.

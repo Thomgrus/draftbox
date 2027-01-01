@@ -1,20 +1,30 @@
+import type { Email } from "../../../../domain/email.ts";
 import { LIMITS } from "../../../../domain/limits.ts";
-import type { Space } from "../../../../domain/space.ts";
+import type { ListedSpace } from "../../../../domain/space.ts";
+import { showsSomething } from "../../../../domain/text.ts";
 import {
+  allSpaces,
+  askWhoSentTheLink,
   createSpace,
   createSpaceTitle,
+  emptySpace,
   errorIn,
   invalidSpaceName,
   type Message,
+  missingSpaceName,
   mySpaces,
   noSpaces,
+  nothingShared,
+  prototypeCount,
+  prototypesUnpublished,
   sharedWithMe,
   spaceName,
   spaceNotCreated,
   spacesTitle,
   tooManySpaces,
 } from "../messages.ts";
-import { SPACES, spacePath } from "../routes.ts";
+import type { Language } from "../preferences.ts";
+import { HOME, NEW_SPACE, spacePath } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 import {
   FieldForm,
@@ -34,73 +44,137 @@ const REFUSALS = {
   "slug-taken": spaceNotCreated,
 } satisfies Record<SpaceRefusal, Message>;
 
-function linksTo(spaces: readonly Space[]) {
-  return spaces.map(({ slug, name, createdAt }) => ({
-    href: spacePath(slug),
-    name,
-    createdAt,
-  }));
+// The spaces that someone owns. To have none is told only to who may create
+// one.
+export type OwnedSpaces =
+  | { readonly mayCreate: true; readonly spaces: readonly ListedSpace[] }
+  | {
+      readonly mayCreate: false;
+      readonly spaces: readonly [ListedSpace, ...ListedSpace[]];
+    };
+
+function holdsOf({ holds }: ListedSpace): Message {
+  if (holds === undefined) return emptySpace;
+  return holds.published === undefined
+    ? prototypesUnpublished(holds.prototypes)
+    : prototypeCount(holds.prototypes);
+}
+
+function SpaceList(props: {
+  readonly language: Language;
+  readonly spaces: readonly ListedSpace[];
+}) {
+  return (
+    <Listing
+      language={props.language}
+      items={props.spaces.map((listed) => ({
+        href: spacePath(listed.space.slug),
+        name: listed.space.name,
+        holds: holdsOf(listed),
+        published: listed.holds?.published,
+      }))}
+    />
+  );
 }
 
 // What someone who is signed in finds at the address of the application:
-// the spaces they own, those shared with them, and how to create one when
-// they may.
+// the spaces they own, those shared with them, and the way to create one
+// when they may.
 export function Spaces(props: {
   readonly frame: Frame;
-  readonly spaces: readonly Space[];
+  readonly actor: Email;
+  // Undefined for who owns none and may not create any.
+  readonly owned: OwnedSpaces | undefined;
   // Those of others that they were let into.
-  readonly shared: readonly Space[];
-  readonly mayCreate: boolean;
-  readonly refused: Refused<SpaceRefusal> | undefined;
+  readonly shared: readonly ListedSpace[];
 }) {
-  const { frame, spaces, refused } = props;
+  const { frame, owned, shared } = props;
   const { language } = frame;
   const say = (message: Message) => message[language];
   return (
+    <Layout frame={frame} title={spacesTitle}>
+      <Heading
+        language={language}
+        title={say(spacesTitle)}
+        action={
+          owned?.mayCreate ? (
+            <a class="button main" href={NEW_SPACE}>
+              {say(createSpaceTitle)}
+            </a>
+          ) : null
+        }
+      />
+      {owned === undefined ? null : (
+        <section>
+          {/* Alone, it says to the eye what the title does. */}
+          <h2 class={shared.length === 0 ? "unseen" : undefined}>
+            {say(mySpaces)}
+          </h2>
+          {owned.spaces.length === 0 ? (
+            <p class="none">{say(noSpaces)}</p>
+          ) : (
+            <SpaceList language={language} spaces={owned.spaces} />
+          )}
+        </section>
+      )}
+      {shared.length === 0 ? null : (
+        <section>
+          <h2>{say(sharedWithMe)}</h2>
+          <SpaceList language={language} spaces={shared} />
+        </section>
+      )}
+      {owned === undefined && shared.length === 0 ? (
+        <section>
+          <p>{say(nothingShared(props.actor))}</p>
+          <p>{say(askWhoSentTheLink)}</p>
+        </section>
+      ) : null}
+    </Layout>
+  );
+}
+
+// The page that creates a space, for who may, and what just kept it from
+// doing so, if anything did.
+export function NewSpacePage(props: {
+  readonly frame: Frame;
+  readonly refused: Refused<SpaceRefusal> | undefined;
+}) {
+  const { frame, refused } = props;
+  const { language } = frame;
+  const invalid = refused?.why === "invalid-space-name";
+  return (
     <Layout
       frame={frame}
-      title={refused === undefined ? spacesTitle : errorIn(spacesTitle)}
+      title={
+        refused === undefined ? createSpaceTitle : errorIn(createSpaceTitle)
+      }
     >
       {refused === undefined ? null : (
         <RefusalSummary
           language={language}
           field="name"
-          message={REFUSALS[refused.why]}
-        />
-      )}
-      <Heading language={language} title={say(spacesTitle)} />
-      <section>
-        <h2>{say(mySpaces)}</h2>
-        {spaces.length === 0 ? (
-          <p class="none">{say(noSpaces)}</p>
-        ) : (
-          <Listing language={language} items={linksTo(spaces)} />
-        )}
-      </section>
-      {props.shared.length === 0 ? null : (
-        <section>
-          <h2>{say(sharedWithMe)}</h2>
-          <Listing language={language} items={linksTo(props.shared)} />
-        </section>
-      )}
-      {props.mayCreate ? (
-        <FieldForm
-          language={language}
-          title={createSpaceTitle}
-          action={SPACES}
-          field="name"
-          label={spaceName}
-          type="text"
-          longest={LIMITS.spaceNameLength}
-          button={createSpace}
-          refused={
-            refused && {
-              sent: refused.sent,
-              invalid: refused.why === "invalid-space-name",
-            }
+          message={
+            invalid && !showsSomething(refused.sent)
+              ? missingSpaceName
+              : REFUSALS[refused.why]
           }
         />
-      ) : null}
+      )}
+      <Heading
+        language={language}
+        back={{ href: HOME, text: allSpaces }}
+        title={createSpaceTitle[language]}
+      />
+      <FieldForm
+        language={language}
+        action={NEW_SPACE}
+        field="name"
+        label={spaceName}
+        type="text"
+        longest={LIMITS.spaceNameLength}
+        button={createSpace}
+        refused={refused && { sent: refused.sent, invalid }}
+      />
     </Layout>
   );
 }

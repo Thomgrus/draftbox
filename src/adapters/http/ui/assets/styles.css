@@ -564,6 +564,18 @@
     border-top: 1px solid var(--line);
   }
 
+  /* What is in a thing, then the day it was last published: each under the
+     one of the row above. */
+  .list li:has(> .holds) {
+    grid-template-columns: minmax(0, 1fr) 8rem 15rem;
+    padding-block: 0.5rem;
+  }
+
+  /* The row is the target, and sets its own height. */
+  .list a:has(+ .holds) {
+    min-height: 0;
+  }
+
   /* A row that leads to one place leads there from anywhere on it. */
   .list li > a:only-of-type {
     color: var(--ink);
@@ -589,25 +601,55 @@
     text-decoration: underline;
   }
 
-  .list time {
+  .list :is(.holds, time) {
     color: var(--soft);
     font-size: 0.875rem;
   }
 
-  /* On a narrow screen every date goes under its name, and what can be
-     done stays beside both. */
+  .list time {
+    text-align: right;
+  }
+
+  /* Nothing was published: the row that is not like the others. */
+  .list .holds:last-child {
+    grid-column: 2 / -1;
+    color: var(--ink);
+    font-style: italic;
+    text-align: right;
+  }
+
+  /* The tabs have their line already. */
+  .tabs + section > .unseen + .list {
+    border-top: 0;
+  }
+
+  .tabs + section > .unseen + .none {
+    margin-top: 1rem;
+  }
+
+  /* On a narrow screen both go under the name, the day first. */
   @media (width < 44rem) {
-    .list a:has(+ time) {
-      align-items: end;
+    .list li:has(> .holds) {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding-block: 0.75rem;
+    }
+
+    .list li:has(> .holds) > :first-child {
+      grid-column: 1 / -1;
+    }
+
+    .list .holds {
+      grid-area: 2 / 2;
     }
 
     .list time {
       grid-area: 2 / 1;
-      margin-bottom: 0.75rem;
+      text-align: left;
     }
 
-    .list time + .button {
-      grid-row: 1 / span 2;
+    .list .holds:last-child {
+      grid-column: 1 / -1;
+      text-align: left;
     }
   }
 

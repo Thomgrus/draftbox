@@ -21,6 +21,22 @@ export type Space = {
 // those they have and create none, or neither.
 export type Standing = "creator" | "owner" | "neither";
 
+// What someone can view in a space.
+export type Holdings = {
+  // How many prototypes, one at least.
+  readonly prototypes: number;
+  // When the last version of any of them was published. Undefined while
+  // none has a version.
+  readonly published: Date | undefined;
+};
+
+// A space as one of a list of someone's.
+export type ListedSpace = {
+  readonly space: Space;
+  // Undefined while there is nothing in it for them to view.
+  readonly holds: Holdings | undefined;
+};
+
 // A space that is about to be stored.
 export type NewSpace = Space & { readonly name: SeenSpaceName };
 
