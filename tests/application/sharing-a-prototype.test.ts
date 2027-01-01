@@ -19,7 +19,8 @@ const page = { path: "index.html", hash: "a".repeat(64), size: 120 };
 const style = { path: "css/site.css", hash: "b".repeat(64), size: 40 };
 const restyled = { path: "css/site.css", hash: "c".repeat(64), size: 45 };
 
-const notFound = { ok: false, error: "not-found" };
+const notTheirs = { ok: false, error: "prototype-not-found" };
+const nothingYet = { ok: false, error: "file-not-found" };
 
 function fileOf({ hash, size }: typeof page, contentType: string) {
   return {
@@ -74,13 +75,13 @@ test("an owner publishes a prototype, shares it and replaces it; the guest alway
   };
 
   // Nothing to show before the first version, even to the owner.
-  expect(await open(owner, "")).toEqual(notFound);
+  expect(await open(owner, "")).toEqual(nothingYet);
 
   expect((await publish([page, style])).number).toBe(1);
   expect(await open(owner, "")).toMatchObject(
     fileOf(page, "text/html; charset=utf-8"),
   );
-  expect(await open(client, "")).toEqual(notFound);
+  expect(await open(client, "")).toEqual(notTheirs);
 
   await app.grant.execute({
     actor: owner,
@@ -94,7 +95,7 @@ test("an owner publishes a prototype, shares it and replaces it; the guest alway
   expect(await open(client, "css/site.css")).toMatchObject(
     fileOf(style, "text/css; charset=utf-8"),
   );
-  expect(await open(stranger, "")).toEqual(notFound);
+  expect(await open(stranger, "")).toEqual(notTheirs);
 
   // The second version only has one new content to upload.
   const secondCommand = {

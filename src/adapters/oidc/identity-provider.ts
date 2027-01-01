@@ -63,7 +63,7 @@ export async function oidcIdentityProvider(
     { timeout: patience },
   );
   return {
-    async begin() {
+    async begin(account) {
       const verifier = oidc.randomPKCECodeVerifier();
       const state = oidc.randomState();
       const nonce = oidc.randomNonce();
@@ -74,6 +74,9 @@ export async function oidcIdentityProvider(
         nonce,
         code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
         code_challenge_method: "S256",
+        // OpenID Connect Core, 3.1.2.1: the provider asks, even of someone
+        // it knows, or answers with an error.
+        ...(account === "chosen" && { prompt: "select_account" }),
       });
       return {
         url: url.href,

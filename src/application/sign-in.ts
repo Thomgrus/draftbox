@@ -13,7 +13,7 @@ const REFUSED = { ok: false, error: "sign-in-refused" } as const;
 export function beginSignIn(deps: {
   readonly identity: Pick<IdentityProvider, "begin">;
 }): BeginSignIn {
-  return { execute: () => deps.identity.begin() };
+  return { execute: ({ account }) => deps.identity.begin(account) };
 }
 
 export function completeSignIn(deps: {
