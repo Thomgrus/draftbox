@@ -427,7 +427,7 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         await page.getByRole("textbox").fill("guest@example.com");
         await page.getByRole("textbox").press("Enter");
 
-        await expect(page).toHaveURL(prototype);
+        await expect(page).toHaveURL(`${prototype}#just-done`);
         const guest = page.getByRole("button", { name: /guest@example\.com/ });
         await expect(guest).toBeVisible();
         const told = page.getByRole("region");
@@ -791,7 +791,8 @@ test("the page of a prototype has one thing it is most come to for, and its addr
 });
 
 test.describe("in a browser that runs no script", () => {
-  test.use({ javaScriptEnabled: false });
+  // So narrow and low that the page has to go to what it says.
+  test.use({ javaScriptEnabled: false, viewport: NARROW });
 
   test("the page of a prototype says who was just let in, once, and shows no button that does nothing", async ({
     page,
@@ -804,6 +805,7 @@ test.describe("in a browser that runs no script", () => {
 
     const told = page.getByRole("region");
     await expect(told).toBeFocused();
+    await expect(told).toBeInViewport({ ratio: 1 });
     await expect(told).toContainText("guest@example.com can open");
     await expect(told.locator("code")).toHaveText(`${site}/`);
     await expect(

@@ -4,7 +4,7 @@
 import type { Child } from "hono/jsx";
 import type { Email } from "../../../../domain/email.ts";
 import { LIMITS } from "../../../../domain/limits.ts";
-import type { JustDone } from "../just-done.ts";
+import { JUST_DONE_ANCHOR, type JustDone } from "../just-done.ts";
 import {
   addressCopied,
   addressNotCopied,
@@ -133,11 +133,9 @@ export function AccessDone(props: {
   return (
     <section
       class="done"
+      id={JUST_DONE_ANCHOR}
       aria-labelledby="done"
       tabIndex={-1}
-      // The page answers a form just sent, as in RefusalSummary.
-      // biome-ignore lint/a11y/noAutofocus: the answer to a form just sent
-      autoFocus=""
     >
       <p id="done">
         <strong>{email}</strong> {(given ? says.given : takenBack)[language]}

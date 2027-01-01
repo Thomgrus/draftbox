@@ -1021,18 +1021,19 @@
     padding: 0.75rem 1rem;
     border-radius: var(--radius);
     background: var(--done);
-    /* Brought into view with what shows that it has the focus. */
-    scroll-margin-block: 0.5rem;
+    /* Brought into view with the title above it, and with what shows that it
+       has the focus. */
+    scroll-margin-block: 4rem 0.5rem;
   }
 
   .done :last-child {
     margin-bottom: 0;
   }
 
-  /* One with a name of its own is told to whoever comes by that name, until
-     they go on to publish again. */
-  .done[id]:not(:target),
-  .top:has(.folded[open]) + .done[id] {
+  /* That a version is online is told to whoever comes by the name of the
+     version, until they go on to publish again. */
+  .done[id^="version-"]:not(:target),
+  .top:has(.folded[open]) + .done[id^="version-"] {
     display: none;
   }
 
