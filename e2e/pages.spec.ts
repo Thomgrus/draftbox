@@ -71,6 +71,8 @@ async function addPrototype(page: Page, label: string) {
 // Has the keyboard on the one link of a row or of a card, and expects that to
 // show at its corner, where a ring around the name alone would not be.
 async function expectFocusAround(page: Page, item: Locator) {
+  // Away from the edges of the screen, where it would be cut.
+  await item.evaluate((one) => one.scrollIntoView({ block: "center" }));
   const around = await item.boundingBox();
   if (around === null) throw new Error("what is listed is not shown");
   const { x, y, width } = around;
