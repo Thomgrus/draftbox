@@ -876,6 +876,24 @@ describe("coming to a prototype without a session", () => {
     expect(again.location).toMatch(/\/pass\?prototype=/);
   });
 
+  test("gives who brings a pass back a session, even when that of another page was just taken", async () => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const ticket = await passFor(owner, sent.location ?? "");
+
+    const returned = await back(
+      `${sent.left()}; __Host-pass-taken=1`,
+      `?ticket=${ticket}`,
+    );
+
+    expect(returned.location).toBe(`${BACK}/`);
+    expect(returned.cookies).toContainEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^__Host-prototype-session=.+$/),
+      ]),
+    );
+  });
+
   test("has who arrives with their session forget that their pass was taken", async () => {
     const { get, upload, session } = await setup();
     upload();
