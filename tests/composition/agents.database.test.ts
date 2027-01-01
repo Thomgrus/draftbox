@@ -26,6 +26,7 @@ import {
   formOf,
   grants,
   kept,
+  linkOf,
   MCP,
   nextOf,
   owner,
@@ -411,13 +412,88 @@ describe("connecting an agent", () => {
     const page = await asked(person, owner, { client_id, redirect_uri });
 
     const answered = await person.go(formOf(page), { decision: "allow" });
-    const [, link = ""] =
-      /<a class="button" href="([^"]+)">/.exec(answered.body) ?? [];
+    const link = linkOf(answered);
     const sent = await person.go(link);
 
     expect(nextOf(answered)).toBe("");
     expect(link).toMatch(`${APP}${AUTHORIZATION}/`);
     expect(sent.location).toMatch(/^com\.example\.agent:\/callback\?code=/);
+  });
+
+  test("leaves the browser to open an application at a click for who signed out after their answer, once they signed in again, and not before the question", async () => {
+    const redirect_uri = "com.example.agent:/callback";
+    const client_id = clientWith({
+      application_type: "native",
+      redirect_uris: [redirect_uri],
+    });
+    const person = browser();
+    // Goes on after signing in at the question, and not at a page before it.
+    const page = await asked(person, owner, { client_id, redirect_uri });
+    const answered = await person.go(formOf(page), { decision: "allow" });
+    await closeSessions();
+
+    const sent = await person.follow(linkOf(answered));
+    const back = await person.signIn(sent.location, owner);
+    const again = await person.follow(back.location);
+
+    expect(page.body).toContain("Let an application use draftbox for you?");
+    expect(again.status).toBe(200);
+    expect(again.body).toContain("<h1>One last step</h1>");
+    expect(await grants()).toEqual([]);
+    const opened = await person.go(linkOf(again));
+    expect(opened.location).toMatch(/^com\.example\.agent:\/callback\?code=/);
+    expect(await grants()).toHaveLength(1);
+  });
+
+  test("gives nothing to someone else who signs in where the person was to open the application, nor for the person through them", async () => {
+    const redirect_uri = "com.example.agent:/callback";
+    const client_id = clientWith({
+      application_type: "native",
+      redirect_uris: [redirect_uri],
+    });
+    const person = browser();
+    const page = await asked(person, owner, { client_id, redirect_uri });
+    const answered = await person.go(formOf(page), { decision: "allow" });
+    await closeSessions();
+    const sent = await person.follow(linkOf(answered));
+
+    const back = await person.signIn(sent.location, "guest@example.com");
+    const shown = await person.go(back.location);
+    const decided = await person.go(back.location, { decision: "allow" });
+    // What the button would lead to, whether it was shown or not.
+    const uid = back.location.split("/").at(-1);
+    const resumed = await person.follow(`${AUTHORIZATION}/${uid}`);
+
+    expect(new URL(back.location, APP).pathname).toMatch(
+      /^\/agents\/requests\/./,
+    );
+    for (const answer of [shown, decided]) {
+      expect(answer.status).toBe(404);
+      expect(answer.location).toBe("");
+      expect(answer.body).toContain("This request cannot go on");
+      expect(answer.body).not.toContain("Open the application");
+      expect(answer.body).not.toContain(owner);
+    }
+    expect(resumed.status).toBe(400);
+    expect(resumed.location).toBe("");
+    expect(await stored("AuthorizationCode")).toEqual([]);
+    expect(await grants()).toEqual([]);
+  });
+
+  test("opens an application at one click for a client that asks for the person to sign in", async () => {
+    const redirect_uri = "com.example.agent:/callback";
+    const client_id = clientWith({
+      application_type: "native",
+      redirect_uris: [redirect_uri],
+    });
+    const person = browser();
+    const asks = { client_id, redirect_uri, prompt: "login" };
+    const page = await asked(person, owner, asks);
+    const answered = await person.go(formOf(page), { decision: "allow" });
+
+    const opened = await person.follow(linkOf(answered));
+
+    expect(opened.location).toMatch(/^com\.example\.agent:\/callback\?code=/);
   });
 
   test("sends who signed out since to sign in, whatever the server remembers of the browser", async () => {

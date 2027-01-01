@@ -54,8 +54,15 @@ export type AuthorizationPaths = {
 // A request to act for someone that waits, on the browser that began it,
 // for whoever is signed in there.
 export type Pending =
-  // Nothing to ask them: goes on, and resolves to where the browser does.
-  | { readonly asks: false; readonly goOn: () => Promise<string> }
+  | {
+      // Nothing to ask them.
+      readonly asks: false;
+      // Who gets the answer that they gave before they signed out, or
+      // undefined when they did not do both.
+      readonly answers: Redirect | undefined;
+      // Goes on, and resolves to where the browser does.
+      readonly goOn: () => Promise<string>;
+    }
   | {
       readonly asks: true;
       readonly redirect: Redirect;
@@ -579,9 +586,19 @@ export async function authorizationServer(deps: {
       const { incoming, outgoing } = exchange;
       const resolve = (result: InteractionResults) =>
         provider.interactionResult(incoming, outgoing, result);
-      if (WHO_IS_THERE.includes(found.prompt.name)) {
+      const asked = Asked.parse(found.params);
+      const redirect = receiver(asked.redirect_uri);
+      const { name } = found.prompt;
+      if (WHO_IS_THERE.includes(name)) {
         const login = { accountId: person };
-        return { asks: false, goOn: () => resolve({ login }) };
+        // The library also comes back here, with nobody signed out, after
+        // the answer to a client that asks for the person to sign in.
+        const since = name === SIGNED_OUT && found.lastSubmission?.consent;
+        return {
+          asks: false,
+          answers: since ? redirect : undefined,
+          goOn: () => resolve({ login }),
+        };
       }
       // An answer carries no sign-in of before: the library would take it
       // for who is there when the browser comes back for the code, and
@@ -592,10 +609,9 @@ export async function authorizationServer(deps: {
           mergeWithLastSubmission: false,
         });
 
-      const asked = Asked.parse(found.params);
       return {
         asks: true,
-        redirect: receiver(asked.redirect_uri),
+        redirect,
         async question() {
           const client = await described(asked.client_id);
           return (

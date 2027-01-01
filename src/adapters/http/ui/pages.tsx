@@ -201,7 +201,12 @@ export function pages(deps: {
       uid: string,
       person: Email,
     ) => Promise<
-      | { readonly asks: false; readonly goOn: () => Promise<string> }
+      | {
+          readonly asks: false;
+          // Undefined unless they answered, then signed out.
+          readonly answers: AnswerGoes | undefined;
+          readonly goOn: () => Promise<string>;
+        }
       | {
           readonly asks: true;
           readonly redirect: AnswerGoes;
@@ -799,7 +804,12 @@ export function pages(deps: {
     const uid = c.req.param("uid");
     const pending = await requested(c, uid, set.actor);
     if (pending === undefined) return over(c);
-    if (!pending.asks) return c.redirect(await pending.goOn(), 303);
+    if (!pending.asks) {
+      const next = await pending.goOn();
+      return pending.answers?.local === "application"
+        ? c.html(<OpenApplicationPage frame={set} next={next} />)
+        : c.redirect(next, 303);
+    }
     const request = await pending.question();
     if (request === undefined) return failed(c);
     return c.html(

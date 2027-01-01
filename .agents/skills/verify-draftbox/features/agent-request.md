@@ -46,7 +46,8 @@ port of its own.
   `agentOpenedAt("com.example.agent:/callback").asking`. The page after
   `Allow` is headed `One last step` and stays: its link `Open the
   application` leads, once, to the address of the application, with the
-  code.
+  code. For who signed out in between, it leads to signing in, then to the
+  same page.
 - Refuse: `getByRole("button", { name: "Refuse" })`. The browser shows
   `ANSWERED`, and `agent.answers[0].get("error")` is `access_denied`.
 - Over: go back to the page that asked once it is answered. It is headed
