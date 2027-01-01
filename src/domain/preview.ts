@@ -11,8 +11,9 @@ export const PREVIEW_SIZE = { width: 640, height: 400 } as const;
 
 // How a WebP file begins that holds more than its pixels, the colours they
 // are in for one, as a browser writes it: RIFF, how many bytes follow,
-// WEBP, VP8X, how long that header is, its features, then the
-// width and the height, each less one, on three bytes, the lowest first.
+// WEBP, VP8X, how long that header is, its features, then the width and the
+// height, each less one, on three bytes, the lowest first. The third is
+// nothing for a size that two can hold.
 const RIFF = 0x52494646;
 const WEBP = 0x57454250;
 const VP8X = 0x56503858;
@@ -31,8 +32,10 @@ function isPreviewPicture(
     view.getUint32(8) === WEBP &&
     view.getUint32(12) === VP8X &&
     (view.getUint8(20) & ANIMATED) === 0 &&
-    (view.getUint32(24, true) & 0xffffff) === PREVIEW_SIZE.width - 1 &&
-    view.getUint32(26, true) >>> 8 === PREVIEW_SIZE.height - 1
+    view.getUint16(24, true) === PREVIEW_SIZE.width - 1 &&
+    view.getUint8(26) === 0 &&
+    view.getUint16(27, true) === PREVIEW_SIZE.height - 1 &&
+    view.getUint8(29) === 0
   );
 }
 

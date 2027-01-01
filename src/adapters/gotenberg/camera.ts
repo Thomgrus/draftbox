@@ -36,10 +36,11 @@ const MAY_BE_THE_SITE = [400, 403, 409];
 // The first bytes of an answer, one more than most at least when it has
 // more: what answers opened a page that a stranger wrote, and may send
 // without end.
-async function firstBytes(answer: Response, most: number) {
+async function firstBytes({ body }: Response, most: number) {
+  if (body === null) return new Uint8Array();
   const parts: Uint8Array<ArrayBuffer>[] = [];
   let length = 0;
-  for await (const part of answer.body ?? []) {
+  for await (const part of body) {
     parts.push(part);
     length += part.length;
     if (length > most) break;
