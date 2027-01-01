@@ -8,7 +8,10 @@ import { setup, VERSIONS } from "./owner-browser.ts";
 
 const ORIGIN = "https://draftbox.example";
 const PATH = "/spaces/space1xxxxxx/prototypes/proto1xxxxxx";
-const THERE = `${ORIGIN}${PATH}#publish`;
+// Where the page says that its first version is online, and where it lists
+// them.
+const ONLINE = `${ORIGIN}${PATH}#version-1`;
+const LISTED = `${ORIGIN}${PATH}#versions`;
 const INDEX = "<h1>Hero</h1>";
 
 // A file as a browser gives it from a folder someone chose.
@@ -124,7 +127,7 @@ function pageOf(
     fetch,
     versions: VERSIONS,
     path: PATH,
-    anchor: "publish",
+    latest: 0,
   } satisfies Page<string>;
   return { page, shown };
 }
@@ -190,7 +193,7 @@ describe("the form that publishes a version", () => {
     await publishing;
   });
 
-  test("publishes the folder as the site, its own name in no path and without what it hides, then has the page got again at its section, the form as it was", async () => {
+  test("publishes the folder as the site, its own name in no path and without what it hides, then has the page got again where it says that the version is online, the form as it was", async () => {
     const { page, shown, versions, let: letGo } = await held();
     const form = publishingForm(page);
     letGo();
@@ -203,7 +206,7 @@ describe("the form that publishes a version", () => {
     // Endless once every content is sent, while the version is published.
     expect(shown.endless).toBe(1);
     expect(page.bar).toMatchObject({ max: 2, value: 2 });
-    expect(shown.went).toEqual([`replace ${THERE}`, "reload"]);
+    expect(shown.went).toEqual([`replace ${ONLINE}`, "reload"]);
     expect(shown.warnings.size).toBe(0);
     // Nothing more to do while the page leaves.
     expect(page.folder.disabled).toBe(true);
@@ -231,7 +234,7 @@ describe("the form that publishes a version", () => {
 
       await publishingForm(page).submit();
 
-      expect(shown.went).toEqual([`replace ${THERE}`, "reload"]);
+      expect(shown.went).toEqual([`replace ${ONLINE}`, "reload"]);
     },
   );
 
@@ -250,7 +253,7 @@ describe("the form that publishes a version", () => {
 
       await publishingForm(page).submit();
 
-      expect(shown.went).toEqual([`replace ${THERE}`]);
+      expect(shown.went).toEqual([`replace ${ONLINE}`]);
     },
   );
 
@@ -265,7 +268,7 @@ describe("the form that publishes a version", () => {
 
     expect(page.status.textContent).toBe("<data-unknown>");
     expect(page.problem.textContent).toBe("");
-    expect(shown.went).toEqual([`replace ${THERE}`, "reload"]);
+    expect(shown.went).toEqual([`replace ${LISTED}`, "reload"]);
     expect(page.folder.disabled).toBe(true);
   });
 
@@ -321,7 +324,7 @@ describe("the form that publishes a version", () => {
 
     expect(shown.timers).toEqual(new Set());
     expect(shown.waits).toEqual([1000]);
-    expect(page.problem.textContent).toBe("<data-cancelled>");
+    expect(page.status.textContent).toBe("<data-cancelled>");
   });
 
   test("sets no timer when it is cancelled as the application says that it is removing a content", async () => {
@@ -341,7 +344,7 @@ describe("the form that publishes a version", () => {
     await form.submit();
 
     expect(shown.waits).toEqual([]);
-    expect(page.problem.textContent).toBe("<data-cancelled>");
+    expect(page.status.textContent).toBe("<data-cancelled>");
   });
 
   test("says of the field that a file can no longer be read", async () => {
@@ -368,6 +371,37 @@ describe("the form that publishes a version", () => {
     await publishingForm(page).submit();
 
     expect(page.bar).toMatchObject({ max: 1, value: 0 });
+  });
+
+  test("says that nothing changed when the version online has the very files of the folder, gives the form back, and forgets it when another folder is chosen", async () => {
+    const { fetch, versions } = await setup();
+    await publishingForm(pageOf(fetch, LANDING).page).submit();
+    // The page as it is got again.
+    const { page, shown } = pageOf(fetch, LANDING);
+    const form = publishingForm({ ...page, latest: 1 });
+
+    await form.submit();
+
+    expect(page.status.textContent).toBe("<data-unchanged>");
+    expect(page.problem.textContent).toBe("");
+    expect(shown.invalid).toBeUndefined();
+    expect(shown.focused).toEqual(["cancel", "send"]);
+    expect(page.folder.disabled).toBe(false);
+    expect(shown.went).toEqual([]);
+    expect(await versions()).toHaveLength(1);
+
+    form.forget();
+
+    expect(page.status.textContent).toBe("");
+
+    // A file that changed makes the next version.
+    page.folder.files = [chosen("landing/index.html", "<h1>New</h1>")];
+    await form.submit();
+
+    expect(shown.went).toEqual([
+      `replace ${ORIGIN}${PATH}#version-2`,
+      "reload",
+    ]);
   });
 
   test("does not start a publication while one is under way", async () => {
@@ -461,9 +495,10 @@ describe("the form that publishes a version", () => {
     form.cancel();
     await publishing;
 
-    expect(page.problem.textContent).toBe("<data-cancelled>");
+    // Told as what someone chose, not as a problem.
+    expect(page.status.textContent).toBe("<data-cancelled>");
+    expect(page.problem.textContent).toBe("");
     expect(shown.invalid).toBeUndefined();
-    expect(page.status.textContent).toBe("");
     expect(shown.focused).toEqual(["cancel", "send"]);
     expect(shown.went).toEqual([]);
     expect(await versions()).toEqual([]);

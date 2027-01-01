@@ -179,7 +179,7 @@ export const addPrototypeTitle = {
   fr: "Ajouter un prototype",
 } satisfies Message;
 
-export const prototypeLabel = { en: "Label", fr: "Libellé" } satisfies Message;
+export const prototypeLabel = { en: "Name", fr: "Nom" } satisfies Message;
 
 export const addPrototype = {
   en: "Add the prototype",
@@ -188,8 +188,8 @@ export const addPrototype = {
 
 export const invalidPrototypeLabel = (longest: number) =>
   ({
-    en: `Enter a label of 1 to ${longest} characters, at least one of them visible, without control characters such as tabs or line breaks.`,
-    fr: `Saisissez un libellé de 1 à ${longest} caractères, dont au moins un visible, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.`,
+    en: `Enter a name of 1 to ${longest} characters, at least one of them visible, without control characters such as tabs or line breaks.`,
+    fr: `Saisissez un nom de 1 à ${longest} caractères, dont au moins un visible, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.`,
   }) satisfies Message;
 
 export const tooManyPrototypes = (most: number) =>
@@ -213,14 +213,24 @@ export const openPrototypeNamed = (label: string) =>
     fr: `Ouvrir ${label}`,
   }) satisfies Message;
 
-export const openPrototype = {
-  en: "Open the prototype",
-  fr: "Ouvrir le prototype",
-} satisfies Message;
-
 export const prototypeAddress = {
   en: "Address",
   fr: "Adresse",
+} satisfies Message;
+
+export const copyAddress = {
+  en: "Copy the address",
+  fr: "Copier l’adresse",
+} satisfies Message;
+
+export const addressCopied = {
+  en: "Address copied.",
+  fr: "Adresse copiée.",
+} satisfies Message;
+
+export const addressNotCopied = {
+  en: "The address could not be copied. Select it, and copy it yourself.",
+  fr: "L’adresse n’a pas pu être copiée. Sélectionnez-la, et copiez-la vous-même.",
 } satisfies Message;
 
 export const versionsTitle = {
@@ -229,23 +239,31 @@ export const versionsTitle = {
 } satisfies Message;
 
 export const noVersions = {
-  en: "No version is published yet.",
-  fr: "Aucune version n’est encore publiée.",
+  en: "No version is published yet: nothing answers at this address.",
+  fr: "Aucune version n’est encore publiée : rien ne répond à cette adresse.",
 } satisfies Message;
 
-export const versionNumber = {
-  en: "Version",
-  fr: "Version",
-} satisfies Message;
+export const versionNumber = (version: number) =>
+  ({
+    en: `Version ${version}`,
+    fr: `Version ${version}`,
+  }) satisfies Message;
 
-export const versionPublished = {
-  en: "Published",
-  fr: "Publication",
-} satisfies Message;
+// What is said once a version is published, for as long as it is the latest.
+export const versionOnline = (version: number) =>
+  ({
+    en: `Version ${version} is online.`,
+    fr: `La version ${version} est en ligne.`,
+  }) satisfies Message;
 
-export const versionFiles = { en: "Files", fr: "Fichiers" } satisfies Message;
-
-export const versionSize = { en: "Size", fr: "Taille" } satisfies Message;
+// count is how many versions come before those that are shown.
+export const earlierVersions = (count: number) =>
+  (count === 1
+    ? { en: "See the earlier version", fr: "Voir la version précédente" }
+    : {
+        en: `See the ${count} earlier versions`,
+        fr: `Voir les ${count} versions précédentes`,
+      }) satisfies Message;
 
 // most is how many versions a prototype keeps.
 export const versionsKept = (most: number) =>
@@ -255,23 +273,30 @@ export const versionsKept = (most: number) =>
   }) satisfies Message;
 
 export const prototypeViewers = {
-  en: "Shared on its own with",
-  fr: "Partagé séparément avec",
+  en: "Who can open this prototype",
+  fr: "Qui peut ouvrir ce prototype",
 } satisfies Message;
 
 export const noPrototypeViewers = {
-  en: "It is shared with nobody on its own.",
-  fr: "Il n’est partagé séparément avec personne.",
+  en: "Nobody but you can open it.",
+  fr: "Personne d’autre que vous ne peut l’ouvrir.",
 } satisfies Message;
 
-export const spaceViewersSeeIt = {
-  en: "Everyone who views the whole space sees it too.",
-  fr: "Les personnes qui voient tout l’espace le voient aussi.",
-} satisfies Message;
+// count is how many people see the whole space, its owner apart.
+export const spaceViewersSeeIt = (count: number) =>
+  (count === 1
+    ? {
+        en: "The person who sees the whole space can open it too.",
+        fr: "La personne qui voit tout l’espace peut l’ouvrir aussi.",
+      }
+    : {
+        en: `The ${count} people who see the whole space can open it too.`,
+        fr: `Les ${count} personnes qui voient tout l’espace peuvent l’ouvrir aussi.`,
+      }) satisfies Message;
 
 export const manageAccess = {
-  en: "Manage access",
-  fr: "Gérer les accès",
+  en: "Access to the space",
+  fr: "Accès à l’espace",
 } satisfies Message;
 
 export const deletePrototypeTitle = (label: string) =>
@@ -321,18 +346,18 @@ export const accessOf = (space: string) =>
   }) satisfies Message;
 
 export const spaceViewers = {
-  en: "People who view the whole space",
-  fr: "Personnes qui voient tout l’espace",
+  en: "Who sees the whole space",
+  fr: "Qui voit tout l’espace",
 } satisfies Message;
 
 export const noSpaceViewers = {
-  en: "Nobody but you views the whole space.",
+  en: "Nobody but you sees the whole space.",
   fr: "Personne d’autre que vous ne voit tout l’espace.",
 } satisfies Message;
 
 export const sharedPrototypes = {
-  en: "Prototypes shared on their own",
-  fr: "Prototypes partagés séparément",
+  en: "Who can open a single prototype",
+  fr: "Qui peut ouvrir un seul prototype",
 } satisfies Message;
 
 export const remove = { en: "Remove", fr: "Retirer" } satisfies Message;
@@ -352,24 +377,41 @@ export const removeFromPrototype = (email: string, label: string) =>
     fr: `Retirer ${email} de ${label}`,
   }) satisfies Message;
 
-export const giveAccessTitle = {
-  en: "Give access to the whole space",
-  fr: "Donner accès à tout l’espace",
+// The messages below say what was just done, after the address of whom it
+// was done to.
+export const canOpen = {
+  en: "can open this prototype. draftbox sends no e-mail: send them this address.",
+  fr: "peut ouvrir ce prototype. draftbox n’envoie pas d’e-mail : envoyez-lui cette adresse.",
 } satisfies Message;
 
-export const passSpaceOn = {
-  en: "draftbox sends no e-mail: once you give access, tell the person yourself where to find the space.",
-  fr: "draftbox n’envoie aucun e-mail : une fois l’accès donné, dites vous-même à la personne où trouver l’espace.",
+export const canOpenLater = {
+  en: "can open this prototype as soon as a version is published. draftbox sends no e-mail: send them this address.",
+  fr: "pourra ouvrir ce prototype dès qu’une version sera publiée. draftbox n’envoie pas d’e-mail : envoyez-lui cette adresse.",
 } satisfies Message;
 
-export const giveAccessToPrototypeTitle = {
-  en: "Give access to this prototype alone",
-  fr: "Donner accès à ce seul prototype",
+export const canOpenNoMore = {
+  en: "can no longer open this prototype.",
+  fr: "ne peut plus ouvrir ce prototype.",
 } satisfies Message;
 
-export const passPrototypeOn = {
-  en: "draftbox sends no e-mail: once you give access, send the person the address of the prototype yourself.",
-  fr: "draftbox n’envoie aucun e-mail : une fois l’accès donné, envoyez vous-même l’adresse du prototype à la personne.",
+export const canOpenStill = {
+  en: "no longer has an access of their own, but can still open this prototype, as they see the whole space.",
+  fr: "n’a plus d’accès à part, mais peut encore ouvrir ce prototype, car cette personne voit tout l’espace.",
+} satisfies Message;
+
+export const seesSpace = {
+  en: "sees the whole space. draftbox sends no e-mail: send them this address.",
+  fr: "voit tout l’espace. draftbox n’envoie pas d’e-mail : envoyez-lui cette adresse.",
+} satisfies Message;
+
+export const seesSpaceNoMore = {
+  en: "no longer sees the whole space.",
+  fr: "ne voit plus tout l’espace.",
+} satisfies Message;
+
+export const opensSomeStill = {
+  en: "no longer sees the whole space, but can still open what is shared with them below.",
+  fr: "ne voit plus tout l’espace, mais peut encore ouvrir ce qui est partagé avec cette personne ci-dessous.",
 } satisfies Message;
 
 export const emailAddress = {
@@ -388,7 +430,7 @@ export const invalidEmail = {
 } satisfies Message;
 
 export const ownAddress = {
-  en: "This is your own address: the space is yours, and you view all of it.",
+  en: "This is your own address: the space is yours, and you see all of it.",
   fr: "C’est votre propre adresse : l’espace est à vous, et vous le voyez en entier.",
 } satisfies Message;
 
@@ -409,11 +451,6 @@ export const settingsOf = (space: string) =>
     en: `Settings · ${space}`,
     fr: `Réglages · ${space}`,
   }) satisfies Message;
-
-export const renameSpaceTitle = {
-  en: "Rename the space",
-  fr: "Renommer l’espace",
-} satisfies Message;
 
 export const renameSpace = { en: "Rename", fr: "Renommer" } satisfies Message;
 
@@ -506,6 +543,11 @@ export const publishingVersion = {
 export const versionIsPublished = {
   en: "The version is published.",
   fr: "La version est publiée.",
+} satisfies Message;
+
+export const nothingChanged = {
+  en: "Nothing changed: the version online already has these very files.",
+  fr: "Rien n’a changé : la version en ligne a déjà exactement ces fichiers.",
 } satisfies Message;
 
 export const publicationCancelled = {
@@ -868,11 +910,11 @@ export const privacyCookiesTitle = {
   fr: "Cookies",
 } satisfies Message;
 
-// session and chosen are times, as the language writes them.
-export const privacyCookies = (session: string, chosen: string) =>
+// session, chosen and told are times, as the language writes them.
+export const privacyCookies = (session: string, chosen: string, told: string) =>
   ({
-    en: `draftbox only sets those that signing in takes, yours or that of an application you allow, for ${session} at most, and those that keep the language and the theme you choose, for ${chosen}. None needs your consent.`,
-    fr: `draftbox ne dépose que ceux qu’exige la connexion, la vôtre ou celle d’une application que vous autorisez, pour ${session} au plus, et ceux qui gardent la langue et le thème que vous choisissez, pour ${chosen}. Aucun ne demande votre consentement.`,
+    en: `draftbox only sets those that signing in takes, yours or that of an application you allow, for ${session} at most, those that keep the language and the theme you choose, for ${chosen}, and one that tells the next page whose access you just gave or took back, for ${told} at most. None needs your consent.`,
+    fr: `draftbox ne dépose que ceux qu’exige la connexion, la vôtre ou celle d’une application que vous autorisez, pour ${session} au plus, ceux qui gardent la langue et le thème que vous choisissez, pour ${chosen}, et un qui dit à la page suivante à qui vous venez de donner ou de retirer un accès, pour ${told} au plus. Aucun ne demande votre consentement.`,
   }) satisfies Message;
 
 export const privacyCookiesOfPrototypes = {

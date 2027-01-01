@@ -141,7 +141,10 @@ describe("an agent that may only read", () => {
         actor: owner,
         prototypeId: hero.id,
       }),
-    ).toEqual({ ok: true, value: { ...view, viewers: [guest] } });
+    ).toEqual({
+      ok: true,
+      value: { ...view, viewers: [guest], spaceViewers: [] },
+    });
   });
 
   test("is told nothing of a prototype the person only views, as the person is", async () => {

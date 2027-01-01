@@ -11,11 +11,11 @@ test("an owner creates a space, adds prototypes, deletes one, lets someone in, r
 
   await page.getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Create the space" }).click();
-  await page.getByLabel("Label").fill("Landing page");
+  await page.getByLabel("Name").fill("Landing page");
   await page.getByRole("button", { name: "Add the prototype" }).click();
   const kept = page.getByRole("link", { name: "Landing page", exact: true });
   await expect(kept).toBeVisible();
-  await page.getByLabel("Label").fill("Old pitch");
+  await page.getByLabel("Name").fill("Old pitch");
   await page.getByRole("button", { name: "Add the prototype" }).click();
   await capture(page, "space-prototypes");
 
@@ -50,6 +50,9 @@ test("an owner creates a space, adds prototypes, deletes one, lets someone in, r
       name: "Remove guest@example.com from the whole space",
     }),
   ).toBeVisible();
+  const told = page.getByRole("region");
+  await expect(told).toBeFocused();
+  await expect(told).toContainText("guest@example.com sees the whole space.");
   await capture(page, "space-access");
 
   await page.getByRole("link", { name: "Settings" }).click();

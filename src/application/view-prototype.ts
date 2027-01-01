@@ -56,10 +56,15 @@ export function viewPrototype(deps: Deps): ViewPrototype {
     async execute({ actor, prototypeId }) {
       const found = await owned(deps, actor, prototypeId);
       if (found === undefined) return NOT_FOUND;
-      const viewers = found.access.prototypeViewers.get(prototypeId) ?? [];
+      const { viewers, prototypeViewers } = found.access;
+      const shared = prototypeViewers.get(prototypeId) ?? [];
       return {
         ok: true,
-        value: { ...found.view, viewers: [...viewers].toSorted() },
+        value: {
+          ...found.view,
+          viewers: [...shared].toSorted(),
+          spaceViewers: [...viewers].toSorted(),
+        },
       };
     },
   };

@@ -7,7 +7,6 @@ import {
   invalidSpaceName,
   type Message,
   renameSpace,
-  renameSpaceTitle,
   settingsOf,
   spaceName,
 } from "../messages.ts";
@@ -58,7 +57,6 @@ export function SettingsPage(props: {
       <SpaceTabs language={language} space={space.slug} current="settings" />
       <FieldForm
         language={language}
-        title={renameSpaceTitle}
         action={spaceSettingsPath(space.slug)}
         field="name"
         label={spaceName}
@@ -68,12 +66,11 @@ export function SettingsPage(props: {
         held={space.name}
         refused={refused && { sent: refused.sent, invalid: true }}
       />
-      <section>
-        <h2>{deleteSpace[language]}</h2>
+      <p class="end">
         <a class="danger" href={spaceDeletionPath(space.slug)}>
           {deleteSpace[language]}
         </a>
-      </section>
+      </p>
     </Layout>
   );
 }

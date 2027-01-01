@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { folderOf, onPrototypePage } from "./publishing.ts";
+import { folderOf, onPrototypePage, unfold } from "./publishing.ts";
 
 const PAGE = `<!doctype html>
 <link rel="stylesheet" href="css/style.css">
@@ -12,17 +12,11 @@ const RESTYLED = "h1 { color: rgb(128, 0, 0); }";
 const sizeOf = (...files: string[]) =>
   `${files.reduce((size, file) => size + Buffer.byteLength(file), 0)} bytes`;
 
-// What the page lists of each version, the newest first: its number, how
-// many files it has and their size.
-async function versions(page: Page) {
-  const rows = await page.getByRole("row").allInnerTexts();
-  return rows.slice(1).map((row) => {
-    const [number, , files, size] = row.split("\t");
-    return [number, files, size];
-  });
-}
+// What the page lists of its versions, a row each, the newest first.
+const versions = (page: Page) =>
+  page.locator("#versions").getByRole("listitem");
 
-test("an owner publishes the folder of a site from the page of a prototype, then a changed one, after a folder that is not taken, and once more from the page that answers a share that is not taken", async ({
+test("an owner publishes the folder of a site from the page of a prototype, then a changed one, after a folder that is not taken, is told when nothing changed, and publishes once more from the page that answers a share that is not taken", async ({
   page,
 }, testInfo) => {
   const { complaints, site, discard } = await onPrototypePage(page, "Publish");
@@ -42,7 +36,7 @@ test("an owner publishes the folder of a site from the page of a prototype, then
   );
   await expect(folder).toHaveAttribute("aria-invalid", "true");
   await expect(publish).toBeFocused();
-  await expect(page.getByText("No version is published yet.")).toBeVisible();
+  await expect(page.getByText(/^No version is published yet/)).toBeVisible();
 
   // The folder is the root of the site, and what a system hides in it
   // stays out.
@@ -57,15 +51,18 @@ test("an owner publishes the folder of a site from the page of a prototype, then
   );
   await publish.click();
 
-  await expect(page.getByRole("table")).toBeVisible();
-  // Where the page is read again from: the form, with the list after it,
-  // and ready for the next folder.
-  await expect(page).toHaveURL(/#publish$/);
-  await expect(folder).toBeEnabled();
-  await expect(publish).toBeVisible();
-  expect(await versions(page)).toEqual([
-    ["1", "3", sizeOf(PAGE, STYLE, PRICING)],
+  // Where the page is read again from: what it says of the version, with
+  // the form folded, ready for the next folder.
+  await expect(page.getByRole("region", { name: "online" })).toBeFocused();
+  await expect(page.getByRole("region")).toHaveText("Version 1 is online.");
+  await expect(page).toHaveURL(/#version-1$/);
+  await expect(publish).toBeHidden();
+  await expect(versions(page)).toHaveText([
+    new RegExp(`^Version 1.*${sizeOf(PAGE, STYLE, PRICING)}$`),
   ]);
+  await unfold(page);
+  await expect(page.getByRole("region")).toBeHidden();
+  await expect(folder).toBeEnabled();
 
   // What was published is what the address of the prototype serves.
   const visit = await page.context().newPage();
@@ -76,6 +73,17 @@ test("an owner publishes the folder of a site from the page of a prototype, then
   expect(hidden?.status()).toBe(404);
   await visit.close();
 
+  // The same folder again makes no version, and the page says so.
+  await folder.setInputFiles(testInfo.outputPath("landing"));
+  await publish.click();
+
+  const status = page.locator("#publish").getByRole("status");
+  await expect(status).toHaveText(
+    "Nothing changed: the version online already has these very files.",
+  );
+  await expect(publish).toBeFocused();
+  await expect(versions(page)).toHaveCount(1);
+
   // One file changed, the others gone: the next version.
   await folder.setInputFiles(
     folderOf(testInfo.outputPath("landing"), {
@@ -85,30 +93,29 @@ test("an owner publishes the folder of a site from the page of a prototype, then
   );
   await publish.click();
 
-  await expect(page.getByRole("row")).toHaveCount(3);
-  expect(await versions(page)).toEqual([
-    ["2", "2", sizeOf(PAGE, RESTYLED)],
-    ["1", "3", sizeOf(PAGE, STYLE, PRICING)],
+  await expect(versions(page)).toHaveText([
+    new RegExp(`^Version 2.*${sizeOf(PAGE, RESTYLED)}$`),
+    new RegExp(`^Version 1.*${sizeOf(PAGE, STYLE, PRICING)}$`),
   ]);
 
   // The page that answers a form that is not taken publishes too, and
   // then leaves for the page of the prototype, got as any page is: read
   // again, it sends no form again.
-  const own = page.url();
+  const [own] = page.url().split("#");
   await page.getByLabel("E-mail address").fill("owner@example.com");
   await page.getByRole("button", { name: "Give access" }).click();
   await expect(page).toHaveURL(/\/access$/);
+  await unfold(page);
   await folder.setInputFiles(
     folderOf(testInfo.outputPath("landing"), { "index.html": PAGE }),
   );
   await publish.click();
 
-  await expect(page.getByRole("row")).toHaveCount(4);
-  expect(page.url()).toBe(own);
-  await expect(folder).toBeEnabled();
+  await expect(versions(page)).toHaveCount(3);
+  expect(page.url()).toBe(`${own}#version-3`);
   const again = await page.reload();
   expect(again?.request().method()).toBe("GET");
-  await expect(page.getByRole("row")).toHaveCount(4);
+  await expect(versions(page)).toHaveCount(3);
 
   await discard();
   // Some browsers write down the answer to the share that is not taken.

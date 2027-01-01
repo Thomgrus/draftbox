@@ -26,7 +26,7 @@ leads to the page of the prototype, beside a link `Open` to its site.
 
 Preconditions: signed in as `OWNER`, on the page of a space they created.
 
-- Add: `getByLabel("Label").fill("Landing page")`, then
+- Add: `getByLabel("Name").fill("Landing page")`, then
   `getByRole("button", { name: "Add the prototype" })`. A link named
   exactly `Landing page` leads to the page of the prototype, and a link
   `Open Landing page` to `https://<id>.prototypes.localhost:9543/`.

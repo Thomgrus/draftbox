@@ -65,6 +65,11 @@ export function folderOf(
   return directory;
 }
 
+// Unfolds the form that publishes, on the page of a prototype that has a
+// version already.
+export const unfold = (page: Page) =>
+  page.getByText(/^(Publish a version|Publier une version)$/).click();
+
 // Signs the owner in and brings them to the page of a prototype of a new
 // space, both made through the API: setup. Tells what the pages complain
 // of in the console meanwhile, where the site of the prototype is, and
@@ -94,7 +99,7 @@ export async function onPrototypePage(page: Page, name: string) {
   return {
     complaints,
     // As the page tells it, without the slash it ends with.
-    site: (await page.locator("code").innerText()).slice(0, -1),
+    site: (await page.locator("code").first().innerText()).slice(0, -1),
     async discard() {
       const deleted = await page.request.delete(`/api/spaces/${space.slug}`, {
         headers,
