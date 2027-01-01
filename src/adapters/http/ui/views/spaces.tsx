@@ -16,7 +16,13 @@ import {
 } from "../messages.ts";
 import { SPACES, spacePath } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
-import { FieldForm, Listing, RefusalSummary, type Refused } from "./parts.tsx";
+import {
+  FieldForm,
+  Heading,
+  Listing,
+  RefusalSummary,
+  type Refused,
+} from "./parts.tsx";
 
 // Why a space was not created, for someone who may create spaces.
 export type SpaceRefusal =
@@ -62,7 +68,7 @@ export function Spaces(props: {
           message={REFUSALS[refused.why]}
         />
       )}
-      <h1>{say(spacesTitle)}</h1>
+      <Heading language={language} title={say(spacesTitle)} />
       <section>
         <h2>{say(mySpaces)}</h2>
         {spaces.length === 0 ? (

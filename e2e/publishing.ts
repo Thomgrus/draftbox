@@ -78,9 +78,7 @@ export async function onPrototypePage(page: Page, name: string) {
   });
   await page.goto("/sign-in");
   await prove(page, "owner@example.com");
-  await page
-    .getByRole("button", { name: /^Sign out|^Se déconnecter/ })
-    .waitFor();
+  await page.getByLabel(/^(Account|Compte)/).waitFor();
   const headers = { origin: new URL(page.url()).origin };
   const made = await page.request.post("/api/spaces", {
     data: { name },

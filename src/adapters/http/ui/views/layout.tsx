@@ -2,12 +2,16 @@ import { html } from "hono/html";
 import type { Child } from "hono/jsx";
 import type { Email } from "../../../../domain/email.ts";
 import {
+  account,
+  accountOf,
   agentsNav,
   language,
   type Message,
   privacyTitle,
+  sections,
   signOut,
   skipToContent,
+  spacesTitle,
   theme,
   themeDark,
   themeLight,
@@ -26,6 +30,7 @@ import {
   HOME,
   PREFERENCES,
   PRIVACY,
+  type Section,
   SIGN_OUT,
 } from "../routes.ts";
 
@@ -38,6 +43,8 @@ export type Frame = {
   readonly actor: Email | undefined;
   // The address of the page, where a change of preference comes back to.
   readonly path: string;
+  // The section the page belongs to, if any.
+  readonly section: Section | undefined;
   // Which files of the pages the browser is to load.
   readonly version: string;
   // Whether the installation has a page about privacy to link to.
@@ -56,6 +63,16 @@ const LOOK_NAMES = {
   dark: themeDark,
 } satisfies Record<Look, Message>;
 
+// The sections that the bar leads to, in its order.
+const SECTIONS = [
+  { section: "spaces", href: HOME, name: spacesTitle },
+  { section: "agents", href: AGENTS, name: agentsNav },
+] as const satisfies readonly {
+  readonly section: Section;
+  readonly href: string;
+  readonly name: Message;
+}[];
+
 // One of the choices of a preference: a button that sends it, marked when
 // it is the one in use.
 function Choice(
@@ -70,6 +87,7 @@ function Choice(
 ) {
   return (
     <button
+      class="plain"
       type="submit"
       name={props.name}
       value={props.value}
@@ -118,11 +136,34 @@ export function Layout(props: {
           </a>
           {frame.actor === undefined ? null : (
             <>
-              <a href={AGENTS}>{say(agentsNav)}</a>
-              <form class="who" method="post" action={SIGN_OUT}>
-                <span>{frame.actor}</span>
-                <button type="submit">{say(signOut)}</button>
-              </form>
+              <nav class="sections" aria-label={say(sections)}>
+                {SECTIONS.map(({ section, href, name }) => (
+                  <a
+                    href={href}
+                    aria-current={
+                      section === frame.section ? "true" : undefined
+                    }
+                  >
+                    {say(name)}
+                  </a>
+                ))}
+              </nav>
+              <details class="account">
+                {/* A narrow screen has no room for the address, which is
+                    whole in what this opens. */}
+                <summary aria-label={say(accountOf(frame.actor))}>
+                  <span class="wide">{frame.actor}</span>
+                  <span class="narrow">{say(account)}</span>
+                </summary>
+                <div class="menu">
+                  <p>{frame.actor}</p>
+                  <form method="post" action={SIGN_OUT}>
+                    <button class="plain" type="submit">
+                      {say(signOut)}
+                    </button>
+                  </form>
+                </div>
+              </details>
             </>
           )}
         </header>
@@ -131,7 +172,7 @@ export function Layout(props: {
           <form class="preferences" method="post" action={PREFERENCES}>
             <input type="hidden" name="return" value={frame.path} />
             <fieldset>
-              <legend>{say(language)}</legend>
+              <legend class="unseen">{say(language)}</legend>
               {LANGUAGES.map((code) => (
                 <Choice
                   name="language"
@@ -144,7 +185,7 @@ export function Layout(props: {
               ))}
             </fieldset>
             <fieldset>
-              <legend>{say(theme)}</legend>
+              <legend class="unseen">{say(theme)}</legend>
               {LOOKS.map((look) => (
                 <Choice
                   name="theme"

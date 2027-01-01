@@ -17,16 +17,42 @@ function complaints(page: Page) {
   return heard;
 }
 
-// Has axe look for what keeps someone from using the page.
+// What axe asks of a target when it is told to: as much room as a finger
+// takes, more than what WCAG asks at level AA, be it by its own size or by
+// what is left around it. A link in a sentence is as tall as its line.
+const ROOMY = {
+  enabled: true,
+  checks: {
+    "target-size": { options: { minSize: 44 } },
+    "target-offset": { options: { minOffset: 44 } },
+  },
+};
+
+// Has axe look for what keeps someone from using the page, and for targets
+// that are hard to press. The page is no wider than its screen either.
 async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze();
+  const { violations } = await new AxeBuilder({ page })
+    .options({ rules: { "target-size": ROOMY } })
+    .analyze();
   expect(violations).toEqual([]);
+  const beside = await page
+    .locator("html")
+    .evaluate((html) => html.scrollWidth - html.clientWidth);
+  expect(beside).toBe(0);
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
+// The narrowest screen a page is made for, as WCAG asks. One scheme of
+// colours is enough to see it: no colour changes where things go.
+const NARROW = { width: 320, height: 640 };
+const SCREENS = [
+  { colorScheme: "light", screen: "a wide screen", viewport: undefined },
+  { colorScheme: "dark", screen: "a narrow screen", viewport: NARROW },
+] as const;
+
+for (const { colorScheme, screen, viewport } of SCREENS) {
   for (const locale of ["en-GB", "fr-FR"]) {
-    test.describe(`in ${locale}, on a ${colorScheme} system`, () => {
-      test.use({ colorScheme, locale });
+    test.describe(`in ${locale}, on a ${colorScheme} system and ${screen}`, () => {
+      test.use({ colorScheme, locale, ...(viewport && { viewport }) });
 
       test("the home page and the page of an address with nothing can be used by everyone", async ({
         page,
@@ -495,8 +521,8 @@ test.describe("someone whose browser prefers French", () => {
     page,
   }) => {
     // The colours the styles give the page under each look.
-    const LIGHT = "rgb(246, 245, 249)";
-    const DARK = "rgb(22, 21, 28)";
+    const LIGHT = "rgb(255, 255, 255)";
+    const DARK = "rgb(23, 22, 28)";
     const body = page.locator("body");
     await page.goto("/nowhere");
     await expect(body).toHaveCSS("background-color", LIGHT);
@@ -562,11 +588,67 @@ test("someone signs in from the home page, creates a space, adds a prototype to 
   await page.getByRole("link", { name }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 
+  await page.getByLabel("Account: owner@example.com").click();
   await page.getByRole("button", { name: "Sign out" }).click();
 
   await expect(page).toHaveURL(`${APP}/`);
   await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
   expect(heard).toEqual([]);
+});
+
+test("whatever can be pressed shows it under the pointer", async ({ page }) => {
+  const { discard } = await onPrototypePage(page, "Drafts");
+  const prototype = page.url();
+
+  // Between them, every kind of link and button there is, the bar and the
+  // foot being the same on all.
+  for (const { path, within } of [
+    { path: prototype, within: "body" },
+    { path: `${prototype}/deletion`, within: "main" },
+    { path: prototype.replace(/\/prototypes\/.*$/, ""), within: "main" },
+    { path: "/", within: "main li:first-child" },
+  ]) {
+    await page.goto(path);
+    await page.getByLabel(/^Account/).click();
+    for (const target of await page
+      .locator(within)
+      .locator("a:not(.skip), button, summary")
+      .filter({ visible: true })
+      .all()) {
+      await page.mouse.move(0, 0);
+      const before = await target.screenshot();
+      await target.hover();
+      const after = await target.screenshot();
+      expect(
+        after.equals(before),
+        `${await target.innerHTML()} on ${path}`,
+      ).toBe(false);
+    }
+  }
+
+  await discard();
+});
+
+test("a space opens from anywhere on its row, and the bar stays on one line on a phone", async ({
+  page,
+}) => {
+  const { discard } = await onPrototypePage(page, "Opened from its row");
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+
+  const bar = await page.getByRole("banner").boundingBox();
+  // Less than two targets, one over the other.
+  expect(bar?.height).toBeLessThan(2 * 44);
+  // Its middle has neither its name nor its date.
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Opened from its row" })
+    .click();
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Opened from its row",
+  );
+  await discard();
 });
 
 test("someone who may not create spaces is offered no way to", async ({

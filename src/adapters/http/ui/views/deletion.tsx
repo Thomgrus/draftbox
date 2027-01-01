@@ -21,6 +21,7 @@ import {
   spaceSettingsPath,
 } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
+import { Heading } from "./parts.tsx";
 
 // What the owner of a space finds before it, or a prototype of it, is
 // deleted for good: the question, what goes with it, the button that
@@ -38,10 +39,7 @@ function Deletion(props: {
   const { language } = frame;
   return (
     <Layout frame={frame} title={title}>
-      <a class="back" href={back.href}>
-        {back.text[language]}
-      </a>
-      <h1>{title[language]}</h1>
+      <Heading language={language} back={back} title={title[language]} />
       {props.loses.map((lost) => (
         <p>{lost[language]}</p>
       ))}

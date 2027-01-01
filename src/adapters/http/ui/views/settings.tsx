@@ -15,6 +15,7 @@ import { HOME, spaceDeletionPath, spaceSettingsPath } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 import {
   FieldForm,
+  Heading,
   RefusalSummary,
   type Refused,
   SpaceTabs,
@@ -49,10 +50,11 @@ export function SettingsPage(props: {
           message={REFUSALS[refused.why]}
         />
       )}
-      <a class="back" href={HOME}>
-        {allSpaces[language]}
-      </a>
-      <h1>{space.name}</h1>
+      <Heading
+        language={language}
+        back={{ href: HOME, text: allSpaces }}
+        title={space.name}
+      />
       <SpaceTabs language={language} space={space.slug} current="settings" />
       <FieldForm
         language={language}
@@ -68,7 +70,7 @@ export function SettingsPage(props: {
       />
       <section>
         <h2>{deleteSpace[language]}</h2>
-        <a class="button danger" href={spaceDeletionPath(space.slug)}>
+        <a class="danger" href={spaceDeletionPath(space.slug)}>
           {deleteSpace[language]}
         </a>
       </section>

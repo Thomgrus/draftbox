@@ -14,7 +14,8 @@ They revoke one there, and it can do nothing more at once.
 
 ## How to get to it (user POV)
 
-- The link `Applications` at the top of every page, once signed in.
+- The link `Applications` at the top of every page, once signed in, marked
+  there and on the request of an agent.
 - `/agents` directly. Who is not signed in signs in first and comes back.
 
 ## Driving it with Playwright

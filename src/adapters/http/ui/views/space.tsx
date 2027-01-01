@@ -21,6 +21,7 @@ import { HOME, prototypePath, spacePrototypesPath } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 import {
   FieldForm,
+  Heading,
   Listing,
   RefusalSummary,
   type Refused,
@@ -64,10 +65,11 @@ export function SpacePage(props: {
           message={REFUSALS[refused.why]}
         />
       )}
-      <a class="back" href={HOME}>
-        {say(allSpaces)}
-      </a>
-      <h1>{space.name}</h1>
+      <Heading
+        language={language}
+        back={{ href: HOME, text: allSpaces }}
+        title={space.name}
+      />
       {props.owned ? (
         <SpaceTabs
           language={language}
