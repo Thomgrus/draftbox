@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.9.0](https://github.com/Thomgrus/draftbox/compare/v0.8.0...v0.9.0) (2027-01-01)
+
+
+### Features
+
+* put the address and the people of a prototype first on its page ([#149](https://github.com/Thomgrus/draftbox/issues/149)) ([bddc309](https://github.com/Thomgrus/draftbox/commit/bddc3096b85ce63be2a4d4bb342891a372a11f82))
+* redraw the pages on one white sheet, with the sections in the bar ([#146](https://github.com/Thomgrus/draftbox/issues/146)) ([fb1631f](https://github.com/Thomgrus/draftbox/commit/fb1631fdf1a21748f0b4d690628d1fc2fe72c7cf))
+* say what an application can do from the rights of who allows it ([#150](https://github.com/Thomgrus/draftbox/issues/150)) ([a17e8f2](https://github.com/Thomgrus/draftbox/commit/a17e8f285a61549b9d4077aea68d3d9facf6601d))
+* take a picture of what each prototype looks like, and keep it ([#152](https://github.com/Thomgrus/draftbox/issues/152)) ([365514e](https://github.com/Thomgrus/draftbox/commit/365514e31e5d750b1f82a5c27c89c138be3c3dbe))
+* tell in the lists what is published, and add from a page of its own ([#151](https://github.com/Thomgrus/draftbox/issues/151)) ([222c2e8](https://github.com/Thomgrus/draftbox/commit/222c2e89c8708d8dacfa8a9d22bdf4429086943d))
+* tell who cannot open a prototype why, and let them change account ([#147](https://github.com/Thomgrus/draftbox/issues/147)) ([8e36e9f](https://github.com/Thomgrus/draftbox/commit/8e36e9f18f5f14cbd142d9b253f6e63573c47125))
+
+
+### Bug Fixes
+
+* have the pages agree on links, order and widths, and read folders faster ([#153](https://github.com/Thomgrus/draftbox/issues/153)) ([9810bda](https://github.com/Thomgrus/draftbox/commit/9810bdadf65b7dd7a1c5c550da388b2a8ee18f6f))
+
 ## [0.8.0](https://github.com/Thomgrus/draftbox/compare/v0.7.0...v0.8.0) (2027-01-01)
 
 
