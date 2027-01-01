@@ -21,6 +21,7 @@ import type {
   ResolveSession,
   RevokeAccess,
   RevokeAgent,
+  ShowPreview,
   StandingOf,
   ViewOwnedSpace,
   ViewPrototype,
@@ -43,7 +44,7 @@ import { pageAt, pagePathOf } from "../page-path.ts";
 import { originAt } from "../pass-addresses.ts";
 import { type Routed, telling } from "../routed.ts";
 import { mayChange } from "../same-origin.ts";
-import { pageHeaders } from "../secure-headers.ts";
+import { applicationHeaders, pageHeaders } from "../secure-headers.ts";
 import { signedIn, signOut } from "../session-cookie.ts";
 import { STATUS } from "../statuses.ts";
 import { type Goal, goalIn } from "../visits.ts";
@@ -77,6 +78,7 @@ import {
   themeCookie,
   themeOf,
 } from "./preferences.ts";
+import { preview } from "./preview.ts";
 import type { PrivacySettings } from "./privacy-settings.ts";
 import {
   AGENT_REQUEST,
@@ -96,6 +98,7 @@ import {
   PROTOTYPE_ACCESS,
   PROTOTYPE_ACCESS_REMOVAL,
   PROTOTYPE_DELETION,
+  PROTOTYPE_PREVIEW,
   prototypePath,
   SIGN_IN,
   SIGN_OUT,
@@ -220,6 +223,7 @@ export function pages(deps: {
   readonly viewSpace: ViewSpace;
   readonly viewOwnedSpace: ViewOwnedSpace;
   readonly viewPrototype: ViewPrototype;
+  readonly showPreview: ShowPreview;
   readonly explainVisit: ExplainVisit;
   readonly createPrototype: CreatePrototype;
   readonly deletePrototype: DeletePrototype;
@@ -585,6 +589,8 @@ export function pages(deps: {
 
   const app = new Hono<Env>();
   app.use(telling(deps.routed));
+  // Before what goes for the pages alone.
+  app.get(PROTOTYPE_PREVIEW, applicationHeaders(), preview(deps));
   const plain = pageHeaders();
   const publishing = pageHeaders(deps.uploads);
   app.use(async (c, next) => {

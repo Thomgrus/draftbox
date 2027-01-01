@@ -148,6 +148,40 @@ export function previewRepositoryContract(open: OpenStore): void {
       expect(await store.previews.missing(TRIES)).toEqual([pricing.id]);
     });
 
+    test("finds the picture of a version, and none of another version, of one that failed or of another prototype", async () => {
+      const store = await withVersions(open);
+      await publish(store, hero, 2, 6);
+      await store.previews.keep(hero.id, 1, picture);
+      await store.previews.noteFailure(pricing.id, 1);
+
+      expect(await store.previews.find(hero.id, 1)).toEqual(picture);
+      expect(await store.previews.find(hero.id, 2)).toBeUndefined();
+      expect(await store.previews.find(pricing.id, 1)).toBeUndefined();
+
+      await store.previews.keep(hero.id, 2, pictureOf(2));
+      expect(await store.previews.find(hero.id, 1)).toBeUndefined();
+      expect(await store.previews.find(hero.id, 2)).toEqual(pictureOf(2));
+    });
+
+    test("has the latest version told as pictured once its own picture is kept, and not for one of an older version nor for a failure", async () => {
+      const store = await withVersions(open);
+      const pictured = async () => {
+        const ids = [hero.id, pricing.id];
+        const latest = await store.versions.latestOfEach(ids);
+        return ids.map((id) => latest.get(id)?.pictured);
+      };
+      await store.previews.keep(hero.id, 1, picture);
+      await store.previews.noteFailure(pricing.id, 1);
+      expect(await pictured()).toEqual([true, false]);
+
+      await publish(store, hero, 2, 6);
+      expect(await pictured()).toEqual([false, false]);
+
+      await store.previews.keep(hero.id, 2, picture);
+      await store.previews.keep(pricing.id, 1, picture);
+      expect(await pictured()).toEqual([true, true]);
+    });
+
     test("stores nothing of a version that is not there, without failing", async () => {
       const store = await withVersions(open);
       await store.prototypes.delete(pricing.id, () => deletedAt);

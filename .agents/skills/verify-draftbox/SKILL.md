@@ -55,6 +55,9 @@ ignores. Keep it in `drives/` here only when it proves a feature of the map.
 - The screens share one application and its data: give each what it creates
   a name of its own, with `project.name`.
 - `features/` says how to reach each feature and what proves it.
+- Nothing pictures the prototypes of a drive by itself. Publish what there is
+  to picture, then `await takePictures(PORT)`, from `dev/pictures.ts` and
+  `playwright.config.ts`: `drives/pictures.spec.ts` is the pattern.
 
 ## Evidence
 
@@ -76,5 +79,6 @@ new proof, with `rm -rf .dev/evidence`.
 ## Helpers
 
 - `drive.ts`: `signInAs`, `capture`, `OWNER`, imported by the drives.
+- `sites.ts`: sites worth a picture, one white and one black among them.
 - `playwright.config.ts`: the ports, the screens and how the application
   starts. `mise run verify` is its only caller.

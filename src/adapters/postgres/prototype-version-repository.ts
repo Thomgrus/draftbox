@@ -25,9 +25,11 @@ import {
 } from "../../domain/version.ts";
 import { type Database, LOCK_THEN_READ, type Transaction } from "./database.ts";
 import { withoutValues } from "./failure.ts";
+import { pictureOf } from "./preview-repository.ts";
 import { stored } from "./row.ts";
 import {
   looseContents,
+  prototypePreviews,
   prototypes,
   prototypeVersions,
   versionFiles,
@@ -136,8 +138,10 @@ export function postgresPrototypeVersionRepository(
           prototypeId: prototypeVersions.prototypeId,
           number: prototypeVersions.number,
           createdAt: prototypeVersions.createdAt,
+          pictured: sql<boolean>`${isNotNull(prototypePreviews.prototypeId)}`,
         })
         .from(prototypeVersions)
+        .leftJoin(prototypePreviews, pictureOf(prototypeVersions))
         .where(inArray(prototypeVersions.prototypeId, [...prototypeIds]))
         .orderBy(prototypeVersions.prototypeId, desc(prototypeVersions.number));
       return new Map(

@@ -385,9 +385,10 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
       title: "View a space",
       description:
         "Tells of one space and lists the prototypes in it that the person " +
-        "can open, the newest first. In a space of someone else, those may " +
-        "be some of its prototypes only. It does not tell who a space is " +
-        "shared with: the person sees that on its page.",
+        "can open: what was published last first, then what never was. In a " +
+        "space of someone else, those may be some of its prototypes only. It " +
+        "does not tell who a space is shared with: the person sees that on " +
+        "its page.",
       inputSchema: z.object({
         space: z.string().describe("The slug of the space, from list_spaces."),
       }),

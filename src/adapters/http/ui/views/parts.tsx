@@ -115,34 +115,64 @@ export function Answers(props: {
   );
 }
 
-// Some things of one kind, a row each: its name, what is in it and the day
-// of its last publication.
+// One of some things of one kind, as a list shows it.
+type Item = {
+  // Where it leads, from anywhere on its row or its card. Undefined when
+  // nothing is there to see.
+  readonly href: string | undefined;
+  readonly name: string;
+  readonly holds: Message;
+  // Undefined when nothing was, which holds then tells.
+  readonly published:
+    | {
+        readonly last: Date;
+        // Where the pictures of it are, if it has any.
+        readonly pictures: readonly string[];
+      }
+    | undefined;
+};
+
+// Whether a page has pictures to show: its things are then a card each, and
+// otherwise a row each. Cards with no picture among them would take the room
+// of many rows and tell no more.
+export const isPictured = (items: readonly Item[]) =>
+  items.some(({ published }) => (published?.pictures ?? []).length > 0);
+
+const Name = ({ href, name }: Pick<Item, "href" | "name">) =>
+  href === undefined ? <strong>{name}</strong> : <a href={href}>{name}</a>;
+
+// Some things of one kind: of each its name, what is in it and the day of
+// its last publication, and what it looks like on a card.
 export function Listing(props: {
   readonly language: Language;
-  readonly items: readonly {
-    // Where the row leads, from anywhere on it. Undefined when nothing is
-    // there to see.
-    readonly href: string | undefined;
-    readonly name: string;
-    readonly holds: Message;
-    // Undefined when nothing was published, which holds then tells.
-    readonly published: Date | undefined;
-  }[];
+  readonly items: readonly Item[];
+  // One for all the lists of a page.
+  readonly as: "cards" | "rows";
 }) {
   const { language } = props;
+  const cards = props.as === "cards";
   return (
-    <ul class="list">
+    <ul class={cards ? "cards" : "list"}>
       {props.items.map(({ href, name, holds, published }) => (
         <li>
-          {href === undefined ? (
-            <strong>{name}</strong>
-          ) : (
-            <a href={href}>{name}</a>
-          )}
+          <Name href={href} name={name} />
+          {cards ? (
+            <span class="picture">
+              {published?.pictures.map((src) => (
+                // What it shows is a stranger's, and nobody can tell it: the
+                // name says what it is of.
+                <img src={src} alt="" loading="lazy" decoding="async" />
+              ))}
+            </span>
+          ) : null}
           <span class="holds">{holds[language]}</span>
           {published === undefined ? null : (
-            <time datetime={published.toISOString()}>
-              {publishedOn(dayOf(published, language))[language]}
+            <time datetime={published.last.toISOString()}>
+              {/* A card has room for the day alone. */}
+              <span class={cards ? "unseen" : undefined}>
+                {publishedOn[language]}{" "}
+              </span>
+              {dayOf(published.last, language)}
             </time>
           )}
         </li>

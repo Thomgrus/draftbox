@@ -2,6 +2,7 @@ import type { Role, SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import type { Agent, ClientId, GrantId } from "../../domain/agent.ts";
 import type { AgentGrant } from "../../domain/agent-grant.ts";
 import type { Email } from "../../domain/email.ts";
+import type { Holdings } from "../../domain/listed-space.ts";
 import type {
   Pass,
   PassChallenge,
@@ -29,7 +30,6 @@ import type {
   SessionToken,
 } from "../../domain/session.ts";
 import type {
-  Holdings,
   NewSpace,
   SeenSpaceName,
   Space,
@@ -102,8 +102,11 @@ export interface SpaceAccessRepository {
   sharedWith(email: Email): Promise<ReadonlySet<SpaceSlug>>;
   // What email can view in each space: all of it for a member, otherwise
   // the prototypes shared with them alone. A space where that is nothing
-  // has no entry.
-  viewableBy(email: Email): Promise<ReadonlyMap<SpaceSlug, Holdings>>;
+  // has no entry. Names that many pictured prototypes of each at most.
+  viewableBy(
+    email: Email,
+    pictures: number,
+  ): Promise<ReadonlyMap<SpaceSlug, Holdings>>;
 }
 
 export interface PrototypeRepository {
@@ -339,6 +342,11 @@ export interface PreviewRepository {
   // was known of an older one. Stores nothing when keep would not, or when
   // that version has its picture.
   noteFailure(prototypeId: PrototypeId, number: number): Promise<void>;
+  // The picture of that very version. undefined when none of it is kept.
+  find(
+    prototypeId: PrototypeId,
+    number: number,
+  ): Promise<PreviewPicture | undefined>;
 }
 
 export interface SessionRepository {

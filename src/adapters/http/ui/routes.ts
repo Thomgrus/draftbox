@@ -13,6 +13,8 @@ export const NEW_SPACE = "/spaces/new";
 export const SPACE = "/spaces/:slug";
 export const NEW_PROTOTYPE = "/spaces/:slug/prototypes/new";
 export const PROTOTYPE = "/spaces/:slug/prototypes/:id";
+// The picture of its latest version: no page.
+export const PROTOTYPE_PREVIEW = "/spaces/:slug/prototypes/:id/preview";
 export const PROTOTYPE_ACCESS = "/spaces/:slug/prototypes/:id/access";
 export const PROTOTYPE_ACCESS_REMOVAL =
   "/spaces/:slug/prototypes/:id/access/removal";
@@ -85,6 +87,11 @@ export function newPrototypePath(slug: SpaceSlug): string {
 // Where the page of a prototype of a space is.
 export function prototypePath(slug: SpaceSlug, id: PrototypeId): string {
   return `/spaces/${slug}/prototypes/${id}`;
+}
+
+// Where the picture of a prototype of a space is, when it has one.
+export function previewPath(slug: SpaceSlug, id: PrototypeId): string {
+  return `/spaces/${slug}/prototypes/${id}/preview`;
 }
 
 // Where the form that shares a prototype of a space with someone is sent.

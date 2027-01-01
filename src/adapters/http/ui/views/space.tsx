@@ -20,11 +20,18 @@ import {
   verbatim,
   versionNumbered,
 } from "../messages.ts";
-import { HOME, newPrototypePath, prototypePath, spacePath } from "../routes.ts";
+import {
+  HOME,
+  newPrototypePath,
+  previewPath,
+  prototypePath,
+  spacePath,
+} from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 import {
   FieldForm,
   Heading,
+  isPictured,
   Listing,
   RefusalSummary,
   type Refused,
@@ -58,6 +65,16 @@ export function SpacePage(props: {
   const { frame, space, owned, prototypes } = props;
   const { language } = frame;
   const say = (message: Message) => message[language];
+  const items = prototypes.map(({ id, label, latest }) => ({
+    href: owned ? prototypePath(space.slug, id) : latest?.site,
+    name: label,
+    holds:
+      latest === undefined ? nothingPublished : versionNumbered(latest.number),
+    published: latest && {
+      last: latest.createdAt,
+      pictures: latest.pictured ? [previewPath(space.slug, id)] : [],
+    },
+  }));
   return (
     <Layout frame={frame} title={verbatim(space.name)}>
       <Heading
@@ -87,15 +104,8 @@ export function SpacePage(props: {
         ) : (
           <Listing
             language={language}
-            items={prototypes.map(({ id, label, latest }) => ({
-              href: owned ? prototypePath(space.slug, id) : latest?.site,
-              name: label,
-              holds:
-                latest === undefined
-                  ? nothingPublished
-                  : versionNumbered(latest.number),
-              published: latest?.createdAt,
-            }))}
+            items={items}
+            as={isPictured(items) ? "cards" : "rows"}
           />
         )}
       </section>

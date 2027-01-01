@@ -5,6 +5,7 @@ import {
 } from "../domain/access.ts";
 import { acting } from "../domain/agent.ts";
 import { newestFirst } from "../domain/prototype.ts";
+import { lastPublishedFirst } from "../domain/version.ts";
 import { type ManagingDeps, managedSpace } from "./managed-space.ts";
 import type {
   PrototypeRepository,
@@ -50,10 +51,13 @@ export function viewSpace(deps: {
         value: {
           space,
           owned: canManageSpace(access, person),
-          prototypes: newestFirst(visible).map((prototype) => ({
-            ...prototype,
-            latest: latest.get(prototype.id),
-          })),
+          prototypes: lastPublishedFirst(
+            newestFirst(visible).map((prototype) => ({
+              ...prototype,
+              latest: latest.get(prototype.id),
+            })),
+            (prototype) => prototype.latest?.createdAt,
+          ),
         },
       };
     },

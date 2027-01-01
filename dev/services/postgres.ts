@@ -4,6 +4,7 @@ import EmbeddedPostgres from "embedded-postgres";
 import { migrate } from "../../src/adapters/postgres/migrations.ts";
 import { parseDatabaseUrl } from "../../src/adapters/postgres/settings.ts";
 import { LIMITS } from "../../src/domain/limits.ts";
+import { databaseAt } from "../settings.ts";
 
 // How long the Postgres just started has to take a connection, and for the
 // rest as an installation migrates, in milliseconds.
@@ -44,7 +45,7 @@ export async function startPostgres(at: {
   // The file that tells which Postgres a directory is for. A directory
   // that was not set up to the end has it too, and fails to start.
   const known = existsSync(join(at.directory, "PG_VERSION"));
-  const url = `postgres://postgres:postgres@localhost:${at.port}/postgres`;
+  const url = databaseAt(at.port);
   const parsed = parseDatabaseUrl(url);
   if (!parsed.ok) throw new Error(parsed.error);
   const stop = () => postgres.stop();
