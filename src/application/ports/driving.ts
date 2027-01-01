@@ -437,7 +437,10 @@ export interface GrantAccess {
 }
 
 export interface RevokeAccess {
-  execute(command: AccessCommand): Promise<Result<void, "space-not-found">>;
+  // changed: whether there was anything to take back.
+  execute(
+    command: AccessCommand,
+  ): Promise<Result<{ readonly changed: boolean }, "space-not-found">>;
 }
 
 // Who the owner of a space let into it.

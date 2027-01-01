@@ -195,7 +195,7 @@ test("an owner finds the address, the versions and the shares of a prototype on 
 
   // A second view of what was stored: the access of the space, whose
   // share leads back here.
-  await page.getByRole("link", { name: /^Back to/ }).click();
+  await page.getByRole("link", { name: /^Releases on/ }).click();
   await page.getByRole("link", { name: "Access", exact: true }).click();
   await expect(page.getByText("a.long.address@example.org")).toBeVisible();
   await expect(page.getByText("reviewer@example.com")).toHaveCount(0);

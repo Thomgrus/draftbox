@@ -300,6 +300,12 @@
     cursor: pointer;
   }
 
+  /* As wide as what it unfolds, which a narrow screen makes as wide as the
+     page. */
+  .folded summary {
+    width: 100%;
+  }
+
   :is(.account, .folded) summary::-webkit-details-marker {
     display: none;
   }
@@ -543,8 +549,7 @@
   }
 
   @media (width < 44rem) {
-    .top h1,
-    .top .button {
+    .top :is(h1, .button, .folded) {
       flex-basis: 100%;
     }
 
@@ -795,7 +800,6 @@
 
   .folded[open] summary {
     justify-content: start;
-    width: 100%;
     padding-inline: 0;
     border: 0;
     background: none;
@@ -860,6 +864,8 @@
     padding: 0.75rem 1rem;
     border-radius: var(--radius);
     background: var(--done);
+    /* Brought into view with what shows that it has the focus. */
+    scroll-margin-block: 0.5rem;
   }
 
   .done :last-child {

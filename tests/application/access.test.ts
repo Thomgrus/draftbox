@@ -277,7 +277,7 @@ describe("RevokeAccess", () => {
       target,
     });
 
-    expect(result).toEqual(done);
+    expect(result).toEqual({ ok: true, value: { changed: true } });
     expect(await viewerCanView()).toBe(false);
   });
 
@@ -285,7 +285,7 @@ describe("RevokeAccess", () => {
     ["the whole space", wholeSpace],
     ["one prototype", onePrototype],
   ])(
-    "takes back what someone never had of %s, and says done",
+    "says that nothing changed when someone never had what is taken back: %s",
     async (_, target) => {
       const { revoke } = setup();
 
@@ -296,7 +296,7 @@ describe("RevokeAccess", () => {
         target,
       });
 
-      expect(result).toEqual(done);
+      expect(result).toEqual({ ok: true, value: { changed: false } });
     },
   );
 

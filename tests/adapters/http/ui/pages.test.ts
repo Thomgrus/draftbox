@@ -1115,7 +1115,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publish a version</h2>${PUBLISH.en(0)}</section><section><h2>Address</h2>${addressOf(SITE)}<p class="none">No version is published yet: this address has nothing to show.</p>${COPY.en()}</section><div class="beside"><section><h2>Who can open this prototype</h2><p class="none">Nobody but you can open it.</p>${SHARE.en}</section></div><p class="end"><a class="danger" href="${DELETION}">Delete the prototype</a></p>${script}</main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publish a version</h2>${PUBLISH.en(0)}</section><section><h2>Address</h2>${addressOf(SITE)}<p class="none">No version is published yet: this address has nothing to show.</p>${COPY.en()}</section><div class="beside"><section><h2>Who can open this prototype</h2><p class="none">Nobody but you can open it.</p>${SHARE.en}</section></div><p class="end"><a class="danger" href="${DELETION}">Delete the prototype</a></p>${script}</main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${PROTOTYPE}"/>`,
@@ -1124,7 +1124,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publier une version</h2>${PUBLISH.fr(0)}</section><section><h2>Adresse</h2>${addressOf(SITE)}<p class="none">Aucune version n’est encore publiée : cette adresse n’a rien à montrer.</p>${COPY.fr()}</section><div class="beside"><section><h2>Qui peut ouvrir ce prototype</h2><p class="none">Personne d’autre que vous ne peut l’ouvrir.</p>${SHARE.fr}</section></div><p class="end"><a class="danger" href="${DELETION}">Supprimer le prototype</a></p>${script}</main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publier une version</h2>${PUBLISH.fr(0)}</section><section><h2>Adresse</h2>${addressOf(SITE)}<p class="none">Aucune version n’est encore publiée : cette adresse n’a rien à montrer.</p>${COPY.fr()}</section><div class="beside"><section><h2>Qui peut ouvrir ce prototype</h2><p class="none">Personne d’autre que vous ne peut l’ouvrir.</p>${SHARE.fr}</section></div><p class="end"><a class="danger" href="${DELETION}">Supprimer le prototype</a></p>${script}</main>`,
     );
   });
 
@@ -1410,7 +1410,7 @@ describe("the sharing of a prototype", () => {
     );
     // Alone: not the whole space.
     expect(access.body).toContain(
-      "Nobody but you sees the whole space.</p></section><section><h2>Who can open a single prototype</h2>",
+      `Nobody but you sees the whole space.</p>${GIVE.en}<section><h2>Who can open a single prototype</h2>`,
     );
   });
 
@@ -1442,7 +1442,7 @@ describe("the sharing of a prototype", () => {
       `<ul class="list">${shared("anna@example.com")}</ul>`,
     );
     expect(access.body).toContain(
-      `</form><ul class="list"><li><span>${outsider}</span>`,
+      `${WHO.en}<ul class="list"><li><span>${outsider}</span>`,
     );
   });
 
@@ -1463,7 +1463,7 @@ describe("the sharing of a prototype", () => {
       "<title>Error: Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#email">Enter an e-mail address, like name@example.com.</a></section><a class="back" href="${SPACE}">Back to Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div>`,
+      `<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#email">Enter an e-mail address, like name@example.com.</a></section><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div>`,
     );
     expect(english.body).toContain(
       '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="a&quot;b@c" aria-invalid="true" aria-describedby="refusal"/>',
@@ -1816,7 +1816,7 @@ describe("what was just done to an access", () => {
     );
   });
 
-  test("is told by the page of the access of the space for the whole space, over its form, with the address of the space", async () => {
+  test("is told by the page of the access of the space for the whole space, over who sees it, with the address of the space", async () => {
     const { change, read, shareWith } = await withShares();
     await shareWith("guest@example.com");
 
@@ -1831,7 +1831,7 @@ describe("what was just done to an access", () => {
 
     const space = addressOf(`${ORIGIN}${SPACE}`);
     expect(english.body).toContain(
-      `<h2>Who sees the whole space</h2>${told(ZOE, "sees the whole space. draftbox sends no e-mail: send them this address.", space)}<form`,
+      `<h2>Who sees the whole space</h2>${told(ZOE, "sees the whole space. draftbox sends no e-mail: send them this address.", space)}<ul class="list">${line(ZOE)}</ul>`,
     );
     expect(english.kept).toEqual([`${NAME}=; Max-Age=0; Path=/; Secure`]);
     expect(french.body).toContain(
@@ -1859,6 +1859,17 @@ describe("what was just done to an access", () => {
         "ne voit plus tout l’espace, mais peut encore ouvrir ce qui est partagé avec cette personne ci-dessous.",
       ),
     );
+  });
+
+  test("is not told of an access taken back from who had none, who is sent to the page all the same", async () => {
+    const { change } = await withShares();
+
+    for (const page of [PROTOTYPE, SPACE]) {
+      const removed = await change(`${page}/access/removal`, ZOE);
+
+      expect(removed.status).toBe(303);
+      expect(removed.kept).toEqual([]);
+    }
   });
 
   test("is not told by another page, which leaves it to its own", async () => {
@@ -1948,7 +1959,7 @@ describe("the deletion of a prototype", () => {
       "<title>Delete Hero &amp; &lt;more&gt;? · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${PROTOTYPE}">Back to Hero &amp; &lt;more&gt;</a><div class="top"><h1>Delete Hero &amp; &lt;more&gt;?</h1></div><p>Its versions and its files are deleted, and https://proto1xxxxxx.prototypes.example/ stops answering, for you and for everyone it is shared with.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${DELETION}"><a class="button" href="${PROTOTYPE}">Cancel</a><button class="button danger" type="submit">Delete the prototype</button></form></main>`,
+      `<main id="main"><a class="back" href="${PROTOTYPE}">Hero &amp; &lt;more&gt;</a><div class="top"><h1>Delete Hero &amp; &lt;more&gt;?</h1></div><p>Its versions and its files are deleted, and https://proto1xxxxxx.prototypes.example/ stops answering, for you and for everyone it is shared with.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${DELETION}"><a class="button" href="${PROTOTYPE}">Cancel</a><button class="button danger" type="submit">Delete the prototype</button></form></main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${DELETION}"/>`,
@@ -1957,7 +1968,7 @@ describe("the deletion of a prototype", () => {
       "<title>Supprimer Hero &amp; &lt;more&gt; ? · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${PROTOTYPE}">Retour à Hero &amp; &lt;more&gt;</a><div class="top"><h1>Supprimer Hero &amp; &lt;more&gt; ?</h1></div><p>Ses versions et ses fichiers sont supprimés, et https://proto1xxxxxx.prototypes.example/ ne répond plus, pour vous comme pour les personnes avec qui il est partagé.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${DELETION}"><a class="button" href="${PROTOTYPE}">Annuler</a><button class="button danger" type="submit">Supprimer le prototype</button></form></main>`,
+      `<main id="main"><a class="back" href="${PROTOTYPE}">Hero &amp; &lt;more&gt;</a><div class="top"><h1>Supprimer Hero &amp; &lt;more&gt; ?</h1></div><p>Ses versions et ses fichiers sont supprimés, et https://proto1xxxxxx.prototypes.example/ ne répond plus, pour vous comme pour les personnes avec qui il est partagé.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${DELETION}"><a class="button" href="${PROTOTYPE}">Annuler</a><button class="button danger" type="submit">Supprimer le prototype</button></form></main>`,
     );
     // Asking deletes nothing.
     expect(after.body).toContain("Hero &amp; &lt;more&gt;</a>");
@@ -2105,9 +2116,13 @@ const ACCESS_TABS = {
   en: `<nav class="tabs" aria-label="Sections of the space"><a href="${SPACE}">Prototypes</a><a href="${ACCESS}" aria-current="page">Access</a><a href="${SPACE}/settings">Settings</a></nav>`,
   fr: `<nav class="tabs" aria-label="Sections de l’espace"><a href="${SPACE}">Prototypes</a><a href="${ACCESS}" aria-current="page">Accès</a><a href="${SPACE}/settings">Réglages</a></nav>`,
 };
+const WHO = {
+  en: "<section><h2>Who sees the whole space</h2>",
+  fr: "<section><h2>Qui voit tout l’espace</h2>",
+};
 const GIVE = {
-  en: `<section><h2>Who sees the whole space</h2><form class="field" method="post" action="${ACCESS}"><label for="email">E-mail address</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button main" type="submit">Give access</button></form>`,
-  fr: `<section><h2>Qui voit tout l’espace</h2><form class="field" method="post" action="${ACCESS}"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button main" type="submit">Donner l’accès</button></form>`,
+  en: `<form class="field" method="post" action="${ACCESS}"><label for="email">E-mail address</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button main" type="submit">Give access</button></form></section>`,
+  fr: `<form class="field" method="post" action="${ACCESS}"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button main" type="submit">Donner l’accès</button></form></section>`,
 };
 
 // The line of someone who was let into the whole space, with the button
@@ -2150,14 +2165,14 @@ describe("the access of a space", () => {
       "<title>Access · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>${ACCESS_TABS.en}${GIVE.en}<p class="none">Nobody but you sees the whole space.</p></section></main>`,
+      `<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>${ACCESS_TABS.en}${WHO.en}<p class="none">Nobody but you sees the whole space.</p>${GIVE.en}</main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${ACCESS}"/>`,
     );
     expect(french.body).toContain("<title>Accès · Clients · draftbox</title>");
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="/">Tous les espaces</a><div class="top"><h1>Clients</h1></div>${ACCESS_TABS.fr}${GIVE.fr}<p class="none">Personne d’autre que vous ne voit tout l’espace.</p></section></main>`,
+      `<main id="main"><a class="back" href="/">Tous les espaces</a><div class="top"><h1>Clients</h1></div>${ACCESS_TABS.fr}${WHO.fr}<p class="none">Personne d’autre que vous ne voit tout l’espace.</p>${GIVE.fr}</main>`,
     );
   });
 
@@ -2174,7 +2189,7 @@ describe("the access of a space", () => {
     expect(given.headers).toMatchObject({ location: ACCESS });
     expect(given.body).toBe("");
     expect(english.body).toContain(
-      `${GIVE.en}<ul class="list">${line("anna@example.com")}${line("zoe@example.com")}</ul></section></main>`,
+      `${WHO.en}<ul class="list">${line("anna@example.com")}${line("zoe@example.com")}</ul>${GIVE.en}</main>`,
     );
     expect(english.body).not.toContain("Nobody but you");
     expect(french.body).toContain(
@@ -2194,7 +2209,7 @@ describe("the access of a space", () => {
     const french = await ask(ACCESS, { as: owner, ...FRENCH });
 
     expect(english.body).toContain(
-      `<p class="none">Nobody but you sees the whole space.</p></section><section><h2>Who can open a single prototype</h2>${share}</section></main>`,
+      `<p class="none">Nobody but you sees the whole space.</p>${GIVE.en}<section><h2>Who can open a single prototype</h2>${share}</section></main>`,
     );
     expect(french.body).toContain(
       `<section><h2>Qui peut ouvrir un seul prototype</h2>${share}</section>`,
@@ -2233,7 +2248,7 @@ describe("the access of a space", () => {
 
     expect(removed.status).toBe(400);
     expect(after.body).toContain(
-      `<ul class="list">${line("guest@example.com")}</ul></section><section><h2>Who can open a single prototype</h2>`,
+      `<ul class="list">${line("guest@example.com")}</ul>${GIVE.en}<section><h2>Who can open a single prototype</h2>`,
     );
   });
 
@@ -2274,7 +2289,7 @@ describe("the access of a space", () => {
       expect(answered.body).toContain("<h1>Page not found</h1>");
     }
     expect(after.body).toContain(
-      `${GIVE.en}<ul class="list">${line(outsider)}</ul></section>`,
+      `${WHO.en}<ul class="list">${line(outsider)}</ul>${GIVE.en}`,
     );
   });
 
@@ -2448,7 +2463,7 @@ describe("the access of a space", () => {
     expect(asked.status).toBe(400);
     expect(asked.body).toBe("");
     expect(after.body).toContain(
-      `${GIVE.en}<ul class="list">${line("guest@example.com")}</ul></section>`,
+      `${WHO.en}<ul class="list">${line("guest@example.com")}</ul>${GIVE.en}`,
     );
   });
 });
@@ -2633,9 +2648,9 @@ describe("the deletion of a space", () => {
   // the space, which loses tells.
   const QUESTION = {
     en: (loses: string) =>
-      `<main id="main"><a class="back" href="${SETTINGS}">Back to the settings</a><div class="top"><h1>Delete the space Clients &amp; &lt;more&gt;?</h1></div><p>${loses}</p><p>Everyone you let into the space loses access to it.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><a class="button" href="${SETTINGS}">Cancel</a><button class="button danger" type="submit">Delete the space</button></form></main>`,
+      `<main id="main"><a class="back" href="${SETTINGS}">Settings</a><div class="top"><h1>Delete the space Clients &amp; &lt;more&gt;?</h1></div><p>${loses}</p><p>Everyone you let into the space loses access to it.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><a class="button" href="${SETTINGS}">Cancel</a><button class="button danger" type="submit">Delete the space</button></form></main>`,
     fr: (loses: string) =>
-      `<main id="main"><a class="back" href="${SETTINGS}">Retour aux réglages</a><div class="top"><h1>Supprimer l’espace Clients &amp; &lt;more&gt; ?</h1></div><p>${loses}</p><p>Les personnes à qui vous avez ouvert l’espace perdent leur accès.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><a class="button" href="${SETTINGS}">Annuler</a><button class="button danger" type="submit">Supprimer l’espace</button></form></main>`,
+      `<main id="main"><a class="back" href="${SETTINGS}">Réglages</a><div class="top"><h1>Supprimer l’espace Clients &amp; &lt;more&gt; ?</h1></div><p>${loses}</p><p>Les personnes à qui vous avez ouvert l’espace perdent leur accès.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${SPACE_DELETION}"><a class="button" href="${SETTINGS}">Annuler</a><button class="button danger" type="submit">Supprimer l’espace</button></form></main>`,
   };
 
   // A setup where the space is named Clients & <more>, holds as many

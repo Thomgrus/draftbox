@@ -421,11 +421,16 @@ export function pages(deps: {
       : undefined;
   }
 
+  // Has the answer set this cookie, beside any other it sets.
+  function addCookie(c: Context<Env>, cookie: string) {
+    c.header("set-cookie", cookie, { append: true });
+  }
+
   // What was just done on the page at path, which tells it once.
   function justDone(c: Context<Env>, path: string) {
     const held = getCookie(c, JUST_DONE_COOKIE);
     const done = held === undefined ? undefined : justDoneOn(path, held);
-    if (done !== undefined) c.header("set-cookie", NOTHING_JUST_DONE);
+    if (done !== undefined) addCookie(c, NOTHING_JUST_DONE);
     return done;
   }
 
@@ -515,7 +520,7 @@ export function pages(deps: {
     });
     if (granted.ok) {
       const done = { did: "gave", email: email.value } as const;
-      c.header("set-cookie", justDoneCookie(page, done));
+      addCookie(c, justDoneCookie(page, done));
       return c.redirect(page, 303);
     }
     if (granted.error === "space-not-found") return c.notFound();
@@ -523,7 +528,8 @@ export function pages(deps: {
   }
 
   // Takes back what the address a form sent views of target in space, for
-  // actor, the owner, and sends them to page.
+  // actor, the owner, and sends them to page, which tells it only if there
+  // was anything to take back.
   async function takeBack(
     c: Context<Env>,
     actor: Email,
@@ -542,8 +548,10 @@ export function pages(deps: {
       target,
     });
     if (!revoked.ok) return c.notFound();
-    const done = { did: "took-back", email: email.value } as const;
-    c.header("set-cookie", justDoneCookie(page, done));
+    if (revoked.value.changed) {
+      const done = { did: "took-back", email: email.value } as const;
+      addCookie(c, justDoneCookie(page, done));
+    }
     return c.redirect(page, 303);
   }
 
@@ -1055,7 +1063,7 @@ export function pages(deps: {
       ...(theme === undefined ? [] : [themeCookie(theme)]),
     ];
     for (const cookie of kept) {
-      c.header("set-cookie", cookie, { append: true });
+      addCookie(c, cookie);
     }
     const back = pagePathOf(input.data.return);
     // The home page is there for everyone.
