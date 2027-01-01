@@ -409,7 +409,11 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         await expect(guest).toBeVisible();
         const told = page.getByRole("region");
         await expect(told).toBeFocused();
-        await expect(told).toBeInViewport();
+        // Also once the script has shown the form above it.
+        await expect(
+          page.getByLabel(/^(Folder of the site|Dossier du site)$/),
+        ).toBeVisible();
+        await expect(told).toBeInViewport({ ratio: 1 });
         await expectAccessible(page);
 
         await guest.click();

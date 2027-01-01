@@ -73,3 +73,7 @@ window.addEventListener("load", () => {
 
 const section = document.querySelector("#publish");
 if (section !== null) start(section);
+
+// What was just shown pushes down what is under it. Where someone is, which
+// may be what the page says to who sent a form, stays in view.
+document.querySelector(":focus")?.scrollIntoView({ block: "nearest" });

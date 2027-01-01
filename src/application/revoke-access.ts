@@ -17,7 +17,7 @@ export function revokeAccess(deps: {
       if (!(await spaceHolds(deps.prototypes, space, target))) {
         return { ok: false, error: "space-not-found" };
       }
-      let changed = false;
+      let changed: boolean | undefined;
       const updated = await deps.access.update(space, (current) => {
         const next = revoke(current, actor, email, target);
         changed = next.ok && next.value !== current;
@@ -26,7 +26,7 @@ export function revokeAccess(deps: {
       if (updated.ok) {
         if (changed)
           deps.journal.record({ kind: "access-revoked", space, target });
-        return { ok: true, value: { changed } };
+        return { ok: true, value: { changed: changed === true } };
       }
       if (updated.error === "not-owner") {
         deps.journal.record({ kind: "access-refused", space, target });
