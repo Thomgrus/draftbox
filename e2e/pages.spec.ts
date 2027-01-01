@@ -100,6 +100,15 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await expectAccessible(page);
 
+        // What the account unfolds lies over the page.
+        const account = page.getByLabel(/^(Account|Compte)/);
+        await account.click();
+        await expect(
+          page.getByRole("button", { name: /^(Sign out|Se déconnecter)$/ }),
+        ).toBeVisible();
+        await expectAccessible(page);
+        await account.click();
+
         // Spaces alone pass what the browser asks of the field, and are
         // no name.
         await page.getByRole("textbox").fill("   ");
@@ -612,16 +621,17 @@ test("whatever can be pressed shows it under the pointer", async ({ page }) => {
     await page.getByLabel(/^Account/).click();
     for (const target of await page
       .locator(within)
-      .locator("a:not(.skip), button, summary")
+      .locator("a:not(.skip), button, summary, input[type=file]")
       .filter({ visible: true })
       .all()) {
       await page.mouse.move(0, 0);
       const before = await target.screenshot();
-      await target.hover();
+      // Near its start, where a field for files has its button.
+      await target.hover({ position: { x: 10, y: 10 } });
       const after = await target.screenshot();
       expect(
         after.equals(before),
-        `${await target.innerHTML()} on ${path}`,
+        `${await target.evaluate((shown) => shown.outerHTML)} on ${path}`,
       ).toBe(false);
     }
   }
@@ -639,11 +649,21 @@ test("a space opens from anywhere on its row, and the bar stays on one line on a
   const bar = await page.getByRole("banner").boundingBox();
   // Less than two targets, one over the other.
   expect(bar?.height).toBeLessThan(2 * 44);
-  // Its middle has neither its name nor its date.
-  await page
+  const row = page
     .getByRole("listitem")
-    .filter({ hasText: "Opened from its row" })
-    .click();
+    .filter({ hasText: "Opened from its row" });
+  const around = await row.boundingBox();
+  if (around === null) throw new Error("the row is not shown");
+  // Its corner, which neither its name nor its date reaches.
+  const corner = { x: around.width - 10, y: 10 };
+  for (const part of [row.getByRole("link"), row.getByRole("time")]) {
+    const box = await part.boundingBox();
+    if (box === null) throw new Error("a part of the row is not shown");
+    const x = around.x + corner.x - box.x;
+    const y = around.y + corner.y - box.y;
+    expect(x >= 0 && x <= box.width && y >= 0 && y <= box.height).toBe(false);
+  }
+  await row.click({ position: corner });
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Opened from its row",
