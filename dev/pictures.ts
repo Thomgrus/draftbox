@@ -3,7 +3,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { startCamera } from "./services/camera.ts";
-import { keptAt, portsFrom } from "./settings.ts";
+import { FIRST_PORT, keptAt, portsFrom } from "./settings.ts";
 
 // Of the stack whose first port this is, while it runs. Tells what
 // came of it, and fails when something kept it from taking them.
@@ -21,4 +21,4 @@ export async function takePictures(first: number): Promise<void> {
   }
 }
 
-if (import.meta.main) await takePictures(8443);
+if (import.meta.main) await takePictures(FIRST_PORT);

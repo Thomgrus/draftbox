@@ -751,6 +751,18 @@
     inset: 0;
   }
 
+  /* What has the focus is all that the pointer can press, not the name
+     alone. */
+  :is(.cards, .list) li > a:only-of-type:focus-visible {
+    outline: none;
+  }
+
+  :is(.cards, .list) li > a:only-of-type:focus-visible::after {
+    border-radius: var(--radius);
+    outline: 2px solid var(--brand);
+    outline-offset: 4px;
+  }
+
   .list li:has(> a:only-of-type):hover {
     background: var(--hover);
     /* As wide as the row and a little more, its words staying in line with

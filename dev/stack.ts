@@ -15,17 +15,21 @@ import { parseS3Settings } from "../src/adapters/s3/settings.ts";
 import { startPostgres } from "./services/postgres.ts";
 import { startProvider } from "./services/provider.ts";
 import { startStorage } from "./services/storage.ts";
-import { BUCKET, keptAt, mkcert, portsFrom, STORAGE } from "./settings.ts";
+import {
+  BUCKET,
+  FIRST_PORT,
+  keptAt,
+  mkcert,
+  portsFrom,
+  STORAGE,
+} from "./settings.ts";
 
-// Where it keeps what it stores, and the first of the four ports in a row
-// that it listens on. The tests in a browser run it elsewhere, so that
-// they and a mise run dev leave each other alone.
-const { DRAFTBOX_DEV_DATA = ".dev", DRAFTBOX_DEV_PORT = "8443" } = process.env;
+// Where it keeps what it stores. The tests in a browser run it elsewhere, and
+// at other ports, so that they and a mise run dev leave each other alone.
+const { DRAFTBOX_DEV_DATA = ".dev" } = process.env;
 // A whole path: the storage reads it from a directory of its own.
 const DATA = resolve(DRAFTBOX_DEV_DATA);
-const FIRST = Number(DRAFTBOX_DEV_PORT);
-if (!Number.isInteger(FIRST)) throw new Error("DRAFTBOX_DEV_PORT is no port");
-const PORTS = portsFrom(FIRST);
+const PORTS = portsFrom(FIRST_PORT);
 const KEPT = keptAt(PORTS);
 const ORIGIN = `https://draftbox.localhost:${PORTS.app}`;
 const PROTOTYPES = "prototypes.localhost";

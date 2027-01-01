@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { takePictures } from "../dev/pictures.ts";
 import { APP, PORT } from "../playwright.config.ts";
 import { prove } from "./identity.ts";
@@ -66,6 +66,22 @@ async function addPrototype(page: Page, label: string) {
   await page.getByRole("textbox").fill(label);
   await page.getByRole("textbox").press("Enter");
   await expect(page).toHaveURL(/\/prototypes\/[a-z0-9]{12}$/);
+}
+
+// Has the keyboard on the one link of a row or of a card, and expects that to
+// show at its corner, where a ring around the name alone would not be.
+async function expectFocusAround(page: Page, item: Locator) {
+  const around = await item.boundingBox();
+  if (around === null) throw new Error("what is listed is not shown");
+  const { x, y, width } = around;
+  const corner = {
+    clip: { x: x + width - 8, y: y - 8, width: 16, height: 16 },
+  };
+  await page.mouse.move(0, 0);
+  const before = await page.screenshot(corner);
+  await item.getByRole("link").focus();
+  expect((await page.screenshot(corner)).equals(before)).toBe(false);
+  await item.getByRole("link").blur();
 }
 
 // The narrowest screen a page is made for, as WCAG asks. One scheme of
@@ -815,6 +831,7 @@ test("a space opens from anywhere on its row, and the bar stays on one line on a
   const row = page
     .getByRole("listitem")
     .filter({ hasText: "Opened from its row" });
+  await expectFocusAround(page, row);
   const around = await row.boundingBox();
   if (around === null) throw new Error("the row is not shown");
   // Its corner, which neither its name nor what it holds reaches.
@@ -871,6 +888,8 @@ test("a list with a picture is made of cards, which everyone can use and which o
     await expectAccessible(page);
     if (wide !== null) await page.setViewportSize(wide);
   }
+
+  await expectFocusAround(page, card);
 
   // It moves for those alone who did not ask for less of that.
   await card.hover();

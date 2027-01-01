@@ -2,7 +2,13 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
-const { PATH } = process.env;
+const { PATH, DRAFTBOX_DEV_PORT = "8443" } = process.env;
+
+// The first port of the stack of mise run dev, unless told otherwise.
+export const FIRST_PORT = Number(DRAFTBOX_DEV_PORT);
+if (!Number.isInteger(FIRST_PORT)) {
+  throw new Error("DRAFTBOX_DEV_PORT is no port");
+}
 
 // The four ports in a row that a stack listens on, from the first.
 export const portsFrom = (first: number) => ({
