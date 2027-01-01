@@ -17,6 +17,10 @@ export type JustDone = {
 // other host can plant it.
 export const JUST_DONE_COOKIE = "__Host-just-done";
 
+// What names, in an address, where a page tells it: a browser scrolls there
+// and has reading start there, with no script.
+export const JUST_DONE_ANCHOR = "just-done";
+
 // How long what was done may wait for its page, in seconds.
 export const JUST_DONE_KEPT_FOR = 60;
 

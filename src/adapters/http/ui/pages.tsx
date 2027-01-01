@@ -48,6 +48,7 @@ import { signedIn, signOut } from "../session-cookie.ts";
 import { STATUS } from "../statuses.ts";
 import { type Goal, goalIn } from "../visits.ts";
 import {
+  JUST_DONE_ANCHOR,
   JUST_DONE_COOKIE,
   justDoneCookie,
   justDoneOn,
@@ -521,7 +522,7 @@ export function pages(deps: {
     if (granted.ok) {
       const done = { did: "gave", email: email.value } as const;
       addCookie(c, justDoneCookie(page, done));
-      return c.redirect(page, 303);
+      return c.redirect(`${page}#${JUST_DONE_ANCHOR}`, 303);
     }
     if (granted.error === "space-not-found") return c.notFound();
     return again({ sent, why: granted.error });
@@ -552,7 +553,7 @@ export function pages(deps: {
       const done = { did: "took-back", email: email.value } as const;
       addCookie(c, justDoneCookie(page, done));
     }
-    return c.redirect(page, 303);
+    return c.redirect(`${page}#${JUST_DONE_ANCHOR}`, 303);
   }
 
   // The settings of a space, for its owner, and what just kept them from
