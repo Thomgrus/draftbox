@@ -40,6 +40,10 @@ const FORGOTTEN = [FORGET, FORGET_WANTED, FORGET_PAGE];
 const pageWanted = (page: string) =>
   `__Host-page-wanted=${Buffer.from(page).toString("base64url")}`;
 
+// The same when they asked to choose the account they sign in with.
+const chosenPageWanted = (page: string) =>
+  pageWanted(page).replace("=", "=chosen.");
+
 const PROTOTYPES = "prototypes.example";
 const HERO = "p1aaaaaaaaaa";
 const CHALLENGE = "c".repeat(64);
@@ -541,11 +545,17 @@ describe("being stopped while signing in", () => {
   const TRY_AGAIN = `${ORIGIN}/sign-in/unfinished`;
   const FAILED = `${ORIGIN}/failed`;
   const PAGE = pageWanted("/spaces/abc?tab=1");
+  const CHOSEN = chosenPageWanted("/spaces/abc?tab=1");
 
   test.each([
     ["nothing", "", ""],
     ["a prototype", WANTED, `?prototype=${HERO}`],
     ["a page", PAGE, "?return=%2Fspaces%2Fabc%3Ftab%3D1"],
+    [
+      "a page, with an account to choose",
+      CHOSEN,
+      "?return=%2Fspaces%2Fabc%3Ftab%3D1&choose-account",
+    ],
     ["a prototype, and a page", `${PAGE}; ${WANTED}`, `?prototype=${HERO}`],
   ])(
     "has who declined, and wanted %s, try again to get there",
@@ -594,18 +604,22 @@ describe("being stopped while signing in", () => {
     const answers = [
       await visit("/sign-in"),
       await visit("/sign-in?return=%2Fspaces"),
+      await visit("/sign-in?return=%2Fspaces&choose-account"),
       await visit(ASKED),
       await visit("/sign-in/callback", WANTED),
       await visit("/sign-in/callback", PAGE),
+      await visit("/sign-in/callback", CHOSEN),
     ];
 
     expect(answers.map(({ status }) => status)).toEqual(answers.map(() => 303));
     expect(answers.map(({ location }) => location)).toEqual([
       FAILED,
       `${FAILED}?return=%2Fspaces`,
+      `${FAILED}?return=%2Fspaces&choose-account`,
       `${FAILED}?prototype=${HERO}`,
       `${FAILED}?prototype=${HERO}`,
       `${FAILED}?return=%2Fspaces%2Fabc%3Ftab%3D1`,
+      `${FAILED}?return=%2Fspaces%2Fabc%3Ftab%3D1&choose-account`,
     ]);
     expect(reported).toEqual(answers.map(() => down));
   });
@@ -634,7 +648,7 @@ describe("changing account", () => {
     expect(sent.status).toBe(303);
     expect(sent.cookies.slice(1)).toEqual([
       FORGET_WANTED,
-      [...KEPT, "Max-Age=600", pageWanted("/spaces")].sort(),
+      [...KEPT, "Max-Age=600", chosenPageWanted("/spaces")].sort(),
     ]);
     expect(asked).toEqual([
       { account: "chosen" },

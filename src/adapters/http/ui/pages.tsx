@@ -913,7 +913,9 @@ export function pages(deps: {
   // Where someone tries again to get where they were going.
   function again(goal: Goal | undefined): string {
     if (goal === undefined) return SIGN_IN;
-    return "page" in goal ? signInPath(goal.page) : siteOf(goal.prototypeId);
+    return "page" in goal
+      ? signInPath(goal.page, goal.account)
+      : siteOf(goal.prototypeId);
   }
 
   app.get(UNFINISHED, async (c) => {

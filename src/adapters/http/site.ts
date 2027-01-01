@@ -178,24 +178,21 @@ export function prototypeSite(deps: {
     // A browser that kept no session after its pass would go round.
     const mayLeave = isVisit(request) && !presentedPassTaken(request);
     const viewer = await viewerOf(request, prototypeId);
-    if (viewer === undefined) {
+    const served =
+      viewer &&
+      (await deps.servePrototypeFile.execute({ viewer, prototypeId, path }));
+    // Who may not view it any more is answered as who has no session, as
+    // they have none once it is deleted: nothing tells them which. And they
+    // may be signed in as someone else by now.
+    if (
+      served === undefined ||
+      (!served.ok && served.error === "prototype-not-found")
+    ) {
       return mayLeave
         ? leave(context, url, prototypeId)
         : unfinished(401, prototypeId);
     }
-    const served = await deps.servePrototypeFile.execute({
-      viewer,
-      prototypeId,
-      path,
-    });
-    if (!served.ok) {
-      // Who may not view it any more goes the way of who has no session,
-      // as they have none once it is deleted: nothing tells them which. And
-      // they may be signed in as someone else by now.
-      return served.error === "prototype-not-found" && mayLeave
-        ? leave(context, url, prototypeId)
-        : nothingAt(prototypeId);
-    }
+    if (!served.ok) return nothingAt(prototypeId);
     if (served.value.kind === "redirect") {
       const to = served.value.to.split("/").map(encodeURIComponent).join("/");
       return empty(302, { location: `/${to}${url.search}` });

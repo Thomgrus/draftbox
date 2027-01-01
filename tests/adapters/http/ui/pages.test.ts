@@ -3806,6 +3806,10 @@ describe("the page of who was stopped on their way", () => {
       "return=%2Fspaces%2Fabc%3Ftab%3D1",
       "/sign-in?return=%2Fspaces%2Fabc%3Ftab%3D1",
     ],
+    [
+      "return=%2Fspaces%2Fabc%3Ftab%3D1&choose-account",
+      "/sign-in?return=%2Fspaces%2Fabc%3Ftab%3D1&amp;choose-account",
+    ],
     // Nothing but the id of a prototype or a path of this host leads on.
     ["prototype=evil.example", "/sign-in"],
     ["return=https%3A%2F%2Fevil.example%2F", "/sign-in"],

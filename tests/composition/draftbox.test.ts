@@ -342,7 +342,10 @@ describe("draftbox", () => {
       `${APP}/sign-in/callback?${await identity.decline(choosing.at)}`,
     );
     const again = await go(`${APP}/visits/${prototype.id}`);
-    const chosen = await go(new URL(change.replaceAll("&amp;", "&"), APP).href);
+    const retry = /class="button main" href="([^"]+)"/.exec(declined.body)?.[1];
+    const chosen = await go(
+      new URL((retry ?? "").replaceAll("&amp;", "&"), APP).href,
+    );
     const arrived = await signIn(chosen.at, guest);
 
     expect(refused).toMatchObject({
@@ -351,6 +354,8 @@ describe("draftbox", () => {
       body: expect.stringContaining("<strong>other@example.com</strong>"),
     });
     expect(declined.body).toContain("<h1>Sign-in did not finish</h1>");
+    // Trying again is still changing account.
+    expect(retry).toBe(change);
     // Still who they were: changing account signs nobody out by itself.
     expect(again.body).toContain("<strong>other@example.com</strong>");
     expect(arrived).toEqual({ at: site, status: 200, body: PAGE });

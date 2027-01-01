@@ -1,5 +1,6 @@
 // The addresses of the pages, and of what they send their forms to. A page
 // links to nothing that is not spelled here.
+import type { AccountAsked } from "../../../application/ports/sign-in.ts";
 import type { PrototypeId } from "../../../domain/prototype.ts";
 import type { SpaceSlug } from "../../../domain/space.ts";
 import { CHOOSE_ACCOUNT, SIGN_IN } from "../sign-in-addresses.ts";
@@ -140,14 +141,20 @@ export function visitPath(id: PrototypeId): string {
   return `/visits/${id}`;
 }
 
-// Where someone signs in to come back to page, a path and a query of the
-// application.
-export function signInPath(page: string): string {
-  return `${SIGN_IN}?return=${encodeURIComponent(page)}`;
+// What a query says for someone to sign in with an account and come back to
+// page, a path and a query of the application.
+export function pageQuery(page: string, account: AccountAsked): string {
+  const query = `return=${encodeURIComponent(page)}`;
+  return account === "chosen" ? `${query}&${CHOOSE_ACCOUNT}` : query;
+}
+
+// Where someone signs in with an account to come back to page.
+export function signInPath(page: string, account: AccountAsked): string {
+  return `${SIGN_IN}?${pageQuery(page, account)}`;
 }
 
 // Where someone chooses the account they sign in with, then goes to the
 // site of a prototype. They stay signed in as they are until they have.
 export function changeAccountPath(id: PrototypeId): string {
-  return `${signInPath(`${visitPath(id)}/site`)}&${CHOOSE_ACCOUNT}`;
+  return signInPath(`${visitPath(id)}/site`, "chosen");
 }

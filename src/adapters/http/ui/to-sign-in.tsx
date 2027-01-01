@@ -9,7 +9,7 @@ import type { Frame } from "./views/layout.tsx";
 // browsers let no form be redirected, so that a form is answered with a
 // page that goes on by itself.
 export function toSignIn(c: Context, frame: Frame, page: string) {
-  const next = signInPath(page);
+  const next = signInPath(page, "any");
   return c.req.method === "POST"
     ? c.html(<GoingOnPage frame={frame} next={next} />)
     : c.redirect(next, 303);

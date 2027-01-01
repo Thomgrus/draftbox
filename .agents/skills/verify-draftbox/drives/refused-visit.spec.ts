@@ -62,8 +62,8 @@ test("someone who opens a prototype with the wrong account is told so, changes i
   await expect(visitor.getByLabel("Account: wrong@example.com")).toBeVisible();
   await capture(visitor, "sign-in-unfinished");
 
-  await visitor.goto(site);
-  await visitor.getByRole("link", { name: "Change account" }).click();
+  // Trying again still asks which account.
+  await visitor.getByRole("link", { name: "Try again" }).click();
   await prove(visitor, "right@example.com");
   await expect(visitor).toHaveURL(site);
   await expect(heading(visitor)).toHaveText("It opens");

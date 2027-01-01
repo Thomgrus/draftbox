@@ -1,7 +1,13 @@
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
-import { type PagePath, pagePathOf } from "./page-path.ts";
+import { type PageWanted, pageWantedIn } from "./page-path.ts";
 import { only } from "./pass-addresses.ts";
-import { FAILED, UNFINISHED, VISITS, visitPath } from "./ui/routes.ts";
+import {
+  FAILED,
+  pageQuery,
+  UNFINISHED,
+  VISITS,
+  visitPath,
+} from "./ui/routes.ts";
 
 // Whether someone is going to the address: following a link or typing it,
 // not a page loading a part of itself or a script asking. Only a browser
@@ -16,8 +22,7 @@ export function isVisit(request: Request): boolean {
 
 // Where someone was going: the site of a prototype, or a page of the
 // application.
-export type Goal =
-  { readonly prototypeId: PrototypeId } | { readonly page: PagePath };
+export type Goal = { readonly prototypeId: PrototypeId } | PageWanted;
 
 // Why someone does not get where they were going, which is also the page
 // that tells them.
@@ -46,19 +51,17 @@ export type Refusal = {
 
 function goalQuery(goal: Goal | undefined): string {
   if (goal === undefined) return "";
-  return `?${new URLSearchParams(
-    "prototypeId" in goal
-      ? { prototype: goal.prototypeId }
-      : { return: goal.page },
-  )}`;
+  return "prototypeId" in goal
+    ? `?prototype=${goal.prototypeId}`
+    : `?${pageQuery(goal.page, goal.account)}`;
 }
 
 // The goal that the address of a page tells of, if it tells of one.
 export function goalIn(query: URLSearchParams): Goal | undefined {
   const prototypeId = parsePrototypeId(only(query, "prototype"));
-  if (prototypeId.ok) return { prototypeId: prototypeId.value };
-  const page = pagePathOf(only(query, "return"));
-  return page && { page };
+  return prototypeId.ok
+    ? { prototypeId: prototypeId.value }
+    : pageWantedIn(query);
 }
 
 function pageOf(stop: Stop): string {

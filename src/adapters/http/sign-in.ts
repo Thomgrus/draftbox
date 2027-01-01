@@ -8,7 +8,7 @@ import type { AccountAsked } from "../../application/ports/sign-in.ts";
 import { parsePassChallenge } from "../../domain/pass.ts";
 import { parsePrototypeId } from "../../domain/prototype.ts";
 import type { SessionToken } from "../../domain/session.ts";
-import { pageAt, pagePathOf } from "./page-path.ts";
+import { pageAt, pageWantedIn } from "./page-path.ts";
 import { only, PASS, passReturn } from "./pass-addresses.ts";
 import { type Routed, telling } from "./routed.ts";
 import { applicationHeaders } from "./secure-headers.ts";
@@ -26,11 +26,7 @@ import {
   sessionCookie,
   signInCookie,
 } from "./session-cookie.ts";
-import {
-  CHOOSE_ACCOUNT,
-  SIGN_IN,
-  SIGN_IN_RETURN,
-} from "./sign-in-addresses.ts";
+import { SIGN_IN, SIGN_IN_RETURN } from "./sign-in-addresses.ts";
 import { type Goal, type Refusal, refuse } from "./visits.ts";
 
 // The addresses that signInPages answers at.
@@ -136,14 +132,13 @@ export function signInPages(deps: {
   });
 
   app.get(SIGN_IN, async (c) => {
-    const query = new URL(c.req.url).searchParams;
-    const page = pagePathOf(only(query, "return"));
-    c.set("goal", page && { page });
+    const wanted = pageWantedIn(new URL(c.req.url).searchParams);
+    c.set("goal", wanted);
     return begin(
       c,
-      query.has(CHOOSE_ACCOUNT) ? "chosen" : "any",
+      wanted?.account ?? "any",
       NO_PASS_WANTED_COOKIE,
-      page === undefined ? NO_PAGE_WANTED_COOKIE : pageWantedCookie(page),
+      wanted === undefined ? NO_PAGE_WANTED_COOKIE : pageWantedCookie(wanted),
     );
   });
 
@@ -160,7 +155,7 @@ export function signInPages(deps: {
     async (c) => {
       const wanted = presentedPassWanted(c.req.raw);
       const page = presentedPageWanted(c.req.raw);
-      c.set("goal", wanted ?? (page && { page }));
+      c.set("goal", wanted ?? page);
       const signedIn = await deps.completeSignIn.execute({
         returned: new URL(c.req.url).searchParams,
         transaction: presentedSignIn(c.req.raw),
@@ -176,7 +171,7 @@ export function signInPages(deps: {
           : await passFor(signedIn.value, wanted);
       if (to !== undefined) return c.redirect(to, 303);
       return c.redirect(
-        page === undefined ? "/" : pageAt(deps.origin, page),
+        page === undefined ? "/" : pageAt(deps.origin, page.page),
         303,
       );
     },

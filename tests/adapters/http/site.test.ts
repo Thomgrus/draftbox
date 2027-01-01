@@ -345,18 +345,6 @@ describe("a prototype's site", () => {
     },
   );
 
-  test("answers not found to someone who may not view the prototype, even with the tag of the file", async () => {
-    const { get, upload } = await setup();
-    upload();
-
-    const response = await get(`${SITE}/`, {
-      as: stranger,
-      headers: { "if-none-match": ETAG },
-    });
-
-    expect(response.status).toBe(404);
-  });
-
   test("answers not found on a host that is no prototype, session or not", async () => {
     const { get } = await setup();
 
@@ -928,32 +916,63 @@ describe("going to a prototype that opens nothing", () => {
         : await made.session.cookieAt(hero.id, stranger);
     return {
       ...made,
-      go: async (path: string, more: Record<string, string> = {}) =>
+      cookie,
+      go: async (path: string, { method = "GET", headers = {} }: Call = {}) =>
         whole(
           await made.get(`${SITE}${path}`, {
             as: null,
-            headers: { ...VISIT, cookie, ...more },
+            method,
+            headers: { ...VISIT, cookie, ...headers },
           }),
         ),
     };
   }
 
-  test.each([
+  // Each way to ask, with what it adds to the cookies of the browser.
+  const WAYS: readonly [string, Call, string][] = [
+    ["visits", {}, ""],
+    ["visits again, its pass just taken,", {}, "__Host-pass-taken=1"],
+    ["asks for the headers of", { method: "HEAD" }, ""],
+    ["asks by a script for", { headers: { "sec-fetch-mode": "cors" } }, ""],
+    ["frames", { headers: { "sec-fetch-dest": "iframe" } }, ""],
+    [
+      "asks with the tag of the file for",
+      { headers: { "sec-fetch-mode": "cors", "if-none-match": ETAG } },
+      "",
+    ],
+  ];
+  const PATHS = [
     ["the entry page", "/"],
     ["a file it has", "/styles/caf%C3%A9.css"],
     ["a file it has not", "/missing.html"],
     ["a folder it has", "/%C3%A9t%C3%A9%202026"],
     ["a path that is not valid encoding", "/%E0%A4%A"],
-  ])(
-    "tells a stranger who visits %s nothing of whether it exists or has a version",
-    async (_, path) => {
-      const there = await (await asStranger("published")).go(path);
-      const empty = await (await asStranger("empty")).go(path);
-      const missing = await (await asStranger("missing")).go(path);
+  ] as const;
 
-      expect(there.status).toBe(303);
-      expect(empty).toEqual(there);
-      expect(missing).toEqual(there);
+  test.each(
+    WAYS.flatMap(([way, call, taken]) =>
+      PATHS.map(([name, path]) => ({ way, name, path, call, taken })),
+    ),
+  )(
+    "tells a stranger whose browser $way $name what it tells one with no session, whether or not it exists or has a version",
+    async ({ path, call, taken }) => {
+      const answer = async (there: Contents, known: boolean) => {
+        const { go, cookie } = await asStranger(there);
+        const held = `${known ? cookie : ""}; ${taken}`;
+        // From the site itself, which a browser lets ask in any way.
+        const headers = {
+          "sec-fetch-site": "same-origin",
+          ...call.headers,
+          cookie: held,
+        };
+        return go(path, { ...call, headers });
+      };
+
+      const nobody = await answer("published", false);
+
+      expect(await answer("published", true)).toEqual(nobody);
+      expect(await answer("empty", true)).toEqual(nobody);
+      expect(await answer("missing", true)).toEqual(nobody);
     },
   );
 
@@ -963,7 +982,7 @@ describe("going to a prototype that opens nothing", () => {
       const sent = new Map((await go("/")).headers);
       const ticket = await passFor(stranger, sent.get("location") ?? "");
       return go(`${PASS_RETURN}?ticket=${ticket}`, {
-        cookie: sent.get("set-cookie") ?? "",
+        headers: { cookie: sent.get("set-cookie") ?? "" },
       });
     };
 
@@ -1007,7 +1026,7 @@ describe("going to a prototype that opens nothing", () => {
 
     expect(refused).toMatchObject({
       status: 303,
-      location: nothingAt(hero.id),
+      location: UNFINISHED,
       cookies: [FORGET_TAKEN],
     });
   });
@@ -1052,12 +1071,19 @@ describe("going to a prototype that opens nothing", () => {
   test.each([
     ["a script that asks", { "sec-fetch-mode": "cors" }],
     ["a frame", { "sec-fetch-dest": "iframe" }],
-  ])("answers %s that it is not found, and nothing more", async (_, other) => {
-    const { get } = await setup();
-    const headers = { ...VISIT, ...other, "sec-fetch-site": "same-origin" };
+  ])(
+    "tells %s for who may view it that a file is not found, and nothing more",
+    async (_, other) => {
+      const { get } = await setup();
+      const headers = { ...VISIT, ...other, "sec-fetch-site": "same-origin" };
 
-    const refused = told(await get(`${SITE}/`, { as: stranger, headers }));
+      const refused = told(await get(`${SITE}/missing.html`, { headers }));
 
-    expect(refused).toMatchObject({ status: 404, location: null, cookies: [] });
-  });
+      expect(refused).toMatchObject({
+        status: 404,
+        location: null,
+        cookies: [],
+      });
+    },
+  );
 });

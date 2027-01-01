@@ -48,7 +48,8 @@ Preconditions: a prototype of `OWNER`, `Landing page`, shared with
 - Signed out: `/visits/<id>` with no session. `Sign in to open this link`.
 - Unfinished: go to the site, then `getByRole("link", { name: "[ Cancel ]"
   })` at the identity provider. `Sign-in did not finish`, and `Try again`
-  leads back to the identity provider, then to the site.
+  leads back to the identity provider, then to the site. After a change of
+  account that was given up, it asks which account again.
 
 ## Gotchas
 
