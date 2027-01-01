@@ -67,6 +67,9 @@ export type VersionSummary = {
   readonly client: ClientId | undefined;
 };
 
+// Which version a prototype shows, and since when.
+export type LatestVersion = Pick<VersionSummary, "number" | "createdAt">;
+
 const ENTRY_PAGE = "index.html";
 
 function hasEntryPage(

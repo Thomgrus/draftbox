@@ -21,8 +21,9 @@ import type {
   PrototypeSessionToken,
   SessionToken,
 } from "../../domain/session.ts";
-import type { Space, SpaceSlug } from "../../domain/space.ts";
+import type { ListedSpace, Space, SpaceSlug } from "../../domain/space.ts";
 import type {
+  LatestVersion,
   ManifestError,
   PrototypeVersion,
   VersionSummary,
@@ -91,6 +92,16 @@ export interface ListMySpaces {
 // their prototypes: newest first, then by slug.
 export interface ListSpacesSharedWithMe {
   execute(query: { readonly actor: Actor<"read"> }): Promise<readonly Space[]>;
+}
+
+// The spaces of ListMySpaces and of ListSpacesSharedWithMe, in their order,
+// with what the actor can view in each, never more: who was let into one
+// prototype is told nothing of the others.
+export interface ListSpaces {
+  execute(query: { readonly actor: Email }): Promise<{
+    readonly owned: readonly ListedSpace[];
+    readonly shared: readonly ListedSpace[];
+  }>;
 }
 
 // The actor, the owner of space, adds a prototype to it. The prototype has
@@ -178,6 +189,12 @@ export interface Sweep {
   }>;
 }
 
+// A prototype with the version its site shows. Undefined while it has none:
+// its site then has nothing to show.
+type ListedPrototype = Prototype & {
+  readonly latest: LatestVersion | undefined;
+};
+
 // What the actor sees of a space.
 type SpaceView = {
   readonly space: Space;
@@ -186,7 +203,7 @@ type SpaceView = {
   // Those the actor can view, newest first and by id when created at the
   // same instant: all of them for a member of the space, otherwise only
   // those shared with the actor.
-  readonly prototypes: readonly Prototype[];
+  readonly prototypes: readonly ListedPrototype[];
 };
 
 // A missing space and a space where the actor can view nothing both read as
@@ -198,13 +215,19 @@ export interface ViewSpace {
   }): Promise<Result<SpaceView, "space-not-found">>;
 }
 
-// The same for its owner alone: a missing space and an actor who does not own
-// it both read as space-not-found.
+// The space with all its prototypes, in the same order, for its owner alone:
+// a missing space and an actor who does not own it both read as
+// space-not-found.
 export interface ViewOwnedSpace {
   execute(query: {
     readonly actor: Email;
     readonly space: SpaceSlug;
-  }): Promise<Result<Omit<SpaceView, "owned">, "space-not-found">>;
+  }): Promise<
+    Result<
+      { readonly space: Space; readonly prototypes: readonly Prototype[] },
+      "space-not-found"
+    >
+  >;
 }
 
 // The actor, the owner of the prototype's space, describes the files of a new

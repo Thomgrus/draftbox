@@ -8,6 +8,7 @@ test("an owner whose session is over when they delete a space signs in again, an
 }, { project }) => {
   const name = `Kept on a ${project.name}`;
   await signInAs(page, OWNER);
+  await page.getByRole("link", { name: "Create a space" }).click();
   await page.getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Create the space" }).click();
   await page.getByRole("link", { name: "Settings" }).click();

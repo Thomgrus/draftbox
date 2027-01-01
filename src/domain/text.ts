@@ -43,7 +43,12 @@ export function isPlainText(input: string): boolean {
 // nothing.
 const SEEN = /[[\p{L}\p{N}\p{P}\p{S}]--[\p{DI}\u2800]]/v;
 
+// Whether someone who reads it sees anything at all.
+export function showsSomething(input: string): boolean {
+  return SEEN.test(input);
+}
+
 // Such text that someone can also see something of.
 export function isSeenText(input: string): boolean {
-  return isPlainText(input) && SEEN.test(input);
+  return isPlainText(input) && showsSomething(input);
 }

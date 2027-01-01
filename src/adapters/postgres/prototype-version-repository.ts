@@ -130,6 +130,23 @@ export function postgresPrototypeVersionRepository(
         client: storedClient(version.client),
       }));
     },
+    async latestOfEach(prototypeIds) {
+      const latest = await database
+        .selectDistinctOn([prototypeVersions.prototypeId], {
+          prototypeId: prototypeVersions.prototypeId,
+          number: prototypeVersions.number,
+          createdAt: prototypeVersions.createdAt,
+        })
+        .from(prototypeVersions)
+        .where(inArray(prototypeVersions.prototypeId, [...prototypeIds]))
+        .orderBy(prototypeVersions.prototypeId, desc(prototypeVersions.number));
+      return new Map(
+        latest.map(({ prototypeId, ...version }) => [
+          stored(parsePrototypeId(prototypeId)),
+          version,
+        ]),
+      );
+    },
     claim: (prototypeId, hashes, from) =>
       database.transaction(async (transaction) => {
         if ((await hold(transaction, prototypeId)) === undefined) {
