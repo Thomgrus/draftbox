@@ -194,9 +194,7 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         // The space with a prototype in it, which has nothing published.
         await page.getByRole("textbox").fill("Hero");
         await page.getByRole("textbox").press("Enter");
-        await page
-          .getByRole("link", { name: /^(Back to|Retour à) Clients$/ })
-          .click();
+        await page.getByRole("link", { name: "Clients", exact: true }).click();
         await expect(
           page.getByText(/^(Nothing published|Rien de publié)$/),
         ).toBeVisible();
@@ -428,9 +426,7 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
 
         // Deleting the space keeps the owner below the most spaces one may
         // own, over a whole run.
-        await page
-          .getByRole("link", { name: /^(Back to|Retour à) Clients$/ })
-          .click();
+        await page.getByRole("link", { name: "Clients", exact: true }).click();
         await page.getByRole("link", { name: /^(Settings|Réglages)$/ }).click();
         await page
           .getByRole("link", {

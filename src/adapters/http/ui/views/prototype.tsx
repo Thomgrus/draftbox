@@ -6,7 +6,6 @@ import type { Space } from "../../../../domain/space.ts";
 import type { VersionSummary } from "../../../../domain/version.ts";
 import type { JustDone } from "../just-done.ts";
 import {
-  backTo,
   canOpen,
   canOpenLater,
   canOpenNoMore,
@@ -149,7 +148,7 @@ export function PrototypePage(props: {
       )}
       <Heading
         language={language}
-        back={{ href: spacePath(space.slug), text: backTo(space.name) }}
+        back={{ href: spacePath(space.slug), text: verbatim(space.name) }}
         title={prototype.label}
         action={latest === undefined ? null : publishing}
       />

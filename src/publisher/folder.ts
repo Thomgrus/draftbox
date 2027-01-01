@@ -1,7 +1,6 @@
 // Not openAsBlob by name: a Node too old to have it would end there,
 // before oldest-node.ts says why.
 import fs from "node:fs";
-import { readdir, realpath, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { isHidden, type SiteFile, siteOf } from "../browser/site.ts";
 import { LIMITS } from "../domain/limits.ts";
@@ -23,6 +22,8 @@ const HIDDEN_NAMES = 10 * NAMES;
 // files is read before their bytes are asked for. Goes no further once
 // there is more than a version has. Rejects when the folder, or one in it,
 // cannot be read.
+// Nothing else goes on meanwhile, so it waits for the file system in place:
+// in turn through other threads, each name takes several times as long.
 export async function siteAt(folder: string): Promise<
   Result<
     {
@@ -32,7 +33,7 @@ export async function siteAt(folder: string): Promise<
     "too-many-files"
   >
 > {
-  const root = await realpath(folder);
+  const root = fs.realpathSync.native(folder);
   const inside = join(root, sep);
   const files: SiteFile[] = [];
   const left: string[] = [];
@@ -41,11 +42,16 @@ export async function siteAt(folder: string): Promise<
 
   // Where a name of a folder leads, once links are followed, or undefined
   // when that is not for the site.
-  async function reached(at: string) {
-    const real = await realpath(at).catch(() => undefined);
-    return real?.startsWith(inside) &&
+  function reached(at: string) {
+    let real: string;
+    try {
+      real = fs.realpathSync.native(at);
+    } catch {
+      return undefined;
+    }
+    return real.startsWith(inside) &&
       !real.slice(inside.length).split(sep).some(isHidden)
-      ? { real, is: await stat(real) }
+      ? { real, is: fs.statSync(real) }
       : undefined;
   }
 
@@ -55,7 +61,7 @@ export async function siteAt(folder: string): Promise<
     above: readonly [string, ...string[]],
     path: string,
   ): Promise<boolean> {
-    for (const name of await readdir(above[0])) {
+    for (const name of fs.readdirSync(above[0])) {
       if (isHidden(name)) {
         hidden += 1;
         if (hidden > HIDDEN_NAMES) return false;
@@ -64,7 +70,7 @@ export async function siteAt(folder: string): Promise<
       }
       names += 1;
       if (names > NAMES) return false;
-      const found = await reached(join(above[0], name));
+      const found = reached(join(above[0], name));
       if (found?.is.isFile()) {
         if (files.length === LIMITS.filesPerVersion) return false;
         const bytes = await fs.openAsBlob(found.real);
