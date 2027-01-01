@@ -205,7 +205,7 @@ async function machine(
     },
     3600,
   );
-  const cwd = await folderOf({});
+  const cwd = folderOf({});
   const sh = (command: string) =>
     run("sh", ["-c", command.replaceAll(APP, front.origin)], { cwd });
   async function ask(prototype: string = hero.id, token?: string) {
@@ -247,9 +247,11 @@ const recent = (id = hero.id) => store.versions.recent(id, 9);
 test.runIf(AGENT_PATH !== undefined)(
   "the machine of the agent has the first release of the oldest Node",
   async () => {
-    expect(
-      await run("node", ["--version"], { cwd: await folderOf({}) }),
-    ).toEqual({ status: 0, out: `v${OLDEST_NODE}.0.0\n`, error: "" });
+    expect(await run("node", ["--version"], { cwd: folderOf({}) })).toEqual({
+      status: 0,
+      out: `v${OLDEST_NODE}.0.0\n`,
+      error: "",
+    });
   },
 );
 
@@ -263,7 +265,7 @@ describe("a folder that an agent publishes with the commands it is given", () =>
       hero.id,
       token,
     );
-    const published = await publish(await folderOf(site));
+    const published = await publish(folderOf(site));
 
     expect(published).toEqual({ status: 0, out: PUBLISHED, error: "" });
     expect(siteUrl).toBe(`https://${hero.id}.prototypes.example/`);
@@ -295,7 +297,7 @@ describe("a folder that an agent publishes with the commands it is given", () =>
     const { publish } = await given();
     const marked = "what the page says";
 
-    const ended = await publish(await folderOf({ "index.html": marked }));
+    const ended = await publish(folderOf({ "index.html": marked }));
 
     expect(ended).toEqual({ status: 0, out: PUBLISHED, error: "" });
     const answered = JSON.stringify(await ask());
@@ -310,12 +312,12 @@ describe("a folder that an agent publishes with the commands it is given", () =>
   });
 
   test("is sent without what is hidden and without what links lead to elsewhere", async () => {
-    const outside = await folderOf({ "key.pem": "a private key" });
+    const outside = folderOf({ "key.pem": "a private key" });
     const application = await machine();
     const { publish, siteUrl } = await application.given();
 
     const { status, out } = await publish(
-      await folderOf({
+      folderOf({
         ...site,
         ".env": "SECRET=1",
         ".git/config": "",
@@ -345,7 +347,7 @@ describe("a folder that an agent publishes with the commands it is given", () =>
   test("makes one version when it is published twice, and another once it changed, with the same ticket", async () => {
     const { given } = await machine();
     const { publish } = await given();
-    const folder = await folderOf(site);
+    const folder = folderOf(site);
 
     expect(await publish(folder)).toMatchObject({ status: 0 });
     expect(await publish(folder)).toMatchObject({ status: 0 });
@@ -375,7 +377,7 @@ describe("a folder that an agent publishes with the commands it is given", () =>
     const { publish } = await given();
     front.asked.length = 0;
 
-    const ended = await publish(await folderOf({ "home.html": "" }));
+    const ended = await publish(folderOf({ "home.html": "" }));
 
     expect(ended).toMatchObject({
       status: 3,
@@ -410,7 +412,7 @@ describe("a ticket", () => {
     const { publish } = await given();
     await end();
 
-    const ended = await publish(await folderOf(site));
+    const ended = await publish(folderOf(site));
 
     expect(ended).toEqual({ status: 4, out: "", error: OVER });
     expect(await recent()).toEqual([]);
@@ -425,7 +427,7 @@ describe("a ticket", () => {
     });
     const { publish } = await given();
 
-    expect(await publish(await folderOf(site))).toEqual({
+    expect(await publish(folderOf(site))).toEqual({
       status: 4,
       out: "",
       error: OVER,
@@ -456,7 +458,7 @@ describe("a ticket", () => {
       expect(
         await run(
           "node",
-          [`.${SCRIPT}`, `${front.origin}${versions}`, await folderOf(site)],
+          [`.${SCRIPT}`, `${front.origin}${versions}`, folderOf(site)],
           { cwd, env: { DRAFTBOX_TICKET: ticket } },
         ),
       ).toMatchObject({ status: 1 });
@@ -464,7 +466,7 @@ describe("a ticket", () => {
     expect((await call(bearer(ticket), { to: send })).status).toBe(401);
     expect(await recent()).toEqual([]);
 
-    expect(await publish(await folderOf(site))).toMatchObject({ status: 0 });
+    expect(await publish(folderOf(site))).toMatchObject({ status: 0 });
     expect(await recent()).toHaveLength(1);
     expect(await recent(pricing.id)).toEqual([]);
   });
@@ -482,11 +484,7 @@ describe("a ticket", () => {
       expect(
         await run(
           "node",
-          [
-            `.${SCRIPT}`,
-            `${front.origin}/publishing/versions`,
-            await folderOf(site),
-          ],
+          [`.${SCRIPT}`, `${front.origin}/publishing/versions`, folderOf(site)],
           { cwd, env: { DRAFTBOX_TICKET: shown } },
         ),
       ).toEqual({ status: 4, out: "", error: OVER });
@@ -504,7 +502,7 @@ describe("a ticket", () => {
     });
     const { publish, ticket } = await given();
 
-    const ended = await publish(await folderOf(site));
+    const ended = await publish(folderOf(site));
 
     expect(ended).toMatchObject({ status: 1 });
     expect(JSON.stringify(ended)).not.toContain(ticket);
@@ -536,7 +534,7 @@ describe("what goes wrong while a folder is published", () => {
       },
     });
     const { publish } = await given();
-    const folder = await folderOf(site);
+    const folder = folderOf(site);
 
     const ended = await publish(folder);
     expect(ended).toMatchObject({
@@ -554,7 +552,7 @@ describe("what goes wrong while a folder is published", () => {
   });
 
   test("in a file that changes once it was read is told, and not blamed on the storage", async () => {
-    const folder = await folderOf(site);
+    const folder = folderOf(site);
     const { given } = await machine({}, async ({ url }) => {
       if (!url.endsWith("/prepare")) return;
       await writeFile(join(folder, "index.html"), "written meanwhile");
@@ -575,7 +573,7 @@ describe("what goes wrong while a folder is published", () => {
     const { publish } = await given();
     front.close();
 
-    expect(await publish(await folderOf(site))).toMatchObject({
+    expect(await publish(folderOf(site))).toMatchObject({
       status: 1,
       out: "",
       error: expect.stringContaining("got no answer: ECONNREFUSED."),
@@ -593,11 +591,7 @@ describe("what goes wrong while a folder is published", () => {
 
     const ended = await run(
       "node",
-      [
-        `.${SCRIPT}`,
-        `${front.origin}/publishing/versions`,
-        await folderOf(site),
-      ],
+      [`.${SCRIPT}`, `${front.origin}/publishing/versions`, folderOf(site)],
       { cwd, env: { DRAFTBOX_TICKET: ticket }, signal: asked.promise },
     );
 

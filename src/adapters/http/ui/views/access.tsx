@@ -33,7 +33,7 @@ import {
 } from "./sharing.tsx";
 
 // What the owner of a space finds at the address of its access: who views
-// the whole space, how to let someone in and how to take that back, and who
+// the whole space, how to take that back and how to let someone in, and who
 // was shared one prototype of it, which the page of the prototype changes.
 export function AccessPage(props: {
   readonly frame: Frame;
@@ -81,11 +81,6 @@ export function AccessPage(props: {
         >
           <Address address={props.address} />
         </AccessDone>
-        <GiveAccess
-          language={language}
-          action={spaceAccessPath(space.slug)}
-          refused={refused}
-        />
         {viewers.length === 0 ? (
           <p class="none">{say(noSpaceViewers)}</p>
         ) : (
@@ -96,6 +91,11 @@ export function AccessPage(props: {
             named={removeFromSpace}
           />
         )}
+        <GiveAccess
+          language={language}
+          action={spaceAccessPath(space.slug)}
+          refused={refused}
+        />
       </section>
       {shares.length === 0 ? null : (
         <section>

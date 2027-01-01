@@ -384,13 +384,6 @@ export const deletePrototype = {
 
 export const cancel = { en: "Cancel", fr: "Annuler" } satisfies Message;
 
-// name is what is gone back to: a space or a prototype.
-export const backTo = (name: string) =>
-  ({
-    en: `Back to ${name}`,
-    fr: `Retour à ${name}`,
-  }) satisfies Message;
-
 export const spaceSections = {
   en: "Sections of the space",
   fr: "Sections de l’espace",
@@ -548,11 +541,6 @@ export const spaceDeletionLoses = (count: number) => {
 export const spaceDeletionLocks = {
   en: "Everyone you let into the space loses access to it.",
   fr: "Les personnes à qui vous avez ouvert l’espace perdent leur accès.",
-} satisfies Message;
-
-export const backToSettings = {
-  en: "Back to the settings",
-  fr: "Retour aux réglages",
 } satisfies Message;
 
 export const publishTitle = {

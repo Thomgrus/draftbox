@@ -52,7 +52,7 @@ Preconditions: signed in as `OWNER`, on the page of a space they created,
 with a prototype `Landing page`.
 
 - Reach: `getByRole("link", { name: "Landing page", exact: true })` leads
-  to a page headed `Landing page`, with a link `Back to <space>`.
+  to a page headed `Landing page`, under a link with the name of the space.
 - First: the form, then the address, under which
   `No version is published yet: this address has nothing to show.`
 - Address: the text `https://<id>.prototypes.localhost:9543/`. One click
