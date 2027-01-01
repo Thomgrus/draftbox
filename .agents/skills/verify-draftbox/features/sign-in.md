@@ -19,15 +19,17 @@ out.
 - The `Sign in` link of the home page, `/`.
 - Any address that needs a session, such as `/spaces/<slug>`.
 - Any form of a page left open until its session is over.
-- The `Language` and `Theme` buttons at the foot of every page.
-- The `Sign out` button at the head of every page, once signed in.
+- The names of the languages and of the looks at the foot of every page,
+  buttons that read as text.
+- The address signed in at the head of every page, `Account` on a phone,
+  which unfolds the `Sign out` button.
 
 ## Driving it with Playwright
 
 Preconditions: nobody is signed in.
 
 - Sign in: `signInAs(page, "someone@example.com")`. The head of the page
-  shows the address and `Sign out`.
+  has `Account: someone@example.com`, by its label.
 - Return: `page.goto("/spaces/<slug>")`, then `prove(page, email)` from
   `e2e/identity.ts`. The address is the one asked for.
 - Form: `page.context().clearCookies()` ends the session here and at the
@@ -38,7 +40,8 @@ Preconditions: nobody is signed in.
   `lang="fr"`, and still after a reload.
 - Look: `getByRole("button", { name: "Dark" })`. The button has
   `aria-current="true"` and the page is dark whatever the system asks.
-- Sign out: `getByRole("button", { name: "Sign out" })`. The home page shows
+- Sign out: `getByLabel("Account: someone@example.com")` unfolds the address
+  and `getByRole("button", { name: "Sign out" })`. The home page shows
   `Sign in`.
 
 ## Gotchas
@@ -49,5 +52,5 @@ Preconditions: nobody is signed in.
   the same page when nobody is signed in, but on the home page.
 - The pages of the identity provider are not draftbox: do not capture them
   as proof.
-- The buttons are named in the language of the page: `Thème`, `Sombre`
+- The buttons are named in the language of the page: `Compte : …`, `Sombre`
   once in French.

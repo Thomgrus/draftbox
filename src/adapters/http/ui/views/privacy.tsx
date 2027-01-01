@@ -69,7 +69,7 @@ export function PrivacyPage(props: {
   const address = <a href={`mailto:${settings.contact}`}>{settings.contact}</a>;
   return (
     <Layout frame={frame} title={privacyTitle}>
-      <article class="text">
+      <article>
         <h1>{say(privacyTitle)}</h1>
         <h2>{say(privacyResponsibleTitle)}</h2>
         <p>{say(privacyResponsible(settings.publisher))}</p>

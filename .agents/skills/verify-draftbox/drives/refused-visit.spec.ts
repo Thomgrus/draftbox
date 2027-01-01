@@ -59,7 +59,7 @@ test("someone who opens a prototype with the wrong account is told so, changes i
   await visitor.getByRole("link", { name: "Change account" }).click();
   await visitor.getByRole("link", { name: "Cancel" }).click();
   await expect(heading(visitor)).toHaveText("Sign-in did not finish");
-  await expect(visitor.getByText("wrong@example.com")).toBeVisible();
+  await expect(visitor.getByLabel("Account: wrong@example.com")).toBeVisible();
   await capture(visitor, "sign-in-unfinished");
 
   await visitor.goto(site);

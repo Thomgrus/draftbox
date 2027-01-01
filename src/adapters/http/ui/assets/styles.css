@@ -7,17 +7,32 @@
 }
 
 @layer base {
+  /* Every colour of the pages is one of these, and styles.test.ts holds each
+     to what it has to stand out from, in light and in dark. */
   :root {
     color-scheme: light dark;
+    /* What the rest is set on: the sheet, what is pointed at, what was just
+       done. */
+    --paper: light-dark(#ffffff, #17161c);
+    --hover: light-dark(#f3f2f8, #23222b);
+    --done: light-dark(#eeecfc, #2a2740);
+    /* What is read. */
     --ink: light-dark(#1c1b22, #ecebf2);
-    --soft: light-dark(#5d5a6b, #a9a6b8);
-    --line: light-dark(#e4e2ea, #34323f);
-    --paper: light-dark(#ffffff, #1f1e27);
-    --wash: light-dark(#f6f5f9, #16151c);
+    --soft: light-dark(#5d5a6b, #aaa7b9);
     --brand: light-dark(#4b3fd6, #a59dff);
-    --brand-ink: light-dark(#ffffff, #16151c);
     --alert: light-dark(#b3261e, #ffb4ab);
-    --radius: 8px;
+    /* What a button is filled with is the brand or the alert: this is read
+       on it, and it turns to these under the pointer. */
+    --on-fill: light-dark(#ffffff, #17161c);
+    --brand-hover: light-dark(#3a2fb8, #bdb7ff);
+    --alert-hover: light-dark(#8f1d17, #ffd0ca);
+    /* The border of what can be pressed or filled in. */
+    --edge: light-dark(#858193, #7d7990);
+    /* What only sets things apart. */
+    --line: light-dark(#e2e0e9, #34323f);
+    --radius: 6px;
+    /* No target is smaller, for a finger to find it. */
+    --target: 2.75rem;
   }
 
   :root[data-theme="light"] {
@@ -42,12 +57,17 @@
     font-family: system-ui, sans-serif;
     font-size: 1rem;
     line-height: 1.5;
-    background: var(--wash);
+    background: var(--paper);
     color: var(--ink);
   }
 
   a {
     color: var(--brand);
+    text-underline-offset: 0.2em;
+  }
+
+  a:hover {
+    text-decoration-thickness: 2px;
   }
 
   :focus-visible {
@@ -60,15 +80,46 @@
     font: inherit;
   }
 
+  h1,
+  h2,
+  h3 {
+    line-height: 1.3;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
   h1 {
-    margin: 0 0 1rem;
-    font-size: 1.5rem;
+    margin: 0 0 1.5rem;
+    font-size: 1.75rem;
     letter-spacing: -0.02em;
   }
 
+  @media (width < 44rem) {
+    h1 {
+      font-size: 1.5rem;
+    }
+  }
+
   h2 {
-    margin: 1.5rem 0 0.5rem;
+    margin: 2rem 0 0.5rem;
     font-size: 1.125rem;
+  }
+
+  h3 {
+    margin: 1rem 0 0;
+    font-size: 1rem;
+  }
+
+  /* What follows a title sets no gap of its own above it. */
+  p,
+  ul,
+  dl {
+    margin: 0 0 1rem;
+  }
+
+  /* One weight, whatever the text around it weighs. */
+  strong {
+    font-weight: 700;
   }
 }
 
@@ -80,44 +131,105 @@
 
   .skip:focus {
     left: 1rem;
-    top: 1rem;
+    top: 0.5rem;
+    z-index: 1;
     padding: 0.5rem 0.75rem;
     background: var(--paper);
     border-radius: var(--radius);
   }
 
+  /* One line, but where the screen is too narrow for its words. */
   .bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 1rem;
-    padding: 0.75rem 1.25rem;
-    background: var(--paper);
+    gap: 0 1.5rem;
+    padding: 0.25rem 1.25rem;
     border-bottom: 1px solid var(--line);
   }
 
   main {
     flex: 1;
     width: 100%;
-    max-width: 60rem;
+    max-width: 56.5rem;
     margin: 0 auto;
-    padding: 1.5rem 1.25rem;
+    padding: 2rem 1.25rem 3rem;
+  }
+
+  /* Text to read: lines no longer than an eye follows. */
+  main :is(p, dl, ul:not(.list)) {
+    max-width: 40rem;
   }
 
   footer {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 2rem;
-    padding: 1rem 1.25rem;
+    gap: 0 1.5rem;
+    padding: 0.5rem 1.25rem;
     border-top: 1px solid var(--line);
-    color: var(--soft);
     font-size: 0.875rem;
+  }
+
+  @media (width < 44rem) {
+    .bar {
+      gap: 0 0.5rem;
+      padding-inline: 1rem;
+      font-size: 0.875rem;
+    }
+
+    main {
+      padding: 1.25rem 1rem 2rem;
+    }
+
+    footer {
+      padding-inline: 1rem;
+    }
   }
 }
 
 @layer parts {
+  /* Read by a screen reader alone, where the eye has no need of it. */
+  .unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* What stands alone to be pressed, out of any sentence, with no border to
+     show how far it goes. */
+  h3 a,
+  footer a,
+  .logo,
+  .sections a,
+  .tabs a,
+  .account summary,
+  .back,
+  .list a,
+  .problem a,
+  a.danger {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    max-width: 100%;
+    min-height: var(--target);
+  }
+
+  .problem a {
+    color: var(--alert);
+    font-weight: 600;
+  }
+
+  .list a {
+    font-weight: 600;
+  }
+
   .logo {
+    font-size: 1.125rem;
     font-weight: 700;
     letter-spacing: -0.02em;
     color: var(--ink);
@@ -128,83 +240,234 @@
     color: var(--brand);
   }
 
-  .who {
+  /* Links side by side to go between: the sections of the application, and
+     those of a space. */
+  .sections,
+  .tabs {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
+    gap: 1.5rem;
+  }
+
+  :is(.sections, .tabs, footer) a {
+    color: var(--soft);
+    text-decoration: none;
+  }
+
+  :is(.sections, .tabs, footer) a:is(:hover, [aria-current]) {
+    color: var(--ink);
+  }
+
+  :is(.sections, .tabs, footer) a:hover,
+  .logo:hover,
+  summary:hover {
+    text-decoration: underline;
+  }
+
+  /* The one being read is told by more than its colour. */
+  :is(.sections, .tabs) a[aria-current] {
+    font-weight: 700;
+  }
+
+  .tabs {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .tabs a[aria-current] {
+    box-shadow: inset 0 -2px var(--brand);
+  }
+
+  .account {
+    position: relative;
+    min-width: 0;
     margin-left: auto;
     color: var(--soft);
     font-size: 0.875rem;
   }
 
+  /* As tall as what stands alone, and not laid out as it is: that would take
+     away the mark that it opens. */
+  .agents summary {
+    width: fit-content;
+    min-height: var(--target);
+    padding-block: 0.625rem;
+    color: var(--alert);
+    cursor: pointer;
+  }
+
+  .account summary {
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .account summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .account summary:hover {
+    color: var(--ink);
+  }
+
+  .account summary::after {
+    content: "";
+    flex: none;
+    width: 0.45em;
+    height: 0.45em;
+    margin: -0.2em 0 0 0.6em;
+    border: solid;
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+
+  .account summary span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .account .narrow {
+    display: none;
+  }
+
+  .account[open] summary::after {
+    margin-top: 0.2em;
+    rotate: 225deg;
+  }
+
+  /* Over the page, under what opened it. */
+  .menu {
+    position: absolute;
+    right: 0;
+    z-index: 1;
+    width: max-content;
+    max-width: calc(100vw - 2rem);
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    background: var(--paper);
+  }
+
+  .menu p {
+    margin: 0.25rem 0;
+    overflow-wrap: anywhere;
+  }
+
+  @media (width < 44rem) {
+    .logo {
+      font-size: 1rem;
+    }
+
+    .sections {
+      gap: 0.5rem;
+    }
+
+    .account .wide {
+      display: none;
+    }
+
+    .account .narrow {
+      display: inline;
+    }
+  }
+
   button,
-  .button {
-    display: inline-block;
-    padding: 0.4rem 0.8rem;
-    border: 1px solid var(--line);
+  .button,
+  ::file-selector-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--target);
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--edge);
     border-radius: var(--radius);
     background: var(--paper);
     color: var(--ink);
-    font-size: 0.875rem;
-    font-weight: 550;
+    font: inherit;
+    font-weight: 600;
+    text-align: center;
     text-decoration: none;
     cursor: pointer;
   }
 
+  button:hover,
+  .button:hover,
+  ::file-selector-button:hover {
+    background: var(--hover);
+  }
+
+  /* The one thing a page is most come to for: one on a page. */
   .button.main {
     background: var(--brand);
     border-color: var(--brand);
-    color: var(--brand-ink);
+    color: var(--on-fill);
+  }
+
+  .button.main:hover {
+    background: var(--brand-hover);
+    border-color: var(--brand-hover);
+  }
+
+  /* What cannot be undone: told quietly where it is only offered, and
+     loudly, as a button, where it is done. */
+  .danger {
+    color: var(--alert);
   }
 
   .button.danger {
     background: var(--alert);
     border-color: var(--alert);
-    color: var(--brand-ink);
+    color: var(--on-fill);
+  }
+
+  .button.danger:hover {
+    background: var(--alert-hover);
+    border-color: var(--alert-hover);
+  }
+
+  /* A button beside many others like it, or of little weight: its words,
+     and its place, without the border. */
+  .plain {
+    padding-inline: 0.5rem;
+    border-color: transparent;
+    background: none;
+    color: var(--brand);
+    font-weight: 400;
+  }
+
+  /* Its words are in line with what is over and under it, not its edge. */
+  .menu .plain {
+    margin-left: -0.5rem;
+  }
+
+  .list .plain {
+    margin-right: -0.5rem;
   }
 
   /* An address is one long word. */
-  main p,
-  .who span {
+  main :is(p, dd, li) {
     overflow-wrap: anywhere;
   }
 
-  /* The address beside it breaks first. */
-  .who button {
-    flex-shrink: 0;
-  }
-
+  /* The answers to a question, of the same size on a phone. */
   .choice {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
-    margin-top: 1.5rem;
+    margin-top: 2rem;
   }
 
-  /* The choice in use is told by more than its colour. */
-  button[aria-current="true"] {
-    border-color: var(--brand);
-    box-shadow: inset 0 0 0 1px var(--brand);
-    font-weight: 700;
-    text-decoration: underline;
-  }
-
+  /* A page of a few words: what it says, then what to do. */
   .hero {
-    padding: 3rem 0;
-    text-align: center;
+    max-width: 36rem;
+    margin: 0 auto;
+    padding: 2rem 0;
   }
 
   .hero h1 {
-    margin: 0 0 0.5rem;
-    font-size: 1.75rem;
-    letter-spacing: -0.02em;
-    text-wrap: balance;
+    margin-bottom: 1rem;
   }
 
   .hero p {
-    max-width: 28rem;
-    margin: 0 auto 1.25rem;
-    color: var(--soft);
+    margin-bottom: 1.5rem;
   }
 
   /* What is of use only when the page has not gone on by itself: hidden
@@ -222,106 +485,123 @@
   .preferences {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem 2rem;
+    gap: 0 1.5rem;
   }
 
   .preferences fieldset {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 0;
+    min-width: 0;
+    margin: 0 -0.5rem;
     padding: 0;
     border: 0;
   }
 
-  .preferences legend {
-    float: left;
-    margin-right: 0.5rem;
-    padding: 0;
+  .preferences button {
+    color: var(--soft);
   }
 
-  /* Text to read: lines no longer than an eye follows. */
-  .text {
-    max-width: 40rem;
+  .preferences button:hover {
+    color: var(--ink);
+  }
+
+  /* The choice in use is told by more than its colour. */
+  .preferences button[aria-current="true"] {
+    color: var(--ink);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
   .none {
     color: var(--soft);
   }
 
-  .list {
-    display: grid;
-    gap: 0.5rem;
+  /* The way back, over the title. */
+  .back {
+    margin-top: -0.75rem;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+  }
+
+  /* The title of a page, and beside it what the page is most come to
+     for. */
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .top h1 {
+    flex: 1 1 16rem;
     margin: 0;
+  }
+
+  @media (width < 44rem) {
+    .top h1,
+    .top .button {
+      flex-basis: 100%;
+    }
+
+    .choice .button {
+      flex: 1 1 10rem;
+      min-width: max-content;
+    }
+  }
+
+  /* Things of one kind, a row each: its name takes the room, and what goes
+     with it keeps its own. */
+  .list {
     padding: 0;
+    border-block: 1px solid var(--line);
     list-style: none;
   }
 
   .list li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.25rem 1rem;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--paper);
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 0 1rem;
+    min-height: 3.25rem;
+    padding-block: 0.25rem;
   }
 
-  /* On a narrow screen every date goes under its name: left to wrap, it
-     would stay beside a short name and go under a long one. */
-  @media (width < 30rem) {
-    .list li {
-      flex-direction: column;
-    }
+  .agents li {
+    display: block;
+    padding-block: 1rem 0.5rem;
   }
 
-  /* Beside its name, a date stays with what follows it. */
-  @media (width >= 30rem) {
-    .list time {
-      margin-left: auto;
-    }
+  .list li + li {
+    border-top: 1px solid var(--line);
   }
 
-  .list a {
-    font-weight: 700;
-  }
-
-  .list form {
-    margin: 0;
-  }
-
-  .list span {
-    overflow-wrap: anywhere;
-  }
-
-  .tabs {
-    display: flex;
-    gap: 1.25rem;
-    margin-bottom: 1.5rem;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .tabs a {
-    padding: 0.4rem 0;
-    border-bottom: 2px solid transparent;
-    color: var(--soft);
-    font-weight: 550;
+  /* A row that leads to one place leads there from anywhere on it. */
+  .list li > a:only-of-type {
+    color: var(--ink);
     text-decoration: none;
   }
 
-  /* The page being read is told by more than its colour. */
-  .tabs a[aria-current="page"] {
-    border-bottom-color: var(--brand);
-    color: var(--ink);
-    font-weight: 700;
+  .list li > a:only-of-type::after {
+    content: "";
+    position: absolute;
+    inset: 0;
   }
 
-  .back {
-    display: inline-block;
-    margin-bottom: 0.5rem;
-    font-size: 0.875rem;
+  .list li:has(> a:only-of-type):hover {
+    background: var(--hover);
+    /* As wide as the row and a little more, its words staying in line with
+       the rest of the page. */
+    box-shadow:
+      -0.75rem 0 var(--hover),
+      0.75rem 0 var(--hover);
+  }
+
+  .list li > a:only-of-type:hover {
+    text-decoration: underline;
   }
 
   .list time {
@@ -329,38 +609,60 @@
     font-size: 0.875rem;
   }
 
+  /* On a narrow screen every date goes under its name, and what can be
+     done stays beside both. */
+  @media (width < 44rem) {
+    .list a:has(+ time) {
+      align-items: end;
+    }
+
+    .list time {
+      grid-area: 2 / 1;
+      margin-bottom: 0.75rem;
+    }
+
+    .list time + .button {
+      grid-row: 1 / span 2;
+    }
+  }
+
   /* An address to copy: one click selects all of it, and no more. */
   .address {
-    display: inline-block;
-    max-width: 100%;
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--paper);
     font-family: ui-monospace, monospace;
-    font-size: 0.875rem;
+    font-size: 1.125rem;
     -webkit-user-select: all;
     user-select: all;
   }
 
   .versions {
     width: 100%;
+    margin-bottom: 1rem;
     border-collapse: collapse;
-    background: var(--paper);
     font-variant-numeric: tabular-nums;
+  }
+
+  .versions tr {
+    border-bottom: 1px solid var(--line);
   }
 
   .versions th,
   .versions td {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--line);
+    padding: 0.625rem 0.5rem;
     text-align: start;
+  }
+
+  .versions :is(th, td):first-child {
+    padding-left: 0;
+  }
+
+  .versions :is(th, td):last-child {
+    padding-right: 0;
   }
 
   .versions thead th {
     color: var(--soft);
     font-size: 0.875rem;
-    font-weight: 550;
+    font-weight: 400;
   }
 
   /* Counts and sizes line up by their units. */
@@ -374,36 +676,40 @@
     white-space: nowrap;
   }
 
-  @media (width < 30rem) {
-    .versions th,
-    .versions td {
-      padding: 0.5rem;
-    }
-  }
-
   .hint {
-    margin: 0 0 0.5rem;
+    margin-bottom: 0.5rem;
     color: var(--soft);
   }
 
+  /* The label over its field, so that every field begins on one line down
+     the page, whatever its label says. */
   .field {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) auto;
+    justify-content: start;
+    gap: 0.25rem 0.75rem;
   }
 
   .field label {
-    font-weight: 550;
+    grid-column: 1 / -1;
+    font-weight: 600;
   }
 
   .field input {
-    width: min(100%, 20rem);
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--soft);
+    min-height: var(--target);
+    min-width: 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--edge);
     border-radius: var(--radius);
     background: var(--paper);
     color: var(--ink);
+  }
+
+  @media (width < 44rem) {
+    .field {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 0.5rem;
+    }
   }
 
   /* What is wrong is told by more than its colour. */
@@ -414,21 +720,32 @@
 
   .publish {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: start;
-    gap: 0.5rem;
+  }
+
+  .publish > * {
+    margin: 0.5rem 0 0;
+  }
+
+  /* One that says nothing yet takes no room, and stays there for a screen
+     reader to hear what it comes to say. */
+  .publish > :first-child,
+  .publish [role]:empty {
+    margin: 0;
   }
 
   .publish label {
-    font-weight: 550;
-  }
-
-  .publish .hint,
-  .publish [role] {
-    margin: 0;
+    font-weight: 600;
   }
 
   .publish input {
     max-width: 100%;
+    min-height: var(--target);
+  }
+
+  .publish ::file-selector-button {
+    margin-right: 0.75rem;
   }
 
   /* What is wrong is told by more than its colour. */
@@ -444,7 +761,14 @@
 
   .publish [role="alert"] {
     color: var(--alert);
-    font-weight: 550;
+    font-weight: 600;
+  }
+
+  /* What was just done, where it was. */
+  .done {
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius);
+    background: var(--done);
   }
 
   .problem {
@@ -452,23 +776,13 @@
     padding: 0.75rem 1rem;
     border: 2px solid var(--alert);
     border-radius: var(--radius);
-    background: var(--paper);
   }
 
   .problem h2 {
-    margin: 0 0 0.25rem;
-  }
-
-  .problem a {
-    color: var(--alert);
-    font-weight: 550;
+    margin: 0;
   }
 
   /* What to know of something, each fact under what it is. */
-  .facts {
-    margin: 0 0 1.5rem;
-  }
-
   .facts dt {
     margin-top: 0.75rem;
     color: var(--soft);
@@ -477,19 +791,13 @@
 
   .facts dd {
     margin: 0;
-    font-weight: 550;
-    overflow-wrap: anywhere;
+    font-weight: 600;
   }
 
   .facts dd small {
     display: block;
     color: var(--soft);
     font-weight: 400;
-  }
-
-  .agents li {
-    display: block;
-    overflow-wrap: anywhere;
   }
 
   .agents li > * {
@@ -504,19 +812,10 @@
     font-size: inherit;
   }
 
-  .agents summary {
-    width: fit-content;
-    color: var(--alert);
-    font-weight: 550;
-    cursor: pointer;
-  }
-
   /* What to weigh before going on: told by more than its colour. */
   .notice {
-    padding: 0.75rem 1rem;
-    border: 2px solid var(--alert);
-    border-radius: var(--radius);
-    background: var(--paper);
+    padding-left: 1rem;
+    border-left: 3px solid var(--brand);
   }
 
   .notice strong {

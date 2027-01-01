@@ -1,3 +1,4 @@
+import type { Child } from "hono/jsx";
 import type { SpaceSlug } from "../../../../domain/space.ts";
 import {
   accessTitle,
@@ -65,8 +66,34 @@ export function limitOf(bytes: number, language: Language) {
   );
 }
 
+// What a page is about, under the way back to what it is part of, and
+// beside it what the page is most come to for, when that is one thing.
+export function Heading(props: {
+  readonly language: Language;
+  readonly back?: { readonly href: string; readonly text: Message };
+  readonly title: string;
+  // A link or a button, with the classes "button main".
+  readonly action?: Child;
+}) {
+  const { back } = props;
+  return (
+    <>
+      {back === undefined ? null : (
+        <a class="back" href={back.href}>
+          {back.text[props.language]}
+        </a>
+      )}
+      <div class="top">
+        <h1>{props.title}</h1>
+        {props.action}
+      </div>
+    </>
+  );
+}
+
 // Some things of one kind, each a link under its name, with the day it was
-// created, and a link to what can be done to it, if anything.
+// created, and a link to what can be done to it, if anything. With nothing
+// to be done to it, its whole row is the link.
 export function Listing(props: {
   readonly language: Language;
   readonly items: readonly {

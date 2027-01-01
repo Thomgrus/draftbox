@@ -20,7 +20,7 @@ import {
   spaceAccessRemovalPath,
 } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
-import { type Refused, SpaceTabs } from "./parts.tsx";
+import { Heading, type Refused, SpaceTabs } from "./parts.tsx";
 import {
   AccessProblem,
   type AccessRefusal,
@@ -54,10 +54,11 @@ export function AccessPage(props: {
       {refused === undefined ? null : (
         <AccessProblem language={language} why={refused.why} />
       )}
-      <a class="back" href={HOME}>
-        {say(allSpaces)}
-      </a>
-      <h1>{space.name}</h1>
+      <Heading
+        language={language}
+        back={{ href: HOME, text: allSpaces }}
+        title={space.name}
+      />
       <SpaceTabs language={language} space={space.slug} current="access" />
       <section>
         <h2>{say(spaceViewers)}</h2>

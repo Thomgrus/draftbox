@@ -1,3 +1,4 @@
+import type { Email } from "../../../domain/email.ts";
 import type { Language } from "./preferences.ts";
 
 // One thing a page says, in each language.
@@ -7,6 +8,19 @@ export const skipToContent = {
   en: "Skip to content",
   fr: "Aller au contenu",
 } satisfies Message;
+
+export const sections = {
+  en: "Sections of draftbox",
+  fr: "Sections de draftbox",
+} satisfies Message;
+
+export const account = { en: "Account", fr: "Compte" } satisfies Message;
+
+export const accountOf = (email: Email) =>
+  ({
+    en: `Account: ${email}`,
+    fr: `Compte : ${email}`,
+  }) satisfies Message;
 
 export const signIn = { en: "Sign in", fr: "Se connecter" } satisfies Message;
 

@@ -43,14 +43,14 @@ function Stopped(props: {
       <section class="hero">
         <h1>{props.title[language]}</h1>
         {props.children}
-        <p>
+        <div class="choice">
           <a class="button main" href={next.href}>
             {next.text[language]}
-          </a>{" "}
+          </a>
           <a class="button" href={HOME}>
             {(frame.actor === undefined ? backHome : seeMySpaces)[language]}
           </a>
-        </p>
+        </div>
       </section>
     </Layout>
   );
