@@ -1,9 +1,9 @@
 import { parseTelemetrySettings } from "../adapters/telemetry/settings.ts";
 
-// Loaded before the application or the sweep, with node --import, so that
-// its hooks are in place before they import what is instrumented. Loads
-// nothing more unless telemetry is to be sent. Settings it refuses, the
-// application and the sweep refuse to start with, and tell why.
+// Loaded before the application, the sweep or the pictures, with node
+// --import, so that its hooks are in place before they import what is
+// instrumented. Loads nothing more unless telemetry is to be sent. Settings
+// it refuses, each of them refuses to start with, and tells why.
 const parsed = parseTelemetrySettings(process.env, process.argv[1]);
 const settings = parsed.ok ? parsed.value : undefined;
 

@@ -1,0 +1,106 @@
+import { and, asc, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import type { PreviewRepository } from "../../application/ports/driven.ts";
+import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
+import type { Database } from "./database.ts";
+import { stored } from "./row.ts";
+import { prototypePreviews, prototypeVersions } from "./schema.ts";
+
+const { number, picture, failures } = prototypePreviews;
+const excluded = (column: { readonly name: string }) =>
+  sql`excluded.${sql.identifier(column.name)}`;
+
+export function postgresPreviewRepository(
+  database: Database,
+): PreviewRepository {
+  // One statement, which writes of a version only while that version is
+  // stored: it waits for a transaction that is deleting it, and then finds
+  // none.
+  const written = (
+    prototypeId: PrototypeId,
+    of: number,
+    shot: { readonly picture: Uint8Array | null; readonly failures: number },
+  ) =>
+    database.insert(prototypePreviews).select(
+      database
+        .select({
+          prototypeId: prototypeVersions.prototypeId,
+          number: prototypeVersions.number,
+          picture: sql<Uint8Array | null>`${shot.picture}::bytea`.as("picture"),
+          failures: sql<number>`${shot.failures}::smallint`.as("failures"),
+          takenAt: sql<Date>`now()`.as("taken_at"),
+        })
+        .from(prototypeVersions)
+        .where(
+          and(
+            eq(prototypeVersions.prototypeId, prototypeId),
+            eq(prototypeVersions.number, of),
+          ),
+        )
+        .for("key share"),
+    );
+  return {
+    async missing(tries) {
+      const latest = database
+        .selectDistinctOn([prototypeVersions.prototypeId], {
+          prototypeId: prototypeVersions.prototypeId,
+          number: prototypeVersions.number,
+          createdAt: prototypeVersions.createdAt,
+        })
+        .from(prototypeVersions)
+        .orderBy(
+          asc(prototypeVersions.prototypeId),
+          desc(prototypeVersions.number),
+        )
+        .as("latest");
+      const found = await database
+        .select({ id: latest.prototypeId })
+        .from(latest)
+        .leftJoin(
+          prototypePreviews,
+          and(
+            eq(prototypePreviews.prototypeId, latest.prototypeId),
+            eq(number, latest.number),
+          ),
+        )
+        .where(
+          or(
+            isNull(prototypePreviews.prototypeId),
+            and(isNull(picture), lt(failures, tries)),
+          ),
+        )
+        .orderBy(desc(latest.createdAt), asc(latest.prototypeId));
+      return found.map(({ id }) => stored(parsePrototypeId(id)));
+    },
+    async keep(prototypeId, of, taken) {
+      await written(prototypeId, of, {
+        picture: taken,
+        failures: 0,
+      }).onConflictDoUpdate({
+        target: prototypePreviews.prototypeId,
+        set: {
+          number: excluded(number),
+          picture: excluded(picture),
+          failures: excluded(failures),
+          takenAt: excluded(prototypePreviews.takenAt),
+        },
+        setWhere: sql`${number} <= ${excluded(number)}`,
+      });
+    },
+    async noteFailure(prototypeId, of) {
+      await written(prototypeId, of, {
+        picture: null,
+        failures: 1,
+      }).onConflictDoUpdate({
+        target: prototypePreviews.prototypeId,
+        set: {
+          number: excluded(number),
+          picture: excluded(picture),
+          // One more of the same version, or the first of a newer one.
+          failures: sql`CASE WHEN ${number} = ${excluded(number)} THEN ${failures} + 1 ELSE ${excluded(failures)} END`,
+          takenAt: excluded(prototypePreviews.takenAt),
+        },
+        setWhere: sql`${number} < ${excluded(number)} OR (${number} = ${excluded(number)} AND ${picture} IS NULL)`,
+      });
+    },
+  };
+}

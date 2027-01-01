@@ -15,13 +15,7 @@ import type {
   Stopwatch,
 } from "./ports/driven.ts";
 import type { Sweep } from "./ports/driving.ts";
-
-// Whether fewer than that many milliseconds have gone by since it was
-// made.
-function within(stopwatch: Stopwatch, time: number): () => boolean {
-  const from = stopwatch.elapsed();
-  return () => stopwatch.elapsed() - from < time;
-}
+import { within } from "./within.ts";
 
 // Says yes while both do, and no ever after one said no or could not
 // answer, whatever they would then say.

@@ -10,6 +10,7 @@ import { postgresAuthorizationRecords } from "./authorization-records.ts";
 import { type Database, postgresDatabase } from "./database.ts";
 import { guarded, pgFailure } from "./failure.ts";
 import { postgresPassRepository } from "./pass-repository.ts";
+import { postgresPreviewRepository } from "./preview-repository.ts";
 import { postgresPrototypeRepository } from "./prototype-repository.ts";
 import { postgresPrototypeSessionRepository } from "./prototype-session-repository.ts";
 import { postgresPrototypeVersionRepository } from "./prototype-version-repository.ts";
@@ -27,6 +28,7 @@ export function postgresStore(database: Database, now?: () => SQL) {
     access: guarded(postgresSpaceAccessRepository(database)),
     prototypes: guarded(postgresPrototypeRepository(database)),
     versions: guarded(postgresPrototypeVersionRepository(database, now)),
+    previews: guarded(postgresPreviewRepository(database)),
     sessions: guarded(postgresSessionRepository(database)),
     prototypeSessions: guarded(postgresPrototypeSessionRepository(database)),
     passes: guarded(postgresPassRepository(database)),

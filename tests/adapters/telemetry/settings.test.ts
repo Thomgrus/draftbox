@@ -47,6 +47,7 @@ describe("telemetry", () => {
 
   test.each([
     [SWEEP, "draftbox-sweep"],
+    ["/srv/draftbox/dist/composition/capture.js", "draftbox-capture"],
     ["/srv/draftbox/dist/composition/migrate.js", "draftbox-migrate"],
     [APPLICATION, "draftbox"],
     ["/srv/draftbox/dist/composition/sweeper.js", "draftbox"],

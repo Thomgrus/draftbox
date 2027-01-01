@@ -18,6 +18,7 @@ import {
   parseManifest,
 } from "../../../src/domain/version.ts";
 import { passRepositoryContract } from "../../contracts/pass-repository.ts";
+import { previewRepositoryContract } from "../../contracts/preview-repository.ts";
 import { prototypeRepositoryContract } from "../../contracts/prototype-repository.ts";
 import { prototypeSessionRepositoryContract } from "../../contracts/prototype-session-repository.ts";
 import { prototypeVersionRepositoryContract } from "../../contracts/prototype-version-repository.ts";
@@ -36,6 +37,7 @@ import {
   type Store,
   viewer,
 } from "../../contracts/store.ts";
+import { pictureOf } from "../../picture.ts";
 import { unwrap } from "../../unwrap.ts";
 
 const CONNECTIONS = 10;
@@ -54,8 +56,9 @@ afterAll(async () => {
 async function open(): Promise<Store> {
   await pool.query(
     `TRUNCATE spaces, space_viewers, prototypes, prototype_viewers,
-       prototype_versions, version_files, sessions, prototype_sessions, passes,
-       deleted_prototypes, loose_contents, publishing_tickets`,
+       prototype_versions, version_files, prototype_previews, sessions,
+       prototype_sessions, passes, deleted_prototypes, loose_contents,
+       publishing_tickets`,
   );
   // A pool opens its connections as it goes, and a first connection that is
   // already open would be done before the others start. With all of them
@@ -175,6 +178,7 @@ describe("Postgres store", () => {
   spaceAccessRepositoryContract(open);
   prototypeRepositoryContract(open);
   prototypeVersionRepositoryContract(open);
+  previewRepositoryContract(open);
   sessionRepositoryContract(open);
   prototypeSessionRepositoryContract(open);
   passRepositoryContract(open);
@@ -258,6 +262,71 @@ describe("Postgres store", () => {
     expect([{ ok: true, value: first }, notFound]).toContainEqual(published);
     expect(await store.prototypes.findById(hero.id)).toBeUndefined();
     expect(await store.versions.latest(hero.id)).toBeUndefined();
+  });
+
+  // What is known of how prototypes look, which no repository hands over.
+  async function previews() {
+    const { rows } = await elsewhere.query(
+      "SELECT prototype_id, number, picture, failures FROM prototype_previews",
+    );
+    return rows;
+  }
+
+  test("keeps a picture byte for byte, in place of that of an older version, and none of a newer one that failed", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    await publishIn(store, hero.id, () => first);
+    await publishIn(store, hero.id, () => ({ ...first, number: 2 }));
+    await publishIn(store, hero.id, () => ({ ...first, number: 3 }));
+    const row = { prototype_id: hero.id, failures: 0 };
+
+    await store.previews.keep(hero.id, 1, pictureOf(1));
+    expect(await previews()).toEqual([
+      { ...row, number: 1, picture: Buffer.from(pictureOf(1)) },
+    ]);
+    await store.previews.keep(hero.id, 2, pictureOf(2));
+    expect(await previews()).toEqual([
+      { ...row, number: 2, picture: Buffer.from(pictureOf(2)) },
+    ]);
+    await store.previews.noteFailure(hero.id, 3);
+    expect(await previews()).toEqual([
+      { ...row, number: 3, picture: null, failures: 1 },
+    ]);
+  });
+
+  test("ends a deletion and a picture that cross, with nothing kept of it and neither failing", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    await publishIn(store, hero.id, () => first);
+
+    // Where the deletion waits, it has removed the version already.
+    const [deleted] = await crossing<unknown>(writesTo("loose_contents"), [
+      () => store.prototypes.delete(hero.id, () => first.createdAt),
+      () => store.previews.keep(hero.id, 1, pictureOf(1)),
+      () => store.previews.noteFailure(hero.id, 1),
+    ]);
+
+    expect(deleted).toBe(true);
+    expect(await previews()).toEqual([]);
+  });
+
+  test("stores of a version a picture or failures, and never both or neither", async () => {
+    const store = await open();
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    await publishIn(store, hero.id, () => first);
+    const record = (picture: Uint8Array | null, failures: number) =>
+      pool.query(
+        "INSERT INTO prototype_previews VALUES ($1, 1, $2, $3, now())",
+        [hero.id, picture, failures],
+      );
+    const refused = { constraint: "prototype_previews_picture_or_failures" };
+
+    await expect(record(pictureOf(1), 1)).rejects.toMatchObject(refused);
+    await expect(record(null, 0)).rejects.toMatchObject(refused);
+    await record(null, 1);
   });
 
   test("gives the id of a prototype to no other while its deletion is under way", async () => {

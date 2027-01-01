@@ -1,9 +1,9 @@
-import { serve } from "../domain/serving.ts";
 import type {
   PrototypeFileStore,
   PrototypeVersionRepository,
 } from "./ports/driven.ts";
 import type { ServePrototypeFile } from "./ports/driving.ts";
+import { siteOf } from "./site-of.ts";
 import { type ViewingDeps, viewablePrototype } from "./viewable-prototype.ts";
 
 const NO_FILE = { ok: false, error: "file-not-found" } as const;
@@ -22,11 +22,8 @@ export function servePrototypeFile(
       }
       const latest = await deps.versions.latest(prototype.id);
       if (latest === undefined) return NO_FILE;
-      const served = serve(latest.files, path);
-      if (served === undefined) return NO_FILE;
-      if (served.kind === "redirect") return { ok: true, value: served };
-      const content = () => deps.files.read(prototype.id, served.file);
-      return { ok: true, value: { ...served, content } };
+      const served = await siteOf(deps.files, latest)(path);
+      return served === undefined ? NO_FILE : { ok: true, value: served };
     },
   };
 }

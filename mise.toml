@@ -103,17 +103,22 @@ description = "Remove once what nothing uses any more, on the database and the s
 depends = ["build"]
 run = "node --import ./dist/composition/telemetry.js dist/composition/sweep.js"
 
+[tasks.capture]
+description = "Take once the pictures that prototypes are missing, on the database and the storage that the environment names, with the Gotenberg at DRAFTBOX_CAMERA, which opens each latest version from an address of this machine that it has to reach. An installation runs the same command on a schedule."
+depends = ["build"]
+run = "node --import ./dist/composition/telemetry.js dist/composition/capture.js"
+
 [tasks."storage:cors"]
 description = "Have the bucket that the environment names, as .env.example tells, let the pages at DRAFTBOX_ORIGIN, and no other origin, send the files of a version from a browser: PUT alone, with the three headers of an upload target, content-type, if-none-match and x-amz-checksum-sha256, remembered for an hour. It replaces the rules of the bucket for other origins. Once per bucket, and again when the origin changes: an installation runs the same command. mise run dev does it by itself for its own storage."
 depends = ["build"]
 run = "node dist/composition/allow-uploads.js"
 
 [tasks.image]
-description = "Build the image of the application with Docker, as draftbox:local, for the platform of this machine, dated by the last commit. It runs the application, and with another command the migrations, the sweep or the rule of the storage, as mise run image:smoke shows. GitHub publishes the same image for amd64 and arm64."
+description = "Build the image of the application with Docker, as draftbox:local, for the platform of this machine, dated by the last commit. It runs the application, and with another command the migrations, the sweep, the pictures or the rule of the storage, as mise run image:smoke shows. GitHub publishes the same image for amd64 and arm64."
 run = 'SOURCE_DATE_EPOCH="$(git log -1 --pretty=%ct)" docker build --tag draftbox:local .'
 
 [tasks."image:smoke"]
-description = "Run each command of the image that mise run image built, with Docker, on a Postgres, a storage and an identity provider started for the run, as an installation runs it: as the user of the image, on a file system that it cannot write, with no capability. The application answers and stops when told; the migrations, the sweep and the rule of the storage end with a status that tells whether they failed. Then start deploy/compose.yaml with that image, behind an entrance of the tests: a version is published and served, outlasts taking everything down, the sweep ends, and each container is held to what it needs."
+description = "Run each command of the image that mise run image built, with Docker, on a Postgres, a storage and an identity provider started for the run, as an installation runs it: as the user of the image, on a file system that it cannot write, with no capability. The application answers and stops when told; the migrations, the sweep and the rule of the storage end with a status that tells whether they failed. Then start deploy/compose.yaml with that image, behind an entrance of the tests: a version is published and served, outlasts taking everything down, the sweep ends, a real Gotenberg pictures sites that mean harm and others, and each container is held to what it needs."
 depends = ["install"]
 run = "pnpm exec vitest run --config vitest.image.config.ts"
 
