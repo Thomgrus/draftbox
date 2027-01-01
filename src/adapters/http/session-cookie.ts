@@ -33,6 +33,7 @@ const SESSION = "__Host-session";
 const SIGN_IN = "__Host-sign-in";
 const PROTOTYPE_SESSION = "__Host-prototype-session";
 const PASS_LEAVE = "__Host-pass";
+const PASS_TAKEN = "__Host-pass-taken";
 const PASS_WANTED = "__Host-pass-wanted";
 const PAGE_WANTED = "__Host-page-wanted";
 
@@ -85,6 +86,24 @@ export function prototypeSessionCookie(token: PrototypeSessionToken): string {
     maxAge: LIMITS.sessionAge / 1000,
   });
 }
+
+// Tells the browser to forget its prototype session.
+export const NO_PROTOTYPE_SESSION_COOKIE = serialize(
+  PROTOTYPE_SESSION,
+  "",
+  FORGOTTEN,
+);
+
+// Tells the browser to keep, until it asks for the page it was going to,
+// that its pass was just taken: one that then shows no prototype session
+// keeps none, and another pass would change nothing.
+export const PASS_TAKEN_COOKIE = serialize(PASS_TAKEN, "1", {
+  ...ATTRIBUTES,
+  maxAge: LIMITS.passTime / 1000,
+});
+
+// Tells the browser to forget that its pass was just taken.
+export const NO_PASS_TAKEN_COOKIE = serialize(PASS_TAKEN, "", FORGOTTEN);
 
 // What comes before the first dot of a cookie that holds two things, and
 // what comes after it. Neither of the first things has a dot in it. With no
@@ -188,6 +207,11 @@ export function presentedPrototypeToken(
   request: Request,
 ): PrototypeSessionToken | undefined {
   return shown(request, PROTOTYPE_SESSION, valid(parsePrototypeSessionToken));
+}
+
+// Whether the request shows that the pass of its browser was just taken.
+export function presentedPassTaken(request: Request): boolean {
+  return shown(request, PASS_TAKEN, () => true) === true;
 }
 
 // What the request shows it kept when it left with a challenge, if it

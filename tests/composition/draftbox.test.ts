@@ -98,7 +98,8 @@ function setup(
         headers: { cookie: await session.cookie(as) },
       }),
     );
-    return arrive(visit, pass);
+    // Sent to a page of the application, not for a pass.
+    return pass.status === 303 ? arrive(visit, pass) : pass;
   }
   // Brings back the pass an answer of the application carries, to where a
   // visit left from, and follows to where the visit was going.
@@ -271,6 +272,88 @@ describe("draftbox", () => {
 
     expect(arrived.status).toBe(200);
     expect(await arrived.text()).toBe(PAGE);
+    expect(reported).toEqual([]);
+  });
+
+  test("someone who opens a prototype with the wrong account changes it, and arrives with the right one", async () => {
+    const { store, call, app, identity, reported } = setup();
+    const space = await json(
+      call(owner, "POST", `${APP}/api/spaces`, { name: "Landing" }),
+    );
+    const prototype = await json(
+      call(owner, "POST", `${APP}/api/spaces/${space.slug}/prototypes`, {
+        label: "Hero",
+      }),
+    );
+    const versions = `${APP}/api/prototypes/${prototype.id}/versions`;
+    const prepared = await json(
+      call(owner, "POST", `${versions}/prepare`, { files: [page] }),
+    );
+    await store.send(prepared.missing[0].upload, BYTES);
+    await call(owner, "POST", versions, { files: [page] });
+    await call(
+      owner,
+      "PUT",
+      `${APP}/api/spaces/${space.slug}/viewers/${guest}`,
+    );
+    const site = `https://${prototype.id}.${PROTOTYPES}/`;
+    // A browser: it keeps the cookies of each host, and follows where it is
+    // sent until a page shows or the identity provider asks.
+    const jar = new Map<string, Map<string, string>>();
+    async function go(to: string) {
+      let at = to;
+      for (let steps = 0; steps < 12; steps += 1) {
+        if (at.startsWith("memory:")) return { at, status: 0, body: "" };
+        const { host } = new URL(at);
+        const cookies = jar.get(host) ?? new Map<string, string>();
+        jar.set(host, cookies);
+        const response = await app(
+          new Request(at, {
+            headers: {
+              ...VISIT,
+              cookie: [...cookies].map((pair) => pair.join("=")).join("; "),
+            },
+          }),
+        );
+        for (const cookie of response.headers.getSetCookie()) {
+          const [name = "", value = ""] =
+            cookie.split(";", 1)[0]?.split("=") ?? [];
+          if (cookie.includes("Max-Age=0")) cookies.delete(name);
+          else cookies.set(name, value);
+        }
+        const next = response.headers.get("location");
+        if (next === null) {
+          return { at, status: response.status, body: await response.text() };
+        }
+        at = new URL(next, at).href;
+      }
+      throw new Error(`goes round at ${at}`);
+    }
+    const signIn = async (url: string, email: string) =>
+      go(`${APP}/sign-in/callback?${await identity.prove(url, { email })}`);
+
+    const asked = await go(site);
+    const refused = await signIn(asked.at, "other@example.com");
+    const change = /href="([^"]+choose-account)"/.exec(refused.body)?.[1] ?? "";
+    const choosing = await go(
+      new URL(change.replaceAll("&amp;", "&"), APP).href,
+    );
+    const declined = await go(
+      `${APP}/sign-in/callback?${await identity.decline(choosing.at)}`,
+    );
+    const again = await go(`${APP}/visits/${prototype.id}`);
+    const chosen = await go(new URL(change.replaceAll("&amp;", "&"), APP).href);
+    const arrived = await signIn(chosen.at, guest);
+
+    expect(refused).toMatchObject({
+      at: `${APP}/visits/${prototype.id}`,
+      status: 404,
+      body: expect.stringContaining("<strong>other@example.com</strong>"),
+    });
+    expect(declined.body).toContain("<h1>Sign-in did not finish</h1>");
+    // Still who they were: changing account signs nobody out by itself.
+    expect(again.body).toContain("<strong>other@example.com</strong>");
+    expect(arrived).toEqual({ at: site, status: 200, body: PAGE });
     expect(reported).toEqual([]);
   });
 

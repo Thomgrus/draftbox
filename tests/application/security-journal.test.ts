@@ -8,6 +8,7 @@ import { createPrototype } from "../../src/application/create-prototype.ts";
 import { createSpace } from "../../src/application/create-space.ts";
 import { deletePrototype } from "../../src/application/delete-prototype.ts";
 import { deleteSpace } from "../../src/application/delete-space.ts";
+import { explainVisit } from "../../src/application/explain-visit.ts";
 import { grantAccess } from "../../src/application/grant-access.ts";
 import { listSpaceAccess } from "../../src/application/list-space-access.ts";
 import type { SecurityEvent } from "../../src/application/ports/security-event.ts";
@@ -231,6 +232,17 @@ describe("what the journal is told of who views", () => {
 
     expect(events).toEqual([{ kind: "access-refused", ...reached.prototype }]);
   });
+
+  test("tells nothing more of who is then told why they see nothing", async () => {
+    const { deps, events } = setup();
+
+    await explainVisit(deps).execute({
+      viewer: stranger,
+      prototypeId: hero.id,
+    });
+
+    expect(events).toEqual([]);
+  });
 });
 
 describe("what the journal is told of sharing", () => {
@@ -296,8 +308,8 @@ describe("what the journal is told of people and their agents", () => {
   test("tells that someone signed in, and that someone was refused, and not who", async () => {
     const { deps, events, prove, decline } = setup();
     const complete = completeSignIn(deps);
-    const first = await beginSignIn(deps).execute();
-    const second = await beginSignIn(deps).execute();
+    const first = await beginSignIn(deps).execute({ account: "any" });
+    const second = await beginSignIn(deps).execute({ account: "any" });
 
     await complete.execute({
       returned: await prove(first.url, { email: guest }),

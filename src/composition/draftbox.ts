@@ -17,6 +17,7 @@ import { createPrototype } from "../application/create-prototype.ts";
 import { createSpace } from "../application/create-space.ts";
 import { deletePrototype } from "../application/delete-prototype.ts";
 import { deleteSpace } from "../application/delete-space.ts";
+import { explainVisit } from "../application/explain-visit.ts";
 import { grantAccess } from "../application/grant-access.ts";
 import { listAllowedAgents } from "../application/list-allowed-agents.ts";
 import { listMySpaces } from "../application/list-my-spaces.ts";
@@ -163,6 +164,7 @@ export function draftbox(
     revokeAccess: revokeAccess(deps),
     listAllowedAgents: listAllowedAgents(deps),
     revokeAgent: revokeAgent(deps),
+    explainVisit: explainVisit(deps),
     servePrototypeFile: servePrototypeFile(deps),
   });
 }

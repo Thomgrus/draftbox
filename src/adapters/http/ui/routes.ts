@@ -2,6 +2,7 @@
 // links to nothing that is not spelled here.
 import type { PrototypeId } from "../../../domain/prototype.ts";
 import type { SpaceSlug } from "../../../domain/space.ts";
+import { CHOOSE_ACCOUNT, SIGN_IN } from "../sign-in-addresses.ts";
 
 export { SIGN_IN } from "../sign-in-addresses.ts";
 
@@ -26,6 +27,17 @@ export const AGENT_REQUEST_FAILED = "/agents/requests";
 export const PREFERENCES = "/preferences";
 export const PRIVACY = "/privacy";
 export const SIGN_OUT = "/sign-out";
+// Where someone who went to the address of a prototype and cannot open it
+// is sent. No page is at the address that names none of them: who asked for
+// what can be no prototype finds the page of an address with nothing.
+export const VISITS = "/visits";
+export const VISIT = "/visits/:id";
+// Leads to the site of a prototype, for who signs in to go there.
+export const VISIT_SITE = "/visits/:id/site";
+// Where someone who did not get through signing in is sent, and someone
+// whom an error stopped on the way.
+export const UNFINISHED = "/sign-in/unfinished";
+export const FAILED = "/failed";
 // A file may sit in a folder: its name is the rest of the address.
 export const ASSET = "/assets/:version/:name{.+}";
 
@@ -104,4 +116,21 @@ export function spaceDeletionPath(slug: SpaceSlug): string {
 // form that answers is sent.
 export function agentRequestPath(uid: string): string {
   return `/agents/requests/${uid}`;
+}
+
+// Where the page is that someone who cannot open a prototype is sent to.
+export function visitPath(id: PrototypeId): string {
+  return `/visits/${id}`;
+}
+
+// Where someone signs in to come back to page, a path and a query of the
+// application.
+export function signInPath(page: string): string {
+  return `${SIGN_IN}?return=${encodeURIComponent(page)}`;
+}
+
+// Where someone chooses the account they sign in with, then goes to the
+// site of a prototype. They stay signed in as they are until they have.
+export function changeAccountPath(id: PrototypeId): string {
+  return `${signInPath(`${visitPath(id)}/site`)}&${CHOOSE_ACCOUNT}`;
 }

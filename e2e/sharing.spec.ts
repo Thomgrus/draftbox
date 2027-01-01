@@ -69,18 +69,9 @@ async function publish(context: BrowserContext, name: string) {
 async function visitor(browser: Browser, url: string, email: string) {
   const context = await browser.newContext();
   const page = await context.newPage();
-  // The status of each answer the page got from the prototype.
-  const statuses: number[] = [];
-  page.on("response", (response) => {
-    if (response.url().startsWith(new URL(url).origin)) {
-      statuses.push(response.status());
-    }
-  });
   await page.goto(url);
   await prove(page, email);
-  await page.waitForURL(`${new URL(url).origin}/**`);
-  await page.waitForLoadState();
-  return { page, statuses };
+  return { page };
 }
 
 test("someone signs in with the identity provider, and out", async ({
@@ -152,21 +143,33 @@ test("the owner, already signed in, opens the prototype without signing in again
   await expect(page.locator("h1")).toHaveText("Pricing");
 });
 
-test("someone the space is not shared with finds nothing at the address of the prototype", async ({
+test("someone who signs in with an account the space is not shared with is told so, and changes it for the one that is", async ({
   page,
   browser,
 }) => {
   await signIn(page, OWNER);
-  const { site } = await publish(page.context(), "Private");
+  const { space, prototype, site } = await publish(page.context(), "Private");
+  await api(page.context()).share(space, "right@example.com");
   await page.goto(`${site}/`);
   await expect(page.locator("h1")).toHaveText("Hero");
 
-  const visit = await visitor(browser, `${site}/`, "stranger@example.com");
-  const first = visit.statuses.at(-1);
+  const visit = await visitor(browser, `${site}/`, "wrong@example.com");
+  const main = visit.page.getByRole("main");
+  const told = `${APP}/visits/${prototype.id}`;
+  await expect(visit.page).toHaveURL(told);
+  await expect(main).toContainText(
+    "You are using the account wrong@example.com",
+  );
   const again = await visit.page.goto(`${site}/`);
-
-  expect(first).toBe(404);
   expect(again?.status()).toBe(404);
+  await expect(visit.page).toHaveURL(told);
+
+  // The identity provider knows them: it asks all the same.
+  await visit.page.getByRole("link", { name: "Change account" }).click();
+  await prove(visit.page, "right@example.com");
+
+  await expect(visit.page).toHaveURL(`${site}/`);
+  await expect(visit.page.locator("h1")).toHaveText("Hero");
 });
 
 test("what opens one prototype to a guest opens no other, even one shared with them", async ({
@@ -189,7 +192,7 @@ test("what opens one prototype to a guest opens no other, even one shared with t
   expect(same.status()).toBe(200);
 });
 
-test("an owner lets a guest in from the pages of the space, then takes that back: the guest finds nothing when they reload", async ({
+test("an owner lets a guest in from the pages of the space, then takes that back: the guest is told that nothing opens when they reload", async ({
   page,
   browser,
 }) => {
@@ -209,7 +212,9 @@ test("an owner lets a guest in from the pages of the space, then takes that back
   const reloaded = await visit.page.reload();
 
   expect(reloaded?.status()).toBe(404);
-  await expect(visit.page.locator("h1")).toHaveCount(0);
+  await expect(visit.page.locator("h1")).toHaveText(
+    "Nothing to open here with this account",
+  );
 });
 
 test("a guest who reloads sees the version the owner has just published", async ({

@@ -892,3 +892,81 @@ export const complaintInFrance = {
   en: "In France, complain to the CNIL",
   fr: "En France, adresser une plainte à la CNIL",
 } satisfies Message;
+
+// What someone finds who followed an address and did not get there. Told to
+// who may not view a prototype whether or not it exists.
+export const nothingToOpenTitle = {
+  en: "Nothing to open here with this account",
+  fr: "Rien à ouvrir ici avec ce compte",
+} satisfies Message;
+
+// Before the address of who is signed in.
+export const yourAccount = {
+  en: "You are using the account",
+  fr: "Vous utilisez le compte",
+} satisfies Message;
+
+export const nothingToOpenDetail = {
+  en: "Either this link leads nowhere, or it is shared with another e-mail address.",
+  fr: "Soit ce lien ne mène à rien, soit il est partagé avec une autre adresse e-mail.",
+} satisfies Message;
+
+export const askWhichAddress = {
+  en: "Ask the person who sent you the link which address they invited.",
+  fr: "Demandez à la personne qui vous a envoyé le lien quelle adresse elle a invitée.",
+} satisfies Message;
+
+export const changeAccount = {
+  en: "Change account",
+  fr: "Changer de compte",
+} satisfies Message;
+
+export const seeMySpaces = {
+  en: "See my spaces",
+  fr: "Voir mes espaces",
+} satisfies Message;
+
+export const signInToOpenTitle = {
+  en: "Sign in to open this link",
+  fr: "Connectez-vous pour ouvrir ce lien",
+} satisfies Message;
+
+export const signInToOpenDetail = {
+  en: "draftbox opens a prototype only to the people invited to see it.",
+  fr: "draftbox n’ouvre un prototype qu’aux personnes invitées à le voir.",
+} satisfies Message;
+
+export const notPublishedTitle = {
+  en: "Nothing is published yet",
+  fr: "Rien n’est encore publié",
+} satisfies Message;
+
+export const notPublishedDetail = (label: string) =>
+  ({
+    en: `You have access to ${label}, which has no version yet. Try again once one is published.`,
+    fr: `Vous avez accès à ${label}, qui n’a pas encore de version. Réessayez quand une version sera publiée.`,
+  }) satisfies Message;
+
+export const noSuchPageTitle = {
+  en: "No page to show here",
+  fr: "Aucune page à montrer ici",
+} satisfies Message;
+
+// True too of who was let in, or of what was published, a moment ago.
+export const noSuchPageDetail = (label: string) =>
+  ({
+    en: `You have access to ${label}, but the page you asked for may not be in its latest version. Open it from its first page.`,
+    fr: `Vous avez accès à ${label}, mais la page demandée n’est peut-être pas dans sa dernière version. Ouvrez-le par sa première page.`,
+  }) satisfies Message;
+
+export const unfinishedTitle = {
+  en: "Sign-in did not finish",
+  fr: "La connexion n’a pas abouti",
+} satisfies Message;
+
+export const unfinishedDetail = {
+  en: "It may have been cancelled or taken too long. Try again. If it happens again, check that your browser accepts cookies and that the service you sign in with has verified your e-mail address.",
+  fr: "Elle a peut-être été annulée, ou a pris trop de temps. Réessayez. Si cela se reproduit, vérifiez que votre navigateur accepte les cookies et que le service avec lequel vous vous connectez a vérifié votre adresse e-mail.",
+} satisfies Message;
+
+export const tryAgain = { en: "Try again", fr: "Réessayer" } satisfies Message;

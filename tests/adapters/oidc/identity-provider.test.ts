@@ -66,9 +66,10 @@ describe("OpenID Connect identity provider", () => {
   test("sends the browser to the provider for a code only this sign-in can redeem, and for the address", async () => {
     const provider = await oidcIdentityProvider(settings(), 5, report);
 
-    const asked = [await provider.begin(), await provider.begin()].map(
-      ({ url }) => new URL(url),
-    );
+    const asked = [
+      await provider.begin("any"),
+      await provider.begin("any"),
+    ].map(({ url }) => new URL(url));
 
     const [first, second] = asked.map(({ searchParams }) =>
       Object.fromEntries(searchParams),
@@ -92,6 +93,22 @@ describe("OpenID Connect identity provider", () => {
     }
   });
 
+  test("has the provider ask which account, for someone who is to choose, and brings them back as that one", async () => {
+    const provider = await oidcIdentityProvider(settings(), 5, report);
+
+    const any = await provider.begin("any");
+    const chosen = await provider.begin("chosen");
+    const back = await world.prove(chosen.url, { email: "guest@example.com" });
+
+    const asked = (url: string) => new URL(url).searchParams.get("prompt");
+    expect(asked(any.url)).toBeNull();
+    expect(asked(chosen.url)).toBe("select_account");
+    expect(await provider.finish(back, chosen.transaction)).toEqual({
+      ok: true,
+      value: "guest@example.com",
+    });
+  });
+
   test.each([
     ["its state twice", (back: URLSearchParams) => back.append("state", "x")],
     ["another issuer's name", (back: URLSearchParams) => back.set("iss", BACK)],
@@ -99,7 +116,7 @@ describe("OpenID Connect identity provider", () => {
     ["tokens of its own", (back: URLSearchParams) => back.set("id_token", "x")],
   ])("refuses a proof that came back with %s", async (_, spoil) => {
     const provider = await oidcIdentityProvider(settings(), 5, report);
-    const { url, transaction } = await provider.begin();
+    const { url, transaction } = await provider.begin("any");
     const back = await world.prove(url, { email: "guest@example.com" });
 
     spoil(back);
@@ -135,7 +152,7 @@ describe("OpenID Connect identity provider", () => {
     "refuses a browser that forged a transaction with %s",
     async (_, forge, doubts) => {
       const provider = await oidcIdentityProvider(settings(), 5, report);
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
       const back = await world.prove(url, { email: "guest@example.com" });
 
       const forged = forge(...transaction.split("."));
@@ -176,7 +193,7 @@ describe("OpenID Connect identity provider", () => {
     "refuses a browser that went to the provider with %s",
     async (_, alter, doubts) => {
       const provider = await oidcIdentityProvider(settings(), 5, report);
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
       const altered = new URL(url);
       alter(altered.searchParams);
 
@@ -194,8 +211,8 @@ describe("OpenID Connect identity provider", () => {
 
   test("tells nothing of someone who declined, nor of a proof used twice", async () => {
     const provider = await oidcIdentityProvider(settings(), 5, report);
-    const declined = await provider.begin();
-    const used = await provider.begin();
+    const declined = await provider.begin("any");
+    const used = await provider.begin("any");
     const back = await world.prove(used.url, { email: "guest@example.com" });
     await provider.finish(back, used.transaction);
 
@@ -215,7 +232,7 @@ describe("OpenID Connect identity provider", () => {
       5,
       report,
     );
-    const { url, transaction } = await provider.begin();
+    const { url, transaction } = await provider.begin("any");
     const back = await other.prove(url, { email: "guest@example.com" });
     await other.stop();
 
@@ -225,12 +242,15 @@ describe("OpenID Connect identity provider", () => {
     });
   });
 
-  test("refuses, and tells why, when the provider says something went wrong on its side", async () => {
+  test.each([
+    ["something went wrong on its side", "server_error"],
+    ["it has nobody choose an account", "account_selection_required"],
+  ])("refuses, and tells why, when the provider says %s", async (_, error) => {
     const provider = await oidcIdentityProvider(settings(), 5, report);
-    const { url, transaction } = await provider.begin();
+    const { url, transaction } = await provider.begin("any");
     const back = await world.decline(url);
 
-    back.set("error", "server_error");
+    back.set("error", error);
 
     expect(await provider.finish(back, transaction)).toEqual({
       ok: false,
@@ -247,7 +267,7 @@ describe("OpenID Connect identity provider", () => {
       5,
       report,
     );
-    const { url, transaction } = await provider.begin();
+    const { url, transaction } = await provider.begin("any");
     const back = await other.prove(url, { email: "guest@example.com" });
     other.forgetWho();
 
@@ -266,7 +286,7 @@ describe("OpenID Connect identity provider", () => {
       5,
       report,
     );
-    const { url, transaction } = await provider.begin();
+    const { url, transaction } = await provider.begin("any");
     const back = await other.prove(url, { email: "guest@example.com" });
     other.breakDown();
 
@@ -283,7 +303,7 @@ describe("OpenID Connect identity provider", () => {
       5,
       report,
     );
-    const { url, transaction } = await provider.begin();
+    const { url, transaction } = await provider.begin("any");
     const back = await world.prove(url, { email: "guest@example.com" });
 
     await expect(provider.finish(back, transaction)).rejects.toMatchObject({
