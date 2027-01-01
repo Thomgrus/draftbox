@@ -19,7 +19,9 @@ import type { SiteFile } from "./site.ts";
 // whatever else went wrong that whoever publishes can only try again. But for
 // published and unknown, nothing is published.
 export type Outcome =
-  | { readonly kind: "published" }
+  // number is that of the version the files are, which was there already
+  // when the latest version had these very files.
+  | { readonly kind: "published"; readonly number: number }
   | { readonly kind: "refused"; readonly why: Refusal }
   | { readonly kind: "cancelled" }
   | { readonly kind: "unreadable" }
@@ -92,8 +94,12 @@ function said(answer: {
   readonly status: number;
   readonly body: unknown;
 }): Outcome | typeof FILES_MISSING | undefined {
-  if (answer.status === 200) return { kind: "published" };
-  const { code } = fields(answer.body);
+  const { code, number } = fields(answer.body);
+  if (answer.status === 200) {
+    return typeof number === "number"
+      ? { kind: "published", number }
+      : undefined;
+  }
   if (code === FILES_MISSING) return FILES_MISSING;
   if (TURNED_DOWN.some((one) => one === code)) return { kind: "failed" };
   return refusalIn(code);

@@ -1,16 +1,17 @@
 # The access of a space
 
-The owner of a space sees who views all of it and which prototypes were
-shared on their own, takes an access to the whole space back, and lets
-someone into the whole space by their e-mail address. A share of one
-prototype is given and taken back on the page of the prototype.
+The owner of a space lets someone into the whole space by their e-mail
+address, sees who was, takes that back, and sees which prototypes were
+shared on their own. A share of one prototype is given and taken back on
+the page of the prototype.
 
 ## Sub-features
 
-- `access-empty` says nobody else views the space.
-- `access-give` lets someone into the whole space.
+- `access-empty` says nobody else sees the space.
+- `access-give` lets someone into the whole space, and says so once, with
+  the address of the space to send.
 - `access-refused` refuses what is no address, and the owner's own.
-- `access-remove` takes an access back.
+- `access-remove` takes an access back, and says so once.
 - `access-shares` lists the prototypes shared on their own, each a link
   to its page.
 
@@ -23,10 +24,12 @@ prototype is given and taken back on the page of the prototype.
 
 Preconditions: signed in as `OWNER`, on a space they created.
 
-- Give: under a hint that draftbox sends no e-mail,
-  `getByLabel("E-mail address").fill("guest@example.com")`, then
+- Give: `getByLabel("E-mail address").fill("guest@example.com")`, then
   `getByRole("button", { name: "Give access" })`. A button named
-  `Remove guest@example.com from the whole space` appears.
+  `Remove guest@example.com from the whole space` appears, and
+  `getByRole("region")`, which has the focus, starts with
+  `guest@example.com sees the whole space.` Read again, the page says it
+  no more.
 - Refused: `guest@example`, which a browser lets through, or
   `owner@example.com`. Same proof as a refused space, on the field
   `E-mail address`.

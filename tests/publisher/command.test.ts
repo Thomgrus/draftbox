@@ -288,7 +288,7 @@ test("says why a request got no answer, by the name of the error and with no add
   const again = await run(await site(), {
     fetch: publishing(async (address, init) => {
       asked += 1;
-      return asked === 1 ? lost(address, init) : Response.json({});
+      return asked === 1 ? lost(address, init) : Response.json({ number: 1 });
     }),
   });
 

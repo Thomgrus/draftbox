@@ -29,7 +29,7 @@ test("an owner creates a space, adds prototypes, deletes one, lets someone in wh
   const add = async (label: string) => {
     await page.goto(space);
     await page.getByRole("link", { name: "Add a prototype" }).click();
-    await page.getByLabel("Label").fill(label);
+    await page.getByLabel("Name").fill(label);
     await page.getByRole("button", { name: "Add the prototype" }).click();
     // Its own page, where it is published.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(label);
@@ -41,7 +41,7 @@ test("an owner creates a space, adds prototypes, deletes one, lets someone in wh
     }),
   );
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.getByRole("region")).toBeFocused();
   await add("Newsletter");
   await add("Old pitch");
   await page.goto(space);
@@ -83,6 +83,9 @@ test("an owner creates a space, adds prototypes, deletes one, lets someone in wh
       name: "Remove guest@example.com from the whole space",
     }),
   ).toBeVisible();
+  const told = page.getByRole("region");
+  await expect(told).toBeFocused();
+  await expect(told).toContainText("guest@example.com sees the whole space.");
   await capture(page, "space-access");
 
   const guests = await browser.newContext(project.use);

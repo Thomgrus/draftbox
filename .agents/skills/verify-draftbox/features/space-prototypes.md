@@ -9,10 +9,10 @@ one is added.
 ## Sub-features
 
 - `prototypes-empty` says the space has no prototype yet.
-- `prototypes-add` adds a prototype under a label from a page of its own,
+- `prototypes-add` adds a prototype under a name from a page of its own,
   and opens the page of the prototype.
-- `prototypes-refused` says what to enter when the label is not one.
-- `prototypes-guest` shows a guest the list, each label a link to the
+- `prototypes-refused` says what to enter when the name is not one.
+- `prototypes-guest` shows a guest the list, each name a link to the
   site, or no link while nothing is published, with no tabs and no way to
   add one.
 - `prototypes-delete` asks the owner before it deletes a prototype for good.
@@ -33,13 +33,13 @@ one is added.
 Preconditions: signed in as `OWNER`, on the page of a space they created.
 
 - Add: `getByRole("link", { name: "Add a prototype" })`, then
-  `getByLabel("Label").fill("Landing page")` and
+  `getByLabel("Name").fill("Landing page")` and
   `getByRole("button", { name: "Add the prototype" })`. The page of the
   prototype opens. Back on the space, its row says `Nothing published`, and
   `Version 1` with the day once it is published. A click anywhere on the row
   opens its page.
-- Refused: a label of spaces, or one that shows nothing. Same proof as a
-  refused space, on the field `Label`.
+- Refused: a name of spaces, or one that shows nothing. Same proof as a
+  refused space, on the field `Name`.
 - Guest: signed in as someone the space is shared with, the page has the
   list, its links to `https://<id>.prototypes.localhost:9543/`, no link for
   a prototype with nothing published, no `Add a prototype` and no `Sections

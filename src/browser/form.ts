@@ -2,7 +2,11 @@
 // does of the folder someone chose, and what it shows meanwhile. It knows
 // the page by the little it uses of it, which main.ts takes from the
 // document.
-import type { PublicationText } from "./contract.ts";
+import {
+  latestAnchor,
+  type PublicationText,
+  VERSIONS_ANCHOR,
+} from "./contract.ts";
 import { type Progress, publish, textOf } from "./publication.ts";
 import { siteIn } from "./site.ts";
 
@@ -63,8 +67,8 @@ export type Page<Place> = {
   // of its page.
   readonly versions: string;
   readonly path: string;
-  // What names, in an address of the page, the section the form is in.
-  readonly anchor: string;
+  // The number of the latest version the page knows of, 0 with none.
+  readonly latest: number;
 };
 
 // Whether a browser has what publishing takes beyond running the script:
@@ -123,6 +127,7 @@ export function publishingForm<Place>(page: Page<Place>) {
 
   // What was said of a folder says nothing of the next.
   function forget(): void {
+    status.textContent = "";
     problem.textContent = "";
     folder.removeAttribute("aria-invalid");
   }
@@ -133,15 +138,15 @@ export function publishingForm<Place>(page: Page<Place>) {
   }
 
   // The list of the versions comes from the application: the page is got
-  // again, at the section the list follows. An address that differs by
-  // its fragment alone is the same page, which a browser does not get
-  // again by itself: it is then read again, as it was got. Anywhere
-  // else, the page answered a form, and reading it again would send the
-  // form again. Both addresses are spelled as the browser spells them
+  // again, at what tells how the publication ended. An address that
+  // differs by its fragment alone is the same page, which a browser does
+  // not get again by itself: it is then read again, as it was got.
+  // Anywhere else, the page answered a form, and reading it again would
+  // send the form again. Both addresses are spelled as the browser spells them
   // to tell whether it gets a page.
-  function leave(): void {
+  function leave(anchor: string): void {
     const { location } = page;
-    const there = new URL(`${page.path}#${page.anchor}`, location.href);
+    const there = new URL(`${page.path}#${anchor}`, location.href);
     const here = new URL(location.href);
     location.replace(there.href);
     there.hash = "";
@@ -184,18 +189,25 @@ export function publishingForm<Place>(page: Page<Place>) {
       wait,
     });
     page.window.removeEventListener("beforeunload", warn);
-    if (outcome.kind === "published" || outcome.kind === "unknown") {
+    const changed =
+      outcome.kind === "published" && outcome.number > page.latest;
+    if (changed || outcome.kind === "unknown") {
       // Still running: nothing is to be sent while the page leaves. Of
       // a publication nothing is known of, the list will tell.
       status.textContent = say(outcome.kind);
-      return leave();
+      return leave(changed ? latestAnchor(outcome.number) : VERSIONS_ANCHOR);
     }
     running = undefined;
     busy(false);
     status.textContent = "";
-    // What is wrong with the folder is said of its field.
+    // What is wrong with the folder is said of its field, and what is not
+    // wrong, or was chosen, is not said as a problem.
     if (outcome.kind === "refused" || outcome.kind === "unreadable") {
       refuse(textOf(outcome));
+    } else if (outcome.kind === "published") {
+      status.textContent = say("unchanged");
+    } else if (outcome.kind === "cancelled") {
+      status.textContent = say("cancelled");
     } else {
       problem.textContent = say(textOf(outcome));
     }

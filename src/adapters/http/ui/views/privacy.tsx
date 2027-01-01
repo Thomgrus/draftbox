@@ -1,4 +1,5 @@
 import { LIMITS } from "../../../../domain/limits.ts";
+import { JUST_DONE_KEPT_FOR } from "../just-done.ts";
 import {
   complaint,
   complaintInFrance,
@@ -66,6 +67,7 @@ export function PrivacyPage(props: {
   const grant = lasting(LIMITS.agentGrantAge, "day", language);
   const unanswered = lasting(LIMITS.authorizationTime, "minute", language);
   const chosen = lasting(PREFERENCES_KEPT_FOR * 1000, "year", language);
+  const told = lasting(JUST_DONE_KEPT_FOR * 1000, "minute", language);
   const address = <a href={`mailto:${settings.contact}`}>{settings.contact}</a>;
   return (
     <Layout frame={frame} title={privacyTitle}>
@@ -95,7 +97,7 @@ export function PrivacyPage(props: {
         <p>{say(privacyEmailNeeded)}</p>
         <p>{say(privacyNever)}</p>
         <h2>{say(privacyCookiesTitle)}</h2>
-        <p>{say(privacyCookies(session, chosen))}</p>
+        <p>{say(privacyCookies(session, chosen, told))}</p>
         <p>{say(privacyCookiesOfPrototypes)}</p>
         <h2>{say(privacyHere)}</h2>
         {settings.told[language].map((paragraph) => (
