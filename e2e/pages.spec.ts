@@ -111,6 +111,32 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         expect(heard).toEqual([]);
       });
 
+      test("the pages of someone who cannot open a prototype, and of who did not get through signing in, can be used by everyone", async ({
+        page,
+      }) => {
+        const heard = complaints(page);
+        const heading = page.getByRole("heading", { level: 1 });
+        // No prototype has this id, which is told to nobody.
+        const visited = "/visits/p1aaaaaaaaaa";
+        await page.goto(visited);
+        await expect(heading).toBeVisible();
+        await expectAccessible(page);
+        await page.goto("/sign-in");
+        await prove(page, "someone@example.com");
+        await expect(heading).toBeVisible();
+
+        await page.goto(visited);
+        await expect(page.getByRole("main")).toContainText(
+          "someone@example.com",
+        );
+        await expectAccessible(page);
+        await page.goto("/sign-in/unfinished");
+        await expectAccessible(page);
+
+        // Some browsers tell of the page itself, which is not found.
+        expect(heard.filter((at) => at !== `${APP}${visited}`)).toEqual([]);
+      });
+
       test("the page of the spaces and the page of a space can be used by everyone, also when they tell of what they did not take", async ({
         page,
       }) => {

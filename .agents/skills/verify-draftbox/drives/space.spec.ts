@@ -94,7 +94,7 @@ test("an owner creates a space, adds prototypes, deletes one, lets someone in wh
   await capture(guest, "spaces-shared");
   await shared.click();
   await expect(guest.getByRole("link", { name: "Landing page" })).toBeVisible();
-  // Its site answers nothing yet: there is no link to it.
+  // Its site has nothing to show yet: there is no link to it.
   await expect(guest.getByText("Newsletter")).toBeVisible();
   await expect(guest.getByRole("link", { name: "Newsletter" })).toHaveCount(0);
   await capture(guest, "space-shared");

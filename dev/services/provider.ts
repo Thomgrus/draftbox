@@ -49,6 +49,15 @@ export async function startProvider(at: {
     },
   });
   if (at.first !== undefined) provider.use(at.first);
+  // Its own pages have no choice of an account. Here that is the page where
+  // someone says who they are, asked of who it knows too.
+  provider.use((context, next) => {
+    const { prompt } = context.query;
+    if (prompt === "select_account") {
+      context.query = { ...context.query, prompt: "login" };
+    }
+    return next();
+  });
   const server = createServer(at.tls, provider.callback());
   server.listen(at.port, at.name === undefined ? "127.0.0.1" : "0.0.0.0");
   await once(server, "listening");

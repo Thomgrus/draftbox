@@ -20,6 +20,11 @@ export function parseSignInTransaction(
     : { ok: false, error: "invalid-sign-in-transaction" };
 }
 
+// Which account someone signs in with at the identity provider: any, which
+// may be the one it still knows them by, with nothing asked, or the one they
+// choose, which it then has them do.
+export type AccountAsked = "any" | "chosen";
+
 export type SignInStart = {
   // Where the browser goes for someone to prove who they are.
   readonly url: string;

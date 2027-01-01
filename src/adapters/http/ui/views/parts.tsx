@@ -96,8 +96,8 @@ export function Heading(props: {
 export function Listing(props: {
   readonly language: Language;
   readonly items: readonly {
-    // Where the row leads, from anywhere on it. Undefined when nothing would
-    // answer there.
+    // Where the row leads, from anywhere on it. Undefined when nothing is
+    // there to see.
     readonly href: string | undefined;
     readonly name: string;
     readonly holds: Message;

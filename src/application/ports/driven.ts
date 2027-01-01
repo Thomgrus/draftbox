@@ -42,7 +42,11 @@ import type {
   VersionSummary,
 } from "../../domain/version.ts";
 import type { SecurityEvent } from "./security-event.ts";
-import type { SignInStart, SignInTransaction } from "./sign-in.ts";
+import type {
+  AccountAsked,
+  SignInStart,
+  SignInTransaction,
+} from "./sign-in.ts";
 import type { UploadTarget } from "./upload.ts";
 
 export interface SpaceRepository {
@@ -462,7 +466,7 @@ export interface PassVerifiers {
 // their browser comes back with the proof.
 export interface IdentityProvider {
   // Each sign-in has a transaction of its own.
-  begin(): Promise<SignInStart>;
+  begin(account: AccountAsked): Promise<SignInStart>;
   // The e-mail address proven by what a browser came back with, the query
   // of the address the provider sent it to, for the transaction that browser
   // kept. sign-in-refused when the two do not go together, when the proof
