@@ -157,7 +157,7 @@
   }
 
   /* Text to read: lines no longer than an eye follows. */
-  main :is(p, dl, ul:not(.list)) {
+  main :is(p, dl, ul:not(.list, .cards)) {
     max-width: 40rem;
   }
 
@@ -559,6 +559,151 @@
     }
   }
 
+  /* Things of one kind, a card each, as many side by side as there is room
+     for. */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    gap: 1.75rem 1.25rem;
+    margin: 1.5rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  h2:not(.unseen) + .cards {
+    margin-top: 0.75rem;
+  }
+
+  /* What it looks like, its name under it, then what is in it and the day it
+     was last published. The name comes first in the page, for who has it
+     read. */
+  .cards li {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    gap: 0 0.75rem;
+  }
+
+  .cards li > :is(a, strong) {
+    grid-area: 2 / 1 / auto / -1;
+    margin-top: 0.625rem;
+    color: var(--ink);
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+  }
+
+  /* The card leads there from anywhere on it, its picture included. */
+  .cards a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
+  .cards a:hover {
+    text-decoration: underline;
+  }
+
+  .cards :is(.holds, time) {
+    margin-top: 0.125rem;
+    color: var(--soft);
+    font-size: 0.875rem;
+  }
+
+  /* Its edge is its own, for a picture of the colour of the page. What is
+     under the pictures shows where there is none, and where one does not
+     come. */
+  .picture {
+    grid-area: 1 / 1 / auto / -1;
+    position: relative;
+    display: grid;
+    gap: 2px;
+    /* The ratio is that of the pictures, which its edge is no part of. */
+    box-sizing: content-box;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--hover);
+  }
+
+  .picture::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 2.25rem;
+    height: 1.625rem;
+    margin: auto;
+    border: 2px solid var(--line);
+    border-top-width: 0.5rem;
+    border-radius: 4px;
+  }
+
+  /* As wide as it is by itself at the height of its place, or as that place:
+     nothing, when it did not come. A browser that is told its width draws a
+     broken image of that width. */
+  .picture img {
+    position: relative;
+    justify-self: start;
+    max-width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: cover;
+    object-position: left top;
+  }
+
+  /* One large, and the one or two others beside it. */
+  .picture:has(> :nth-child(2)) {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .picture:has(> :nth-child(3)) {
+    grid-template-columns: 2fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+
+  .picture > :first-child:nth-last-child(3) {
+    grid-row: 1 / -1;
+  }
+
+  /* Nothing was published: it says so where the picture would be. */
+  .picture:has(+ .holds:last-child) {
+    border-style: dashed;
+    border-color: var(--edge);
+    background: none;
+  }
+
+  .picture:has(+ .holds:last-child)::before {
+    content: none;
+  }
+
+  .cards .holds:last-child {
+    grid-area: 1 / 1 / auto / -1;
+    place-self: center;
+    margin: 0;
+    padding: 1rem;
+    text-align: center;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .picture {
+      transition:
+        translate 0.15s,
+        box-shadow 0.15s;
+    }
+
+    .cards li:has(> a):hover .picture {
+      translate: 0 -2px;
+    }
+  }
+
+  .cards li:has(> a):hover .picture {
+    border-color: var(--edge);
+  }
+
   /* Things of one kind, a row each: its name takes the room, and what goes
      with it keeps its own. */
   .list {
@@ -604,6 +749,18 @@
     content: "";
     position: absolute;
     inset: 0;
+  }
+
+  /* What has the focus is all that the pointer can press, not the name
+     alone. */
+  :is(.cards, .list) li > a:only-of-type:focus-visible {
+    outline: none;
+  }
+
+  :is(.cards, .list) li > a:only-of-type:focus-visible::after {
+    border-radius: var(--radius);
+    outline: 2px solid var(--brand);
+    outline-offset: 4px;
   }
 
   .list li:has(> a:only-of-type):hover {
@@ -864,18 +1021,19 @@
     padding: 0.75rem 1rem;
     border-radius: var(--radius);
     background: var(--done);
-    /* Brought into view with what shows that it has the focus. */
-    scroll-margin-block: 0.5rem;
+    /* Brought into view with the title above it, and with what shows that it
+       has the focus. */
+    scroll-margin-block: 4rem 0.5rem;
   }
 
   .done :last-child {
     margin-bottom: 0;
   }
 
-  /* One with a name of its own is told to whoever comes by that name, until
-     they go on to publish again. */
-  .done[id]:not(:target),
-  .top:has(.folded[open]) + .done[id] {
+  /* That a version is online is told to whoever comes by the name of the
+     version, until they go on to publish again. */
+  .done[id^="version-"]:not(:target),
+  .top:has(.folded[open]) + .done[id^="version-"] {
     display: none;
   }
 

@@ -68,7 +68,22 @@ export type VersionSummary = {
 };
 
 // Which version a prototype shows, and since when.
-export type LatestVersion = Pick<VersionSummary, "number" | "createdAt">;
+export type LatestVersion = Pick<VersionSummary, "number" | "createdAt"> & {
+  // Whether there is a picture of that very version. One of an older version
+  // is none: it shows what is not there any more.
+  readonly pictured: boolean;
+};
+
+// What was published last first. What never was comes after, and keeps the
+// order it was given in, as do those published at one instant.
+export function lastPublishedFirst<Item>(
+  items: readonly Item[],
+  published: (item: Item) => Date | undefined,
+): readonly Item[] {
+  // Nothing was published at the first instant of a clock.
+  const at = (item: Item) => published(item)?.getTime() ?? 0;
+  return items.toSorted((a, b) => at(b) - at(a));
+}
 
 const ENTRY_PAGE = "index.html";
 

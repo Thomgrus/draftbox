@@ -8,11 +8,13 @@ import type {
 } from "../../domain/agent.ts";
 import type { AgentGrant } from "../../domain/agent-grant.ts";
 import type { Email } from "../../domain/email.ts";
+import type { ListedSpace } from "../../domain/listed-space.ts";
 import type {
   PassChallenge,
   PassTicket,
   PassVerifier,
 } from "../../domain/pass.ts";
+import type { PreviewPicture } from "../../domain/preview.ts";
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { PublishingTicket } from "../../domain/publishing-ticket.ts";
 import type { Result } from "../../domain/result.ts";
@@ -20,12 +22,7 @@ import type {
   PrototypeSessionToken,
   SessionToken,
 } from "../../domain/session.ts";
-import type {
-  ListedSpace,
-  Space,
-  SpaceSlug,
-  Standing,
-} from "../../domain/space.ts";
+import type { Space, SpaceSlug, Standing } from "../../domain/space.ts";
 import type {
   LatestVersion,
   ManifestError,
@@ -104,9 +101,10 @@ export interface ListSpacesSharedWithMe {
   execute(query: { readonly actor: Actor<"read"> }): Promise<readonly Space[]>;
 }
 
-// The spaces of ListMySpaces and of ListSpacesSharedWithMe, in their order,
-// with what the actor can view in each, never more: who was let into one
-// prototype is told nothing of the others.
+// The spaces of ListMySpaces and of ListSpacesSharedWithMe, with what the
+// actor can view in each, never more: who was let into one prototype is told
+// nothing of the others. Where something they can view was published last
+// comes first, then those where nothing was, in the order of the two lists.
 export interface ListSpaces {
   execute(query: { readonly actor: Email }): Promise<{
     readonly owned: readonly ListedSpace[];
@@ -241,9 +239,10 @@ type SpaceView = {
   readonly space: Space;
   // Whether the actor owns the space, and so manages it.
   readonly owned: boolean;
-  // Those the actor can view, newest first and by id when created at the
-  // same instant: all of them for a member of the space, otherwise only
-  // those shared with the actor.
+  // Those the actor can view: all of them for a member of the space,
+  // otherwise only those shared with the actor. What was published last
+  // comes first, then what never was, newest first and by id when created at
+  // the same instant.
   readonly prototypes: readonly ListedPrototype[];
 };
 
@@ -256,7 +255,7 @@ export interface ViewSpace {
   }): Promise<Result<SpaceView, "space-not-found">>;
 }
 
-// The space with all its prototypes, in the same order, for its owner alone:
+// The space with all its prototypes, newest first, for its owner alone:
 // a missing space and an actor who does not own it both read as
 // space-not-found.
 export interface ViewOwnedSpace {
@@ -413,6 +412,25 @@ export interface ServePrototypeFile {
     readonly prototypeId: PrototypeId;
     readonly path: string;
   }): Promise<Result<ServedContent, "prototype-not-found" | "file-not-found">>;
+}
+
+// The picture of the prototype's latest version, which answers only what
+// is asked: picture reads it, and resolves to undefined when a newer one
+// took its place meanwhile. A missing prototype, one that another space
+// holds, a viewer who may not see it, and a latest version with no picture
+// all read as undefined.
+export interface ShowPreview {
+  execute(query: {
+    readonly viewer: Email;
+    readonly space: SpaceSlug;
+    readonly prototypeId: PrototypeId;
+  }): Promise<
+    | {
+        readonly number: number;
+        readonly picture: () => Promise<PreviewPicture | undefined>;
+      }
+    | undefined
+  >;
 }
 
 // What someone may be told of a prototype whose address showed them nothing:

@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import * as fc from "fast-check";
 import { Pool, type PoolClient } from "pg";
 import { afterAll, describe, expect, inject, test, vi } from "vitest";
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
@@ -7,6 +8,7 @@ import { StoredDataError } from "../../../src/adapters/postgres/row.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
 import { prepareVersion } from "../../../src/application/prepare-version.ts";
 import { publishVersion } from "../../../src/application/publish-version.ts";
+import { canViewPrototype } from "../../../src/domain/access.ts";
 import { LIMITS } from "../../../src/domain/limits.ts";
 import { parsePassChallenge, parsePassId } from "../../../src/domain/pass.ts";
 import {
@@ -33,6 +35,7 @@ import {
   landing,
   owner,
   pricing,
+  prototypeOf,
   publishIn,
   type Store,
   viewer,
@@ -182,6 +185,79 @@ describe("Postgres store", () => {
   sessionRepositoryContract(open);
   prototypeSessionRepositoryContract(open);
   passRepositoryContract(open);
+
+  test("names and counts in each space what the rule of the domain lets someone view, and nothing else", async () => {
+    const people = [owner, viewer, guest];
+    const someone = fc.constantFrom(...people);
+    const some = fc.uniqueArray(someone);
+    const spaces = fc.tuple(
+      ...[landing, clients].map((space) =>
+        fc.record({
+          space: fc.constant(space),
+          owner: someone,
+          viewers: some,
+          // Those its prototypes are shared with, each pictured or not.
+          prototypes: fc.array(
+            fc.record({ viewers: some, pictured: fc.boolean() }),
+            { maxLength: 3 },
+          ),
+        }),
+      ),
+    );
+    await fc.assert(
+      fc.asyncProperty(spaces, async (drawn) => {
+        const store = await open();
+        const all = drawn.flatMap(({ space, prototypes }) =>
+          prototypes.map((prototype, index) => ({
+            ...prototypeOf(`${space.slug.slice(0, 11)}${index}`, space),
+            ...prototype,
+          })),
+        );
+        for (const { space, owner: founder } of drawn) {
+          await store.spaces.insert(space, founder, always);
+        }
+        for (const { viewers: _, pictured, ...prototype } of all) {
+          await store.prototypes.insert(prototype, always);
+          await publishIn(store, prototype.id, () => ({
+            ...first,
+            prototypeId: prototype.id,
+          }));
+          if (pictured)
+            await store.previews.keep(prototype.id, 1, pictureOf(1));
+        }
+        for (const { space, owner: founder, viewers } of drawn) {
+          const access = {
+            owner: founder,
+            viewers: new Set(viewers),
+            prototypeViewers: new Map(
+              all
+                .filter(({ spaceId }) => spaceId === space.slug)
+                .map((each) => [each.id, new Set(each.viewers)]),
+            ),
+          };
+          await store.access.update(space.slug, () => ({
+            ok: true,
+            value: access,
+          }));
+          for (const person of people) {
+            const mayView = all.filter(
+              ({ id, spaceId }) =>
+                spaceId === space.slug && canViewPrototype(access, id, person),
+            );
+            const held = await store.access.viewableBy(person, all.length);
+            const told = held.get(space.slug);
+            expect(told?.prototypes ?? 0).toBe(mayView.length);
+            expect(new Set(told?.published?.pictured)).toEqual(
+              new Set(
+                mayView.filter(({ pictured }) => pictured).map(({ id }) => id),
+              ),
+            );
+          }
+        }
+      }),
+      { numRuns: 50 },
+    );
+  });
 
   test("stores one of two spaces whose foundings cross, for an owner who may own one", async () => {
     const store = await open();

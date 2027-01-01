@@ -1,8 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
-import { APP } from "../playwright.config.ts";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { takePictures } from "../dev/pictures.ts";
+import { APP, PORT } from "../playwright.config.ts";
 import { prove } from "./identity.ts";
-import { folderOf, onPrototypePage, unfold } from "./publishing.ts";
+import {
+  fileOf,
+  folderOf,
+  onPrototypePage,
+  publishVersion,
+  unfold,
+} from "./publishing.ts";
 
 // Where the pages of the application complained in the console, of a file
 // one could not load or of a rule of its own it broke: nowhere, on a page
@@ -59,6 +66,24 @@ async function addPrototype(page: Page, label: string) {
   await page.getByRole("textbox").fill(label);
   await page.getByRole("textbox").press("Enter");
   await expect(page).toHaveURL(/\/prototypes\/[a-z0-9]{12}$/);
+}
+
+// Has the keyboard on the one link of a row or of a card, and expects that to
+// show at its corner, where a ring around the name alone would not be.
+async function expectFocusAround(page: Page, item: Locator) {
+  // Away from the edges of the screen, where it would be cut.
+  await item.evaluate((one) => one.scrollIntoView({ block: "center" }));
+  const around = await item.boundingBox();
+  if (around === null) throw new Error("what is listed is not shown");
+  const { x, y, width } = around;
+  const corner = {
+    clip: { x: x + width - 8, y: y - 8, width: 16, height: 16 },
+  };
+  await page.mouse.move(0, 0);
+  const before = await page.screenshot(corner);
+  await item.getByRole("link").focus();
+  expect((await page.screenshot(corner)).equals(before)).toBe(false);
+  await item.getByRole("link").blur();
 }
 
 // The narrowest screen a page is made for, as WCAG asks. One scheme of
@@ -404,7 +429,7 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         await page.getByRole("textbox").fill("guest@example.com");
         await page.getByRole("textbox").press("Enter");
 
-        await expect(page).toHaveURL(prototype);
+        await expect(page).toHaveURL(`${prototype}#just-done`);
         const guest = page.getByRole("button", { name: /guest@example\.com/ });
         await expect(guest).toBeVisible();
         const told = page.getByRole("region");
@@ -768,7 +793,8 @@ test("the page of a prototype has one thing it is most come to for, and its addr
 });
 
 test.describe("in a browser that runs no script", () => {
-  test.use({ javaScriptEnabled: false });
+  // So narrow and low that the page has to go to what it says.
+  test.use({ javaScriptEnabled: false, viewport: NARROW });
 
   test("the page of a prototype says who was just let in, once, and shows no button that does nothing", async ({
     page,
@@ -781,6 +807,7 @@ test.describe("in a browser that runs no script", () => {
 
     const told = page.getByRole("region");
     await expect(told).toBeFocused();
+    await expect(told).toBeInViewport({ ratio: 1 });
     await expect(told).toContainText("guest@example.com can open");
     await expect(told.locator("code")).toHaveText(`${site}/`);
     await expect(
@@ -808,6 +835,7 @@ test("a space opens from anywhere on its row, and the bar stays on one line on a
   const row = page
     .getByRole("listitem")
     .filter({ hasText: "Opened from its row" });
+  await expectFocusAround(page, row);
   const around = await row.boundingBox();
   if (around === null) throw new Error("the row is not shown");
   // Its corner, which neither its name nor what it holds reaches.
@@ -827,6 +855,72 @@ test("a space opens from anywhere on its row, and the bar stays on one line on a
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Opened from its row",
   );
+  await discard();
+});
+
+test("a list with a picture is made of cards, which everyone can use and which open from anywhere, and a picture that does not come leaves the card of what has none", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  // axe looks at it many times over.
+  test.slow();
+  const name = `Pictured in ${browserName}`;
+  const { discard } = await onPrototypePage(page, name);
+  const id = page.url().split("/").at(-1);
+  if (id === undefined) throw new Error("the page is of no prototype");
+  const site = [fileOf("index.html", "<body style='background: teal'>")];
+  await publishVersion(context, APP, { id }, site);
+  await takePictures(PORT);
+  const card = page
+    .getByRole("listitem")
+    .filter({ hasText: new RegExp(`^(${name}|Hero)`) });
+  const frame = card.locator(".picture");
+  const picture = card.locator("img");
+  const space = page.url().replace(/\/prototypes\/.*$/, "");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const at of [APP, space]) {
+    await page.goto(at);
+    await expect(picture).toHaveJSProperty("naturalWidth", 640);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expectAccessible(page);
+    }
+    const wide = page.viewportSize();
+    await page.setViewportSize(NARROW);
+    await expectAccessible(page);
+    if (wide !== null) await page.setViewportSize(wide);
+  }
+
+  await expectFocusAround(page, card);
+
+  // It moves for those alone who did not ask for less of that.
+  await card.hover();
+  await expect(frame).toHaveCSS("translate", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(frame).toHaveCSS("translate", "0px -2px");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  // Refused, as to who was just removed, or lost on the way.
+  const shown = await frame.screenshot();
+  await picture.evaluate((one) => one.remove());
+  const plain = await frame.screenshot();
+  expect(shown.equals(plain)).toBe(false);
+  for (const status of [404, undefined]) {
+    await page.route("**/preview", (route) =>
+      status === undefined ? route.abort() : route.fulfill({ status }),
+    );
+    await page.reload();
+    await card.hover();
+    await expect(picture).toHaveJSProperty("complete", true);
+    expect((await frame.screenshot()).equals(plain), String(status)).toBe(true);
+    await page.unroute("**/preview");
+  }
+
+  // Its corner, far from its name.
+  await card.click({ position: { x: 10, y: 10 } });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hero");
   await discard();
 });
 

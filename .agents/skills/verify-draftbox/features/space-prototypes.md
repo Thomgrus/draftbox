@@ -1,10 +1,11 @@
 # The prototypes of a space
 
-The page of a space lists the prototypes someone can view in it, each with
-its latest version and the day it was published, or `Nothing published`. For
-a guest, a row leads to the site once something is published there. For the
-owner, it leads to the page of the prototype, and the page leads to where
-one is added.
+The page of a space lists the prototypes someone can view in it, the last
+published first, each with its latest version and the day it was published, or
+`Nothing published`. Once one of them has a picture, each is a card, and a row
+until then. For a guest, it leads to the site once something is published
+there. For the owner, it leads to the page of the prototype, and the page
+leads to where one is added.
 
 ## Sub-features
 
@@ -15,6 +16,7 @@ one is added.
 - `prototypes-guest` shows a guest the list, each name a link to the
   site, or no link while nothing is published, with no tabs and no way to
   add one.
+- `prototypes-pictures` shows what the latest version of each looks like.
 - `prototypes-delete` asks the owner before it deletes a prototype for good.
 
 ## How to get to it (user POV)
@@ -44,6 +46,11 @@ Preconditions: signed in as `OWNER`, on the page of a space they created.
   list, its links to `https://<id>.prototypes.localhost:9543/`, no link for
   a prototype with nothing published, no `Add a prototype` and no `Sections
   of the space` navigation.
+- Pictures: publish, then `takePictures(PORT)`. The `img` of each card has a
+  `naturalWidth` of 640. It comes from `/spaces/<slug>/prototypes/<id>/preview`,
+  which answers 404 and nothing else to who may not see it. Publish again on
+  one: its card comes first and has no `img`, for its picture is of the
+  version before.
 - Delete: from the page of the prototype, `getByRole("link", { name:
   "Delete the prototype" })` leads to a page headed `Delete Landing page?`
   that names the address of the site. `Cancel` goes back to the page of the

@@ -30,6 +30,7 @@ import type {
   AgentGrantRepository,
   IdentityProvider,
   PassRepository,
+  PreviewRepository,
   PrototypeFileStore,
   PrototypeRepository,
   PrototypeSessionRepository,
@@ -55,6 +56,7 @@ import {
 import { revokeAccess } from "../application/revoke-access.ts";
 import { revokeAgent } from "../application/revoke-agent.ts";
 import { servePrototypeFile } from "../application/serve-prototype-file.ts";
+import { showPreview } from "../application/show-preview.ts";
 import { beginSignIn, completeSignIn } from "../application/sign-in.ts";
 import { spendAllowance } from "../application/spend-allowance.ts";
 import { standingOf } from "../application/standing-of.ts";
@@ -75,6 +77,7 @@ export function draftbox(
     readonly access: SpaceAccessRepository;
     readonly prototypes: PrototypeRepository;
     readonly versions: PrototypeVersionRepository;
+    readonly previews: PreviewRepository;
     readonly files: PrototypeFileStore;
     readonly sessions: SessionRepository;
     readonly prototypeSessions: PrototypeSessionRepository;
@@ -169,6 +172,7 @@ export function draftbox(
     listAllowedAgents: listAllowedAgents(deps),
     revokeAgent: revokeAgent(deps),
     explainVisit: explainVisit(deps),
+    showPreview: showPreview(deps),
     servePrototypeFile: servePrototypeFile(deps),
   });
 }

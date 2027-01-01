@@ -21,6 +21,7 @@ import type {
   ResolveSession,
   RevokeAccess,
   RevokeAgent,
+  ShowPreview,
   StandingOf,
   ViewOwnedSpace,
   ViewPrototype,
@@ -43,11 +44,12 @@ import { pageAt, pagePathOf } from "../page-path.ts";
 import { originAt } from "../pass-addresses.ts";
 import { type Routed, telling } from "../routed.ts";
 import { mayChange } from "../same-origin.ts";
-import { pageHeaders } from "../secure-headers.ts";
+import { applicationHeaders, pageHeaders } from "../secure-headers.ts";
 import { signedIn, signOut } from "../session-cookie.ts";
 import { STATUS } from "../statuses.ts";
 import { type Goal, goalIn } from "../visits.ts";
 import {
+  JUST_DONE_ANCHOR,
   JUST_DONE_COOKIE,
   justDoneCookie,
   justDoneOn,
@@ -77,6 +79,7 @@ import {
   themeCookie,
   themeOf,
 } from "./preferences.ts";
+import { preview } from "./preview.ts";
 import type { PrivacySettings } from "./privacy-settings.ts";
 import {
   AGENT_REQUEST,
@@ -96,6 +99,7 @@ import {
   PROTOTYPE_ACCESS,
   PROTOTYPE_ACCESS_REMOVAL,
   PROTOTYPE_DELETION,
+  PROTOTYPE_PREVIEW,
   prototypePath,
   SIGN_IN,
   SIGN_OUT,
@@ -220,6 +224,7 @@ export function pages(deps: {
   readonly viewSpace: ViewSpace;
   readonly viewOwnedSpace: ViewOwnedSpace;
   readonly viewPrototype: ViewPrototype;
+  readonly showPreview: ShowPreview;
   readonly explainVisit: ExplainVisit;
   readonly createPrototype: CreatePrototype;
   readonly deletePrototype: DeletePrototype;
@@ -521,7 +526,7 @@ export function pages(deps: {
     if (granted.ok) {
       const done = { did: "gave", email: email.value } as const;
       addCookie(c, justDoneCookie(page, done));
-      return c.redirect(page, 303);
+      return c.redirect(`${page}#${JUST_DONE_ANCHOR}`, 303);
     }
     if (granted.error === "space-not-found") return c.notFound();
     return again({ sent, why: granted.error });
@@ -552,7 +557,7 @@ export function pages(deps: {
       const done = { did: "took-back", email: email.value } as const;
       addCookie(c, justDoneCookie(page, done));
     }
-    return c.redirect(page, 303);
+    return c.redirect(`${page}#${JUST_DONE_ANCHOR}`, 303);
   }
 
   // The settings of a space, for its owner, and what just kept them from
@@ -585,6 +590,8 @@ export function pages(deps: {
 
   const app = new Hono<Env>();
   app.use(telling(deps.routed));
+  // Before what goes for the pages alone.
+  app.get(PROTOTYPE_PREVIEW, applicationHeaders(), preview(deps));
   const plain = pageHeaders();
   const publishing = pageHeaders(deps.uploads);
   app.use(async (c, next) => {

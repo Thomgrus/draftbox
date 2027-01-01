@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { SpaceAccess } from "../../src/domain/access.ts";
-import { parseEmail } from "../../src/domain/email.ts";
-import type { PrototypeId } from "../../src/domain/prototype.ts";
+import { type Email, parseEmail } from "../../src/domain/email.ts";
+import type { Holdings } from "../../src/domain/listed-space.ts";
+import type { NewPrototype, PrototypeId } from "../../src/domain/prototype.ts";
 import type { Result } from "../../src/domain/result.ts";
-import type { Holdings, SpaceSlug } from "../../src/domain/space.ts";
+import type { SpaceSlug } from "../../src/domain/space.ts";
+import { pictureOf } from "../picture.ts";
 import { unwrap } from "../unwrap.ts";
 import {
   always,
@@ -446,27 +448,94 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
         }),
       );
 
-      const all = { prototypes: 2, published: new Date(Date.UTC(2026, 1, 9)) };
-      const one = { prototypes: 1, published: new Date(Date.UTC(2026, 1, 3)) };
+      const on = (day: number) => ({
+        last: new Date(Date.UTC(2026, 1, day)),
+        pictured: [],
+      });
+      const all = { prototypes: 2, published: on(9) };
+      const one = { prototypes: 1, published: on(3) };
       const unpublished = { prototypes: 1, published: undefined };
-      expect(await store.access.viewableBy(owner)).toStrictEqual(
+      expect(await store.access.viewableBy(owner, 3)).toStrictEqual(
         new Map<SpaceSlug, Holdings>([
           [landing.slug, all],
           [clients.slug, unpublished],
         ]),
       );
-      expect(await store.access.viewableBy(viewer)).toStrictEqual(
+      expect(await store.access.viewableBy(viewer, 3)).toStrictEqual(
         new Map([[landing.slug, all]]),
       );
-      expect(await store.access.viewableBy(guest)).toStrictEqual(
+      expect(await store.access.viewableBy(guest, 3)).toStrictEqual(
         new Map<SpaceSlug, Holdings>([
           [landing.slug, one],
           [clients.slug, unpublished],
         ]),
       );
       expect(
-        await store.access.viewableBy(unwrap(parseEmail("no@example.com"))),
+        await store.access.viewableBy(unwrap(parseEmail("no@example.com")), 3),
       ).toEqual(new Map());
+    });
+
+    test("names the prototypes whose latest version is pictured, those someone can view alone, the one published last first and as many as asked", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner, always);
+      // By id, those of one instant, and the newest before.
+      const named = (id: string) => prototypeOf(id.padEnd(12, "x"), landing);
+      const a = named("pa");
+      const b = named("pb");
+      const c = named("pc");
+      const d = named("pd");
+      const e = named("pe");
+      const f = named("pf");
+      const newer = { ...c, createdAt: new Date(c.createdAt.getTime() + 1) };
+      for (const prototype of [b, a, newer, d, e, f]) {
+        await store.prototypes.insert(prototype, always);
+      }
+      const publish = async (
+        { id }: NewPrototype,
+        days: readonly number[],
+        pictured: number | undefined,
+      ) => {
+        for (const [index, day] of days.entries()) {
+          await publishIn(store, id, () => ({
+            prototypeId: id,
+            number: index + 1,
+            files,
+            createdAt: new Date(Date.UTC(2026, 1, day)),
+            client: undefined,
+          }));
+        }
+        if (pictured !== undefined) {
+          await store.previews.keep(id, pictured, pictureOf(1));
+        }
+      };
+      await publish(a, [5], 1);
+      await publish(b, [5], 1);
+      await publish(c, [5], 1);
+      // Before the others at first, and after them since.
+      await publish(d, [1, 7], 2);
+      // Its picture is of a version that is not its latest any more.
+      await publish(e, [2, 9], 1);
+      await publish(f, [8], undefined);
+      await store.access.update(
+        landing.slug,
+        to({
+          owner,
+          viewers: new Set([viewer]),
+          prototypeViewers: new Map([
+            [b.id, new Set([guest, viewer])],
+            [d.id, new Set([guest])],
+          ]),
+        }),
+      );
+      const pictured = async (email: Email, most: number) =>
+        (await store.access.viewableBy(email, most)).get(landing.slug)
+          ?.published?.pictured;
+
+      for (const member of [owner, viewer]) {
+        expect(await pictured(member, 9)).toEqual([d.id, c.id, a.id, b.id]);
+      }
+      expect(await pictured(owner, 3)).toEqual([d.id, c.id, a.id]);
+      expect(await pictured(guest, 3)).toEqual([d.id, b.id]);
     });
   });
 }

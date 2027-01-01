@@ -1,6 +1,6 @@
 import type { Email } from "../../../../domain/email.ts";
 import { LIMITS } from "../../../../domain/limits.ts";
-import type { ListedSpace } from "../../../../domain/space.ts";
+import type { ListedSpace } from "../../../../domain/listed-space.ts";
 import { showsSomething } from "../../../../domain/text.ts";
 import {
   allSpaces,
@@ -23,12 +23,12 @@ import {
   spacesTitle,
   tooManySpaces,
 } from "../messages.ts";
-import type { Language } from "../preferences.ts";
-import { HOME, NEW_SPACE, spacePath } from "../routes.ts";
+import { HOME, NEW_SPACE, previewPath, spacePath } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 import {
   FieldForm,
   Heading,
+  isPictured,
   Listing,
   RefusalSummary,
   type Refused,
@@ -60,22 +60,19 @@ function holdsOf({ holds }: ListedSpace): Message {
     : prototypeCount(holds.prototypes);
 }
 
-function SpaceList(props: {
-  readonly language: Language;
-  readonly spaces: readonly ListedSpace[];
-}) {
-  return (
-    <Listing
-      language={props.language}
-      items={props.spaces.map((listed) => ({
-        href: spacePath(listed.space.slug),
-        name: listed.space.name,
-        holds: holdsOf(listed),
-        published: listed.holds?.published,
-      }))}
-    />
-  );
-}
+const itemOf = (listed: ListedSpace) => {
+  const { slug, name } = listed.space;
+  const published = listed.holds?.published;
+  return {
+    href: spacePath(slug),
+    name,
+    holds: holdsOf(listed),
+    published: published && {
+      last: published.last,
+      pictures: published.pictured.map((id) => previewPath(slug, id)),
+    },
+  };
+};
 
 // What someone who is signed in finds at the address of the application:
 // the spaces they own, those shared with them, and the way to create one
@@ -88,9 +85,12 @@ export function Spaces(props: {
   // Those of others that they were let into.
   readonly shared: readonly ListedSpace[];
 }) {
-  const { frame, owned, shared } = props;
+  const { frame, owned } = props;
   const { language } = frame;
   const say = (message: Message) => message[language];
+  const own = (owned?.spaces ?? []).map(itemOf);
+  const shared = props.shared.map(itemOf);
+  const as = isPictured([...own, ...shared]) ? "cards" : "rows";
   return (
     <Layout frame={frame} title={spacesTitle}>
       <Heading
@@ -110,17 +110,17 @@ export function Spaces(props: {
           <h2 class={shared.length === 0 ? "unseen" : undefined}>
             {say(mySpaces)}
           </h2>
-          {owned.spaces.length === 0 ? (
+          {own.length === 0 ? (
             <p class="none">{say(noSpaces)}</p>
           ) : (
-            <SpaceList language={language} spaces={owned.spaces} />
+            <Listing language={language} items={own} as={as} />
           )}
         </section>
       )}
       {shared.length === 0 ? null : (
         <section>
           <h2>{say(sharedWithMe)}</h2>
-          <SpaceList language={language} spaces={shared} />
+          <Listing language={language} items={shared} as={as} />
         </section>
       )}
       {owned === undefined && shared.length === 0 ? (
