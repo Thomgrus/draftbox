@@ -3,7 +3,7 @@
 // installation starts it. dev/run.ts starts it, tells it to stop with one
 // SIGTERM, and holds the other end of its standard input: when that
 // closes, what started it is gone, and it stops.
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, readFile } from "node:fs/promises";
 import { Socket } from "node:net";
@@ -15,35 +15,26 @@ import { parseS3Settings } from "../src/adapters/s3/settings.ts";
 import { startPostgres } from "./services/postgres.ts";
 import { startProvider } from "./services/provider.ts";
 import { startStorage } from "./services/storage.ts";
+import {
+  BUCKET,
+  FIRST_PORT,
+  keptAt,
+  mkcert,
+  portsFrom,
+  STORAGE,
+} from "./settings.ts";
 
-// Where it keeps what it stores, and the first of the four ports in a row
-// that it listens on. The tests in a browser run it elsewhere, so that
-// they and a mise run dev leave each other alone.
-const {
-  PATH,
-  DRAFTBOX_DEV_DATA = ".dev",
-  DRAFTBOX_DEV_PORT = "8443",
-} = process.env;
+// Where it keeps what it stores. The tests in a browser run it elsewhere, and
+// at other ports, so that they and a mise run dev leave each other alone.
+const { DRAFTBOX_DEV_DATA = ".dev" } = process.env;
 // A whole path: the storage reads it from a directory of its own.
 const DATA = resolve(DRAFTBOX_DEV_DATA);
-const FIRST = Number(DRAFTBOX_DEV_PORT);
-if (!Number.isInteger(FIRST)) throw new Error("DRAFTBOX_DEV_PORT is no port");
-const PORTS = {
-  app: FIRST,
-  provider: FIRST + 1,
-  storage: FIRST + 2,
-  postgres: FIRST + 3,
-};
+const PORTS = portsFrom(FIRST_PORT);
+const KEPT = keptAt(PORTS);
 const ORIGIN = `https://draftbox.localhost:${PORTS.app}`;
 const PROTOTYPES = "prototypes.localhost";
-// Nothing but this machine reaches the storage and the provider, so what
-// lets in is no secret.
-const STORAGE = {
-  region: "us-east-1",
-  accessKeyId: "draftbox",
-  secretAccessKey: "draftbox-secret",
-};
-const BUCKET = "draftbox";
+// Nothing but this machine reaches the provider, so what lets in is no
+// secret.
 const CLIENT = { id: "draftbox", secret: "draftbox-secret" };
 // How long the storage has to say that it took a rule, in milliseconds.
 const STORAGE_PATIENCE = 10_000;
@@ -81,11 +72,6 @@ function unlessTold(): void {
   if (told) throw new ToldToStop();
 }
 
-// mise puts mkcert on the path. Fails with what mkcert said.
-function mkcert(...told: string[]): string {
-  return execFileSync("mkcert", told, { encoding: "utf8", stdio: "pipe" });
-}
-
 // A certificate for every name the application and its services answer
 // at, made anew from the authority that mkcert keeps on this machine, so
 // that it is never one of an authority that is gone.
@@ -101,15 +87,14 @@ async function certificate() {
     `*.${PROTOTYPES}`,
     "127.0.0.1",
   );
-  const authority = join(mkcert("-CAROOT").trim(), "rootCA.pem");
-  return { cert, key, authority };
+  return { cert, key };
 }
 
 await mkdir(DATA, { recursive: true });
 const files = await certificate();
 tls.setDefaultCACertificates([
   ...tls.getCACertificates("default"),
-  await readFile(files.authority, "utf8"),
+  await readFile(KEPT.NODE_EXTRA_CA_CERTS, "utf8"),
 ]);
 
 const started: { readonly stop: () => Promise<void> }[] = [];
@@ -186,17 +171,10 @@ try {
     ],
     {
       env: {
-        PATH,
-        NODE_EXTRA_CA_CERTS: files.authority,
+        ...KEPT,
         DRAFTBOX_ORIGIN: ORIGIN,
         DRAFTBOX_PROTOTYPES_DOMAIN: PROTOTYPES,
         DRAFTBOX_CREATORS: "owner@example.com",
-        DATABASE_URL: postgres.url,
-        DRAFTBOX_STORAGE_ENDPOINT: storage.endpoint,
-        DRAFTBOX_STORAGE_REGION: STORAGE.region,
-        DRAFTBOX_STORAGE_BUCKET: BUCKET,
-        DRAFTBOX_STORAGE_ACCESS_KEY_ID: STORAGE.accessKeyId,
-        DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: STORAGE.secretAccessKey,
         DRAFTBOX_OIDC_ISSUER: provider.issuer,
         DRAFTBOX_OIDC_CLIENT_ID: CLIENT.id,
         DRAFTBOX_OIDC_CLIENT_SECRET: CLIENT.secret,

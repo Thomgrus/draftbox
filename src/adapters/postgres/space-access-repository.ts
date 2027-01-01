@@ -1,12 +1,25 @@
-import { and, countDistinct, eq, inArray, max, ne, or } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  max,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { SpaceAccessRepository } from "../../application/ports/driven.ts";
 import type { SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import { parseSpaceSlug, type SpaceSlug } from "../../domain/space.ts";
 import { type Database, LOCK_THEN_READ, type Transaction } from "./database.ts";
+import { pictureOf } from "./preview-repository.ts";
 import { stored } from "./row.ts";
 import {
+  prototypePreviews,
   prototypes,
   prototypeVersions,
   prototypeViewers,
@@ -139,7 +152,7 @@ export function postgresSpaceAccessRepository(
         );
       return new Set(found.map((row) => stored(parseSpaceSlug(row.slug))));
     },
-    async viewableBy(email) {
+    async viewableBy(email, pictures) {
       const viewed = database
         .select({ slug: spaceViewers.spaceSlug })
         .from(spaceViewers)
@@ -148,18 +161,32 @@ export function postgresSpaceAccessRepository(
         .select({ id: prototypeViewers.prototypeId })
         .from(prototypeViewers)
         .where(eq(prototypeViewers.email, email));
+      const latest = database
+        .select({
+          prototypeId: prototypeVersions.prototypeId,
+          number: prototypeVersions.number,
+          createdAt: prototypeVersions.createdAt,
+        })
+        .from(prototypeVersions)
+        .where(eq(prototypeVersions.prototypeId, prototypes.id))
+        .orderBy(desc(prototypeVersions.number))
+        .limit(1)
+        .as("latest");
+      // In the order of a space: see lastPublishedFirst and newestFirst.
+      const order = sql`${latest.createdAt} DESC, ${prototypes.createdAt} DESC, ${prototypes.id}`;
       const held = await database
         .select({
           slug: prototypes.spaceSlug,
-          prototypes: countDistinct(prototypes.id),
-          published: max(prototypeVersions.createdAt),
+          prototypes: count(),
+          last: max(latest.createdAt),
+          pictured: sql<
+            string[]
+          >`coalesce((array_agg(${prototypes.id} ORDER BY ${order}) FILTER (WHERE ${isNotNull(prototypePreviews.prototypeId)}))[:${pictures}], '{}')`,
         })
         .from(prototypes)
         .innerJoin(spaces, eq(spaces.slug, prototypes.spaceSlug))
-        .leftJoin(
-          prototypeVersions,
-          eq(prototypeVersions.prototypeId, prototypes.id),
-        )
+        .leftJoinLateral(latest, sql`true`)
+        .leftJoin(prototypePreviews, pictureOf(latest))
         .where(
           or(
             eq(spaces.ownerEmail, email),
@@ -173,7 +200,15 @@ export function postgresSpaceAccessRepository(
           stored(parseSpaceSlug(row.slug)),
           {
             prototypes: row.prototypes,
-            published: row.published ?? undefined,
+            published:
+              row.last === null
+                ? undefined
+                : {
+                    last: row.last,
+                    pictured: row.pictured.map((id) =>
+                      stored(parsePrototypeId(id)),
+                    ),
+                  },
           },
         ]),
       );

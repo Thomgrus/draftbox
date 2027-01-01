@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { parsePrototypeId } from "../../src/domain/prototype.ts";
 import {
   contentsOf,
+  lastPublishedFirst,
   manifestOf,
   parseContentHash,
   parseManifest,
@@ -16,6 +17,27 @@ const megabyte = 1024 * 1024;
 function file(path: string, size = 10, hash = hashA) {
   return { path, hash, size };
 }
+
+test("puts what was published last first, and what never was after, each as it came when nothing tells them apart", () => {
+  const day = (date: number) => new Date(Date.UTC(2026, 2, date));
+  const items = [
+    { name: "never", published: undefined },
+    { name: "early", published: day(2) },
+    { name: "late", published: day(9) },
+    { name: "never either", published: undefined },
+    { name: "as late", published: day(9) },
+  ];
+
+  const ordered = lastPublishedFirst(items, ({ published }) => published);
+
+  expect(ordered.map(({ name }) => name)).toEqual([
+    "late",
+    "as late",
+    "early",
+    "never",
+    "never either",
+  ]);
+});
 
 describe("parseContentHash", () => {
   test("accepts 64 lowercase hexadecimal characters", () => {

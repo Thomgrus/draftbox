@@ -1,5 +1,17 @@
-import { and, asc, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  type Column,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { PreviewRepository } from "../../application/ports/driven.ts";
+import { parsePreviewPicture } from "../../domain/preview.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
 import type { Database } from "./database.ts";
 import { stored } from "./row.ts";
@@ -8,6 +20,18 @@ import { prototypePreviews, prototypeVersions } from "./schema.ts";
 const { number, picture, failures } = prototypePreviews;
 const excluded = (column: { readonly name: string }) =>
   sql`excluded.${sql.identifier(column.name)}`;
+
+// Joins what is known of how a version looks to that version, when it has a
+// picture.
+export const pictureOf = (version: {
+  readonly prototypeId: Column;
+  readonly number: Column;
+}) =>
+  and(
+    eq(prototypePreviews.prototypeId, version.prototypeId),
+    eq(number, version.number),
+    isNotNull(picture),
+  );
 
 export function postgresPreviewRepository(
   database: Database,
@@ -98,6 +122,18 @@ export function postgresPreviewRepository(
         },
         setWhere: sql`${number} < ${excluded(number)} OR (${number} = ${excluded(number)} AND ${picture} IS NULL)`,
       });
+    },
+    async find(prototypeId, of) {
+      const [found] = await database
+        .select({ picture })
+        .from(prototypePreviews)
+        .where(
+          and(eq(prototypePreviews.prototypeId, prototypeId), eq(number, of)),
+        );
+      // A row with none tells how many times nobody could take it.
+      return found?.picture
+        ? stored(parsePreviewPicture(new Uint8Array(found.picture)))
+        : undefined;
     },
   };
 }

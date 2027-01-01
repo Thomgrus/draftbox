@@ -146,8 +146,22 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
       expect(latest).toStrictEqual(
         new Map([
-          [hero.id, { number: 2, createdAt: version(hero, 2).createdAt }],
-          [pricing.id, { number: 1, createdAt: version(pricing, 1).createdAt }],
+          [
+            hero.id,
+            {
+              number: 2,
+              createdAt: version(hero, 2).createdAt,
+              pictured: false,
+            },
+          ],
+          [
+            pricing.id,
+            {
+              number: 1,
+              createdAt: version(pricing, 1).createdAt,
+              pictured: false,
+            },
+          ],
         ]),
       );
       expect(await store.versions.latestOfEach([])).toEqual(new Map());

@@ -219,7 +219,11 @@ describe("ViewSpace", () => {
         prototypes: [
           {
             ...hero,
-            latest: { number: 2, createdAt: new Date(Date.UTC(2026, 1, 2)) },
+            latest: {
+              number: 2,
+              createdAt: new Date(Date.UTC(2026, 1, 2)),
+              pictured: false,
+            },
           },
           { ...pricing, latest: undefined },
         ],
@@ -251,7 +255,37 @@ describe("ViewSpace", () => {
     });
   });
 
-  test("shows a member every prototype of the space, newest first", async () => {
+  test("shows what was published last first, whenever it was added, and what never was after", async () => {
+    const latest = { ...hero, id: thirdId };
+    const store = inMemoryStore({
+      spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+      prototypes: [hero, pricing, latest],
+    });
+    for (const [{ id: prototypeId }, day] of [
+      [pricing, 3],
+      [latest, 9],
+    ] as const) {
+      await publishIn(store, prototypeId, () => ({
+        prototypeId,
+        number: 1,
+        files,
+        createdAt: new Date(Date.UTC(2026, 1, day)),
+        client: undefined,
+      }));
+    }
+
+    const seen = unwrap(
+      await viewSpace(store).execute({ actor: owner, space: landing.slug }),
+    );
+
+    expect(seen.prototypes.map(({ id }) => id)).toEqual([
+      latest.id,
+      pricing.id,
+      hero.id,
+    ]);
+  });
+
+  test("shows a member every prototype of the space, newest first while nothing is published", async () => {
     const { createAs, listAs } = setup(
       [firstId, secondId, thirdId],
       [february, march, january],

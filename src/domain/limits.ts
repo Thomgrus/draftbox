@@ -36,6 +36,9 @@ export const LIMITS = {
   // run is over before the next one, or nearly. That one then does nothing.
   previewsPerRun: 10,
   previewRunTime: 4 * 60 * 1000,
+  // How many pictures stand for a space in a list: its prototypes published
+  // last, in what a card has room for.
+  picturesPerSpace: 3,
   // In milliseconds. A session ends this long after it was opened, however
   // much it is used, and sooner when it goes unused for the idle time.
   sessionAge: 7 * 24 * 60 * 60 * 1000,

@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 // The first of the four ports that the application of a drive listens on.
 // Not the ports of mise run dev or of mise run e2e, which may be running.
-const PORT = 9543;
+export const PORT = 9543;
 
 export const APP = `https://draftbox.localhost:${PORT}`;
 

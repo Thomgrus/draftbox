@@ -88,7 +88,7 @@ exports[`the tools > are described to a model that knows nothing else of draftbo
         "openWorldHint": false,
         "readOnlyHint": true,
       },
-      "description": "Tells of one space and lists the prototypes in it that the person can open, the newest first. In a space of someone else, those may be some of its prototypes only. It does not tell who a space is shared with: the person sees that on its page.",
+      "description": "Tells of one space and lists the prototypes in it that the person can open: what was published last first, then what never was. In a space of someone else, those may be some of its prototypes only. It does not tell who a space is shared with: the person sees that on its page.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {

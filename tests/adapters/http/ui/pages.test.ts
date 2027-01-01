@@ -21,6 +21,7 @@ import { listSpacesSharedWithMe } from "../../../../src/application/list-spaces-
 import { renameSpace } from "../../../../src/application/rename-space.ts";
 import { revokeAccess } from "../../../../src/application/revoke-access.ts";
 import { revokeAgent } from "../../../../src/application/revoke-agent.ts";
+import { showPreview } from "../../../../src/application/show-preview.ts";
 import { standingOf } from "../../../../src/application/standing-of.ts";
 import { viewPrototype } from "../../../../src/application/view-prototype.ts";
 import {
@@ -36,9 +37,14 @@ import { parseManifest } from "../../../../src/domain/version.ts";
 import { inMemoryStore } from "../../../application/in-memory-store.ts";
 import type { Allowed } from "../../../contracts/agent-grant-repository.ts";
 import { publishIn } from "../../../contracts/store.ts";
+import { pictureOf } from "../../../picture.ts";
 import { signIn } from "../../../signed-in.ts";
 import { unwrap } from "../../../unwrap.ts";
-import { PAGE_HEADERS, publishingPageHeaders } from "../expected-headers.ts";
+import {
+  APPLICATION_HEADERS,
+  PAGE_HEADERS,
+  publishingPageHeaders,
+} from "../expected-headers.ts";
 import { noAuthorizationServer } from "../no-authorization-server.ts";
 
 const ORIGIN = "https://draftbox.example";
@@ -109,6 +115,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     viewOwnedSpace: viewOwnedSpace(store),
     viewPrototype: viewPrototype(store),
     explainVisit: explainVisit(store),
+    showPreview: showPreview(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
     deletePrototype: deletePrototype({ ...store, clock }),
     deleteSpace: deleteSpace({ ...store, clock }),
@@ -158,7 +165,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
       body: await response.text(),
     };
   }
-  return { ask, barred, reported, session, store };
+  return { ask, barred, page, reported, session, store };
 }
 
 // Where a page sends the browser by itself, then where its button does.
@@ -402,7 +409,7 @@ describe("the spaces of who is signed in", () => {
     );
   });
 
-  test("are listed once created, the newest first, each with how many prototypes it has and the day of the last publication in it", async () => {
+  test("are listed once created, the one where something was published last first, each with how many prototypes it has and the day of the last publication in it", async () => {
     const { ask, store } = setup();
     const create = (name: string) =>
       ask("/spaces/new", { method: "POST", as: owner, form: { name } });
@@ -432,14 +439,14 @@ describe("the spaces of who is signed in", () => {
     expect(first.headers).toMatchObject({ location: "/spaces/space1xxxxxx" });
     expect(first.body).toBe("");
     expect(english.body).toContain(
-      '<ul class="list"><li><a href="/spaces/space4xxxxxx">Four</a><span class="holds">2 prototypes, nothing published</span></li><li><a href="/spaces/space3xxxxxx">Three</a><span class="holds">2 prototypes</span><time datetime="2026-04-09T23:30:00.000Z">Published on April 9, 2026</time></li><li><a href="/spaces/space2xxxxxx">Two</a><span class="holds">1 prototype</span><time datetime="2026-04-02T23:30:00.000Z">Published on April 2, 2026</time></li><li><a href="/spaces/space1xxxxxx">Tom &amp; &lt;Jerry&gt;</a><span class="holds">Empty</span></li></ul></section></main>',
+      '<ul class="list"><li><a href="/spaces/space3xxxxxx">Three</a><span class="holds">2 prototypes</span><time datetime="2026-04-09T23:30:00.000Z"><span>Published on </span>April 9, 2026</time></li><li><a href="/spaces/space2xxxxxx">Two</a><span class="holds">1 prototype</span><time datetime="2026-04-02T23:30:00.000Z"><span>Published on </span>April 2, 2026</time></li><li><a href="/spaces/space4xxxxxx">Four</a><span class="holds">2 prototypes, nothing published</span></li><li><a href="/spaces/space1xxxxxx">Tom &amp; &lt;Jerry&gt;</a><span class="holds">Empty</span></li></ul></section></main>',
     );
     expect(english.body).not.toContain("You have no space yet.");
     expect(french.body).toContain(
       '<span class="holds">2 prototypes, rien de publié</span>',
     );
     expect(french.body).toContain(
-      '<span class="holds">1 prototype</span><time datetime="2026-04-02T23:30:00.000Z">Publié le 2 avril 2026</time></li>',
+      '<span class="holds">1 prototype</span><time datetime="2026-04-02T23:30:00.000Z"><span>Publié le </span>2 avril 2026</time></li>',
     );
     expect(french.body).toContain('<span class="holds">Vide</span>');
   });
@@ -486,7 +493,7 @@ describe("the spaces of who is signed in", () => {
     const unpublished = await ask("/", { as: another });
 
     expect(published.body).toContain(
-      '<a href="/spaces/space1xxxxxx">Clients</a><span class="holds">1 prototype</span><time datetime="2026-04-03T23:30:00.000Z">Published on April 3, 2026</time></li></ul>',
+      '<a href="/spaces/space1xxxxxx">Clients</a><span class="holds">1 prototype</span><time datetime="2026-04-03T23:30:00.000Z"><span>Published on </span>April 3, 2026</time></li></ul>',
     );
     expect(unpublished.body).toContain(
       '<a href="/spaces/space1xxxxxx">Clients</a><span class="holds">1 prototype, nothing published</span></li></ul>',
@@ -784,7 +791,7 @@ describe("the page of a space", () => {
     }
   });
 
-  test("leads its owner to the page of the prototype they add, and lists it, the newest first, with its latest version or none", async () => {
+  test("leads its owner to the page of the prototype they add, and lists it, what was published last first, with its latest version or none", async () => {
     const { ask, add, store } = await withSpace();
 
     const first = await add("  Hero & <more>  ");
@@ -799,10 +806,10 @@ describe("the page of a space", () => {
     });
     expect(first.body).toBe("");
     expect(english.body).toContain(
-      `<section><h2 class="unseen">Prototypes</h2><ul class="list"><li><a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a><span class="holds">Nothing published</span></li><li><a href="${SPACE}/prototypes/proto1xxxxxx">Hero &amp; &lt;more&gt;</a><span class="holds">Version 7</span><time datetime="2026-04-09T23:30:00.000Z">Published on April 9, 2026</time></li></ul></section></main>`,
+      `<section><h2 class="unseen">Prototypes</h2><ul class="list"><li><a href="${SPACE}/prototypes/proto1xxxxxx">Hero &amp; &lt;more&gt;</a><span class="holds">Version 7</span><time datetime="2026-04-09T23:30:00.000Z"><span>Published on </span>April 9, 2026</time></li><li><a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a><span class="holds">Nothing published</span></li></ul></section></main>`,
     );
     expect(french.body).toContain(
-      '<span class="holds">Version 7</span><time datetime="2026-04-09T23:30:00.000Z">Publié le 9 avril 2026</time></li>',
+      '<span class="holds">Version 7</span><time datetime="2026-04-09T23:30:00.000Z"><span>Publié le </span>9 avril 2026</time></li>',
     );
     expect(french.body).toContain('<span class="holds">Rien de publié</span>');
   });
@@ -820,7 +827,7 @@ describe("the page of a space", () => {
 
     expect(seen.status).toBe(200);
     expect(seen.body).toContain(
-      '<div class="top"><h1>Clients</h1></div><section><h2>Prototypes</h2><ul class="list"><li><strong>Pricing</strong><span class="holds">Nothing published</span></li><li><a href="https://proto1xxxxxx.prototypes.example/">Hero</a><span class="holds">Version 2</span><time datetime="2026-04-09T23:30:00.000Z">Published on April 9, 2026</time></li></ul></section></main>',
+      '<div class="top"><h1>Clients</h1></div><section><h2>Prototypes</h2><ul class="list"><li><a href="https://proto1xxxxxx.prototypes.example/">Hero</a><span class="holds">Version 2</span><time datetime="2026-04-09T23:30:00.000Z"><span>Published on </span>April 9, 2026</time></li><li><strong>Pricing</strong><span class="holds">Nothing published</span></li></ul></section></main>',
     );
     expect(seen.body).not.toContain("proto2xxxxxx");
     expect(tried.status).toBe(404);
@@ -1013,6 +1020,223 @@ describe("the page of a space", () => {
     expect(asked.status).toBe(400);
     expect(asked.body).toBe("");
     expect(after.body).toContain("This space has no prototype yet.");
+  });
+});
+
+// The picture of a prototype of the space, on a page.
+const picture = (id: string) =>
+  `<img src="${SPACE}/prototypes/${id}/preview" alt="" loading="lazy" decoding="async"/>`;
+const aDay = (day: string, words: string) =>
+  `<time datetime="2026-04-0${day}T23:30:00.000Z"><span class="unseen">Published on </span>${words}</time>`;
+
+// A setup where the space has five prototypes: one with no version, two
+// pictured, and two whose latest version is not, one of them since it was
+// published again.
+async function withPictures() {
+  const made = await withSpace();
+  for (const label of ["None", "First", "Second", "Plain", "Again"]) {
+    await made.add(label);
+  }
+  await publishUntil(made.store, "proto2xxxxxx", 1, 9);
+  await publishUntil(made.store, "proto3xxxxxx", 3, 8);
+  await publishUntil(made.store, "proto4xxxxxx", 1, 7);
+  await publishUntil(made.store, "proto5xxxxxx", 1, 5);
+  const keep = (id: string, number: number) =>
+    made.store.previews.keep(
+      unwrap(parsePrototypeId(id)),
+      number,
+      pictureOf(number),
+    );
+  await keep("proto2xxxxxx", 1);
+  await keep("proto3xxxxxx", 3);
+  await keep("proto5xxxxxx", 1);
+  await publishUntil(made.store, "proto5xxxxxx", 2, 6);
+  return { ...made, keep };
+}
+
+describe("the pictures of prototypes, on the pages", () => {
+  test("make a card of each prototype of a space: one with its picture, a plain one without, also when its picture is of an older version, and one that says that nothing is published", async () => {
+    const { ask } = await withPictures();
+
+    const { body } = await ask(SPACE, { as: owner });
+
+    const named = (id: string, name: string) =>
+      `<a href="${SPACE}/prototypes/${id}">${name}</a>`;
+    expect(body).toContain(
+      `<ul class="cards"><li>${named("proto2xxxxxx", "First")}<span class="picture">${picture("proto2xxxxxx")}</span><span class="holds">Version 1</span>${aDay("9", "April 9, 2026")}</li><li>${named("proto3xxxxxx", "Second")}<span class="picture">${picture("proto3xxxxxx")}</span><span class="holds">Version 3</span>${aDay("8", "April 8, 2026")}</li><li>${named("proto4xxxxxx", "Plain")}<span class="picture"></span><span class="holds">Version 1</span>${aDay("7", "April 7, 2026")}</li><li>${named("proto5xxxxxx", "Again")}<span class="picture"></span><span class="holds">Version 2</span>${aDay("6", "April 6, 2026")}</li><li>${named("proto1xxxxxx", "None")}<span class="picture"></span><span class="holds">Nothing published</span></li></ul>`,
+    );
+  });
+
+  test("make a card of each space, with those of its prototypes published last, and of all the spaces of the page", async () => {
+    const { ask, share } = await withPictures();
+    await ask("/spaces/new", {
+      method: "POST",
+      as: another,
+      form: { name: "Mine" },
+    });
+    await share(another);
+
+    const { body } = await ask("/", { as: another });
+
+    expect(body).toContain(
+      `<h2>My spaces</h2><ul class="cards"><li><a href="/spaces/space2xxxxxx">Mine</a><span class="picture"></span><span class="holds">Empty</span></li></ul></section><section><h2>Shared with me</h2><ul class="cards"><li><a href="${SPACE}">Clients</a><span class="picture">${picture("proto2xxxxxx")}${picture("proto3xxxxxx")}</span><span class="holds">5 prototypes</span>${aDay("9", "April 9, 2026")}</li></ul>`,
+    );
+  });
+
+  test("show who was let into one prototype that one alone, and a row when it has none", async () => {
+    const { ask, shareOne } = await withPictures();
+    await shareOne("proto3xxxxxx", outsider);
+    await shareOne("proto4xxxxxx", another);
+
+    const pictured = await ask("/", { as: outsider });
+    const plain = await ask("/", { as: another });
+
+    expect(pictured.body).toContain(
+      `<span class="picture">${picture("proto3xxxxxx")}</span>`,
+    );
+    expect(pictured.body).not.toContain("proto2xxxxxx");
+    expect(plain.body).toContain('<ul class="list"><li>');
+    expect(plain.body).not.toContain("<img");
+    expect(plain.body).not.toContain('class="picture"');
+  });
+});
+
+describe("the address of a picture", () => {
+  const PREVIEW = `${SPACE}/prototypes/proto3xxxxxx/preview`;
+  const HEADERS = {
+    ...APPLICATION_HEADERS,
+    "cache-control": "private, no-cache",
+  };
+  type Made = Pick<ReturnType<typeof setup>, "page" | "session">;
+  async function get(
+    { page, session }: Made,
+    path: string,
+    as?: string,
+    headers: Record<string, string> = {},
+  ) {
+    const cookie = as === undefined ? {} : { cookie: await session.cookie(as) };
+    const response = await page(
+      new Request(`${ORIGIN}${path}`, { headers: { ...cookie, ...headers } }),
+    );
+    return {
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+      bytes: new Uint8Array(await response.arrayBuffer()),
+    };
+  }
+
+  test("answers who may view the prototype with the picture, for them alone to keep and to ask again each time", async () => {
+    const made = await withPictures();
+    await made.shareOne("proto3xxxxxx", outsider);
+
+    for (const someone of [owner, outsider]) {
+      const answer = await get(made, PREVIEW, someone);
+
+      expect(answer.status).toBe(200);
+      expect(answer.bytes).toEqual(new Uint8Array(pictureOf(3)));
+      expect(answer.headers).toEqual({
+        ...HEADERS,
+        "content-type": "image/webp",
+        etag: '"3"',
+      });
+    }
+  });
+
+  test("answers a browser that has the picture that it did not change, without reading it, and only who may view it", async () => {
+    let read = 0;
+    const made = setup({
+      showPreview: {
+        execute: async ({ viewer }) =>
+          viewer === owner
+            ? {
+                number: 7,
+                async picture() {
+                  read += 1;
+                  return pictureOf(7);
+                },
+              }
+            : undefined,
+      },
+    });
+    const known = { "if-none-match": '"7"' };
+
+    const same = await get(made, PREVIEW, owner, known);
+    const readOfSame = read;
+    const older = await get(made, PREVIEW, owner, { "if-none-match": '"6"' });
+    const refused = await get(made, PREVIEW, outsider, known);
+
+    expect(same).toEqual({
+      status: 304,
+      headers: { ...HEADERS, etag: '"7"' },
+      bytes: new Uint8Array(),
+    });
+    expect(readOfSame).toBe(0);
+    expect(older.status).toBe(200);
+    expect(read).toBe(1);
+    expect(refused.status).toBe(404);
+  });
+
+  test("answers every refusal the same, with nothing: nobody signed in, no right, no prototype, no picture, one of an older version, or another space", async () => {
+    const made = await withPictures();
+    await made.shareOne("proto3xxxxxx", outsider);
+    await made.ask("/spaces/new", {
+      method: "POST",
+      as: owner,
+      form: { name: "Another" },
+    });
+    const at = (id: string) => `${SPACE}/prototypes/${id}/preview`;
+
+    for (const [path, as] of [
+      [PREVIEW, undefined],
+      [PREVIEW, another],
+      [at("proto2xxxxxx"), outsider],
+      [at("proto9xxxxxx"), owner],
+      [at("proto1xxxxxx"), owner],
+      [at("proto4xxxxxx"), owner],
+      [at("proto5xxxxxx"), owner],
+      [at("PROTO"), owner],
+      ["/spaces/space2xxxxxx/prototypes/proto3xxxxxx/preview", owner],
+      ["/spaces/Clients/prototypes/proto3xxxxxx/preview", owner],
+    ] as const) {
+      expect(await get(made, path, as), `${path} ${as}`).toEqual({
+        status: 404,
+        headers: HEADERS,
+        bytes: new Uint8Array(),
+      });
+    }
+    expect(made.reported).toEqual([]);
+  });
+
+  test("answers nothing for a picture that is gone by the time it is read", async () => {
+    const made = setup({
+      showPreview: {
+        execute: async () => ({ number: 7, picture: async () => undefined }),
+      },
+    });
+
+    expect(await get(made, PREVIEW, owner)).toEqual({
+      status: 404,
+      headers: HEADERS,
+      bytes: new Uint8Array(),
+    });
+  });
+
+  test("answers an error with nothing, and tells of it", async () => {
+    const failure = new Error("the database is gone");
+    const made = setup({
+      showPreview: {
+        execute: async () => {
+          throw failure;
+        },
+      },
+    });
+
+    const answer = await get(made, PREVIEW, owner);
+
+    expect(answer.status).toBe(500);
+    expect(answer.headers).toEqual(HEADERS);
+    expect(answer.bytes).toEqual(new Uint8Array());
+    expect(made.reported).toEqual([failure]);
   });
 });
 

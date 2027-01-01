@@ -71,12 +71,11 @@ export const noSpaces = {
   fr: "Vous n’avez pas encore d’espace.",
 } satisfies Message;
 
-// day is a day as the language the message is read in writes it.
-export const publishedOn = (day: string) =>
-  ({
-    en: `Published on ${day}`,
-    fr: `Publié le ${day}`,
-  }) satisfies Message;
+// Before a day, which is then that of the last publication.
+export const publishedOn = {
+  en: "Published on",
+  fr: "Publié le",
+} satisfies Message;
 
 export const emptySpace = { en: "Empty", fr: "Vide" } satisfies Message;
 

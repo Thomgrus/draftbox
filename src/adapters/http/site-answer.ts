@@ -11,7 +11,7 @@ export function sitePath(url: URL): string | undefined {
 }
 
 // Whether the browser already has the content, going by its If-None-Match.
-function hasAlready(request: Request, etag: string): boolean {
+export function hasAlready(request: Request, etag: string): boolean {
   const known = request.headers.get("if-none-match");
   if (known === null) return false;
   return known

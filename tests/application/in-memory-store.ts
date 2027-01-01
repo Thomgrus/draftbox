@@ -24,20 +24,27 @@ import {
   roleOf,
   type SpaceAccess,
 } from "../../src/domain/access.ts";
+import type { Holdings } from "../../src/domain/listed-space.ts";
 import type { Pass, PassId } from "../../src/domain/pass.ts";
 import type { PreviewPicture } from "../../src/domain/preview.ts";
-import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
+import {
+  newestFirst,
+  type Prototype,
+  type PrototypeId,
+} from "../../src/domain/prototype.ts";
 import type {
   PrototypeSession,
   PrototypeSessionId,
   Session,
   SessionId,
 } from "../../src/domain/session.ts";
-import type { Holdings, Space, SpaceSlug } from "../../src/domain/space.ts";
-import type {
-  ContentHash,
-  PrototypeVersion,
-  VersionSummary,
+import type { Space, SpaceSlug } from "../../src/domain/space.ts";
+import {
+  type ContentHash,
+  type LatestVersion,
+  lastPublishedFirst,
+  type PrototypeVersion,
+  type VersionSummary,
 } from "../../src/domain/version.ts";
 import { inMemoryAgentAllowances } from "./in-memory-agent-allowances.ts";
 import { inMemoryAgentGrants } from "./in-memory-agent-grants.ts";
@@ -142,6 +149,14 @@ export function inMemoryStore(
   const previews = new Map<PrototypeId, Preview>();
   const holdsVersion = (prototypeId: PrototypeId, number: number) =>
     (versions.get(prototypeId) ?? []).some((each) => each.number === number);
+  function latestOf(prototypeId: PrototypeId): LatestVersion | undefined {
+    const latest = versions.get(prototypeId)?.at(-1);
+    if (latest === undefined) return undefined;
+    const { number, createdAt } = latest;
+    const known = previews.get(prototypeId);
+    const pictured = known?.number === number && known.picture !== undefined;
+    return { number, createdAt, pictured };
+  }
   // What storage does of a picture when its version goes.
   function forgetPreview(prototypeId: PrototypeId) {
     const known = previews.get(prototypeId);
@@ -298,20 +313,27 @@ export function inMemoryStore(
         );
         return new Set(shared.map(([slug]) => slug));
       },
-      async viewableBy(email) {
+      async viewableBy(email, pictures) {
         const held = new Map<SpaceSlug, Holdings>();
         for (const [slug, { access }] of stored) {
           const viewed = prototypes.filter(
             (p) => p.spaceId === slug && canViewPrototype(access, p.id, email),
           );
           if (viewed.length === 0) continue;
-          const published = viewed
-            .flatMap(({ id }) => versions.get(id) ?? [])
-            .map(({ createdAt }) => createdAt)
-            .toSorted((a, b) => a.getTime() - b.getTime());
+          const shown = lastPublishedFirst(
+            newestFirst(viewed),
+            ({ id }) => latestOf(id)?.createdAt,
+          ).map(({ id }) => ({ id, latest: latestOf(id) }));
+          const last = shown[0]?.latest?.createdAt;
           held.set(slug, {
             prototypes: viewed.length,
-            published: published.at(-1),
+            published: last && {
+              last,
+              pictured: shown
+                .filter(({ latest }) => latest?.pictured)
+                .slice(0, pictures)
+                .map(({ id }) => id),
+            },
           });
         }
         return held;
@@ -406,10 +428,8 @@ export function inMemoryStore(
       latestOfEach: async (prototypeIds) =>
         new Map(
           prototypeIds.flatMap((id) => {
-            const latest = versions.get(id)?.at(-1);
-            if (latest === undefined) return [];
-            const { number, createdAt } = latest;
-            return [[id, { number, createdAt }] as const];
+            const latest = latestOf(id);
+            return latest === undefined ? [] : [[id, latest] as const];
           }),
         ),
       async claim(prototypeId, hashes, from) {
@@ -535,6 +555,10 @@ export function inMemoryStore(
         if (same?.picture !== undefined) return;
         const failures = (same?.failures ?? 0) + 1;
         previews.set(prototypeId, { number, picture: undefined, failures });
+      },
+      async find(prototypeId, number) {
+        const known = previews.get(prototypeId);
+        return known?.number === number ? known.picture : undefined;
       },
     },
     pictures: () =>

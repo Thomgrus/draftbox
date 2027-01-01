@@ -134,6 +134,11 @@ description = "Run the whole application on this machine at https://draftbox.loc
 depends = ["build"]
 run = ["mkcert -install", "node dev/run.ts"]
 
+[tasks."dev:pictures"]
+description = "Take the pictures that the prototypes of a running mise run dev are missing, with the Chromium of Playwright standing for the Gotenberg of an installation. Nothing takes them by itself there."
+depends = ["e2e:browsers", "build"]
+run = "node dev/pictures.ts"
+
 [tasks."dev:reset"]
 description = "Forget what mise run dev stored, and its certificate."
 run = "rm -rf .dev"
