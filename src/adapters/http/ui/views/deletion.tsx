@@ -1,8 +1,6 @@
 import type { Prototype } from "../../../../domain/prototype.ts";
 import type { Space } from "../../../../domain/space.ts";
 import {
-  backTo,
-  backToSettings,
   cancel,
   deletePrototype,
   deletePrototypeTitle,
@@ -11,8 +9,10 @@ import {
   deletionIsFinal,
   deletionLoses,
   type Message,
+  settingsTitle,
   spaceDeletionLocks,
   spaceDeletionLoses,
+  verbatim,
 } from "../messages.ts";
 import {
   prototypeDeletionPath,
@@ -73,7 +73,7 @@ export function PrototypeDeletionPage(props: {
       title={deletePrototypeTitle(prototype.label)}
       back={{
         href: prototypePath(space.slug, prototype.id),
-        text: backTo(prototype.label),
+        text: verbatim(prototype.label),
       }}
       loses={[deletionLoses(props.site)]}
       action={prototypeDeletionPath(space.slug, prototype.id)}
@@ -94,7 +94,7 @@ export function SpaceDeletionPage(props: {
     <Deletion
       frame={props.frame}
       title={deleteSpaceTitle(space.name)}
-      back={{ href: spaceSettingsPath(space.slug), text: backToSettings }}
+      back={{ href: spaceSettingsPath(space.slug), text: settingsTitle }}
       loses={[spaceDeletionLoses(props.prototypes), spaceDeletionLocks]}
       action={spaceDeletionPath(space.slug)}
       button={deleteSpace}

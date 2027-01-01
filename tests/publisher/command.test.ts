@@ -47,7 +47,7 @@ test("publishes a folder with the ticket, and says what it left out", async () =
   const tickets: unknown[] = [];
 
   const ended = await command({
-    args: [VERSIONS, await folderOf({ "index.html": "", ".env": "SECRET=1" })],
+    args: [VERSIONS, folderOf({ "index.html": "", ".env": "SECRET=1" })],
     ticket: TICKET,
     async fetch(address, init) {
       if (address === VERSIONS) {
@@ -73,7 +73,7 @@ test("publishes a folder with the ticket, and says what it left out", async () =
 
 test("names ten of the files it left out, and tells how many there are", async () => {
   const names = Array.from({ length: 12 }, (_, n) => `.${n}`);
-  const folder = await folderOf({
+  const folder = folderOf({
     "index.html": "",
     ...Object.fromEntries(names.map((name) => [name, ""])),
   });
@@ -94,7 +94,7 @@ test.each([
 ])(
   "asks nothing when it is given %s, and says what it takes",
   async (_, given) => {
-    const { status, said } = await run(await site(), {
+    const { status, said } = await run(site(), {
       fetch: () => Promise.reject(new Error("asked")),
       ...given,
     });
@@ -107,7 +107,7 @@ test.each([
 );
 
 test("says when the folder is none, or cannot be read whole", async () => {
-  const folder = await folderOf({ "index.html": "", "closed/a.txt": "" });
+  const folder = folderOf({ "index.html": "", "closed/a.txt": "" });
   const missing = join(folder, "missing");
   const closed = join(folder, "closed");
   await chmod(closed, 0);
@@ -131,7 +131,7 @@ test("says when the folder is none, or cannot be read whole", async () => {
 // by this alone.
 test("refuses the files that make no version before it asks anything, and says what to do", async () => {
   const heavy = async (sizes: readonly number[]) => {
-    const folder = await folderOf({ "index.html": "" });
+    const folder = folderOf({ "index.html": "" });
     for (const [n, size] of sizes.entries()) {
       const at = join(folder, `${n}.bin`);
       await writeFile(at, "");
@@ -144,16 +144,16 @@ test("refuses the files that make no version before it asks anything, and says w
     "",
   ]);
   const folders = {
-    many: await folderOf({ "index.html": "", ...Object.fromEntries(many) }),
+    many: folderOf({ "index.html": "", ...Object.fromEntries(many) }),
     large: await heavy([LIMITS.fileSize + 1]),
     heavy: await heavy(Array.from({ length: 6 }, () => LIMITS.fileSize)),
-    path: await folderOf({ "index.html": "", "what?.html": "" }),
-    twice: await folderOf({
+    path: folderOf({ "index.html": "", "what?.html": "" }),
+    twice: folderOf({
       "index.html": "",
       "caf\u00e9.html": "",
       "cafe\u0301.html": "",
     }),
-    entry: await folderOf({ "home.html": "" }),
+    entry: folderOf({ "home.html": "" }),
   };
 
   const told: Record<string, readonly string[]> = {};
@@ -192,7 +192,7 @@ test("refuses the files that make no version before it asks anything, and says w
 test("says what became of a publication that did not go to its end, and what to do", async () => {
   const stopped = new AbortController();
   stopped.abort();
-  const locked = await site();
+  const locked = site();
   await chmod(join(locked, "index.html"), 0);
   const { fetch } = await setup();
   const cases: Record<string, Partial<Deps>> = {
@@ -213,7 +213,7 @@ test("says what became of a publication that did not go to its end, and what to 
 
   const told: Record<string, unknown> = {};
   for (const [name, deps] of Object.entries(cases)) {
-    const { status, said, versions } = await run(await site(), deps);
+    const { status, said, versions } = await run(site(), deps);
     expect(versions).toEqual([]);
     told[name] = { status, said };
   }
@@ -283,12 +283,12 @@ test("says why a request got no answer, by the name of the error and with no add
   };
   let asked = 0;
 
-  const unreachable = await run(await site(), { fetch: lost });
-  const unsaid = await run(await site(), { fetch: nameless });
-  const again = await run(await site(), {
+  const unreachable = await run(site(), { fetch: lost });
+  const unsaid = await run(site(), { fetch: nameless });
+  const again = await run(site(), {
     fetch: publishing(async (address, init) => {
       asked += 1;
-      return asked === 1 ? lost(address, init) : Response.json({});
+      return asked === 1 ? lost(address, init) : Response.json({ number: 1 });
     }),
   });
 
@@ -325,7 +325,7 @@ test("waits for as long as it is told when it calls too often, on each call, and
   const refused = new Set<unknown>();
   const waits: number[] = [];
 
-  const ended = await run(await site(), {
+  const ended = await run(site(), {
     // Each call is refused once.
     async fetch(address, init) {
       if (refused.has(address)) return fetch(address, init);
@@ -366,7 +366,7 @@ test("waits for files that are refused together as long as for one, and then pub
   const { fetch, versions } = await setup();
   const refused = new Set<unknown>();
   const { waits, ...time } = passing();
-  const folder = await folderOf({
+  const folder = folderOf({
     "index.html": "",
     "a.css": "a",
     "b.css": "b",
@@ -408,7 +408,7 @@ test.each([
     const stopping = new AbortController();
     let refused = 0;
 
-    const { status, said } = await run(await site(), {
+    const { status, said } = await run(site(), {
       async fetch(address, init) {
         if (!String(address).endsWith(end)) return fetch(address, init);
         refused += 1;
@@ -431,7 +431,7 @@ test("does not say that nothing was published when it is stopped while it waits,
   const stopping = new AbortController();
   let asked = 0;
 
-  const ended = await run(await site(), {
+  const ended = await run(site(), {
     fetch: publishing(async () => {
       asked += 1;
       return asked === 1 ? Response.json({}, { status: 500 }) : hurried("42");
@@ -448,7 +448,7 @@ test("says that it published when it is stopped before the application answers s
   const { fetch, versions } = await setup();
   const stopping = new AbortController();
 
-  const { status, said } = await run(await site(), {
+  const { status, said } = await run(site(), {
     async fetch(address, init) {
       if (address === VERSIONS) stopping.abort();
       return fetch(address, init);
@@ -469,7 +469,7 @@ test("waits no longer for a file once another one ended the publication", async 
   const given: (AbortSignal | null)[] = [];
   let sent = 0;
 
-  const ended = await run(await folderOf({ "index.html": "", "a.css": "a" }), {
+  const ended = await run(folderOf({ "index.html": "", "a.css": "a" }), {
     async fetch(address, init) {
       if (String(address).startsWith("/api/")) return fetch(address, init);
       sent += 1;
@@ -489,7 +489,7 @@ test("blames the storage, and not its own calls, when it is the storage that the
   const { fetch } = await setup();
   const waits: number[] = [];
 
-  const ended = await run(await site(), {
+  const ended = await run(site(), {
     fetch: async (address, init) =>
       String(address).startsWith("/api/")
         ? fetch(address, init)
@@ -518,8 +518,8 @@ test("says so when it is still refused once it waited, with nothing published", 
     waits.push(milliseconds);
   };
 
-  const preparing = await run(await site(), { fetch: always, wait });
-  const publishes = await run(await site(), {
+  const preparing = await run(site(), { fetch: always, wait });
+  const publishes = await run(site(), {
     fetch: publishing(always),
     wait,
   });
@@ -540,7 +540,7 @@ test("says so when it is still refused once it waited, with nothing published", 
 test("does not blame its calls for what goes wrong once it waited", async () => {
   let asked = 0;
 
-  const ended = await run(await site(), {
+  const ended = await run(site(), {
     async fetch() {
       asked += 1;
       return asked === 1 ? hurried("42") : refusing(500, "internal-error")();
@@ -568,7 +568,7 @@ describe("what refuses a call for coming too often in front of the application",
       waits.push(milliseconds);
     };
 
-    const preparing = await run(await site(), { fetch: always, wait });
+    const preparing = await run(site(), { fetch: always, wait });
 
     expect(waits).toEqual([42_000]);
     expect(preparing).toMatchObject({
@@ -581,9 +581,7 @@ describe("what refuses a call for coming too often in front of the application",
       ],
     });
     // It may have passed the publication on.
-    expect(
-      await run(await site(), { fetch: publishing(always) }),
-    ).toMatchObject({
+    expect(await run(site(), { fetch: publishing(always) })).toMatchObject({
       status: 5,
       said: [
         expect.stringMatching(/^draftbox did not say whether it published/),
@@ -596,7 +594,7 @@ describe("what refuses a call for coming too often in front of the application",
     const { fetch } = await setup();
     let refused = 0;
 
-    const ended = await run(await site(), {
+    const ended = await run(site(), {
       async fetch(address, init) {
         if (address !== VERSIONS || refused === 2) return fetch(address, init);
         refused += 1;
@@ -614,7 +612,7 @@ describe("what refuses a call for coming too often in front of the application",
   test("does not hold it past the time of its ticket, a quarter of an hour, however many times it is asked", async () => {
     const { waits, ...time } = passing();
 
-    await run(await site(), {
+    await run(site(), {
       ...time,
       fetch: publishing(async () => hurriedElsewhere("400")),
     });
@@ -628,7 +626,7 @@ describe("what refuses a call for coming too often in front of the application",
 test("does not take another answer that says how long to wait for a refusal", async () => {
   const waits: number[] = [];
 
-  const ended = await run(await site(), {
+  const ended = await run(site(), {
     fetch: publishing(async () =>
       Response.json({}, { status: 503, headers: { "retry-after": "42" } }),
     ),
@@ -648,7 +646,7 @@ test.each([
 ])("does not wait when it is refused with %s", async (_, told) => {
   const waits: number[] = [];
 
-  const ended = await run(await site(), {
+  const ended = await run(site(), {
     fetch: async () => hurried(told),
     async wait(milliseconds) {
       waits.push(milliseconds);

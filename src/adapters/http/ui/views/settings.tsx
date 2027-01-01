@@ -1,13 +1,14 @@
 import { LIMITS } from "../../../../domain/limits.ts";
 import type { Space } from "../../../../domain/space.ts";
+import { showsSomething } from "../../../../domain/text.ts";
 import {
   allSpaces,
   deleteSpace,
   errorIn,
   invalidSpaceName,
   type Message,
+  missingSpaceName,
   renameSpace,
-  renameSpaceTitle,
   settingsOf,
   spaceName,
 } from "../messages.ts";
@@ -47,7 +48,11 @@ export function SettingsPage(props: {
         <RefusalSummary
           language={language}
           field="name"
-          message={REFUSALS[refused.why]}
+          message={
+            showsSomething(refused.sent)
+              ? REFUSALS[refused.why]
+              : missingSpaceName
+          }
         />
       )}
       <Heading
@@ -58,7 +63,6 @@ export function SettingsPage(props: {
       <SpaceTabs language={language} space={space.slug} current="settings" />
       <FieldForm
         language={language}
-        title={renameSpaceTitle}
         action={spaceSettingsPath(space.slug)}
         field="name"
         label={spaceName}
@@ -68,12 +72,11 @@ export function SettingsPage(props: {
         held={space.name}
         refused={refused && { sent: refused.sent, invalid: true }}
       />
-      <section>
-        <h2>{deleteSpace[language]}</h2>
+      <p class="end">
         <a class="danger" href={spaceDeletionPath(space.slug)}>
           {deleteSpace[language]}
         </a>
-      </section>
+      </p>
     </Layout>
   );
 }

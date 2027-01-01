@@ -32,7 +32,7 @@ describe("publishing a site", () => {
 
     const outcome = await publish([INDEX, STYLE]);
 
-    expect(outcome).toEqual({ kind: "published" });
+    expect(outcome).toEqual({ kind: "published", number: 1 });
     expect(await versions()).toEqual([{ number: 1, files: 2, size: 32 }]);
     expect(told).toEqual([
       { phase: "reading", done: 0, total: 2 },
@@ -50,7 +50,7 @@ describe("publishing a site", () => {
     const sent: RequestInit[] = [];
     const { publish, asked } = await setup((address, init) => {
       if (!address.startsWith("/api/")) sent.push(init);
-      if (!address.endsWith("/prepare")) return Response.json({});
+      if (!address.endsWith("/prepare")) return Response.json({ number: 1 });
       return Response.json({
         missing: [
           {
@@ -101,7 +101,7 @@ describe("publishing a site", () => {
       wait: async () => {},
     });
 
-    expect(outcome).toEqual({ kind: "published" });
+    expect(outcome).toEqual({ kind: "published", number: 1 });
     expect(sent.slice(-3)).toEqual([
       [`${VERSIONS}/prepare`, "Bearer ticket"],
       [expect.stringMatching(/^memory:/), null],
@@ -119,9 +119,9 @@ describe("publishing a site", () => {
     asked.length = 0;
     const changed = await publish([INDEX, file("css/style.css", "h1 {}")]);
 
-    expect(same).toEqual({ kind: "published" });
+    expect(same).toEqual({ kind: "published", number: 1 });
     expect(after).toMatchObject([PREPARE, PUBLISH]);
-    expect(changed).toEqual({ kind: "published" });
+    expect(changed).toEqual({ kind: "published", number: 2 });
     expect(asked).toMatchObject([PREPARE, UPLOAD, PUBLISH]);
     expect(await versions()).toEqual([
       { number: 2, files: 2, size: 18 },
@@ -138,7 +138,7 @@ describe("publishing a site", () => {
       file("b/a.css", "h1 {}"),
     ]);
 
-    expect(outcome).toEqual({ kind: "published" });
+    expect(outcome).toEqual({ kind: "published", number: 1 });
     expect(toStorage(asked)).toHaveLength(2);
     expect(await versions()).toEqual([{ number: 1, files: 3, size: 23 }]);
   });
@@ -162,7 +162,7 @@ describe("publishing a site", () => {
 
     const outcome = await publish(site);
 
-    expect(outcome).toEqual({ kind: "published" });
+    expect(outcome).toEqual({ kind: "published", number: 1 });
     expect(most).toBe(4);
     expect(await versions()).toMatchObject([{ number: 1, files: 10 }]);
     expect(told.filter(({ phase }) => phase === "reading")).toHaveLength(11);
@@ -244,7 +244,7 @@ describe("a site the application would refuse", () => {
         );
 
         if (verdict.ok) {
-          expect(outcome).toEqual({ kind: "published" });
+          expect(outcome).toEqual({ kind: "published", number: 1 });
           expect(await versions()).toMatchObject([{ files: files.length }]);
         } else {
           expect(outcome).toEqual({ kind: "refused", why: verdict.error });
@@ -379,7 +379,7 @@ describe("a content the application found and no longer finds", () => {
 
     const outcome = await publish([INDEX]);
 
-    expect(outcome).toEqual({ kind: "published" });
+    expect(outcome).toEqual({ kind: "published", number: 1 });
     expect(asked).toMatchObject([
       PREPARE,
       UPLOAD,
@@ -496,7 +496,7 @@ describe("what the storage answers", () => {
 
     const outcome = await publish([INDEX]);
 
-    expect(outcome).toEqual({ kind: "published" });
+    expect(outcome).toEqual({ kind: "published", number: 1 });
     expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
   });
 });
@@ -515,7 +515,7 @@ describe("a storage that was busy with a content that is sent", () => {
   test("is sent it again after a wait: the version is published", async () => {
     const { publish, versions, asked, waited } = await setup(busy(1));
 
-    expect(await publish([INDEX])).toEqual({ kind: "published" });
+    expect(await publish([INDEX])).toEqual({ kind: "published", number: 1 });
     expect(toStorage(asked)).toHaveLength(2);
     expect(waited).toEqual([2000]);
     expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
@@ -569,12 +569,14 @@ describe("a publication whose answer is lost", () => {
     throw new TypeError("Failed to fetch");
   };
   const garbled = () => new Response("<h1>Bad Gateway</h1>", { status: 502 });
+  const unnumbered = () => Response.json({ number: "1" });
   const unnamed = () => Response.json({ status: 500 }, { status: 500 });
 
   test.each([
     ["never comes", dropped],
     ["is no JSON", garbled],
     ["names nothing the script knows", unnamed],
+    ["names no version", unnumbered],
   ])(
     "is asked for again when it %s: the version is published once, and said to be",
     async (_, lost) => {
@@ -582,7 +584,7 @@ describe("a publication whose answer is lost", () => {
 
       const outcome = await publish([INDEX]);
 
-      expect(outcome).toEqual({ kind: "published" });
+      expect(outcome).toEqual({ kind: "published", number: 1 });
       expect(asked).toMatchObject([PREPARE, UPLOAD, PUBLISH, PUBLISH, PUBLISH]);
       expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
     },
@@ -599,7 +601,7 @@ describe("a publication whose answer is lost", () => {
   });
 
   test.each([
-    ["found again", 1, { kind: "published" }],
+    ["found again", 1, { kind: "published", number: 1 }],
     ["lost for good", 9, { kind: "unknown" }],
   ])(
     "is never said to be cancelled, when cancelling is asked meanwhile: %s",
@@ -705,7 +707,7 @@ describe("a publication whose answer was lost once", () => {
   test("is published when what comes after publishes", async () => {
     const { publish, versions, asked } = await lostThenMissing(() => undefined);
 
-    expect(await publish(SITE)).toEqual({ kind: "published" });
+    expect(await publish(SITE)).toEqual({ kind: "published", number: 1 });
     expect(asked).toMatchObject([
       PREPARE,
       UPLOAD,
@@ -731,7 +733,7 @@ describe("an application that is removing a content the version needs", () => {
 
     const outcome = await publish([INDEX, STYLE]);
 
-    expect(outcome).toEqual({ kind: "published" });
+    expect(outcome).toEqual({ kind: "published", number: 1 });
     expect(waited).toEqual([1000, 2000]);
     expect(asked).toMatchObject([
       PREPARE,
@@ -984,7 +986,7 @@ describe("cancelling", () => {
       return 0;
     };
 
-    expect(await publish([INDEX])).toEqual({ kind: "published" });
+    expect(await publish([INDEX])).toEqual({ kind: "published", number: 1 });
     expect(await versions()).toEqual([{ number: 1, files: 1, size: 13 }]);
   });
 });
@@ -992,7 +994,7 @@ describe("cancelling", () => {
 describe("the text that tells of an outcome", () => {
   test("is the reason of a refusal, and the outcome itself otherwise", () => {
     const outcomes: readonly Outcome[] = [
-      { kind: "published" },
+      { kind: "published", number: 1 },
       { kind: "cancelled" },
       { kind: "unreadable" },
       { kind: "unsent" },

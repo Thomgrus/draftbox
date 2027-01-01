@@ -29,6 +29,9 @@ export default defineConfig({
     // The certificate comes from an authority that mkcert keeps on this
     // machine, which the browsers of Playwright do not ask about.
     ignoreHTTPSErrors: true,
+    // With no window, Chromium refuses the clipboard that a click gives
+    // in one.
+    permissions: ["clipboard-write"],
   },
   projects: [
     { name: "desktop", use: devices["Desktop Chrome"] },

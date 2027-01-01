@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { APP } from "../playwright.config.ts";
 import { prove } from "./identity.ts";
-import { folderOf, onPrototypePage } from "./publishing.ts";
+import { folderOf, onPrototypePage, unfold } from "./publishing.ts";
 
 // Where the pages of the application complained in the console, of a file
 // one could not load or of a rule of its own it broke: nowhere, on a page
@@ -194,9 +194,7 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         // The space with a prototype in it, which has nothing published.
         await page.getByRole("textbox").fill("Hero");
         await page.getByRole("textbox").press("Enter");
-        await page
-          .getByRole("link", { name: /^(Back to|Retour à) Clients$/ })
-          .click();
+        await page.getByRole("link", { name: "Clients", exact: true }).click();
         await expect(
           page.getByText(/^(Nothing published|Rien de publié)$/),
         ).toBeVisible();
@@ -224,6 +222,7 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         await expect(
           page.getByRole("button", { name: /guest@example\.com/ }),
         ).toBeVisible();
+        await expect(page.getByRole("region")).toBeFocused();
         await expectAccessible(page);
 
         // A form that is refused is told of at the address it was sent to,
@@ -255,7 +254,12 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
             }),
           );
         await page.getByRole("button", { name: /^(Publish|Publier)$/ }).click();
-        await expect(page.getByRole("table")).toBeVisible();
+        await expect(page.getByRole("region")).toHaveText(
+          /^(Version 1 is online\.|La version 1 est en ligne\.)$/,
+        );
+        await expect(page.getByRole("region")).toBeFocused();
+        await expectAccessible(page);
+        await unfold(page);
         await expectAccessible(page);
 
         await page
@@ -343,7 +347,8 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
           name: /^(Cancel|Annuler)$/,
         });
         await expect(cancel).toBeFocused();
-        await expect(page.getByRole("status")).toHaveText(
+        const status = page.locator("#publish").getByRole("status");
+        await expect(status).toHaveText(
           /^(Sending the files…|Envoi des fichiers…)$/,
         );
         await expect(
@@ -359,13 +364,15 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         await cancel.click();
         held.resolve();
 
-        await expect(page.getByRole("alert")).toHaveText(
+        // Told as what someone chose, not as a problem.
+        await expect(page.getByRole("alert")).toHaveText("");
+        await expect(status).toHaveText(
           /^(Publication cancelled: no version was published\.|Publication annulée : aucune version n’a été publiée\.)$/,
         );
         await expect(publish).toBeFocused();
         await expect(folder).toBeEnabled();
         await page.reload();
-        await expect(page.getByRole("table")).toHaveCount(0);
+        await expect(page.locator("#versions")).toHaveCount(0);
         await expect(folder).toBeVisible();
 
         await discard();
@@ -400,17 +407,30 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         await expect(page).toHaveURL(prototype);
         const guest = page.getByRole("button", { name: /guest@example\.com/ });
         await expect(guest).toBeVisible();
+        const told = page.getByRole("region");
+        await expect(told).toBeFocused();
+        // Also once the script has shown the form above it.
+        await expect(
+          page.getByLabel(/^(Folder of the site|Dossier du site)$/),
+        ).toBeVisible();
+        await expect(told).toBeInViewport({ ratio: 1 });
         await expectAccessible(page);
 
         await guest.click();
 
         await expect(guest).toHaveCount(0);
+        await expect(told).toBeFocused();
+        await expect(told).toHaveText(
+          /^guest@example\.com (can no longer open this prototype\.|ne peut plus ouvrir ce prototype\.)$/,
+        );
+        await expectAccessible(page);
+        // Told once.
+        await page.reload();
+        await expect(told).toHaveCount(0);
 
         // Deleting the space keeps the owner below the most spaces one may
         // own, over a whole run.
-        await page
-          .getByRole("link", { name: /^(Back to|Retour à) Clients$/ })
-          .click();
+        await page.getByRole("link", { name: "Clients", exact: true }).click();
         await page.getByRole("link", { name: /^(Settings|Réglages)$/ }).click();
         await page
           .getByRole("link", {
@@ -528,7 +548,7 @@ for (const locale of ["en-GB", "fr-FR"]) {
       );
       await publish.click();
 
-      await expect(page.getByRole("status")).toHaveText(
+      await expect(page.locator("#publish").getByRole("status")).toHaveText(
         /^(The application is removing files that this version needs\. Waiting to ask it again…|L’application supprime des fichiers dont cette version a besoin\. En attente avant de lui redemander…)$/,
       );
       await expect(
@@ -632,7 +652,7 @@ test("someone signs in from the home page, creates a space, adds a prototype to 
   ).toBeVisible();
 
   await page.getByRole("link", { name: "Add a prototype" }).click();
-  await page.getByRole("textbox", { name: "Label" }).fill("Hero");
+  await page.getByRole("textbox", { name: "Name" }).fill("Hero");
   await page.getByRole("button", { name: "Add the prototype" }).click();
 
   // Its own page, where it is published.
@@ -692,6 +712,87 @@ test("whatever can be pressed shows it under the pointer", async ({ page }) => {
   }
 
   await discard();
+});
+
+// What is filled with the one colour that says what a page is most come to
+// for.
+const BRAND = "rgb(75, 63, 214)";
+const filled = (page: Page) =>
+  page
+    .locator("a, button, summary")
+    .filter({ visible: true })
+    .evaluateAll(
+      (shown, brand) =>
+        shown
+          .filter((one) => {
+            const { defaultView } = one.ownerDocument;
+            return defaultView?.getComputedStyle(one).backgroundColor === brand;
+          })
+          .map((one) => one.textContent),
+      BRAND,
+    );
+
+test("the page of a prototype has one thing it is most come to for, and its address is copied by a button, which says so", async ({
+  page,
+}, testInfo) => {
+  const { site, discard } = await onPrototypePage(page, "Copied");
+  const email = page.getByLabel("E-mail address");
+  expect(await filled(page)).toEqual(["Publish"]);
+  await expect(page.getByRole("link", { name: "Open Hero" })).toHaveCount(0);
+
+  await page
+    .getByLabel("Folder of the site")
+    .setInputFiles(folderOf(testInfo.outputPath("site"), { "index.html": "" }));
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByRole("region")).toBeFocused();
+  expect(await filled(page)).toEqual(["Publish a version"]);
+  await unfold(page);
+  expect(await filled(page)).toEqual(["Publish"]);
+  await expect(page.getByRole("link", { name: "Open Hero" })).toHaveAttribute(
+    "href",
+    `${site}/`,
+  );
+
+  // At hand where someone was just given access.
+  await email.fill("guest@example.com");
+  await email.press("Enter");
+  const told = page.getByRole("region");
+  await expect(told).toContainText("send them this address");
+  await told.getByRole("button", { name: "Copy the address" }).click();
+  await expect(told.getByRole("status")).toHaveText("Address copied.");
+  await email.focus();
+  await email.press("ControlOrMeta+V");
+  await expect(email).toHaveValue(`${site}/`);
+
+  await discard();
+});
+
+test.describe("in a browser that runs no script", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the page of a prototype says who was just let in, once, and shows no button that does nothing", async ({
+    page,
+  }) => {
+    const { site, discard } = await onPrototypePage(page, "Plain");
+    const email = page.getByLabel("E-mail address");
+
+    await email.fill("guest@example.com");
+    await email.press("Enter");
+
+    const told = page.getByRole("region");
+    await expect(told).toBeFocused();
+    await expect(told).toContainText("guest@example.com can open");
+    await expect(told.locator("code")).toHaveText(`${site}/`);
+    await expect(
+      page.getByRole("button", { name: /Copy|^Publish/ }),
+    ).toHaveCount(0);
+    expect(page.url()).not.toContain("guest");
+    await page.reload();
+    await expect(told).toHaveCount(0);
+    await expect(page.getByText("guest@example.com")).toBeVisible();
+
+    await discard();
+  });
 });
 
 test("a space opens from anywhere on its row, and the bar stays on one line on a phone", async ({

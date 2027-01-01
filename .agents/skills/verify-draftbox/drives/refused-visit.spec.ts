@@ -15,7 +15,7 @@ test("someone who opens a prototype with the wrong account is told so, changes i
   await page.getByLabel("Name").fill(`Refused on a ${name}`);
   await page.getByRole("button", { name: "Create the space" }).click();
   await page.getByRole("link", { name: "Add a prototype" }).click();
-  await page.getByLabel("Label").fill("Landing page");
+  await page.getByLabel("Name").fill("Landing page");
   await page.getByRole("button", { name: "Add the prototype" }).click();
   const site = await page.locator("code").innerText();
   const id = new URL(site).hostname.split(".", 1).join("");
@@ -36,7 +36,7 @@ test("someone who opens a prototype with the wrong account is told so, changes i
     }),
   );
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByRole("row")).toHaveCount(2);
+  await expect(page.getByRole("region")).toBeFocused();
 
   const context = await browser.newContext(testInfo.project.use);
   const visitor = await context.newPage();

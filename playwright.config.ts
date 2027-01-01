@@ -28,7 +28,12 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "chromium", use: devices["Desktop Chrome"] },
+    {
+      name: "chromium",
+      // With no window, Chromium refuses the clipboard that a click gives
+      // in one. The two others know no such permission, and need none.
+      use: { ...devices["Desktop Chrome"], permissions: ["clipboard-write"] },
+    },
     { name: "firefox", use: devices["Desktop Firefox"] },
     { name: "webkit", use: devices["Desktop Safari"] },
   ],

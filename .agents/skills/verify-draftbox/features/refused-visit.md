@@ -42,7 +42,7 @@ Preconditions: a prototype of `OWNER`, `Landing page`, shared with
 - Change account: `getByRole("link", { name: "Change account" })`, then
   `prove(page, "right@example.com")`. The address is the one of the site.
 - Unpublished: as `OWNER`, before any version. `Nothing is published yet`,
-  with the label of the prototype.
+  with the name of the prototype.
 - No page: as someone who may view it, a path with no file. `No page to
   show here`, and `Open the prototype` leads to its first page.
 - Signed out: `/visits/<id>` with no session. `Sign in to open this link`.

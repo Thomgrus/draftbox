@@ -72,7 +72,8 @@ export function Heading(props: {
   readonly language: Language;
   readonly back?: { readonly href: string; readonly text: Message };
   readonly title: string;
-  // A link or a button, with the classes "button main".
+  // A link or a button, with the classes "button main", or a part of the
+  // page that such a button unfolds.
   readonly action?: Child;
 }) {
   const { back } = props;
@@ -156,11 +157,9 @@ export function RefusalSummary(props: {
   );
 }
 
-// A form of one field of text, under its title, unless it is all there is on
-// a page that has the title already.
+// A form of one field of text. What is around it says what it is for.
 export function FieldForm(props: {
   readonly language: Language;
-  readonly title?: Message;
   readonly action: string;
   readonly field: string;
   readonly label: Message;
@@ -168,48 +167,35 @@ export function FieldForm(props: {
   readonly type: "text" | "email";
   readonly longest: number;
   readonly button: Message;
+  // Whether something else is what the page is most come to for.
+  readonly aside?: true;
   // What the field holds before anything is entered, if anything.
   readonly held?: string;
-  // What to know before sending it, if anything.
-  readonly hint?: Message;
   // What the field was sent when the form was just refused, and whether
   // that is what was wrong.
   readonly refused:
     | { readonly sent: string; readonly invalid: boolean }
     | undefined;
 }) {
-  const { language, title, field, hint, refused } = props;
-  const hintId = `${field}-hint`;
-  const described = [
-    ...(hint === undefined ? [] : [hintId]),
-    ...(refused === undefined ? [] : ["refusal"]),
-  ].join(" ");
+  const { language, field, refused } = props;
   return (
-    <section>
-      {title === undefined ? null : <h2>{title[language]}</h2>}
-      {hint === undefined ? null : (
-        <p class="hint" id={hintId}>
-          {hint[language]}
-        </p>
-      )}
-      <form class="field" method="post" action={props.action}>
-        <label htmlFor={field}>{props.label[language]}</label>
-        <input
-          id={field}
-          name={field}
-          type={props.type}
-          required
-          maxlength={props.longest}
-          autocomplete="off"
-          value={refused === undefined ? props.held : refused.sent}
-          aria-invalid={refused?.invalid === true ? "true" : undefined}
-          aria-describedby={described === "" ? undefined : described}
-        />
-        <button class="button main" type="submit">
-          {props.button[language]}
-        </button>
-      </form>
-    </section>
+    <form class="field" method="post" action={props.action}>
+      <label htmlFor={field}>{props.label[language]}</label>
+      <input
+        id={field}
+        name={field}
+        type={props.type}
+        required
+        maxlength={props.longest}
+        autocomplete="off"
+        value={refused === undefined ? props.held : refused.sent}
+        aria-invalid={refused?.invalid === true ? "true" : undefined}
+        aria-describedby={refused === undefined ? undefined : "refusal"}
+      />
+      <button class={props.aside ? "button" : "button main"} type="submit">
+        {props.button[language]}
+      </button>
+    </form>
   );
 }
 

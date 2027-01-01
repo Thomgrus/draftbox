@@ -15,7 +15,7 @@ const found = async (folder: string) => {
 
 test("reads every file of a folder, at any depth, byte for byte", async () => {
   const bytes = Uint8Array.from({ length: 256 }, (_, n) => n);
-  const folder = await folderOf({
+  const folder = folderOf({
     "index.html": "<h1>Hero</h1>",
     "img/photos/hero.png": bytes,
   });
@@ -33,7 +33,7 @@ test("reads every file of a folder, at any depth, byte for byte", async () => {
 });
 
 test("leaves out what is hidden, and names it", async () => {
-  const folder = await folderOf({
+  const folder = folderOf({
     "index.html": "",
     ".env": "SECRET=1",
     ".git/config": "",
@@ -49,8 +49,8 @@ test("leaves out what is hidden, and names it", async () => {
 });
 
 test("follows a link to what the folder shows, and leaves out one that leads anywhere else", async () => {
-  const outside = await folderOf({ "key.pem": "secret", "more/a.txt": "" });
-  const folder = await folderOf({
+  const outside = folderOf({ "key.pem": "secret", "more/a.txt": "" });
+  const folder = folderOf({
     "index.html": link("pages/home.html"),
     "pages/home.html": "",
     "again/pages": link("../pages"),
@@ -86,7 +86,7 @@ test("follows a link to what the folder shows, and leaves out one that leads any
 });
 
 test("does not take a folder for inside when its name only starts the same", async () => {
-  const both = await folderOf({
+  const both = folderOf({
     "site/index.html": "",
     "site-private/key.pem": "secret",
     "site/key.pem": link("../site-private/key.pem"),
@@ -99,7 +99,7 @@ test("does not take a folder for inside when its name only starts the same", asy
 });
 
 test("takes a folder that is hidden itself, given by a link or from where the process is", async () => {
-  const around = await folderOf({
+  const around = folderOf({
     ".output/public/index.html": "",
     dist: link(".output/public"),
   });
@@ -123,8 +123,8 @@ test("opens no more files than a version has, however many a folder holds", asyn
   const opened = vi.spyOn(fs, "openAsBlob");
   onTestFinished(() => opened.mockRestore());
   const most = numbered(LIMITS.filesPerVersion, (n) => `${n % 9}/${n}.js`, "");
-  const enough = await folderOf(most);
-  const more = await folderOf({
+  const enough = folderOf(most);
+  const more = folderOf({
     ...most,
     ...numbered(LIMITS.filesPerVersion, (n) => `more/${n}/a.js`, ""),
   });
@@ -143,7 +143,7 @@ test.each([
   ["no file", {}],
 ])("ends on folders of %s that link to one another", async (_, held) => {
   const names = Array.from({ length: 12 }, (_, n) => `package-${n}`);
-  const folder = await folderOf(
+  const folder = folderOf(
     Object.fromEntries(
       names.flatMap((name) => [
         ...Object.entries(held).map(([file, text]) => [
@@ -163,7 +163,7 @@ test.each([
 
 test("looks at two thousand names, wherever links lead to them, and no more", async () => {
   // 40 names here, and the same 49 at the end of each.
-  const folder = await folderOf({
+  const folder = folderOf({
     ...numbered(49, (n) => `a/${n}`, link("nowhere")),
     ...numbered(39, (n) => `to-${n}`, link("a")),
   });
@@ -175,7 +175,7 @@ test("looks at two thousand names, wherever links lead to them, and no more", as
 
 test("passes over twenty thousand hidden names beside those, and no more", async () => {
   // The same 500 at the end of each of 40 names.
-  const folder = await folderOf({
+  const folder = folderOf({
     ...numbered(500, (n) => `a/.${n}`, ""),
     ...numbered(39, (n) => `to-${n}`, link("a")),
   });
@@ -186,13 +186,13 @@ test("passes over twenty thousand hidden names beside those, and no more", async
 });
 
 test("spells a path composed, whatever the system spells it", async () => {
-  const folder = await folderOf({ "cafe\u0301.html": "" });
+  const folder = folderOf({ "cafe\u0301.html": "" });
 
   expect((await found(folder)).site).toEqual(["caf\u00e9.html"]);
 });
 
 test("rejects what is no folder", async () => {
-  const folder = await folderOf({ "index.html": "" });
+  const folder = folderOf({ "index.html": "" });
 
   await expect(siteAt(join(folder, "missing"))).rejects.toMatchObject({
     code: "ENOENT",

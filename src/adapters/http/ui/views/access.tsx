@@ -1,15 +1,17 @@
 import type { Email } from "../../../../domain/email.ts";
 import type { Prototype } from "../../../../domain/prototype.ts";
 import type { Space } from "../../../../domain/space.ts";
+import type { JustDone } from "../just-done.ts";
 import {
   accessOf,
   allSpaces,
   errorIn,
-  giveAccessTitle,
   type Message,
   noSpaceViewers,
-  passSpaceOn,
+  opensSomeStill,
   removeFromSpace,
+  seesSpace,
+  seesSpaceNoMore,
   sharedPrototypes,
   spaceViewers,
 } from "../messages.ts";
@@ -22,16 +24,17 @@ import {
 import { type Frame, Layout } from "./layout.tsx";
 import { Heading, type Refused, SpaceTabs } from "./parts.tsx";
 import {
+  AccessDone,
   AccessProblem,
   type AccessRefusal,
+  Address,
   GiveAccess,
   Viewers,
 } from "./sharing.tsx";
 
 // What the owner of a space finds at the address of its access: who views
-// the whole space, how to take that back and how to let someone in, and
-// who was shared one prototype of it, which the page of the prototype
-// changes.
+// the whole space, how to take that back and how to let someone in, and who
+// was shared one prototype of it, which the page of the prototype changes.
 export function AccessPage(props: {
   readonly frame: Frame;
   readonly space: Space;
@@ -40,7 +43,10 @@ export function AccessPage(props: {
     readonly prototype: Prototype;
     readonly viewers: readonly Email[];
   }[];
+  // Where the space is, for whoever is let in.
+  readonly address: string;
   readonly refused: Refused<AccessRefusal> | undefined;
+  readonly done: JustDone | undefined;
 }) {
   const { frame, space, viewers, shares, refused } = props;
   const { language } = frame;
@@ -62,6 +68,19 @@ export function AccessPage(props: {
       <SpaceTabs language={language} space={space.slug} current="access" />
       <section>
         <h2>{say(spaceViewers)}</h2>
+        <AccessDone
+          language={language}
+          done={props.done}
+          listed={viewers}
+          otherwise={shares.flatMap((share) => share.viewers)}
+          says={{
+            given: seesSpace,
+            takenBack: seesSpaceNoMore,
+            keptOtherwise: opensSomeStill,
+          }}
+        >
+          <Address address={props.address} />
+        </AccessDone>
         {viewers.length === 0 ? (
           <p class="none">{say(noSpaceViewers)}</p>
         ) : (
@@ -72,6 +91,11 @@ export function AccessPage(props: {
             named={removeFromSpace}
           />
         )}
+        <GiveAccess
+          language={language}
+          action={spaceAccessPath(space.slug)}
+          refused={refused}
+        />
       </section>
       {shares.length === 0 ? null : (
         <section>
@@ -94,13 +118,6 @@ export function AccessPage(props: {
           ))}
         </section>
       )}
-      <GiveAccess
-        language={language}
-        title={giveAccessTitle}
-        action={spaceAccessPath(space.slug)}
-        hint={passSpaceOn}
-        refused={refused}
-      />
     </Layout>
   );
 }

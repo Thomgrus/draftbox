@@ -135,8 +135,10 @@ type PrototypeVersionsView = {
 // What the owner of a space is shown of one of its prototypes.
 type PrototypeView = PrototypeVersionsView & {
   // Who the prototype is shared with on its own, in the order of their
-  // characters. Those who view the whole space are not listed.
+  // characters, whether or not they view the whole space too.
   readonly viewers: readonly Email[];
+  // Who views the whole space, and so this prototype, in the same order.
+  readonly spaceViewers: readonly Email[];
 };
 
 // For the owner of the prototype's space. A missing prototype and an actor
@@ -446,7 +448,10 @@ export interface GrantAccess {
 }
 
 export interface RevokeAccess {
-  execute(command: AccessCommand): Promise<Result<void, "space-not-found">>;
+  // changed: whether there was anything to take back.
+  execute(
+    command: AccessCommand,
+  ): Promise<Result<{ readonly changed: boolean }, "space-not-found">>;
 }
 
 // Who the owner of a space let into it.
