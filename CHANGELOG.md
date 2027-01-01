@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.0](https://github.com/Thomgrus/draftbox/compare/v0.7.0...v0.8.0) (2027-01-01)
+
+
+### Features
+
+* have an agent give the page that asks before it deletes ([#143](https://github.com/Thomgrus/draftbox/issues/143)) ([2e43452](https://github.com/Thomgrus/draftbox/commit/2e43452d98dd038b2dbc32f6415e7a34496bcc2c))
+* let an agent that may publish create spaces too ([#139](https://github.com/Thomgrus/draftbox/issues/139)) ([45105e6](https://github.com/Thomgrus/draftbox/commit/45105e6c0691fe0485aa0a815e134a6178a89af4))
+* tell people what is kept of them on a page about privacy ([#144](https://github.com/Thomgrus/draftbox/issues/144)) ([e9375ef](https://github.com/Thomgrus/draftbox/commit/e9375efbebedbd7aee0bebf01cda54ac504136ca))
+
+
+### Bug Fixes
+
+* open an application at a click after signing in again too ([#142](https://github.com/Thomgrus/draftbox/issues/142)) ([74f57ea](https://github.com/Thomgrus/draftbox/commit/74f57ea257c95fe607b678f03d97490f23b2642d))
+* refuse a name that shows nothing for a space or a prototype ([#141](https://github.com/Thomgrus/draftbox/issues/141)) ([7f4de2d](https://github.com/Thomgrus/draftbox/commit/7f4de2d6f1e54f8fb5a3c737a03548c8dde58bb5))
+
 ## [0.7.0](https://github.com/Thomgrus/draftbox/compare/v0.6.0...v0.7.0) (2026-12-31)
 
 
