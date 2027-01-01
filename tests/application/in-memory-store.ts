@@ -4,6 +4,7 @@ import type {
   AgentGrantRepository,
   AuthorizationRecords,
   PassRepository,
+  PreviewRepository,
   PrototypeFileStore,
   PrototypeRepository,
   PrototypeSessionRepository,
@@ -24,6 +25,7 @@ import {
   type SpaceAccess,
 } from "../../src/domain/access.ts";
 import type { Pass, PassId } from "../../src/domain/pass.ts";
+import type { PreviewPicture } from "../../src/domain/preview.ts";
 import type { Prototype, PrototypeId } from "../../src/domain/prototype.ts";
 import type {
   PrototypeSession,
@@ -70,6 +72,7 @@ export function inMemoryStore(
   readonly prototypes: PrototypeRepository;
   readonly files: PrototypeFileStore;
   readonly versions: PrototypeVersionRepository;
+  readonly previews: PreviewRepository;
   readonly sessions: SessionRepository;
   readonly prototypeSessions: PrototypeSessionRepository;
   readonly passes: PassRepository;
@@ -80,6 +83,11 @@ export function inMemoryStore(
   readonly journal: SecurityJournal;
   // What the journal was told, the first first.
   readonly events: readonly SecurityEvent[];
+  // The picture of each prototype that has one, and of which version.
+  readonly pictures: () => ReadonlyMap<
+    PrototypeId,
+    { readonly number: number; readonly picture: PreviewPicture }
+  >;
   // Stands for the authorization server, once a person allowed a client.
   readonly allow: ReturnType<typeof inMemoryAgentGrants>["allow"];
   // Stands for the browser sending one content to storage, which works out
@@ -125,6 +133,22 @@ export function inMemoryStore(
   }
   // The versions of each prototype, the latest last.
   const versions = new Map<PrototypeId, PrototypeVersion[]>();
+  // What is known of how each prototype looks: of one of its versions.
+  type Preview = {
+    number: number;
+    picture: PreviewPicture | undefined;
+    failures: number;
+  };
+  const previews = new Map<PrototypeId, Preview>();
+  const holdsVersion = (prototypeId: PrototypeId, number: number) =>
+    (versions.get(prototypeId) ?? []).some((each) => each.number === number);
+  // What storage does of a picture when its version goes.
+  function forgetPreview(prototypeId: PrototypeId) {
+    const known = previews.get(prototypeId);
+    if (known !== undefined && !holdsVersion(prototypeId, known.number)) {
+      previews.delete(prototypeId);
+    }
+  }
   // The contents the sweep is to look at for each prototype: since when,
   // and which sweep is removing it since when, by the clock of this store,
   // which only age moves.
@@ -194,6 +218,7 @@ export function inMemoryStore(
       entry.access = { ...entry.access, prototypeViewers: shares };
     }
     versions.delete(id);
+    forgetPreview(id);
     loose.delete(id);
     removal.delete(id);
     for (const [held, session] of prototypeSessions) {
@@ -418,6 +443,7 @@ export function inMemoryStore(
         const all = [...stored, version];
         const kept = all.filter((each) => each.number > version.number - keep);
         versions.set(prototypeId, kept);
+        forgetPreview(prototypeId);
         const dropped = all
           .filter((each) => !kept.includes(each))
           .flatMap((each) => [...each.files.values()]);
@@ -481,6 +507,42 @@ export function inMemoryStore(
         return { removed, failures };
       },
     },
+    previews: {
+      missing: async (tries) =>
+        [...versions]
+          .flatMap(([, all]) => all.slice(-1))
+          .filter(({ prototypeId, number }) => {
+            const known = previews.get(prototypeId);
+            if (known?.number !== number) return true;
+            return known.picture === undefined && known.failures < tries;
+          })
+          .toSorted(
+            (a, b) =>
+              b.createdAt.getTime() - a.createdAt.getTime() ||
+              a.prototypeId.localeCompare(b.prototypeId),
+          )
+          .map(({ prototypeId }) => prototypeId),
+      async keep(prototypeId, number, picture) {
+        const known = previews.get(prototypeId)?.number ?? 0;
+        if (!holdsVersion(prototypeId, number) || known > number) return;
+        previews.set(prototypeId, { number, picture, failures: 0 });
+      },
+      async noteFailure(prototypeId, number) {
+        const known = previews.get(prototypeId);
+        if (!holdsVersion(prototypeId, number)) return;
+        if (known !== undefined && known.number > number) return;
+        const same = known?.number === number ? known : undefined;
+        if (same?.picture !== undefined) return;
+        const failures = (same?.failures ?? 0) + 1;
+        previews.set(prototypeId, { number, picture: undefined, failures });
+      },
+    },
+    pictures: () =>
+      new Map(
+        [...previews].flatMap(([id, { number, picture }]) =>
+          picture === undefined ? [] : [[id, { number, picture }] as const],
+        ),
+      ),
     sessions: {
       async insert(id, session) {
         if (sessions.has(id)) throw new Error("session id taken");

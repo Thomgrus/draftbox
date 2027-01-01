@@ -18,6 +18,7 @@ export type TelemetrySettings = {
 // draftbox.
 const SERVICES = new Map<string | undefined, string>([
   ["sweep", "draftbox-sweep"],
+  ["capture", "draftbox-capture"],
   ["migrate", "draftbox-migrate"],
 ]);
 
@@ -25,10 +26,10 @@ const SERVICES = new Map<string | undefined, string>([
 const given = (value: string | undefined) => value?.trim() || undefined;
 
 // Whether the process sends what it records, and how: the command at entry
-// is the sweep, the migrations or the application. Nothing is sent unless
-// OTEL_EXPORTER_OTLP_ENDPOINT says where, which the endpoint of each signal
-// only refines, nor when OpenTelemetry is disabled. A file of OpenTelemetry
-// would replace every setting read here, and is refused.
+// is the sweep, the pictures, the migrations or the application. Nothing is
+// sent unless OTEL_EXPORTER_OTLP_ENDPOINT says where, which the endpoint of
+// each signal only refines, nor when OpenTelemetry is disabled. A file of
+// OpenTelemetry would replace every setting read here, and is refused.
 export function parseTelemetrySettings(
   env: Environment,
   entry: string | undefined,

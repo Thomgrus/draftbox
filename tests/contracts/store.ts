@@ -1,5 +1,6 @@
 import type {
   PassRepository,
+  PreviewRepository,
   PrototypeRepository,
   PrototypeSessionRepository,
   PrototypeVersionRepository,
@@ -36,6 +37,7 @@ export type Store = {
   readonly access: SpaceAccessRepository;
   readonly prototypes: PrototypeRepository;
   readonly versions: PrototypeVersionRepository;
+  readonly previews: PreviewRepository;
   readonly sessions: SessionRepository;
   readonly prototypeSessions: PrototypeSessionRepository;
   readonly passes: PassRepository;

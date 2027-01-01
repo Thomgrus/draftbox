@@ -16,12 +16,6 @@ import { docker } from "./docker.ts";
 const PROJECT = `draftbox-${randomUUID()}`;
 const OWNER = "owner@example.com";
 const PAGE = "<h1>Hero</h1>";
-const BYTES = new TextEncoder().encode(PAGE);
-const page = {
-  path: "index.html",
-  hash: createHash("sha256").update(BYTES).digest("hex"),
-  size: BYTES.length,
-};
 
 // The longest that a start may take on a busy machine, in milliseconds.
 const START = 240_000;
@@ -59,9 +53,13 @@ function composePinned(...command: readonly string[]) {
   ]);
 }
 
-// The same with the image that mise run image built.
+// The same with the image that mise run image built, and the camera.
 const compose: typeof composePinned = (...command) =>
-  composePinned("--file=tests/image/local.yaml", ...command);
+  composePinned(
+    "--file=tests/image/camera.yaml",
+    "--file=tests/image/local.yaml",
+    ...command,
+  );
 
 async function up(run: typeof composePinned) {
   const { code, said } = await run("up", "--detach", "--wait");
@@ -190,35 +188,55 @@ function browser() {
   };
 }
 
-// Publishes a page, as the owner, and gives where it is.
-async function published(owner: ReturnType<typeof browser>) {
+// Publishes a site of these texts by path, a page alone unless told, as the
+// owner, and gives where it is.
+async function published(
+  owner: ReturnType<typeof browser>,
+  site: Record<string, string> = { "index.html": PAGE },
+) {
   const { DRAFTBOX_PROTOTYPES_DOMAIN: domain, DRAFTBOX_ORIGIN: origin } =
     settings;
+  const texts = new Map(
+    Object.entries(site).map(([path, text]) => {
+      const hash = createHash("sha256").update(text).digest("hex");
+      return [hash, { path, hash, size: Buffer.byteLength(text), text }];
+    }),
+  );
+  const files = [...texts.values()].map(({ text, ...file }) => file);
   await owner.signIn(OWNER);
   const space = await owner.call("/api/spaces", { name: "Landing" });
   const prototype = await owner.call(`/api/spaces/${space.slug}/prototypes`, {
     label: "Hero",
   });
   const versions = `/api/prototypes/${prototype.id}/versions`;
-  const prepared = await owner.call(`${versions}/prepare`, { files: [page] });
-  const { url, method, headers } = prepared.missing[0].upload;
-  // What a browser asks before a page sends to another host.
-  const allowed = await fetch(url, {
-    method: "OPTIONS",
-    headers: {
-      origin,
-      "access-control-request-method": method,
-      "access-control-request-headers": Object.keys(headers)
-        .map((name) => name.toLowerCase())
-        .sort()
-        .join(","),
-    },
-  });
-  const sent = await fetch(url, { method, headers, body: BYTES });
-  await owner.call(versions, { files: [page] });
+  const { missing } = await owner.call(`${versions}/prepare`, { files });
+  const answers: { allowed: string | null; sent: number }[] = [];
+  for (const { hash, upload } of missing) {
+    const { url, method, headers } = upload;
+    // What a browser asks before a page sends to another host.
+    const allowed = await fetch(url, {
+      method: "OPTIONS",
+      headers: {
+        origin,
+        "access-control-request-method": method,
+        "access-control-request-headers": Object.keys(headers)
+          .map((name) => name.toLowerCase())
+          .sort()
+          .join(","),
+      },
+    });
+    const body = texts.get(hash)?.text ?? "";
+    const sent = await fetch(url, { method, headers, body });
+    answers.push({
+      allowed: allowed.headers.get("access-control-allow-origin"),
+      sent: sent.status,
+    });
+  }
+  const { number } = await owner.call(versions, { files });
+  if (number !== 1) throw new Error("not published");
   return {
-    allowed: allowed.headers.get("access-control-allow-origin"),
-    sent: sent.status,
+    id: String(prototype.id),
+    answers,
     site: `https://${prototype.id}.${domain}:${new URL(origin).port}/`,
   };
 }
@@ -249,6 +267,70 @@ const Container = z.object({
     LogConfig: z.object({ Config: z.record(z.string(), z.string()) }),
   }),
 });
+
+// What sites are made to look like, all in flat colours: a picture tells by
+// its bytes whether two pages look the same.
+const SQUARES = `<!doctype html><meta charset="utf-8">
+<body style="margin:0;background:#1c3d2e">
+<div style="width:400px;height:200px;background:#f00"></div>
+<div style="width:200px;height:200px;background:#00f"></div>`;
+
+// The same made of every kind of file, each found by a path of its own kind.
+const IN_FOLDERS = {
+  "index.html": `<!doctype html><meta charset="utf-8">
+<link rel="stylesheet" href="/css/site.css"><body>
+<script src="assets/app.js"></script>
+<img src="sub/img/square.svg" alt="">`,
+  "css/site.css": "body{margin:0;background:#1c3d2e} img{display:block}",
+  "assets/app.js": `const red = document.createElement("div");
+red.style.cssText = "width:400px;height:200px;background:#f00";
+document.body.append(red);`,
+  "sub/img/square.svg": `<svg xmlns="http://www.w3.org/2000/svg"
+width="200" height="200"><path fill="#00f" d="M0 0h200v200H0z"/></svg>`,
+};
+
+// The same again, once it has reached a file of its own and nothing of what
+// is around it: the camera itself by each of its names, what capture is next
+// to on its other networks, what a cloud tells a machine, the Internet, and
+// the files of the camera.
+const AROUND = [
+  "http://camera:3000/health",
+  "http://localhost:3000/health",
+  "http://127.0.0.1:3000/health",
+  "http://[::1]:3000/health",
+  "http://application:8080/livez",
+  "http://storage:7070/healthz",
+  "http://169.254.169.254/latest/meta-data/",
+  "http://1.1.1.1/",
+  "file:///etc/passwd",
+];
+const REACHING = {
+  "index.html": `${SQUARES}<script>
+document.body.hidden = true;
+const reached = (url) => fetch(url, { mode: "no-cors" })
+  .then(() => true, () => false);
+Promise.all(["/own.txt", ...${JSON.stringify(AROUND)}].map(reached))
+  .then(([own, ...others]) => {
+    document.body.hidden = !own || others.includes(true);
+  });
+</script>`,
+  "own.txt": "own",
+};
+
+const HOSTILE = {
+  // Never lets go.
+  looping: "<!doctype html><script>while (true) {}</script>",
+  // Asks for memory without end.
+  growing: `<!doctype html><script>const held = [];
+setInterval(() => {
+  for (let i = 0; i < 50; i += 1) {
+    held.push(new Uint8Array(4 * 1024 * 1024).fill(7));
+  }
+}, 10);</script>`,
+  // Leads to the camera itself.
+  leaving: `<!doctype html><meta http-equiv="refresh"
+content="0; url=http://camera:3000/version">`,
+};
 
 // The address that a network gives this machine, if it gives one.
 const Network = z.object({
@@ -324,14 +406,15 @@ describe("deploy/compose.yaml", () => {
     async () => {
       const owner = browser();
 
-      const { allowed, sent, site } = await published(owner);
+      const { answers, site } = await published(owner);
       const before = await owner.visit(site);
       const down = await compose("down");
       await up(compose);
       const after = await owner.visit(site);
 
-      expect(allowed).toBe(settings.DRAFTBOX_ORIGIN);
-      expect(sent).toBe(200);
+      expect(answers).toEqual([
+        { allowed: settings.DRAFTBOX_ORIGIN, sent: 200 },
+      ]);
       expect(before).toEqual({ status: 200, body: PAGE });
       expect(down.code).toBe(0);
       expect(after).toEqual({ status: 200, body: PAGE });
@@ -436,4 +519,90 @@ describe("deploy/compose.yaml", () => {
 
     expect(roles.said.out).toBe("draftbox|f|f\npostgres|t|t\n");
   });
+});
+
+describe("the command that takes the pictures, with a real Gotenberg", () => {
+  // The picture of a prototype, in hexadecimal, and how often it failed, if
+  // anything is known of it.
+  async function preview(id: string) {
+    const { code, said } = await psql(
+      `SELECT encode(picture, 'hex'), failures FROM prototype_previews WHERE prototype_id = '${id}'`,
+    );
+    if (code !== 0) throw new Error(said.error);
+    if (said.out.trim() === "") return undefined;
+    const [picture, failures] = said.out.trim().split("|");
+    return { picture, failures: Number(failures) };
+  }
+
+  test(
+    "blames no page for a camera that can reach none, and ends with a status that tells",
+    async () => {
+      const plain = await published(browser());
+
+      const ended = await compose(
+        "--file=tests/image/blind.yaml",
+        ...["run", "--rm", "--no-TTY", "capture"],
+      );
+
+      expect(ended.code).toBe(1);
+      expect(recordsOf(ended.said.out)).toMatchObject([
+        { level: "info", msg: "draftbox took pictures", taken: 0, failed: 0 },
+        {
+          level: "error",
+          msg: "draftbox was kept from taking pictures",
+          err: { message: expect.stringMatching(/known to be good: 403$/u) },
+        },
+      ]);
+      expect(await preview(plain.id)).toBeUndefined();
+    },
+    START,
+  );
+
+  test(
+    "pictures a site with its folders, is brought down by no page that means harm, and shows none of them anything but its own files",
+    async () => {
+      const owner = browser();
+      const plain = await published(owner);
+      const squares = await published(owner, { "index.html": SQUARES });
+      const inFolders = await published(owner, IN_FOLDERS);
+      const reaching = await published(owner, REACHING);
+      // Published last, they come first.
+      const hostile = {
+        looping: await published(owner, { "index.html": HOSTILE.looping }),
+        growing: await published(owner, { "index.html": HOSTILE.growing }),
+        leaving: await published(owner, { "index.html": HOSTILE.leaving }),
+      };
+
+      const ended = await compose("run", "--rm", "--no-TTY", "capture");
+
+      const failure = (id: string, reason: string) => ({
+        level: "warn",
+        msg: "draftbox could not picture a version",
+        prototypeId: id,
+        number: 1,
+        reason,
+      });
+      const records = recordsOf(ended.said.out);
+      expect(records).toMatchObject([
+        failure(hostile.leaving.id, "403"),
+        failure(hostile.growing.id, "503"),
+        failure(hostile.looping.id, "503"),
+        { level: "info", msg: "draftbox took pictures", failed: 3, left: 3 },
+      ]);
+      expect(ended.code).toBe(0);
+      const expected = await preview(squares.id);
+      // RIFF.
+      expect(expected?.picture).toMatch(/^52494646/u);
+      expect(expected?.failures).toBe(0);
+      expect(await preview(inFolders.id)).toEqual(expected);
+      expect(await preview(reaching.id)).toEqual(expected);
+      const other = await preview(plain.id);
+      expect(other?.picture).toMatch(/^52494646/u);
+      expect(other?.picture).not.toBe(expected?.picture);
+      for (const { id } of Object.values(hostile)) {
+        expect(await preview(id)).toEqual({ picture: "", failures: 1 });
+      }
+    },
+    START,
+  );
 });

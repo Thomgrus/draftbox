@@ -10,6 +10,7 @@ import { postgresAuthorizationRecords } from "./authorization-records.ts";
 import { type Database, postgresDatabase } from "./database.ts";
 import { guarded, pgFailure } from "./failure.ts";
 import { postgresPassRepository } from "./pass-repository.ts";
+import { postgresPreviewRepository } from "./preview-repository.ts";
 import { postgresPrototypeRepository } from "./prototype-repository.ts";
 import { postgresPrototypeSessionRepository } from "./prototype-session-repository.ts";
 import { postgresPrototypeVersionRepository } from "./prototype-version-repository.ts";
@@ -27,6 +28,7 @@ export function postgresStore(database: Database, now?: () => SQL) {
     access: guarded(postgresSpaceAccessRepository(database)),
     prototypes: guarded(postgresPrototypeRepository(database)),
     versions: guarded(postgresPrototypeVersionRepository(database, now)),
+    previews: guarded(postgresPreviewRepository(database)),
     sessions: guarded(postgresSessionRepository(database)),
     prototypeSessions: guarded(postgresPrototypeSessionRepository(database)),
     passes: guarded(postgresPassRepository(database)),
@@ -89,6 +91,25 @@ export function openPostgres(
       await pool.query("").catch((error: unknown) => {
         throw pgFailure(error);
       });
+    },
+    // Does the work while nobody else does any under the same lock, a number
+    // that the callers agree on. undefined, and nothing done, when somebody
+    // is at it. The lock goes with a connection of its own: should that one
+    // break meanwhile, report is told, and the work goes on.
+    async alone<T>(lock: number, work: () => Promise<T>) {
+      const client = await pool.connect();
+      // The pool hears of a break only once the connection is back in it.
+      client.on("error", (error) => report(pgFailure(error)));
+      try {
+        const { rows } = await client
+          .query("SELECT WHERE pg_try_advisory_lock($1)", [lock])
+          .catch((error: unknown) => {
+            throw pgFailure(error);
+          });
+        return rows.length > 0 ? await work() : undefined;
+      } finally {
+        client.release(true);
+      }
     },
     close: () => pool.end(),
   };

@@ -9,7 +9,12 @@ import {
   RequestError,
 } from "@hono/node-server";
 import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
+import { z } from "zod";
 import type { ListenSettings } from "./settings.ts";
+
+// Where a server that listens on a port is, which Node types as what it may
+// tell of any server.
+const Listening = z.object({ port: z.number() });
 
 // Answers the requests that reach this machine at the address of settings
 // as answer says, once it resolves. answer is handed what Node made of
@@ -31,7 +36,11 @@ export async function listen(
     // Told of an answer that rejects and of a failure to take a connection.
     readonly report: (error: unknown) => void;
   },
-): Promise<{ readonly stop: () => Promise<void> }> {
+): Promise<{
+  // Where it listens: the port of settings, or one that was free for 0.
+  readonly port: number;
+  readonly stop: () => Promise<void>;
+}> {
   // The library makes Request and Response its own for the whole process.
   // The requests it hands over are of that making: a router that builds a
   // request from the one it got, as its middlewares do, fails without it.
@@ -83,6 +92,7 @@ export async function listen(
   // Left untold, a connection that cannot be taken would stop the process.
   server.on("error", options.report);
   return {
+    port: Listening.parse(server.address()).port,
     // Takes no new request, lets those under way finish, and cuts off
     // those that have not when their time is up.
     stop: () =>

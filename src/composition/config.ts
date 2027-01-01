@@ -1,3 +1,8 @@
+import {
+  type CameraOrigin,
+  type CameraOriginError,
+  parseCameraOrigin,
+} from "../adapters/gotenberg/settings.ts";
 import { SIGN_IN_RETURN } from "../adapters/http/sign-in-addresses.ts";
 import {
   type PrivacySettings,
@@ -39,6 +44,10 @@ export type SweepConfig = {
   readonly database: DatabaseUrl;
   readonly storage: S3Settings;
 };
+
+// What taking the pictures of the prototypes needs of it: the same, and
+// where the camera is.
+export type CaptureConfig = SweepConfig & { readonly camera: CameraOrigin };
 
 // What an installation decides for itself.
 export type Config = {
@@ -167,6 +176,19 @@ export function parseSweepConfig(
     ok: true,
     value: { database: database.value, storage: storage.value },
   };
+}
+
+export function parseCaptureConfig(
+  env: KeptEnv & { readonly DRAFTBOX_CAMERA?: string | undefined },
+): Result<
+  CaptureConfig,
+  DatabaseUrlError | S3SettingsError | CameraOriginError
+> {
+  const kept = parseSweepConfig(env);
+  if (!kept.ok) return kept;
+  const camera = parseCameraOrigin(env.DRAFTBOX_CAMERA);
+  if (!camera.ok) return camera;
+  return { ok: true, value: { ...kept.value, camera: camera.value } };
 }
 
 // What letting the pages send files to the storage needs of what an

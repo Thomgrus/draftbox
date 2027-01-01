@@ -9,6 +9,7 @@ import type {
   PassTicket,
   PassVerifier,
 } from "../../domain/pass.ts";
+import type { PreviewPicture } from "../../domain/preview.ts";
 import type {
   NewPrototype,
   Prototype,
@@ -47,6 +48,7 @@ import type {
   SignInStart,
   SignInTransaction,
 } from "./sign-in.ts";
+import type { Site } from "./site.ts";
 import type { UploadTarget } from "./upload.ts";
 
 export interface SpaceRepository {
@@ -319,6 +321,26 @@ export interface PrototypeVersionRepository {
   }>;
 }
 
+// The pictures of what prototypes look like: one for each at most, of one of
+// its versions, which goes with that version.
+export interface PreviewRepository {
+  // The prototypes whose latest version has no picture and was not tried
+  // that many times already, the one published last first.
+  missing(tries: number): Promise<readonly PrototypeId[]>;
+  // Keeps the picture of a version in place of what was known of an older
+  // one, or of that one. Stores nothing when that version is not stored any
+  // more, or when a newer one was pictured or tried.
+  keep(
+    prototypeId: PrototypeId,
+    number: number,
+    picture: PreviewPicture,
+  ): Promise<void>;
+  // Counts one more try of a version that gave no picture, in place of what
+  // was known of an older one. Stores nothing when keep would not, or when
+  // that version has its picture.
+  noteFailure(prototypeId: PrototypeId, number: number): Promise<void>;
+}
+
 export interface SessionRepository {
   // Rejects when a session already has this id, and keeps that session.
   insert(id: SessionId, session: Session): Promise<void>;
@@ -482,6 +504,26 @@ export interface IdentityProvider {
 export interface SecurityJournal {
   // Never throws, and nothing waits for it.
   record(event: SecurityEvent): void;
+}
+
+// What comes of one try to picture a site.
+export type Shot =
+  | { readonly kind: "taken"; readonly picture: PreviewPicture }
+  // The camera answered that it could not, or with something else than such
+  // a picture: most often for what the site is. reason holds nothing of the
+  // site.
+  | { readonly kind: "failed"; readonly reason: string }
+  // The camera was there and then did not answer. It may be for what the
+  // site is too, and the camera may be gone.
+  | { readonly kind: "lost"; readonly failure: unknown };
+
+// Something that shows what a site looks like, and to which the site is
+// whatever a stranger wrote.
+export interface Camera {
+  // Opens the entry page of the site, which the camera reaches nowhere else
+  // than through what site answers, for the time of the shot alone. Rejects,
+  // whatever the site is, when there is no camera or it takes no request.
+  shoot(site: Site): Promise<Shot>;
 }
 
 export interface Clock {

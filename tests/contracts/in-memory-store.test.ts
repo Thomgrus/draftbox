@@ -3,6 +3,7 @@ import { inMemoryStore } from "../application/in-memory-store.ts";
 import { agentAllowanceRepositoryContract } from "./agent-allowance-repository.ts";
 import { agentGrantRepositoryContract } from "./agent-grant-repository.ts";
 import { passRepositoryContract } from "./pass-repository.ts";
+import { previewRepositoryContract } from "./preview-repository.ts";
 import { prototypeFileStoreContract } from "./prototype-file-store.ts";
 import { prototypeRepositoryContract } from "./prototype-repository.ts";
 import { prototypeSessionRepositoryContract } from "./prototype-session-repository.ts";
@@ -20,6 +21,7 @@ describe("in-memory store", () => {
   spaceAccessRepositoryContract(open);
   prototypeRepositoryContract(open);
   prototypeVersionRepositoryContract(open);
+  previewRepositoryContract(open);
   sessionRepositoryContract(open);
   prototypeSessionRepositoryContract(open);
   passRepositoryContract(open);

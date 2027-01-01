@@ -1,0 +1,6 @@
+# What compose.image.test.ts adds to camera.yaml for a camera that is set up
+# wrong: it may reach another address than that of capture, and so no page.
+services:
+  camera:
+    environment:
+      OUTBOUND_DENY_EXCEPT: 10.207.13.5

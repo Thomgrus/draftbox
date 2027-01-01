@@ -64,10 +64,10 @@ beforeEach(async () => {
   instant = START;
   await pool.query(
     `TRUNCATE spaces, space_viewers, prototypes, prototype_viewers,
-       prototype_versions, version_files, sessions, prototype_sessions, passes,
-       deleted_prototypes, loose_contents, authorization_grants,
-       authorization_tokens, authorization_sessions, publishing_tickets,
-       agent_allowances`,
+       prototype_versions, version_files, prototype_previews, sessions,
+       prototype_sessions, passes, deleted_prototypes, loose_contents,
+       authorization_grants, authorization_tokens, authorization_sessions,
+       publishing_tickets, agent_allowances`,
   );
 });
 
