@@ -24,7 +24,7 @@ import {
   parseSessionToken,
   type SessionToken,
 } from "../../domain/session.ts";
-import { type PagePath, pagePathOf } from "./page-path.ts";
+import { type PageWanted, pagePathOf } from "./page-path.ts";
 
 // A browser takes a cookie of such a name only from the host itself, over
 // an encrypted connection: no other host, a prototype's for one, can plant
@@ -33,6 +33,7 @@ const SESSION = "__Host-session";
 const SIGN_IN = "__Host-sign-in";
 const PROTOTYPE_SESSION = "__Host-prototype-session";
 const PASS_LEAVE = "__Host-pass";
+const PASS_TAKEN = "__Host-pass-taken";
 const PASS_WANTED = "__Host-pass-wanted";
 const PAGE_WANTED = "__Host-page-wanted";
 
@@ -85,6 +86,24 @@ export function prototypeSessionCookie(token: PrototypeSessionToken): string {
     maxAge: LIMITS.sessionAge / 1000,
   });
 }
+
+// Tells the browser to forget its prototype session.
+export const NO_PROTOTYPE_SESSION_COOKIE = serialize(
+  PROTOTYPE_SESSION,
+  "",
+  FORGOTTEN,
+);
+
+// Tells the browser to keep, until it asks for the page it was going to,
+// that its pass was just taken: one that then shows no prototype session
+// keeps none, and another pass would change nothing.
+export const PASS_TAKEN_COOKIE = serialize(PASS_TAKEN, "1", {
+  ...ATTRIBUTES,
+  maxAge: LIMITS.passTime / 1000,
+});
+
+// Tells the browser to forget that its pass was just taken.
+export const NO_PASS_TAKEN_COOKIE = serialize(PASS_TAKEN, "", FORGOTTEN);
 
 // What comes before the first dot of a cookie that holds two things, and
 // what comes after it. Neither of the first things has a dot in it. With no
@@ -190,6 +209,11 @@ export function presentedPrototypeToken(
   return shown(request, PROTOTYPE_SESSION, valid(parsePrototypeSessionToken));
 }
 
+// Whether the request shows that the pass of its browser was just taken.
+export function presentedPassTaken(request: Request): boolean {
+  return shown(request, PASS_TAKEN, () => true) === true;
+}
+
 // What the request shows it kept when it left with a challenge, if it
 // shows it.
 export function presentedPassLeave(
@@ -229,19 +253,25 @@ export function presentedPassWanted(request: Request): PassWanted | undefined {
 }
 
 // Tells the browser to keep the page it wanted before it signed in for as
-// long as someone may take to prove who they are.
-export function pageWantedCookie(wanted: PagePath): string {
-  return serialize(PAGE_WANTED, Buffer.from(wanted).toString("base64url"), {
-    ...ATTRIBUTES,
-    maxAge: LIMITS.signInTime / 1000,
-  });
+// long as someone may take to prove who they are. What is before the page
+// says that an account is to be chosen, if one is.
+export function pageWantedCookie({ page, account }: PageWanted): string {
+  const kept = Buffer.from(page).toString("base64url");
+  return serialize(
+    PAGE_WANTED,
+    account === "chosen" ? `${account}.${kept}` : kept,
+    { ...ATTRIBUTES, maxAge: LIMITS.signInTime / 1000 },
+  );
 }
 
 // The page the request shows was wanted, if it shows one.
-export function presentedPageWanted(request: Request): PagePath | undefined {
-  return shown(request, PAGE_WANTED, (value) =>
-    pagePathOf(Buffer.from(value, "base64url").toString()),
-  );
+export function presentedPageWanted(request: Request): PageWanted | undefined {
+  return shown(request, PAGE_WANTED, (value) => {
+    const [first, second] = halves(value);
+    const page = pagePathOf(Buffer.from(second, "base64url").toString());
+    const account = first === "chosen" ? "chosen" : "any";
+    return page && { page, account };
+  });
 }
 
 // The transaction of the sign-in the request shows, if it shows one.

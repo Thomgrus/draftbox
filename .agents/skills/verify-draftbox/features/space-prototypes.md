@@ -46,5 +46,6 @@ Preconditions: signed in as `OWNER`, on the page of a space they created.
 
 - The files of a deleted prototype stay in the storage until
   `mise run sweep` runs; nobody reads them meanwhile.
-- A prototype just added has no version: its site answers not found until
-  one is published from its page (see `prototype.md`).
+- A prototype just added has no version: its site leads to a page that says
+  so (see `refused-visit.md`) until one is published from its page (see
+  `prototype.md`).

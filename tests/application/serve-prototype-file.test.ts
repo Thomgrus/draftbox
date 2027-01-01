@@ -47,8 +47,6 @@ const gone = prototypeOf("p4aaaaaaaaaa", landing);
 const home = { path: "index.html", hash: "a".repeat(64), size: 120 };
 const docs = { path: "docs/index.html", hash: "b".repeat(64), size: 13 };
 
-const notFound = { ok: false, error: "not-found" };
-
 async function setup() {
   const store = inMemoryStore({
     spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
@@ -107,14 +105,32 @@ describe("ServePrototypeFile", () => {
   });
 
   test.each([
-    ["someone who may not view the prototype", stranger, hero, ""],
-    ["a prototype that does not exist", owner, gone, ""],
-    ["a prototype whose space is missing", owner, orphan, ""],
-    ["a prototype with no version", owner, empty, ""],
-    ["a path with no file", owner, hero, "js/app.js"],
-  ])("answers %s with not-found", async (_, viewer, prototype, path) => {
+    ["someone who may not view the prototype", stranger, hero],
+    ["someone who may not view it, with no version", stranger, empty],
+    ["someone when it does not exist", stranger, gone],
+    ["an owner when it does not exist", owner, gone],
+    ["an owner when its space is missing", owner, orphan],
+  ])("finds no prototype for %s, whatever the path", async (_, viewer, at) => {
     const open = await setup();
 
-    expect(await open(viewer, prototype, path)).toEqual(notFound);
+    const answers = [
+      await open(viewer, at, ""),
+      await open(viewer, at, "js/app.js"),
+    ];
+
+    const none = { ok: false, error: "prototype-not-found" };
+    expect(answers).toEqual([none, none]);
+  });
+
+  test.each([
+    ["the prototype has no version", empty, ""],
+    ["no file is at the path", hero, "js/app.js"],
+  ])("tells who may view it that %s", async (_, prototype, path) => {
+    const open = await setup();
+
+    expect(await open(owner, prototype, path)).toEqual({
+      ok: false,
+      error: "file-not-found",
+    });
   });
 });

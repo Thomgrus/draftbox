@@ -134,7 +134,7 @@ describe("logger, of what the identity provider reports", () => {
     const provider = await oidcIdentityProvider(unwrap(settings), 5, (err) =>
       log.error({ err }, "draftbox reports an error"),
     );
-    const { url, transaction } = await provider.begin();
+    const { url, transaction } = await provider.begin("any");
     const altered = new URL(url);
     alter(altered.searchParams);
     const back = await world.prove(altered.href, { email: EMAIL });

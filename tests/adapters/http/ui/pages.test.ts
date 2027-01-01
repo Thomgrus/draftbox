@@ -11,6 +11,7 @@ import { createPrototype } from "../../../../src/application/create-prototype.ts
 import { createSpace } from "../../../../src/application/create-space.ts";
 import { deletePrototype } from "../../../../src/application/delete-prototype.ts";
 import { deleteSpace } from "../../../../src/application/delete-space.ts";
+import { explainVisit } from "../../../../src/application/explain-visit.ts";
 import { grantAccess } from "../../../../src/application/grant-access.ts";
 import { listAllowedAgents } from "../../../../src/application/list-allowed-agents.ts";
 import { listMySpaces } from "../../../../src/application/list-my-spaces.ts";
@@ -97,6 +98,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     viewSpace: viewSpace(store),
     viewOwnedSpace: viewOwnedSpace(store),
     viewPrototype: viewPrototype(store),
+    explainVisit: explainVisit(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
     deletePrototype: deletePrototype({ ...store, clock }),
     deleteSpace: deleteSpace({ ...store, clock }),
@@ -3632,5 +3634,199 @@ describe("a form sent once the session is over", () => {
       "/agents/revocation": "/agents",
       "/agents/requests/u1": "/agents/requests/u1",
     });
+  });
+});
+
+describe("the page of who cannot open a prototype", () => {
+  const VISIT = "/visits/proto1xxxxxx";
+  const SITE = "https://proto1xxxxxx.prototypes.example/";
+  const CHANGE =
+    "/sign-in?return=%2Fvisits%2Fproto1xxxxxx%2Fsite&amp;choose-account";
+  const hero = unwrap(parsePrototypeId("proto1xxxxxx"));
+
+  const published = (store: ReturnType<typeof setup>["store"]) =>
+    publishIn(store, hero, () => ({
+      prototypeId: hero,
+      number: 1,
+      files: unwrap(
+        parseManifest([{ path: "index.html", hash: "a".repeat(64), size: 9 }]),
+      ),
+      createdAt: new Date("2026-03-01T00:00:00Z"),
+      client: undefined,
+    }));
+
+  const actions = (main: string, text: string, more: string) =>
+    `<div class="choice"><a class="button main" href="${main}">${text}</a><a class="button" href="/">${more}</a></div></section></main>`;
+
+  test("tells who may not view it which account they use and that it may be another's, and lets them change it, in both languages", async () => {
+    const { ask, add } = await withSpace();
+    await add("Hero");
+
+    const english = await ask(VISIT, { as: outsider });
+    const french = await ask(VISIT, { as: outsider, ...FRENCH });
+
+    expect(english.status).toBe(404);
+    expect(english.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      "cache-control": "no-store",
+    });
+    expect(english.body).toContain(
+      "<title>Nothing to open here with this account · draftbox</title>",
+    );
+    expect(english.body).toContain(
+      `<main id="main"><section class="hero"><h1>Nothing to open here with this account</h1><p>You are using the account <strong>outsider@example.com</strong>. Either this link leads nowhere, or it is shared with another e-mail address.</p><p>Ask the person who sent you the link which address they invited.</p>${actions(CHANGE, "Change account", "See my spaces")}`,
+    );
+    expect(french.body).toContain(
+      `<h1>Rien à ouvrir ici avec ce compte</h1><p>Vous utilisez le compte <strong>outsider@example.com</strong>. Soit ce lien ne mène à rien, soit il est partagé avec une autre adresse e-mail.</p><p>Demandez à la personne qui vous a envoyé le lien quelle adresse elle a invitée.</p>${actions(CHANGE, "Changer de compte", "Voir mes espaces")}`,
+    );
+  });
+
+  test("tells them the same whether it exists, has a version, or neither", async () => {
+    const missing = await withSpace();
+    const empty = await withSpace();
+    await empty.add("Hero");
+    const there = await withSpace();
+    await there.add("Hero");
+    await published(there.store);
+
+    const answers = [
+      await there.ask(VISIT, { as: outsider }),
+      await empty.ask(VISIT, { as: outsider }),
+      await missing.ask(VISIT, { as: outsider }),
+    ];
+    const unsigned = [
+      await there.ask(VISIT),
+      await empty.ask(VISIT),
+      await missing.ask(VISIT),
+    ];
+
+    expect(answers).toEqual(answers.map(() => answers[0]));
+    expect(unsigned).toEqual(unsigned.map(() => unsigned[0]));
+  });
+
+  test("has who is not signed in go and sign in at its address, by a link", async () => {
+    const { ask } = setup();
+
+    const english = await ask(VISIT);
+    const french = await ask(VISIT, FRENCH);
+
+    expect(english.status).toBe(404);
+    expect(english.body).toContain(
+      `<h1>Sign in to open this link</h1><p>draftbox opens a prototype only to the people invited to see it.</p>${actions(SITE, "Sign in", "Back to the home page")}`,
+    );
+    expect(french.body).toContain(
+      `<h1>Connectez-vous pour ouvrir ce lien</h1><p>draftbox n’ouvre un prototype qu’aux personnes invitées à le voir.</p>${actions(SITE, "Se connecter", "Retour à l’accueil")}`,
+    );
+  });
+
+  test("tells who may view it that it has no version yet, or not that page, in both languages", async () => {
+    const { ask, add, store } = await withSpace();
+    await add("Hero");
+
+    const yet = await ask(VISIT, { as: owner });
+    const encore = await ask(VISIT, { as: owner, ...FRENCH });
+    await published(store);
+    const page = await ask(VISIT, { as: owner });
+    const french = await ask(VISIT, { as: owner, ...FRENCH });
+
+    expect(yet.status).toBe(404);
+    expect(yet.body).toContain(
+      `<h1>Nothing is published yet</h1><p>You have access to Hero, which has no version yet. Try again once one is published.</p>${actions(SITE, "Try again", "See my spaces")}`,
+    );
+    expect(encore.body).toContain(
+      `<h1>Rien n’est encore publié</h1><p>Vous avez accès à Hero, qui n’a pas encore de version. Réessayez quand une version sera publiée.</p>${actions(SITE, "Réessayer", "Voir mes espaces")}`,
+    );
+    expect(page.status).toBe(404);
+    expect(page.body).toContain(
+      `<h1>No page to show here</h1><p>You have access to Hero, but the page you asked for may not be in its latest version. Open it from its first page.</p>${actions(SITE, "Open the prototype", "See my spaces")}`,
+    );
+    expect(french.body).toContain(
+      `<h1>Aucune page à montrer ici</h1><p>Vous avez accès à Hero, mais la page demandée n’est peut-être pas dans sa dernière version. Ouvrez-le par sa première page.</p>${actions(SITE, "Ouvrir le prototype", "Voir mes espaces")}`,
+    );
+  });
+
+  test("leads to the site of a prototype, there or not, and to nothing else", async () => {
+    const { ask } = setup();
+
+    const led = await ask(`${VISIT}/site`);
+    const others = [
+      await ask("/visits"),
+      await ask("/visits/Hero"),
+      await ask("/visits/Hero/site"),
+      await ask("/visits/evil.example/site"),
+    ];
+
+    expect(led).toMatchObject({ status: 303, headers: { location: SITE } });
+    for (const other of others) {
+      expect(other.status).toBe(404);
+      expect(other.headers).not.toHaveProperty("location");
+      expect(other.body).toContain("<h1>Page not found</h1>");
+    }
+  });
+});
+
+describe("the page of who was stopped on their way", () => {
+  const SITE = "https://proto1xxxxxx.prototypes.example/";
+
+  test("tells who did not get through signing in what to check, in both languages", async () => {
+    const { ask } = setup();
+
+    const english = await ask("/sign-in/unfinished", { as: outsider });
+    const french = await ask("/sign-in/unfinished", FRENCH);
+
+    expect(english.status).toBe(200);
+    expect(english.body).toContain(
+      'aria-label="Account: outsider@example.com"',
+    );
+    expect(english.body).toContain(
+      '<h1>Sign-in did not finish</h1><p>It may have been cancelled or taken too long. Try again. If it happens again, check that your browser accepts cookies and that the service you sign in with has verified your e-mail address.</p><div class="choice"><a class="button main" href="/sign-in">Try again</a><a class="button" href="/">See my spaces</a></div>',
+    );
+    expect(french.body).toContain(
+      '<h1>La connexion n’a pas abouti</h1><p>Elle a peut-être été annulée, ou a pris trop de temps. Réessayez. Si cela se reproduit, vérifiez que votre navigateur accepte les cookies et que le service avec lequel vous vous connectez a vérifié votre adresse e-mail.</p><div class="choice"><a class="button main" href="/sign-in">Réessayer</a><a class="button" href="/">Retour à l’accueil</a></div>',
+    );
+  });
+
+  test("tells of an error even when who is signed in cannot be found out", async () => {
+    const { ask, reported } = setup({
+      resolveSession: { execute: () => Promise.reject(new Error("down")) },
+    });
+
+    const failed = await ask("/failed?prototype=proto1xxxxxx", { as: owner });
+
+    expect(failed.status).toBe(200);
+    expect(failed.body).toContain(
+      `<h1>Something went wrong</h1><p>The page could not be shown. Try again in a moment.</p><div class="choice"><a class="button main" href="${SITE}">Try again</a><a class="button" href="/">Back to the home page</a></div>`,
+    );
+    expect(reported).toEqual([]);
+  });
+
+  test.each([
+    ["prototype=proto1xxxxxx", SITE],
+    [
+      "return=%2Fspaces%2Fabc%3Ftab%3D1",
+      "/sign-in?return=%2Fspaces%2Fabc%3Ftab%3D1",
+    ],
+    [
+      "return=%2Fspaces%2Fabc%3Ftab%3D1&choose-account",
+      "/sign-in?return=%2Fspaces%2Fabc%3Ftab%3D1&amp;choose-account",
+    ],
+    // Nothing but the id of a prototype or a path of this host leads on.
+    ["prototype=evil.example", "/sign-in"],
+    ["return=https%3A%2F%2Fevil.example%2F", "/sign-in"],
+    ["prototype=proto1xxxxxx&prototype=proto2xxxxxx", "/sign-in"],
+    ["return=%2Fa&return=%2Fb", "/sign-in"],
+  ])("has someone try again, from ?%s, at %s", async (query, again) => {
+    const { ask } = setup();
+
+    const pages = [
+      await ask(`/sign-in/unfinished?${query}`),
+      await ask(`/failed?${query}`),
+    ];
+
+    for (const { body } of pages) {
+      expect(body).toContain(
+        `<a class="button main" href="${again}">Try again`,
+      );
+    }
   });
 });

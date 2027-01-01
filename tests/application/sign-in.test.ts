@@ -36,7 +36,7 @@ function setup() {
 describe("signing in", () => {
   test("opens a session for the e-mail address someone proved", async () => {
     const { begin, complete, prove, who } = setup();
-    const { url, transaction } = await begin.execute();
+    const { url, transaction } = await begin.execute({ account: "any" });
     const returned = await prove(url, { email: guest });
 
     const signedIn = await complete.execute({
@@ -52,7 +52,7 @@ describe("signing in", () => {
     const { begin, complete, prove, open, who } = setup();
     const presented = await open(owner);
     const elsewhere = await open(owner);
-    const { url, transaction } = await begin.execute();
+    const { url, transaction } = await begin.execute({ account: "any" });
     const returned = await prove(url, { email: guest });
 
     const signedIn = await complete.execute({
@@ -69,7 +69,7 @@ describe("signing in", () => {
   test("leaves the presented session open when the sign-in is refused", async () => {
     const { begin, complete, decline, open, who } = setup();
     const presented = await open(owner);
-    const { url, transaction } = await begin.execute();
+    const { url, transaction } = await begin.execute({ account: "any" });
     const returned = await decline(url);
 
     const refused = await complete.execute({
@@ -95,7 +95,7 @@ describe("signing in", () => {
       },
     });
     const presented = await open(owner);
-    const { url, transaction } = await begin.execute();
+    const { url, transaction } = await begin.execute({ account: "any" });
     const returned = await prove(url, { email: guest });
 
     const failed = complete.execute({ returned, transaction, presented });
@@ -106,8 +106,8 @@ describe("signing in", () => {
 
   test("refuses what came back for another sign-in", async () => {
     const { begin, complete, prove } = setup();
-    const mine = await begin.execute();
-    const theirs = await begin.execute();
+    const mine = await begin.execute({ account: "any" });
+    const theirs = await begin.execute({ account: "any" });
     const returned = await prove(theirs.url, { email: guest });
 
     const refused = await complete.execute({

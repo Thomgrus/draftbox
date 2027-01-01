@@ -321,20 +321,24 @@ export async function visitor(
   siteUrl: string,
 ) {
   const { host, origin } = new URL(siteUrl);
-  let cookie = "";
-  async function go(address: string) {
+  // What the browser keeps there: the cookie of each name.
+  const cookies = new Map<string, string>();
+  // Asks for an address there, as someone who goes to it unless told that
+  // a page loads it.
+  async function go(address: string, loaded = false) {
     const answer = await send("GET", address.replace(origin, ""), {
       host,
-      cookie,
-      "sec-fetch-mode": "navigate",
-      "sec-fetch-dest": "document",
+      cookie: [...cookies.values()].join("; "),
+      ...(!loaded && {
+        "sec-fetch-mode": "navigate",
+        "sec-fetch-dest": "document",
+      }),
     });
-    const { "set-cookie": set } = answer.headers;
-    if (set !== undefined) {
-      cookie = [set]
-        .flat()
-        .map((one) => one.split(";", 1).join(""))
-        .join("; ");
+    for (const set of [answer.headers["set-cookie"] ?? []].flat()) {
+      const pair = set.split(";", 1).join("");
+      const name = pair.slice(0, pair.indexOf("="));
+      if (pair === `${name}=`) cookies.delete(name);
+      else cookies.set(name, pair);
     }
     return answer;
   }
@@ -344,7 +348,10 @@ export async function visitor(
   const back = await someone.signIn(sent.location, owner);
   await go(back.location);
   return async (path: string) => {
-    const { status, headers, body, bytes } = await go(`${origin}/${path}`);
+    const { status, headers, body, bytes } = await go(
+      `${origin}/${path}`,
+      true,
+    );
     return { status, type: headers["content-type"], body, bytes };
   };
 }

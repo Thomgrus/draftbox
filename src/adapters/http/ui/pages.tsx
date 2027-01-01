@@ -12,6 +12,7 @@ import type {
   CreateSpace,
   DeletePrototype,
   DeleteSpace,
+  ExplainVisit,
   GrantAccess,
   ListAllowedAgents,
   ListMySpaces,
@@ -45,6 +46,7 @@ import { mayChange } from "../same-origin.ts";
 import { pageHeaders } from "../secure-headers.ts";
 import { signedIn, signOut } from "../session-cookie.ts";
 import { STATUS } from "../statuses.ts";
+import { type Goal, goalIn } from "../visits.ts";
 import {
   agentRequestFailedDetail,
   agentRequestOverDetail,
@@ -76,6 +78,7 @@ import {
   AGENTS,
   ASSET,
   agentRequestPath,
+  FAILED,
   HOME,
   PREFERENCES,
   PRIVACY,
@@ -84,6 +87,7 @@ import {
   PROTOTYPE_ACCESS_REMOVAL,
   PROTOTYPE_DELETION,
   prototypePath,
+  SIGN_IN,
   SIGN_OUT,
   SPACE,
   SPACE_ACCESS,
@@ -93,10 +97,14 @@ import {
   SPACE_SETTINGS,
   SPACES,
   sectionOf,
+  signInPath,
   spaceAccessPath,
   spaceDeletionPath,
   spacePath,
   spaceSettingsPath,
+  UNFINISHED,
+  VISIT,
+  VISIT_SITE,
 } from "./routes.ts";
 import { toSignIn } from "./to-sign-in.tsx";
 import { AccessPage } from "./views/access.tsx";
@@ -118,6 +126,12 @@ import { type RenameRefusal, SettingsPage } from "./views/settings.tsx";
 import type { AccessRefusal } from "./views/sharing.tsx";
 import { type PrototypeRefusal, SpacePage } from "./views/space.tsx";
 import { type SpaceRefusal, Spaces } from "./views/spaces.tsx";
+import {
+  NothingServedPage,
+  NothingToOpenPage,
+  SignInToOpenPage,
+  TryAgainPage,
+} from "./views/visit.tsx";
 
 // The files the pages load, each under its name.
 export type Assets = ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
@@ -187,6 +201,7 @@ export function pages(deps: {
   readonly viewSpace: ViewSpace;
   readonly viewOwnedSpace: ViewOwnedSpace;
   readonly viewPrototype: ViewPrototype;
+  readonly explainVisit: ExplainVisit;
   readonly createPrototype: CreatePrototype;
   readonly deletePrototype: DeletePrototype;
   readonly deleteSpace: DeleteSpace;
@@ -855,6 +870,76 @@ export function pages(deps: {
   // Where the authorization server sends a browser that it cannot send
   // back to the client that asked.
   app.get(AGENT_REQUEST_FAILED, failed);
+
+  // Where who cannot open a prototype is sent, whatever the reason. Nothing
+  // but the prototype comes with them: the page finds out what they may be
+  // told from who they are here, and tells anyone who may not view it the
+  // same as if it did not exist.
+  app.get(VISIT, async (c) => {
+    const id = parsePrototypeId(c.req.param("id"));
+    if (!id.ok) return c.notFound();
+    const prototypeId = id.value;
+    const site = siteOf(prototypeId);
+    const set = await frame(c);
+    const { actor } = set;
+    // Not sent to sign in: a browser that keeps no session would go round.
+    if (actor === undefined) {
+      return c.html(<SignInToOpenPage frame={set} site={site} />, 404);
+    }
+    const told = await deps.explainVisit.execute({
+      viewer: actor,
+      prototypeId,
+    });
+    return c.html(
+      told.ok ? (
+        <NothingServedPage frame={set} site={site} {...told.value} />
+      ) : (
+        <NothingToOpenPage
+          frame={{ ...set, actor }}
+          prototypeId={prototypeId}
+        />
+      ),
+      404,
+    );
+  });
+
+  // Told without asking whether there is such a prototype: its address is
+  // made of its id alone.
+  app.get(VISIT_SITE, (c) => {
+    const id = parsePrototypeId(c.req.param("id"));
+    return id.ok ? c.redirect(siteOf(id.value), 303) : c.notFound();
+  });
+
+  // Where someone tries again to get where they were going.
+  function again(goal: Goal | undefined): string {
+    if (goal === undefined) return SIGN_IN;
+    return "page" in goal
+      ? signInPath(goal.page, goal.account)
+      : siteOf(goal.prototypeId);
+  }
+
+  app.get(UNFINISHED, async (c) => {
+    const goal = goalIn(new URL(c.req.url).searchParams);
+    return c.html(
+      <TryAgainPage
+        frame={await frame(c)}
+        why="unfinished"
+        again={again(goal)}
+      />,
+    );
+  });
+
+  // Says nothing of who is signed in: finding it out may be what failed.
+  app.get(FAILED, async (c) => {
+    const goal = goalIn(new URL(c.req.url).searchParams);
+    return c.html(
+      <TryAgainPage
+        frame={await frame(c, true)}
+        why="failed"
+        again={again(goal)}
+      />,
+    );
+  });
 
   app.get(PRIVACY, async (c) =>
     deps.privacy === undefined
