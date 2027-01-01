@@ -522,11 +522,14 @@ describe("deploy/compose.yaml", () => {
 });
 
 describe("the command that takes the pictures, with a real Gotenberg", () => {
-  // The picture of a prototype, in hexadecimal, and how often it failed.
+  // The picture of a prototype, in hexadecimal, and how often it failed, if
+  // anything is known of it.
   async function preview(id: string) {
-    const { said } = await psql(
+    const { code, said } = await psql(
       `SELECT encode(picture, 'hex'), failures FROM prototype_previews WHERE prototype_id = '${id}'`,
     );
+    if (code !== 0) throw new Error(said.error);
+    if (said.out.trim() === "") return undefined;
     const [picture, failures] = said.out.trim().split("|");
     return { picture, failures: Number(failures) };
   }
@@ -550,7 +553,7 @@ describe("the command that takes the pictures, with a real Gotenberg", () => {
           err: { message: expect.stringMatching(/known to be good: 403$/u) },
         },
       ]);
-      expect((await preview(plain.id)).failures).toBe(0);
+      expect(await preview(plain.id)).toBeUndefined();
     },
     START,
   );
@@ -589,11 +592,13 @@ describe("the command that takes the pictures, with a real Gotenberg", () => {
       expect(ended.code).toBe(0);
       const expected = await preview(squares.id);
       // RIFF.
-      expect(expected.picture).toMatch(/^52494646/u);
-      expect(expected.failures).toBe(0);
+      expect(expected?.picture).toMatch(/^52494646/u);
+      expect(expected?.failures).toBe(0);
       expect(await preview(inFolders.id)).toEqual(expected);
       expect(await preview(reaching.id)).toEqual(expected);
-      expect((await preview(plain.id)).picture).not.toBe(expected.picture);
+      const other = await preview(plain.id);
+      expect(other?.picture).toMatch(/^52494646/u);
+      expect(other?.picture).not.toBe(expected?.picture);
       for (const { id } of Object.values(hostile)) {
         expect(await preview(id)).toEqual({ picture: "", failures: 1 });
       }
