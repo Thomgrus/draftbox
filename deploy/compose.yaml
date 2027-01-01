@@ -4,9 +4,11 @@
 #   cp .env.example .env     # then fill it in
 #   docker compose up --detach --wait
 #   docker compose run --rm sweep     # each day, by the host's scheduler
-#   docker compose run --rm capture   # every 5 minutes, by the same: takes
-#                                     # pictures of the prototypes, with a
-#                                     # camera that it starts
+#
+# and every 5 minutes, by the same, for the pictures of the prototypes:
+#
+#   flock --nonblock . docker compose up --force-recreate \
+#     --exit-code-from capture capture camera
 #
 # What people reach is left out: names, certificates and HTTPS belong to a
 # reverse proxy or a tunnel, a service that compose.override.yaml adds next
@@ -217,9 +219,10 @@ services:
       <<: [*database-url, *bucket]
     networks: [database, entrance]
 
-  # Takes the pictures that prototypes are missing, once. It starts the
-  # camera and, like the sweep, nothing else that it needs. One that is run
-  # during another fails to start: the address is taken.
+  # Takes the pictures that prototypes are missing, once, with a camera that
+  # the command above makes for this run and stops at its end. Like the
+  # sweep, it starts nothing else that it needs. Without flock, a run that
+  # starts during another would replace the containers of that one.
   capture:
     <<: *draftbox
     profiles: [previews]
@@ -240,9 +243,9 @@ services:
         condition: service_healthy
 
   # The browser that opens the prototypes, which anyone who publishes wrote.
-  # It stays up after a run: idle it costs next to nothing, and what would
-  # stop it could do so under another run. When it ends, the next run starts
-  # it. Only with --profile=previews do stop and down take it along.
+  # Gotenberg runs it without its sandbox: this container is what holds
+  # a page that breaks out of it. What such a page leaves behind ends with
+  # the run, as the container does, and may see the other pages of that run.
   camera:
     <<: *confined
     profiles: [previews]
@@ -263,7 +266,7 @@ services:
       CHROMIUM_START_TIMEOUT: 40s
       CHROMIUM_MAX_QUEUE_SIZE: "1"
       CHROMIUM_MAX_MEMORY: 512MB
-      # One Chromium for each page: none finds what another left there.
+      # One Chromium for each page: what a page stores in it ends with it.
       CHROMIUM_RESTART_AFTER: "1"
       CHROMIUM_IDLE_SHUTDOWN_TIMEOUT: 10s
       # Its warnings spell the addresses that pages ask for.
