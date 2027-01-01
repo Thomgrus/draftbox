@@ -5,6 +5,7 @@ import {
   agentsNav,
   language,
   type Message,
+  privacyTitle,
   signOut,
   skipToContent,
   theme,
@@ -19,7 +20,14 @@ import {
   type Look,
   type Theme,
 } from "../preferences.ts";
-import { AGENTS, assetPath, HOME, PREFERENCES, SIGN_OUT } from "../routes.ts";
+import {
+  AGENTS,
+  assetPath,
+  HOME,
+  PREFERENCES,
+  PRIVACY,
+  SIGN_OUT,
+} from "../routes.ts";
 
 // What every page is set in, whatever it shows.
 export type Frame = {
@@ -32,6 +40,8 @@ export type Frame = {
   readonly path: string;
   // Which files of the pages the browser is to load.
   readonly version: string;
+  // Whether the installation has a page about privacy to link to.
+  readonly privacy: boolean;
 };
 
 // What each language calls itself.
@@ -146,6 +156,7 @@ export function Layout(props: {
               ))}
             </fieldset>
           </form>
+          {frame.privacy ? <a href={PRIVACY}>{say(privacyTitle)}</a> : null}
         </footer>
       </body>
     </html>

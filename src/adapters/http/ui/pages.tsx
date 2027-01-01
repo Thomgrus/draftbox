@@ -68,6 +68,7 @@ import {
   themeCookie,
   themeOf,
 } from "./preferences.ts";
+import type { PrivacySettings } from "./privacy-settings.ts";
 import {
   AGENT_REQUEST,
   AGENT_REQUEST_FAILED,
@@ -77,6 +78,7 @@ import {
   agentRequestPath,
   HOME,
   PREFERENCES,
+  PRIVACY,
   PROTOTYPE,
   PROTOTYPE_ACCESS,
   PROTOTYPE_ACCESS_REMOVAL,
@@ -108,6 +110,7 @@ import { GoingOnPage, OpenApplicationPage } from "./views/going-on.tsx";
 import { Home } from "./views/home.tsx";
 import type { Frame } from "./views/layout.tsx";
 import type { Refused } from "./views/parts.tsx";
+import { PrivacyPage } from "./views/privacy.tsx";
 import { Problem } from "./views/problem.tsx";
 import { PrototypePage } from "./views/prototype.tsx";
 import { type RenameRefusal, SettingsPage } from "./views/settings.tsx";
@@ -226,6 +229,9 @@ export function pages(deps: {
   // content security policy.
   readonly uploads: string;
   readonly assets: Assets;
+  // What the installation says on the page about privacy. Without it, there
+  // is no such page.
+  readonly privacy: PrivacySettings | undefined;
   // Told each error that a request ends on without an answer of its own.
   readonly report: (error: unknown) => void;
   readonly routed?: Routed | undefined;
@@ -253,6 +259,7 @@ export function pages(deps: {
       // A form is not a page to come back to.
       path: c.req.method === "GET" ? `${pathname}${search}` : HOME,
       version,
+      privacy: deps.privacy !== undefined,
     };
   }
 
@@ -846,6 +853,12 @@ export function pages(deps: {
   // Where the authorization server sends a browser that it cannot send
   // back to the client that asked.
   app.get(AGENT_REQUEST_FAILED, failed);
+
+  app.get(PRIVACY, async (c) =>
+    deps.privacy === undefined
+      ? c.notFound()
+      : c.html(<PrivacyPage frame={await frame(c)} settings={deps.privacy} />),
+  );
 
   app.post(PREFERENCES, async (c) => {
     const input = PreferencesInput.safeParse(await c.req.parseBody());

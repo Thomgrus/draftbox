@@ -1,5 +1,10 @@
 import { SIGN_IN_RETURN } from "../adapters/http/sign-in-addresses.ts";
 import {
+  type PrivacySettings,
+  type PrivacySettingsError,
+  parsePrivacySettings,
+} from "../adapters/http/ui/privacy-settings.ts";
+import {
   type OidcSettings,
   type OidcSettingsError,
   parseOidcSettings,
@@ -51,6 +56,9 @@ export type Config = {
   readonly storage: S3Settings;
   // Who vouches for the e-mail address of someone who signs in.
   readonly identity: OidcSettings;
+  // What it says of itself on the page about privacy, which it has only
+  // then.
+  readonly privacy: PrivacySettings | undefined;
 };
 
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -110,7 +118,8 @@ type ConfigError =
   | "invalid-creators"
   | DatabaseUrlError
   | S3SettingsError
-  | OidcSettingsError;
+  | OidcSettingsError
+  | PrivacySettingsError;
 
 type StorageEnv = {
   readonly DRAFTBOX_STORAGE_ENDPOINT?: string | undefined;
@@ -184,6 +193,10 @@ export function parseConfig(
       readonly DRAFTBOX_OIDC_ISSUER?: string | undefined;
       readonly DRAFTBOX_OIDC_CLIENT_ID?: string | undefined;
       readonly DRAFTBOX_OIDC_CLIENT_SECRET?: string | undefined;
+      readonly DRAFTBOX_PUBLISHER?: string | undefined;
+      readonly DRAFTBOX_CONTACT?: string | undefined;
+      readonly DRAFTBOX_PRIVACY_EN?: string | undefined;
+      readonly DRAFTBOX_PRIVACY_FR?: string | undefined;
     },
 ): Result<Config, ConfigError> {
   const { DRAFTBOX_PROTOTYPES_DOMAIN: domain, DRAFTBOX_CREATORS: list } = env;
@@ -211,6 +224,13 @@ export function parseConfig(
     redirectUri: `${origin}${SIGN_IN_RETURN}`,
   });
   if (!identity.ok) return identity;
+  const privacy = parsePrivacySettings({
+    publisher: env.DRAFTBOX_PUBLISHER,
+    contact: env.DRAFTBOX_CONTACT,
+    en: env.DRAFTBOX_PRIVACY_EN,
+    fr: env.DRAFTBOX_PRIVACY_FR,
+  });
+  if (!privacy.ok) return privacy;
   return {
     ok: true,
     value: {
@@ -219,6 +239,7 @@ export function parseConfig(
       creators,
       ...kept.value,
       identity: identity.value,
+      privacy: privacy.value,
     },
   };
 }

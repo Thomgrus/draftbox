@@ -754,3 +754,141 @@ export const agentRequestFailedDetail = {
   en: "The application that sent you here asked for something that draftbox cannot answer, the request is over, or something went wrong. Go back to the application and start again.",
   fr: "L’application qui vous a envoyé ici a fait une demande à laquelle draftbox ne peut pas répondre, la demande est terminée, ou une erreur s’est produite. Retournez dans l’application et recommencez.",
 } satisfies Message;
+
+export const privacyTitle = {
+  en: "Privacy",
+  fr: "Confidentialité",
+} satisfies Message;
+
+export const privacyResponsibleTitle = {
+  en: "Who is responsible",
+  fr: "Qui est responsable",
+} satisfies Message;
+
+export const privacyResponsible = (publisher: string) =>
+  ({
+    en: `${publisher} answers for what this application keeps about you.`,
+    fr: `${publisher} répond de ce que cette application garde sur vous.`,
+  }) satisfies Message;
+
+// Before the address to write to.
+export const privacyContact = {
+  en: "Contact:",
+  fr: "Contact\u00a0:",
+} satisfies Message;
+
+export const privacyKeptTitle = {
+  en: "What is kept, and for how long",
+  fr: "Ce qui est gardé, et combien de temps",
+} satisfies Message;
+
+export const privacyKept = {
+  en: "Neither your name, nor your photo, nor a password. Only:",
+  fr: "Ni votre nom, ni votre photo, ni aucun mot de passe. Seulement\u00a0:",
+} satisfies Message;
+
+export const privacyEmailKept = {
+  en: "Your e-mail address. It comes from the service you sign in with, or from the person who shares something with you. Inside draftbox, only that person sees it. It is kept for as long as anything below is.",
+  fr: "Votre adresse e-mail. Elle vient du service avec lequel vous vous connectez, ou de la personne qui partage quelque chose avec vous. Dans draftbox, seule cette personne la voit. Elle est gardée aussi longtemps que l’un des éléments suivants.",
+} satisfies Message;
+
+// longest and idle are times, as the language writes them.
+export const privacySessionKept = (longest: string, idle: string) =>
+  ({
+    en: `Your session: when it began, when you last used it and the prototypes you opened. Until you sign out, ${longest} at most, ${idle} if you do not use it.`,
+    fr: `Votre session\u00a0: son début, sa dernière utilisation et les prototypes que vous avez ouverts. Jusqu’à votre déconnexion, ${longest} au plus, ${idle} si vous ne l’utilisez pas.`,
+  }) satisfies Message;
+
+export const privacySpacesKept = {
+  en: "Your spaces, your prototypes and what is shared with you. Until they are deleted, or the access is taken back.",
+  fr: "Vos espaces, vos prototypes et ce qui est partagé avec vous. Jusqu’à leur suppression, ou au retrait de l’accès.",
+} satisfies Message;
+
+// longest and unanswered are times, as the language writes them. Each step
+// of a request, signing in then answering, begins its time again.
+export const privacyClientsKept = (longest: string, unanswered: string) =>
+  ({
+    en: `The applications that ask to use draftbox for you: their address, the name they give themselves, what you allow them and how much they use it. Until you revoke them, ${longest} at most after you allow them. A request you do not allow ends at most ${unanswered} after its last step.`,
+    fr: `Les applications qui demandent à utiliser draftbox pour vous\u00a0: leur adresse, le nom qu’elles se donnent, ce que vous leur permettez et combien elles s’en servent. Jusqu’à ce que vous les révoquiez, ${longest} au plus après votre autorisation. Une demande que vous n’autorisez pas prend fin au plus ${unanswered} après sa dernière étape.`,
+  }) satisfies Message;
+
+export const privacyPublishersKept = {
+  en: "The address of an application that publishes a version for you. It stays with that version, for as long as the version is kept.",
+  fr: "L’adresse d’une application qui publie une version pour vous. Elle reste avec cette version, aussi longtemps que celle-ci est gardée.",
+} satisfies Message;
+
+export const privacyErased = {
+  en: "What is over or deleted opens nothing any more. A clean-up, meant to run each day, erases what is left of it.",
+  fr: "Ce qui est terminé ou supprimé ne donne plus accès à rien. Un nettoyage, prévu chaque jour, efface ce qu’il en reste.",
+} satisfies Message;
+
+export const privacyLogs = {
+  en: "The logs of the application hold neither your e-mail address nor your IP address.",
+  fr: "Les journaux de l’application ne contiennent ni votre adresse e-mail, ni votre adresse IP.",
+} satisfies Message;
+
+export const privacyWhy = { en: "Why", fr: "Pourquoi" } satisfies Message;
+
+export const privacyWhyService = {
+  en: "To sign you in, to show a prototype only to the people it is shared with, and to let the applications you allow act for you. This is the service you ask for (GDPR, article 6.1.b).",
+  fr: "Pour vous connecter, ne montrer un prototype qu’aux personnes avec qui il est partagé, et laisser agir pour vous les applications que vous autorisez. C’est le service que vous demandez (RGPD, article 6.1.b).",
+} satisfies Message;
+
+export const privacyWhyInterest = {
+  en: "To protect the service, and to let someone invite you. This is a legitimate interest (GDPR, article 6.1.f).",
+  fr: "Pour protéger le service, et permettre à quelqu’un de vous inviter. C’est un intérêt légitime (RGPD, article 6.1.f).",
+} satisfies Message;
+
+export const privacyEmailNeeded = {
+  en: "Without your e-mail address, you cannot open what is private.",
+  fr: "Sans votre adresse e-mail, vous ne pouvez pas ouvrir ce qui est privé.",
+} satisfies Message;
+
+export const privacyNever = {
+  en: "draftbox does no advertising and no tracking, sells no data and makes no automated decision about you.",
+  fr: "draftbox ne fait ni publicité ni pistage, ne vend aucune donnée et ne prend aucune décision automatisée à votre sujet.",
+} satisfies Message;
+
+export const privacyCookiesTitle = {
+  en: "Cookies",
+  fr: "Cookies",
+} satisfies Message;
+
+// session and chosen are times, as the language writes them.
+export const privacyCookies = (session: string, chosen: string) =>
+  ({
+    en: `draftbox only sets those that signing in takes, yours or that of an application you allow, for ${session} at most, and those that keep the language and the theme you choose, for ${chosen}. None needs your consent.`,
+    fr: `draftbox ne dépose que ceux qu’exige la connexion, la vôtre ou celle d’une application que vous autorisez, pour ${session} au plus, et ceux qui gardent la langue et le thème que vous choisissez, pour ${chosen}. Aucun ne demande votre consentement.`,
+  }) satisfies Message;
+
+export const privacyCookiesOfPrototypes = {
+  en: "A prototype is a site of its own: whoever publishes it decides what else it keeps in your browser.",
+  fr: "Un prototype est un site à part\u00a0: la personne qui le publie décide de ce qu’il garde d’autre dans votre navigateur.",
+} satisfies Message;
+
+// Before what the installation says of itself.
+export const privacyHere = {
+  en: "On this installation",
+  fr: "Sur cette installation",
+} satisfies Message;
+
+export const privacyRightsTitle = {
+  en: "Your rights",
+  fr: "Vos droits",
+} satisfies Message;
+
+// Before the address to write to.
+export const privacyRights = {
+  en: "You may ask to see your data, to correct it, to erase it, to limit its use or to take it elsewhere, and you may object to its use. Write to",
+  fr: "Vous pouvez demander l’accès à vos données, leur rectification, leur effacement, la limitation de leur usage ou leur portabilité, et vous opposer à leur usage. Écrivez à",
+} satisfies Message;
+
+export const complaint = {
+  en: "You may also complain to the data protection authority of your country.",
+  fr: "Vous pouvez aussi adresser une réclamation à l’autorité de protection des données de votre pays.",
+} satisfies Message;
+
+export const complaintInFrance = {
+  en: "In France, complain to the CNIL",
+  fr: "En France, adresser une plainte à la CNIL",
+} satisfies Message;

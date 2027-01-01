@@ -200,6 +200,15 @@ try {
         DRAFTBOX_OIDC_ISSUER: provider.issuer,
         DRAFTBOX_OIDC_CLIENT_ID: CLIENT.id,
         DRAFTBOX_OIDC_CLIENT_SECRET: CLIENT.secret,
+        // What the page about privacy is made of.
+        DRAFTBOX_PUBLISHER: "Ada Example",
+        DRAFTBOX_CONTACT: "privacy@example.com",
+        DRAFTBOX_PRIVACY_EN: `This one runs on a machine of Ada Example, for trials.
+
+Nothing it keeps leaves that machine.`,
+        DRAFTBOX_PRIVACY_FR: `Celle-ci tourne sur une machine d’Ada Example, pour des essais.
+
+Rien de ce qu’elle garde ne quitte cette machine.`,
         PORT: String(PORTS.app),
         DRAFTBOX_TLS_CERT: files.cert,
         DRAFTBOX_TLS_KEY: files.key,

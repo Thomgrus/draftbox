@@ -3,6 +3,7 @@ import { Socket } from "node:net";
 import { describe, expect, test } from "vitest";
 import type { Exchange } from "../../../../src/adapters/http/authorization.ts";
 import { pages } from "../../../../src/adapters/http/ui/pages.tsx";
+import { parsePrivacySettings } from "../../../../src/adapters/http/ui/privacy-settings.ts";
 import * as routes from "../../../../src/adapters/http/ui/routes.ts";
 import type { AgentRequest } from "../../../../src/adapters/http/ui/views/agent-request.tsx";
 import { canCreateSpace } from "../../../../src/application/can-create-space.ts";
@@ -110,6 +111,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     uploads: UPLOADS,
     assets: ASSETS,
     authorizationServer: noAuthorizationServer,
+    privacy: undefined,
     report: (error) => reported.push(error),
     ...overrides,
   });
@@ -2566,6 +2568,139 @@ describe("the files of the pages", () => {
     expect(() =>
       setup({ assets: new Map([["notes.unknown", STYLES]]) }),
     ).toThrow("asset of no known kind: notes.unknown");
+  });
+});
+
+describe("the page about privacy", () => {
+  const privacy = unwrap(
+    parsePrivacySettings({
+      publisher: "Ada & <Example>",
+      contact: "Privacy@example.com",
+      en: "Hosted by <b>Example</b> Hosting.\n\nBackups last a month.",
+      fr: "Hébergé par <b>Example</b> Hosting.\n\nLes sauvegardes durent un mois.",
+    }),
+  );
+  const LINK = {
+    en: '<a href="/privacy">Privacy</a></footer>',
+    fr: '<a href="/privacy">Confidentialité</a></footer>',
+  };
+
+  test("is one page for everyone, signed in or not, that every page links to", async () => {
+    const { ask } = setup({ privacy });
+
+    const page = await ask("/privacy");
+    const signedIn = await ask("/privacy", { as: owner });
+    const french = await ask("/privacy", FRENCH);
+    const home = await ask("/");
+    const nowhere = await ask("/nowhere", FRENCH);
+
+    expect(page.status).toBe(200);
+    expect(page.headers).toMatchObject(PAGE_HEADERS);
+    expect(page.body).toContain("<title>Privacy · draftbox</title>");
+    expect(page.body).toContain(
+      '<a href="mailto:privacy@example.com">privacy@example.com</a>',
+    );
+    expect(page.body).toContain(
+      '<a href="https://www.cnil.fr/fr/adresser-une-plainte" hreflang="fr">',
+    );
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.body).toContain("<span>owner@example.com</span>");
+    expect(french.body).toContain("<title>Confidentialité · draftbox</title>");
+    for (const { body } of [page, signedIn, home]) {
+      expect(body).toContain(LINK.en);
+    }
+    for (const { body } of [french, nowhere]) expect(body).toContain(LINK.fr);
+  });
+
+  test("is not there, nor linked to, when the installation says nothing of itself", async () => {
+    const { ask } = setup();
+
+    const page = await ask("/privacy");
+    const home = await ask("/");
+
+    expect(page.status).toBe(404);
+    expect(page.body).toContain("<h1>Page not found</h1>");
+    expect(page.body).not.toContain('href="/privacy"');
+    expect(home.body).not.toContain('href="/privacy"');
+  });
+
+  test("tells in both languages who is responsible, what is kept, for how long and why, and what the installation says of itself, as text", async () => {
+    const { ask } = setup({ privacy });
+    // The words of the page, without those around every page.
+    const read = async (language = {}) => {
+      const { body } = await ask("/privacy", language);
+      const [, main = ""] = /<main[^>]*>(.*)<\/main>/s.exec(body) ?? [];
+      return main.split(/<[^>]*>/).filter((text) => text.trim() !== "");
+    };
+
+    expect(await read()).toMatchInlineSnapshot(`
+      [
+        "Privacy",
+        "Who is responsible",
+        "Ada &amp; &lt;Example&gt; answers for what this application keeps about you.",
+        "Contact: ",
+        "privacy@example.com",
+        "What is kept, and for how long",
+        "Neither your name, nor your photo, nor a password. Only:",
+        "Your e-mail address. It comes from the service you sign in with, or from the person who shares something with you. Inside draftbox, only that person sees it. It is kept for as long as anything below is.",
+        "Your session: when it began, when you last used it and the prototypes you opened. Until you sign out, 7 days at most, 24 hours if you do not use it.",
+        "Your spaces, your prototypes and what is shared with you. Until they are deleted, or the access is taken back.",
+        "The applications that ask to use draftbox for you: their address, the name they give themselves, what you allow them and how much they use it. Until you revoke them, 30 days at most after you allow them. A request you do not allow ends at most 20 minutes after its last step.",
+        "The address of an application that publishes a version for you. It stays with that version, for as long as the version is kept.",
+        "What is over or deleted opens nothing any more. A clean-up, meant to run each day, erases what is left of it.",
+        "The logs of the application hold neither your e-mail address nor your IP address.",
+        "Why",
+        "To sign you in, to show a prototype only to the people it is shared with, and to let the applications you allow act for you. This is the service you ask for (GDPR, article 6.1.b).",
+        "To protect the service, and to let someone invite you. This is a legitimate interest (GDPR, article 6.1.f).",
+        "Without your e-mail address, you cannot open what is private.",
+        "draftbox does no advertising and no tracking, sells no data and makes no automated decision about you.",
+        "Cookies",
+        "draftbox only sets those that signing in takes, yours or that of an application you allow, for 7 days at most, and those that keep the language and the theme you choose, for 1 year. None needs your consent.",
+        "A prototype is a site of its own: whoever publishes it decides what else it keeps in your browser.",
+        "On this installation",
+        "Hosted by &lt;b&gt;Example&lt;/b&gt; Hosting.",
+        "Backups last a month.",
+        "Your rights",
+        "You may ask to see your data, to correct it, to erase it, to limit its use or to take it elsewhere, and you may object to its use. Write to ",
+        "privacy@example.com",
+        "You may also complain to the data protection authority of your country. ",
+        "In France, complain to the CNIL",
+      ]
+    `);
+    expect(await read(FRENCH)).toMatchInlineSnapshot(`
+      [
+        "Confidentialité",
+        "Qui est responsable",
+        "Ada &amp; &lt;Example&gt; répond de ce que cette application garde sur vous.",
+        "Contact : ",
+        "privacy@example.com",
+        "Ce qui est gardé, et combien de temps",
+        "Ni votre nom, ni votre photo, ni aucun mot de passe. Seulement :",
+        "Votre adresse e-mail. Elle vient du service avec lequel vous vous connectez, ou de la personne qui partage quelque chose avec vous. Dans draftbox, seule cette personne la voit. Elle est gardée aussi longtemps que l’un des éléments suivants.",
+        "Votre session : son début, sa dernière utilisation et les prototypes que vous avez ouverts. Jusqu’à votre déconnexion, 7 jours au plus, 24 heures si vous ne l’utilisez pas.",
+        "Vos espaces, vos prototypes et ce qui est partagé avec vous. Jusqu’à leur suppression, ou au retrait de l’accès.",
+        "Les applications qui demandent à utiliser draftbox pour vous : leur adresse, le nom qu’elles se donnent, ce que vous leur permettez et combien elles s’en servent. Jusqu’à ce que vous les révoquiez, 30 jours au plus après votre autorisation. Une demande que vous n’autorisez pas prend fin au plus 20 minutes après sa dernière étape.",
+        "L’adresse d’une application qui publie une version pour vous. Elle reste avec cette version, aussi longtemps que celle-ci est gardée.",
+        "Ce qui est terminé ou supprimé ne donne plus accès à rien. Un nettoyage, prévu chaque jour, efface ce qu’il en reste.",
+        "Les journaux de l’application ne contiennent ni votre adresse e-mail, ni votre adresse IP.",
+        "Pourquoi",
+        "Pour vous connecter, ne montrer un prototype qu’aux personnes avec qui il est partagé, et laisser agir pour vous les applications que vous autorisez. C’est le service que vous demandez (RGPD, article 6.1.b).",
+        "Pour protéger le service, et permettre à quelqu’un de vous inviter. C’est un intérêt légitime (RGPD, article 6.1.f).",
+        "Sans votre adresse e-mail, vous ne pouvez pas ouvrir ce qui est privé.",
+        "draftbox ne fait ni publicité ni pistage, ne vend aucune donnée et ne prend aucune décision automatisée à votre sujet.",
+        "Cookies",
+        "draftbox ne dépose que ceux qu’exige la connexion, la vôtre ou celle d’une application que vous autorisez, pour 7 jours au plus, et ceux qui gardent la langue et le thème que vous choisissez, pour 1 an. Aucun ne demande votre consentement.",
+        "Un prototype est un site à part : la personne qui le publie décide de ce qu’il garde d’autre dans votre navigateur.",
+        "Sur cette installation",
+        "Hébergé par &lt;b&gt;Example&lt;/b&gt; Hosting.",
+        "Les sauvegardes durent un mois.",
+        "Vos droits",
+        "Vous pouvez demander l’accès à vos données, leur rectification, leur effacement, la limitation de leur usage ou leur portabilité, et vous opposer à leur usage. Écrivez à ",
+        "privacy@example.com",
+        "Vous pouvez aussi adresser une réclamation à l’autorité de protection des données de votre pays. ",
+        "En France, adresser une plainte à la CNIL",
+      ]
+    `);
   });
 });
 

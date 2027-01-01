@@ -24,6 +24,7 @@ export const AGENT_REVOCATION = "/agents/revocation";
 export const AGENT_REQUEST = "/agents/requests/:uid";
 export const AGENT_REQUEST_FAILED = "/agents/requests";
 export const PREFERENCES = "/preferences";
+export const PRIVACY = "/privacy";
 export const SIGN_OUT = "/sign-out";
 // A file may sit in a folder: its name is the rest of the address.
 export const ASSET = "/assets/:version/:name{.+}";

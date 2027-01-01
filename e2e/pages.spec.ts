@@ -47,6 +47,24 @@ for (const colorScheme of ["light", "dark"] as const) {
         expect(heard.filter((at) => at !== `${APP}/nowhere`)).toEqual([]);
       });
 
+      test("the page about privacy can be used by everyone, and is one link away", async ({
+        page,
+      }) => {
+        const heard = complaints(page);
+        await page.goto("/");
+
+        await page
+          .getByRole("link", { name: /^(Privacy|Confidentialité)$/ })
+          .click();
+
+        await expect(page).toHaveURL(`${APP}/privacy`);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          /^(Privacy|Confidentialité)$/,
+        );
+        await expectAccessible(page);
+        expect(heard).toEqual([]);
+      });
+
       test("the page of the spaces and the page of a space can be used by everyone, also when they tell of what they did not take", async ({
         page,
       }) => {

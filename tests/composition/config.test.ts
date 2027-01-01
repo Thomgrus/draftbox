@@ -55,6 +55,75 @@ describe("parseConfig", () => {
     });
   });
 
+  test("has nothing to say of privacy when an installation says nothing", () => {
+    const parsed = parseConfig(env);
+
+    expect(parsed.ok && parsed.value.privacy).toBeUndefined();
+    expect(parsed.ok).toBe(true);
+  });
+
+  test("reads who answers for what is kept, how to write to them, and the paragraphs of each language", () => {
+    expect(
+      parseConfig({
+        ...env,
+        DRAFTBOX_PUBLISHER: " Ada Example ",
+        DRAFTBOX_CONTACT: "Privacy@Example.com",
+        DRAFTBOX_PRIVACY_EN:
+          "\n\n  One, on  \n  two\nlines. \n\nTwo.\r\n \t\r\n\r\nThree.\n\n",
+        DRAFTBOX_PRIVACY_FR: "Un\u00a0: seul.",
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        privacy: {
+          publisher: "Ada Example",
+          contact: "privacy@example.com",
+          told: {
+            en: ["One, on two lines.", "Two.", "Three."],
+            fr: ["Un\u00a0: seul."],
+          },
+        },
+      },
+    });
+  });
+
+  const told = {
+    DRAFTBOX_PUBLISHER: "Ada Example",
+    DRAFTBOX_CONTACT: "privacy@example.com",
+    DRAFTBOX_PRIVACY_EN: "One.",
+    DRAFTBOX_PRIVACY_FR: "Un.",
+  };
+
+  test.each([
+    ["missing-publisher", "DRAFTBOX_PUBLISHER"],
+    ["missing-contact", "DRAFTBOX_CONTACT"],
+    ["missing-privacy-en", "DRAFTBOX_PRIVACY_EN"],
+    ["missing-privacy-fr", "DRAFTBOX_PRIVACY_FR"],
+  ])(
+    "refuses with %s when %s alone is not set of what is said about privacy",
+    (error, variable) => {
+      expect(parseConfig({ ...env, ...told, [variable]: undefined })).toEqual({
+        ok: false,
+        error,
+      });
+    },
+  );
+
+  test.each([
+    ["invalid-publisher", "DRAFTBOX_PUBLISHER", ""],
+    ["invalid-publisher", "DRAFTBOX_PUBLISHER", "Ada\nExample"],
+    ["invalid-contact", "DRAFTBOX_CONTACT", ""],
+    ["invalid-contact", "DRAFTBOX_CONTACT", "https://example.com/contact"],
+    ["invalid-privacy-en", "DRAFTBOX_PRIVACY_EN", " \n\n "],
+    ["invalid-privacy-en", "DRAFTBOX_PRIVACY_EN", "One.\n\n\u200b\n\nThree."],
+    ["invalid-privacy-fr", "DRAFTBOX_PRIVACY_FR", ""],
+  ])("refuses with %s what %s holds in %j", (error, variable, value) => {
+    expect(parseConfig({ ...env, ...told, [variable]: value })).toEqual({
+      ok: false,
+      error,
+    });
+  });
+
   test.each([
     "https://accounts.google.com/",
     "https://login.example/realms/main",

@@ -150,6 +150,7 @@ export function draftbox(
     origin: config.origin,
     uploads: uploadSource(config.storage),
     assets: adapters.assets,
+    privacy: config.privacy,
     prototypesDomain: config.prototypesDomain,
     canCreateSpace: canCreateSpace(deps),
     deletePrototype: deletePrototype(deps),
