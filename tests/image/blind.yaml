@@ -1,5 +1,6 @@
-# What compose.image.test.ts adds to camera.yaml for a camera that is set up
-# wrong: it may reach another address than that of capture, and so no page.
+# What compose.image.test.ts adds to deploy/compose.yaml for a camera that
+# is set up wrong: it may reach another address than that of capture, and so
+# no page.
 services:
   camera:
     environment:

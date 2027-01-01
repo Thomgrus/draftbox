@@ -53,13 +53,9 @@ function composePinned(...command: readonly string[]) {
   ]);
 }
 
-// The same with the image that mise run image built, and the camera.
+// The same with the image that mise run image built.
 const compose: typeof composePinned = (...command) =>
-  composePinned(
-    "--file=tests/image/camera.yaml",
-    "--file=tests/image/local.yaml",
-    ...command,
-  );
+  composePinned("--file=tests/image/local.yaml", ...command);
 
 async function up(run: typeof composePinned) {
   const { code, said } = await run("up", "--detach", "--wait");
@@ -364,6 +360,34 @@ describe("deploy/compose.yaml", () => {
     }
   });
 
+  test("starts the sweep, capture and the camera only when asked to", async () => {
+    const { said } = await compose("config", "--services");
+
+    expect(said.out.trim().split("\n").sort()).toEqual([
+      "application",
+      "database",
+      "entrance",
+      "migrate",
+      "storage",
+      "storage-volume",
+      "uploads",
+    ]);
+  });
+
+  test("moves the camera, and what it may reach, to the addresses that the installation sets", async () => {
+    const file = join(directory, "darkroom.env");
+    await writeFile(file, "DRAFTBOX_DARKROOM=10.9.8");
+    const config = ["--profile=previews", "config"];
+
+    const unset = await compose(...config);
+    const set = await compose(`--env-file=${file}`, ...config);
+
+    expect(unset.said.out).toContain("10.207.13.");
+    expect(set.said.out).toBe(
+      unset.said.out.replaceAll("10.207.13.", "10.9.8."),
+    );
+  });
+
   test("gives the application a secret whole, whatever it holds", async () => {
     const reading = "console.log(process.env.DRAFTBOX_OIDC_CLIENT_SECRET)";
 
@@ -437,8 +461,11 @@ describe("deploy/compose.yaml", () => {
   });
 
   test("holds each container to what it needs", async () => {
-    // Made and not started: how it is held is known from then on.
-    await compose("--profile=sweep", "create", "sweep");
+    // Made and not started: how they are held is known from then on.
+    await compose(
+      ...["--profile=sweep", "--profile=previews"],
+      ...["create", "sweep", "capture", "camera"],
+    );
     const ids = (await compose("ps", "--all", "--quiet")).said.out;
     const { said } = await docker(["inspect", ...ids.trim().split("\n")]);
     const services = new Map(
@@ -454,6 +481,8 @@ describe("deploy/compose.yaml", () => {
 
     expect([...services.keys()].sort()).toEqual([
       "application",
+      "camera",
+      "capture",
       "database",
       "migrate",
       "storage",
@@ -481,14 +510,20 @@ describe("deploy/compose.yaml", () => {
     }
   });
 
-  test("lets the application out, and neither the database, the storage nor the sweep", async () => {
+  test("lets the application out, and neither the database, the storage, the sweep, capture nor the camera", async () => {
     const ROUTES = "/proc/net/route";
     const reading = `console.log(fs.readFileSync("${ROUTES}", "utf8"))`;
+    // It starts the camera.
+    const capture = await compose(
+      ...["run", "--rm", "-T", "capture", "-e", reading],
+    );
     const routes = await Promise.all([
       compose("exec", "-T", "application", "/nodejs/bin/node", "-e", reading),
       compose("exec", "-T", "database", "cat", ROUTES),
       compose("exec", "-T", "storage", "cat", ROUTES),
       compose("run", "--rm", "-T", "sweep", "-e", reading),
+      capture,
+      compose("exec", "-T", "camera", "cat", ROUTES),
     ]);
 
     // Whether there is a way to every address: the route to 0.0.0.0.
@@ -496,20 +531,20 @@ describe("deploy/compose.yaml", () => {
       expect(code).toBe(0);
       return /^\S+\t00000000\t/mu.test(said.out);
     });
-    expect(out).toEqual([true, false, false, false]);
+    expect(out).toEqual([true, false, false, false, false, false]);
   });
 
   test("gives this machine no address on the networks that lead nowhere", async () => {
     const { said } = await docker([
       ...["network", "inspect", `${PROJECT}_database`, `${PROJECT}_entrance`],
-      `${PROJECT}_outside`,
+      ...[`${PROJECT}_darkroom`, `${PROJECT}_outside`],
     ]);
 
     const gateways = z
       .array(Network)
       .parse(JSON.parse(said.out))
       .map(({ IPAM }) => IPAM.Config.some(({ Gateway }) => Gateway));
-    expect(gateways).toEqual([false, false, true]);
+    expect(gateways).toEqual([false, false, false, true]);
   });
 
   test("gives the application a role that owns its database alone, and nobody a password of the administrator", async () => {
