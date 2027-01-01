@@ -284,12 +284,23 @@
     font-size: 0.875rem;
   }
 
-  .account summary {
+  /* As tall as what stands alone, and not laid out as it is: that would take
+     away the mark that it opens. */
+  .more summary {
+    width: fit-content;
+    min-height: var(--target);
+    padding-block: 0.625rem;
+    color: var(--brand);
+    cursor: pointer;
+  }
+
+  .account summary,
+  .folded summary {
     list-style: none;
     cursor: pointer;
   }
 
-  .account summary::-webkit-details-marker {
+  :is(.account, .folded) summary::-webkit-details-marker {
     display: none;
   }
 
@@ -297,7 +308,8 @@
     color: var(--ink);
   }
 
-  .account summary::after {
+  .account summary::after,
+  .folded summary::after {
     content: "";
     flex: none;
     width: 0.45em;
@@ -318,7 +330,8 @@
     display: none;
   }
 
-  .account[open] summary::after {
+  .account[open] summary::after,
+  .folded[open] summary::after {
     margin-top: 0.2em;
     rotate: 225deg;
   }
@@ -653,6 +666,25 @@
     }
   }
 
+  /* What is at hand on a wide screen, and one under the other on a narrow
+     one: who can open a prototype, and its versions. */
+  .beside {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 0 4rem;
+  }
+
+  @media (width < 60rem) {
+    .beside {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* What ends with the thing the page is about, away from the rest. */
+  .end {
+    margin: 2.5rem 0 0;
+  }
+
   /* An address to copy: one click selects all of it, and no more. */
   .address {
     font-family: ui-monospace, monospace;
@@ -661,46 +693,48 @@
     user-select: all;
   }
 
+  /* The button that copies, what else can be done, then what came of it. */
+  .copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .copy p {
+    margin: 0;
+  }
+
+  /* Days and sizes line up, from one row to the next. */
   .versions {
-    width: 100%;
-    margin-bottom: 1rem;
-    border-collapse: collapse;
+    margin-bottom: 0.5rem;
+    padding: 0;
     font-variant-numeric: tabular-nums;
-  }
-
-  .versions tr {
-    border-bottom: 1px solid var(--line);
-  }
-
-  .versions th,
-  .versions td {
-    padding: 0.625rem 0.5rem;
-    text-align: start;
-  }
-
-  .versions :is(th, td):first-child {
-    padding-left: 0;
-  }
-
-  .versions :is(th, td):last-child {
-    padding-right: 0;
-  }
-
-  .versions thead th {
-    color: var(--soft);
-    font-size: 0.875rem;
-    font-weight: 400;
-  }
-
-  /* Counts and sizes line up by their units. */
-  .versions td:nth-child(n + 3),
-  .versions thead th:nth-child(n + 3) {
-    text-align: end;
+    list-style: none;
   }
 
   /* A size keeps its unit on its line. */
-  .versions td:nth-child(4) {
+  .versions > * {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 5rem;
+    align-items: baseline;
+    gap: 0 1rem;
+    padding-block: 0.625rem;
+    color: var(--soft);
+    font-size: 0.875rem;
+    text-align: end;
     white-space: nowrap;
+  }
+
+  .versions > * + * {
+    border-top: 1px solid var(--line);
+  }
+
+  .versions strong {
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 600;
+    text-align: start;
   }
 
   .hint {
@@ -715,6 +749,11 @@
     grid-template-columns: minmax(0, 24rem) auto;
     justify-content: start;
     gap: 0.25rem 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .tabs + .field {
+    margin-top: 1.5rem;
   }
 
   .field label {
@@ -743,6 +782,30 @@
   .field input[aria-invalid="true"] {
     border-color: var(--alert);
     box-shadow: inset 0 0 0 1px var(--alert);
+  }
+
+  /* Unfolded, the button is the title of what it unfolds, under that of the
+     page, and sending the form is what the page is most come to for. */
+  .folded[open] {
+    flex: 1 0 100%;
+    padding: 0.5rem 1rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .folded[open] summary {
+    justify-content: start;
+    width: 100%;
+    padding-inline: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font-size: 1.125rem;
+  }
+
+  .folded[open] summary.button:hover {
+    background: none;
+    text-decoration: underline;
   }
 
   .publish {
@@ -793,9 +856,21 @@
 
   /* What was just done, where it was. */
   .done {
+    margin-bottom: 1rem;
     padding: 0.75rem 1rem;
     border-radius: var(--radius);
     background: var(--done);
+  }
+
+  .done :last-child {
+    margin-bottom: 0;
+  }
+
+  /* One with a name of its own is told to whoever comes by that name, until
+     they go on to publish again. */
+  .done[id]:not(:target),
+  .top:has(.folded[open]) + .done[id] {
+    display: none;
   }
 
   .problem {

@@ -170,7 +170,7 @@ const goesOnTo = ({ body }: { body: string }) => [
 // What the page of a request, or of the applications allowed, says that an
 // application can do and, under the next title, that it cannot, by the name
 // of the list.
-const told = (body: string, list: "can" | "cannot") =>
+const linesOf = (body: string, list: "can" | "cannot") =>
   [...body.matchAll(new RegExp(`<ul class="${list}">(.*?)</ul>`, "g"))].map(
     ([, items = ""]) =>
       [...items.matchAll(/<li>([^<]*)<\/li>/g)].map(([, item]) => item),
@@ -350,8 +350,8 @@ describe("the bar", () => {
 });
 
 const NEW_SPACE = {
-  en: '<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Create a space</h1></div><section><form class="field" method="post" action="/spaces/new"><label for="name">Name</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Create the space</button></form></section></main>',
-  fr: '<main id="main"><a class="back" href="/">Tous les espaces</a><div class="top"><h1>Créer un espace</h1></div><section><form class="field" method="post" action="/spaces/new"><label for="name">Nom</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Créer l’espace</button></form></section></main>',
+  en: '<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Create a space</h1></div><form class="field" method="post" action="/spaces/new"><label for="name">Name</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Create the space</button></form></main>',
+  fr: '<main id="main"><a class="back" href="/">Tous les espaces</a><div class="top"><h1>Créer un espace</h1></div><form class="field" method="post" action="/spaces/new"><label for="name">Nom</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Créer l’espace</button></form></main>',
 };
 
 // How many buttons of a page are filled: one at most tells what the page is
@@ -706,8 +706,8 @@ const TABS = {
 };
 const NEW_PROTOTYPE = `${SPACE}/prototypes/new`;
 const ADD = {
-  en: `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Add a prototype</h1></div><section><form class="field" method="post" action="${NEW_PROTOTYPE}"><label for="label">Label</label><input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Add the prototype</button></form></section></main>`,
-  fr: `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Ajouter un prototype</h1></div><section><form class="field" method="post" action="${NEW_PROTOTYPE}"><label for="label">Libellé</label><input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Ajouter le prototype</button></form></section></main>`,
+  en: `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Add a prototype</h1></div><form class="field" method="post" action="${NEW_PROTOTYPE}"><label for="label">Name</label><input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Add the prototype</button></form></main>`,
+  fr: `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Ajouter un prototype</h1></div><form class="field" method="post" action="${NEW_PROTOTYPE}"><label for="label">Nom</label><input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Ajouter le prototype</button></form></main>`,
 };
 
 // A setup where the owner has one space, Clients, at SPACE.
@@ -903,7 +903,7 @@ describe("the page of a space", () => {
       "<title>Error: Add a prototype · draftbox</title>",
     );
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#label">Enter a label of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><a class="back" href="/spaces/space1xxxxxx">Clients</a><div class="top"><h1>Add a prototype</h1></div>',
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#label">Enter a name of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><a class="back" href="/spaces/space1xxxxxx">Clients</a><div class="top"><h1>Add a prototype</h1></div>',
     );
     expect(english.body).toContain(
       '<input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
@@ -916,7 +916,7 @@ describe("the page of a space", () => {
       "<title>Erreur : Ajouter un prototype · draftbox</title>",
     );
     expect(french.body).toContain(
-      '<a id="refusal" href="#label">Saisissez un libellé de 1 à 100 caractères, dont au moins un visible, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
+      '<a id="refusal" href="#label">Saisissez un nom de 1 à 100 caractères, dont au moins un visible, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
     );
     expect(after.body).toContain("This space has no prototype yet.");
   });
@@ -932,11 +932,11 @@ describe("the page of a space", () => {
 
       expect(english.status).toBe(422);
       expect(english.body).toContain(
-        '<a id="refusal" href="#label">Enter a label for the prototype.</a>',
+        '<a id="refusal" href="#label">Enter a name for the prototype.</a>',
       );
       expect(english.body).toContain('aria-invalid="true"');
       expect(french.body).toContain(
-        '<a id="refusal" href="#label">Saisissez un libellé pour le prototype.</a>',
+        '<a id="refusal" href="#label">Saisissez un nom pour le prototype.</a>',
       );
     },
   );
@@ -1058,20 +1058,41 @@ async function withPrototype() {
 
 // The form that shares the prototype at PROTOTYPE with someone.
 const SHARE = {
-  en: `<section><h2>Give access to this prototype alone</h2><p class="hint" id="email-hint">draftbox sends no e-mail: once you give access, send the person the address of the prototype yourself.</p><form class="field" method="post" action="${PROTOTYPE}/access"><label for="email">E-mail address</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" aria-describedby="email-hint"/><button class="button main" type="submit">Give access</button></form></section>`,
-  fr: `<section><h2>Donner accès à ce seul prototype</h2><p class="hint" id="email-hint">draftbox n’envoie aucun e-mail : une fois l’accès donné, envoyez vous-même l’adresse du prototype à la personne.</p><form class="field" method="post" action="${PROTOTYPE}/access"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" aria-describedby="email-hint"/><button class="button main" type="submit">Donner l’accès</button></form></section>`,
+  en: `<form class="field" method="post" action="${PROTOTYPE}/access"><label for="email">E-mail address</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button" type="submit">Give access</button></form>`,
+  fr: `<form class="field" method="post" action="${PROTOTYPE}/access"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button" type="submit">Donner l’accès</button></form>`,
 };
 
-// The section that publishes a version of the prototype at PROTOTYPE, with
-// the files of the pages at version: what it says until its script runs,
-// the form the script turns on, with everything the script may say, and
-// the script.
-const PUBLISH = {
-  en: (version: string) =>
-    `<section id="publish"><h2>Publish a version</h2><p class="needs-script">Publishing from this page takes a browser that runs its script and lets you choose a folder.</p><form class="publish" hidden="" data-versions="/api/prototypes/proto1xxxxxx/versions" data-page="/spaces/space1xxxxxx/prototypes/proto1xxxxxx" data-reading="Reading the files…" data-waiting="The application is removing files that this version needs. Waiting to ask it again…" data-sending="Sending the files…" data-publishing="Publishing the version…" data-published="The version is published." data-cancelled="Publication cancelled: no version was published." data-unreadable="A file of the folder changed since you chose it, or cannot be read. Choose the folder again." data-unsent="The storage did not take the files, and the version is not published. Try again; if it fails again, whoever runs this application has to look at its storage." data-unknown="The application did not say whether the version is published: it may be, or not. The list of the versions tells." data-removing="The application is still removing files that this version needs, and the version is not published. Try again later." data-failed="The application did not answer as expected, and the version is not published. Check your connection and try again." data-no-folder="This browser gave the files without their folder. Publish from a browser that lets you choose a folder." data-too-many-files="The folder holds more than 200 files, the most a version may." data-file-too-large="A file of the folder is too large: each may take up to 4\u00a0MB." data-version-too-large="The files of the folder are too large together: a version may take up to 20\u00a0MB." data-invalid-prototype-file-path="A file of the folder has a name that an address cannot hold: a question mark, a hash sign, a percent sign, a backslash or a control character in it, or a path of more than 512 characters." data-duplicate-file-path="Two files of the folder have the same path once their names are spelled the same way." data-missing-entry-page="The folder has no index.html file at its root." data-prototype-not-found="This prototype is no longer here to publish to. Reload the page." data-unauthenticated="Your session has ended. Reload the page to sign in, then publish again."><label for="site-folder">Folder of the site</label><p class="hint" id="site-folder-hint">Choose the folder of the site, with its index.html file at the root. Everything in it is published, but for the files and folders whose name starts with a dot. At most 200 files, of 4\u00a0MB each and 20\u00a0MB together.</p><input id="site-folder" type="file" webkitdirectory="" multiple="" required="" aria-describedby="site-folder-hint publish-problem"/><button class="button main" type="submit">Publish</button><button type="button" hidden="">Cancel</button><progress hidden="" aria-label="Progress of the publication"></progress><p role="status"></p><p role="alert" id="publish-problem"></p></form><script type="module" src="/assets/${version}/browser/main.js"></script></section>`,
-  fr: (version: string) =>
-    `<section id="publish"><h2>Publier une version</h2><p class="needs-script">Publier depuis cette page demande un navigateur qui exécute son script et permet de choisir un dossier.</p><form class="publish" hidden="" data-versions="/api/prototypes/proto1xxxxxx/versions" data-page="/spaces/space1xxxxxx/prototypes/proto1xxxxxx" data-reading="Lecture des fichiers…" data-waiting="L’application supprime des fichiers dont cette version a besoin. En attente avant de lui redemander…" data-sending="Envoi des fichiers…" data-publishing="Publication de la version…" data-published="La version est publiée." data-cancelled="Publication annulée : aucune version n’a été publiée." data-unreadable="Un fichier du dossier a changé depuis que vous l’avez choisi, ou ne peut pas être lu. Choisissez de nouveau le dossier." data-unsent="Le stockage n’a pas accepté les fichiers, et la version n’est pas publiée. Réessayez ; si cela échoue encore, c’est à la personne qui administre cette application de vérifier son stockage." data-unknown="L’application n’a pas dit si la version est publiée : elle l’est peut-être. La liste des versions le dit." data-removing="L’application est encore en train de supprimer des fichiers dont cette version a besoin, et la version n’est pas publiée. Réessayez plus tard." data-failed="L’application n’a pas répondu comme attendu, et la version n’est pas publiée. Vérifiez votre connexion et réessayez." data-no-folder="Ce navigateur a transmis les fichiers sans leur dossier. Publiez depuis un navigateur qui permet de choisir un dossier." data-too-many-files="Le dossier contient plus de 200 fichiers, le maximum pour une version." data-file-too-large="Un fichier du dossier est trop volumineux : chacun peut faire jusqu’à 4\u202fMo." data-version-too-large="Les fichiers du dossier sont trop volumineux au total : une version peut faire jusqu’à 20\u202fMo." data-invalid-prototype-file-path="Un fichier du dossier a un nom qu’une adresse ne peut pas porter : un point d’interrogation, un croisillon, un signe pour cent, une barre oblique inverse ou un caractère de contrôle, ou un chemin de plus de 512 caractères." data-duplicate-file-path="Deux fichiers du dossier ont le même chemin une fois leurs noms écrits de la même façon." data-missing-entry-page="Le dossier n’a pas de fichier index.html à sa racine." data-prototype-not-found="Ce prototype n’est plus là pour y publier. Rechargez la page." data-unauthenticated="Votre session a pris fin. Rechargez la page pour vous connecter, puis publiez de nouveau."><label for="site-folder">Dossier du site</label><p class="hint" id="site-folder-hint">Choisissez le dossier du site, avec son fichier index.html à la racine. Tout son contenu est publié, sauf les fichiers et dossiers dont le nom commence par un point. Au plus 200 fichiers, de 4\u202fMo chacun et 20\u202fMo au total.</p><input id="site-folder" type="file" webkitdirectory="" multiple="" required="" aria-describedby="site-folder-hint publish-problem"/><button class="button main" type="submit">Publier</button><button type="button" hidden="">Annuler</button><progress hidden="" aria-label="Avancement de la publication"></progress><p role="status"></p><p role="alert" id="publish-problem"></p></form><script type="module" src="/assets/${version}/browser/main.js"></script></section>`,
+const SITE = "https://proto1xxxxxx.prototypes.example/";
+// An address to send, and the button that copies it, which the script turns
+// on, with what else can be done of it.
+const addressOf = (address: string) =>
+  `<p><code class="address">${address}</code></p>`;
+const COPY = {
+  en: (open = "") =>
+    `<div class="copy"><button type="button" hidden="" value="${SITE}" data-copied="Address copied." data-uncopied="The address could not be copied. Select it, and copy it yourself.">Copy the address</button>${open}<p role="status"></p></div>`,
+  fr: (open = "") =>
+    `<div class="copy"><button type="button" hidden="" value="${SITE}" data-copied="Adresse copiée." data-uncopied="L’adresse n’a pas pu être copiée. Sélectionnez-la, et copiez-la vous-même.">Copier l’adresse</button>${open}<p role="status"></p></div>`,
 };
+
+// What a page says was just done to the access of someone, with the address
+// to send them, if there is one to send.
+const told = (email: string, what: string, send = "") =>
+  `<section class="done" aria-labelledby="done" tabIndex="-1" autoFocus=""><p id="done"><strong>${email}</strong> ${what}</p>${send}</section>`;
+
+// What publishes a version of the prototype at PROTOTYPE, whose latest is
+// the one of this number, 0 with none: what it says until the script of the
+// page runs, and the form the script turns on, with everything the script
+// may say.
+const PUBLISH = {
+  en: (latest: number) =>
+    `<p class="needs-script">Publishing from this page takes a browser that runs its script and lets you choose a folder.</p><form class="publish" hidden="" data-versions="/api/prototypes/proto1xxxxxx/versions" data-page="/spaces/space1xxxxxx/prototypes/proto1xxxxxx" data-latest="${latest}" data-reading="Reading the files…" data-waiting="The application is removing files that this version needs. Waiting to ask it again…" data-sending="Sending the files…" data-publishing="Publishing the version…" data-published="The version is published." data-unchanged="Nothing changed: the version online already has these very files." data-cancelled="Publication cancelled: no version was published." data-unreadable="A file of the folder changed since you chose it, or cannot be read. Choose the folder again." data-unsent="The storage did not take the files, and the version is not published. Try again; if it fails again, whoever runs this application has to look at its storage." data-unknown="The application did not say whether the version is published: it may be, or not. The list of the versions tells." data-removing="The application is still removing files that this version needs, and the version is not published. Try again later." data-failed="The application did not answer as expected, and the version is not published. Check your connection and try again." data-no-folder="This browser gave the files without their folder. Publish from a browser that lets you choose a folder." data-too-many-files="The folder holds more than 200 files, the most a version may." data-file-too-large="A file of the folder is too large: each may take up to 4\u00a0MB." data-version-too-large="The files of the folder are too large together: a version may take up to 20\u00a0MB." data-invalid-prototype-file-path="A file of the folder has a name that an address cannot hold: a question mark, a hash sign, a percent sign, a backslash or a control character in it, or a path of more than 512 characters." data-duplicate-file-path="Two files of the folder have the same path once their names are spelled the same way." data-missing-entry-page="The folder has no index.html file at its root." data-prototype-not-found="This prototype is no longer here to publish to. Reload the page." data-unauthenticated="Your session has ended. Reload the page to sign in, then publish again."><label for="site-folder">Folder of the site</label><p class="hint" id="site-folder-hint">Choose the folder of the site, with its index.html file at the root. Everything in it is published, but for the files and folders whose name starts with a dot. At most 200 files, of 4\u00a0MB each and 20\u00a0MB together.</p><input id="site-folder" type="file" webkitdirectory="" multiple="" required="" aria-describedby="site-folder-hint publish-problem"/><button class="button main" type="submit">Publish</button><button type="button" hidden="">Cancel</button><progress hidden="" aria-label="Progress of the publication"></progress><p role="status"></p><p role="alert" id="publish-problem"></p></form>`,
+  fr: (latest: number) =>
+    `<p class="needs-script">Publier depuis cette page demande un navigateur qui exécute son script et permet de choisir un dossier.</p><form class="publish" hidden="" data-versions="/api/prototypes/proto1xxxxxx/versions" data-page="/spaces/space1xxxxxx/prototypes/proto1xxxxxx" data-latest="${latest}" data-reading="Lecture des fichiers…" data-waiting="L’application supprime des fichiers dont cette version a besoin. En attente avant de lui redemander…" data-sending="Envoi des fichiers…" data-publishing="Publication de la version…" data-published="La version est publiée." data-unchanged="Rien n’a changé : la version en ligne a déjà exactement ces fichiers." data-cancelled="Publication annulée : aucune version n’a été publiée." data-unreadable="Un fichier du dossier a changé depuis que vous l’avez choisi, ou ne peut pas être lu. Choisissez de nouveau le dossier." data-unsent="Le stockage n’a pas accepté les fichiers, et la version n’est pas publiée. Réessayez ; si cela échoue encore, c’est à la personne qui administre cette application de vérifier son stockage." data-unknown="L’application n’a pas dit si la version est publiée : elle l’est peut-être. La liste des versions le dit." data-removing="L’application est encore en train de supprimer des fichiers dont cette version a besoin, et la version n’est pas publiée. Réessayez plus tard." data-failed="L’application n’a pas répondu comme attendu, et la version n’est pas publiée. Vérifiez votre connexion et réessayez." data-no-folder="Ce navigateur a transmis les fichiers sans leur dossier. Publiez depuis un navigateur qui permet de choisir un dossier." data-too-many-files="Le dossier contient plus de 200 fichiers, le maximum pour une version." data-file-too-large="Un fichier du dossier est trop volumineux : chacun peut faire jusqu’à 4\u202fMo." data-version-too-large="Les fichiers du dossier sont trop volumineux au total : une version peut faire jusqu’à 20\u202fMo." data-invalid-prototype-file-path="Un fichier du dossier a un nom qu’une adresse ne peut pas porter : un point d’interrogation, un croisillon, un signe pour cent, une barre oblique inverse ou un caractère de contrôle, ou un chemin de plus de 512 caractères." data-duplicate-file-path="Deux fichiers du dossier ont le même chemin une fois leurs noms écrits de la même façon." data-missing-entry-page="Le dossier n’a pas de fichier index.html à sa racine." data-prototype-not-found="Ce prototype n’est plus là pour y publier. Rechargez la page." data-unauthenticated="Votre session a pris fin. Rechargez la page pour vous connecter, puis publiez de nouveau."><label for="site-folder">Dossier du site</label><p class="hint" id="site-folder-hint">Choisissez le dossier du site, avec son fichier index.html à la racine. Tout son contenu est publié, sauf les fichiers et dossiers dont le nom commence par un point. Au plus 200 fichiers, de 4\u202fMo chacun et 20\u202fMo au total.</p><input id="site-folder" type="file" webkitdirectory="" multiple="" required="" aria-describedby="site-folder-hint publish-problem"/><button class="button main" type="submit">Publier</button><button type="button" hidden="">Annuler</button><progress hidden="" aria-label="Avancement de la publication"></progress><p role="status"></p><p role="alert" id="publish-problem"></p></form>`,
+};
+
+// The script of the page, among the files of the pages at version.
+const scriptOf = (version: string) =>
+  `<script type="module" src="/assets/${version}/browser/main.js"></script>`;
 
 // The line of someone the prototype at PROTOTYPE, Hero & <more>, is shared
 // with, with the button that takes it back, as the page writes it.
@@ -1082,9 +1103,9 @@ function shared(email: string, language: "en" | "fr" = "en") {
 }
 
 describe("the page of a prototype", () => {
-  test("shows the owner of the space where its site is, how to publish a version, that nothing is published yet, that it is shared on its own with nobody, and the way to delete it", async () => {
+  test("is for publishing until there is a version: how to, then where its site will be, that nobody else can open it, how to share it, and the way to delete it", async () => {
     const { ask } = await withPrototype();
-    const version = await versionOf(ask);
+    const script = scriptOf(await versionOf(ask));
 
     const english = await ask(PROTOTYPE, { as: owner });
     const french = await ask(PROTOTYPE, { as: owner, ...FRENCH });
@@ -1094,7 +1115,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section><h2>Address</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Open the prototype</a></section>${PUBLISH.en(version)}<section><h2>Versions</h2><p class="none">No version is published yet.</p></section><section><h2>Shared on its own with</h2><p class="none">It is shared with nobody on its own.</p><p>Everyone who views the whole space sees it too. <a href="${SPACE}/access">Manage access</a></p></section>${SHARE.en}<section><h2>Delete the prototype</h2><a class="danger" href="${DELETION}">Delete the prototype</a></section></main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publish a version</h2>${PUBLISH.en(0)}</section><section><h2>Address</h2>${addressOf(SITE)}<p class="none">No version is published yet: this address has nothing to show.</p>${COPY.en()}</section><div class="beside"><section><h2>Who can open this prototype</h2><p class="none">Nobody but you can open it.</p>${SHARE.en}</section></div><p class="end"><a class="danger" href="${DELETION}">Delete the prototype</a></p>${script}</main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${PROTOTYPE}"/>`,
@@ -1103,13 +1124,47 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section><h2>Adresse</h2><p><code class="address">https://proto1xxxxxx.prototypes.example/</code></p><a class="button" href="https://proto1xxxxxx.prototypes.example/">Ouvrir le prototype</a></section>${PUBLISH.fr(version)}<section><h2>Versions</h2><p class="none">Aucune version n’est encore publiée.</p></section><section><h2>Partagé séparément avec</h2><p class="none">Il n’est partagé séparément avec personne.</p><p>Les personnes qui voient tout l’espace le voient aussi. <a href="${SPACE}/access">Gérer les accès</a></p></section>${SHARE.fr}<section><h2>Supprimer le prototype</h2><a class="danger" href="${DELETION}">Supprimer le prototype</a></section></main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publier une version</h2>${PUBLISH.fr(0)}</section><section><h2>Adresse</h2>${addressOf(SITE)}<p class="none">Aucune version n’est encore publiée : cette adresse n’a rien à montrer.</p>${COPY.fr()}</section><div class="beside"><section><h2>Qui peut ouvrir ce prototype</h2><p class="none">Personne d’autre que vous ne peut l’ouvrir.</p>${SHARE.fr}</section></div><p class="end"><a class="danger" href="${DELETION}">Supprimer le prototype</a></p>${script}</main>`,
     );
   });
 
-  test("lists its versions, the newest first, with the day of each, its files and their size in the unit that reads best, and who it is shared with on its own", async () => {
-    const { ask, publish, shareWith } = await withPrototype();
-    await publish(
+  const versionRow = (number: number, day: string, size: string) =>
+    `<li><strong>Version ${number}</strong><time datetime="2026-04-0${number}T12:00:00.000Z">${day}</time><span>${size}</span></li>`;
+
+  test("once there is a version, folds publishing beside the title, says that the latest is online to whoever is sent to it, and opens its address", async () => {
+    const { ask, publish } = await withPrototype();
+    await publish([1], [999]);
+
+    const english = await ask(PROTOTYPE, { as: owner });
+    const french = await ask(PROTOTYPE, { as: owner, ...FRENCH });
+
+    expect(english.body).toContain(
+      `<div class="top"><h1>Hero &amp; &lt;more&gt;</h1><details class="folded" id="publish"><summary class="button main">Publish a version</summary>${PUBLISH.en(2)}</details></div><section class="done" id="version-2" aria-labelledby="online" tabIndex="-1"><p id="online">Version 2 is online.</p></section><section><h2>Address</h2>${addressOf(SITE)}${COPY.en(`<a class="button" href="${SITE}" aria-label="Open Hero &amp; &lt;more&gt;">Open</a>`)}</section><div class="beside"><section>`,
+    );
+    expect(english.body).toContain(
+      `${SHARE.en}</section><section id="versions"><h2>Versions</h2><ul class="versions">${versionRow(2, "April 2, 2026", "999 bytes")}${versionRow(1, "April 1, 2026", "1 byte")}</ul></section></div><p class="end">`,
+    );
+    expect(french.body).toContain(
+      `<details class="folded" id="publish"><summary class="button main">Publier une version</summary>${PUBLISH.fr(2)}</details></div><section class="done" id="version-2" aria-labelledby="online" tabIndex="-1"><p id="online">La version 2 est en ligne.</p></section><section><h2>Adresse</h2>${addressOf(SITE)}${COPY.fr(`<a class="button" href="${SITE}" aria-label="Ouvrir Hero &amp; &lt;more&gt;">Ouvrir</a>`)}</section>`,
+    );
+    expect(french.body).toContain(
+      `<section id="versions"><h2>Versions</h2><ul class="versions">${versionRow(2, "2 avril 2026", "999\u00a0octets")}${versionRow(1, "1 avril 2026", "1\u00a0octet")}</ul></section>`,
+    );
+  });
+
+  test("shows its latest three versions, the newest first, each with its day and its size in the unit that reads best, and the earlier ones behind a word", async () => {
+    const published = async (...versions: readonly number[][]) => {
+      const { ask, publish } = await withPrototype();
+      await publish(...versions);
+      return [
+        await ask(PROTOTYPE, { as: owner }),
+        await ask(PROTOTYPE, { as: owner, ...FRENCH }),
+      ] as const;
+    };
+
+    const [three] = await published([1], [1], [1]);
+    const [four, fourInFrench] = await published([1], [1], [1], [1]);
+    const [english, french] = await published(
       [1],
       [999],
       [600, 400],
@@ -1117,57 +1172,96 @@ describe("the page of a prototype", () => {
       [1_000_000],
       [4_000_000, 4_000_000, 4_000_000, 345_678],
     );
-    await shareWith("zoe@example.com");
-    await shareWith("adam@example.com");
 
-    const english = await ask(PROTOTYPE, { as: owner });
-    const french = await ask(PROTOTYPE, { as: owner, ...FRENCH });
-
-    const row = (number: number, day: string, files: number, size: string) =>
-      `<tr><th scope="row">${number}</th><td><time datetime="2026-04-0${number}T12:00:00.000Z">${day}</time></td><td>${files}</td><td>${size}</td></tr>`;
+    expect(three.body).not.toContain('<details class="more">');
+    expect(four.body).toContain(
+      '<details class="more"><summary>See the earlier version</summary>',
+    );
+    expect(fourInFrench.body).toContain(
+      '<details class="more"><summary>Voir la version précédente</summary>',
+    );
     expect(english.body).toContain(
-      `<section><h2>Versions</h2><table class="versions"><thead><tr><th scope="col">Version</th><th scope="col">Published</th><th scope="col">Files</th><th scope="col">Size</th></tr></thead><tbody>${[
-        row(6, "April 6, 2026", 4, "12.3 MB"),
-        row(5, "April 5, 2026", 1, "1 MB"),
+      `<section id="versions"><h2>Versions</h2><ul class="versions">${[
+        versionRow(6, "April 6, 2026", "12.3 MB"),
+        versionRow(5, "April 5, 2026", "1 MB"),
         // Cut, not rounded up to a thousand kilobytes.
-        row(4, "April 4, 2026", 1, "999 kB"),
-        row(3, "April 3, 2026", 2, "1 kB"),
-        row(2, "April 2, 2026", 1, "999 bytes"),
-        row(1, "April 1, 2026", 1, "1 byte"),
+        versionRow(4, "April 4, 2026", "999 kB"),
       ].join(
         "",
-      )}</tbody></table><p class="none">A prototype keeps its latest 50 versions. Publishing a new one then removes the oldest.</p></section>`,
+      )}</ul><details class="more"><summary>See the 3 earlier versions</summary><ul class="versions">${[
+        versionRow(3, "April 3, 2026", "1 kB"),
+        versionRow(2, "April 2, 2026", "999 bytes"),
+        versionRow(1, "April 1, 2026", "1 byte"),
+      ].join(
+        "",
+      )}</ul><p class="none">A prototype keeps its latest 50 versions. Publishing a new one then removes the oldest.</p></details></section>`,
     );
-    expect(english.body).toContain(
-      `<section><h2>Shared on its own with</h2><ul class="list">${shared("adam@example.com")}${shared("zoe@example.com")}</ul><p>Everyone who views the whole space sees it too.`,
-    );
-    expect(english.body).not.toContain("No version is published yet.");
-    expect(english.body).not.toContain("shared with nobody");
     expect(french.body).toContain(
-      `<table class="versions"><thead><tr><th scope="col">Version</th><th scope="col">Publication</th><th scope="col">Fichiers</th><th scope="col">Taille</th></tr></thead><tbody>${[
-        row(6, "6 avril 2026", 4, "12,3\u202fMo"),
-        row(5, "5 avril 2026", 1, "1\u202fMo"),
-        row(4, "4 avril 2026", 1, "999\u202fko"),
-        row(3, "3 avril 2026", 2, "1\u202fko"),
-        row(2, "2 avril 2026", 1, "999\u00a0octets"),
-        row(1, "1 avril 2026", 1, "1\u00a0octet"),
+      `<section id="versions"><h2>Versions</h2><ul class="versions">${[
+        versionRow(6, "6 avril 2026", "12,3\u202fMo"),
+        versionRow(5, "5 avril 2026", "1\u202fMo"),
+        versionRow(4, "4 avril 2026", "999\u202fko"),
       ].join(
         "",
-      )}</tbody></table><p class="none">Un prototype garde ses 50 dernières versions. En publier une nouvelle supprime alors la plus ancienne.</p></section>`,
+      )}</ul><details class="more"><summary>Voir les 3 versions précédentes</summary><ul class="versions">${[
+        versionRow(3, "3 avril 2026", "1\u202fko"),
+        versionRow(2, "2 avril 2026", "999\u00a0octets"),
+        versionRow(1, "1 avril 2026", "1\u00a0octet"),
+      ].join(
+        "",
+      )}</ul><p class="none">Un prototype garde ses 50 dernières versions. En publier une nouvelle supprime alors la plus ancienne.</p></details></section>`,
     );
   });
 
-  test("lists no more versions than a prototype keeps, and says nothing of what it keeps while it has none", async () => {
+  test("lists no more versions than a prototype keeps", async () => {
     const { ask, publish } = await withPrototype();
-    const empty = await ask(PROTOTYPE, { as: owner });
     await publish(...Array.from({ length: 51 }, () => [1]));
 
     const full = await ask(PROTOTYPE, { as: owner });
 
-    expect(empty.body).not.toContain("keeps its latest");
-    expect(full.body.match(/<th scope="row">/g)).toHaveLength(50);
-    expect(full.body).toContain('<tr><th scope="row">51</th>');
-    expect(full.body).toContain("A prototype keeps its latest 50 versions.");
+    expect(full.body.match(/<strong>Version \d+<\/strong>/g)).toHaveLength(50);
+    expect(full.body).toContain("<strong>Version 51</strong>");
+    expect(full.body).toContain("See the 47 earlier versions");
+  });
+
+  test("tells who can open it: who it is shared with on its own, and how many see the whole space", async () => {
+    const { ask, share, shareWith, store } = await withPrototype();
+    const shareSpace = (email: string) =>
+      store.access.update(unwrap(parseSpaceSlug("space1xxxxxx")), (now) =>
+        grant(now, unwrap(parseEmail(owner)), unwrap(parseEmail(email)), {
+          scope: "space",
+        }),
+      );
+    const titled = (people: string) =>
+      `<section><h2>Who can open this prototype</h2>${people}`;
+
+    await share();
+    const one = await ask(PROTOTYPE, { as: owner });
+    const oneInFrench = await ask(PROTOTYPE, { as: owner, ...FRENCH });
+    await shareSpace("member@example.com");
+    await shareWith("zoe@example.com");
+    await shareWith("adam@example.com");
+    const both = await ask(PROTOTYPE, { as: owner });
+    const bothInFrench = await ask(PROTOTYPE, { as: owner, ...FRENCH });
+
+    const more = (sentence: string, link: string) =>
+      `<p class="none">${sentence} <a href="${SPACE}/access">${link}</a></p></section>`;
+    expect(one.body).toContain(
+      titled(
+        `${SHARE.en}${more("The person who sees the whole space can open it too.", "Access to the space")}`,
+      ),
+    );
+    expect(oneInFrench.body).toContain(
+      `${SHARE.fr}${more("La personne qui voit tout l’espace peut l’ouvrir aussi.", "Accès à l’espace")}`,
+    );
+    expect(both.body).toContain(
+      titled(
+        `<ul class="list">${shared("adam@example.com")}${shared("zoe@example.com")}</ul>${SHARE.en}${more("The 2 people who see the whole space can open it too.", "Access to the space")}`,
+      ),
+    );
+    expect(bothInFrench.body).toContain(
+      `${SHARE.fr}${more("Les 2 personnes qui voient tout l’espace peuvent l’ouvrir aussi.", "Accès à l’espace")}`,
+    );
   });
 
   test("is the one page that may run a script, of its own host, which may ask that host and send to where uploads go: no other page may, nor the answer to anyone else at its address", async () => {
@@ -1309,15 +1403,14 @@ describe("the sharing of a prototype", () => {
     expect(given.headers).toMatchObject({ location: PROTOTYPE });
     expect(given.body).toBe("");
     expect(english.body).toContain(
-      `<section><h2>Shared on its own with</h2><ul class="list">${shared("anna@example.com")}${shared("zoe@example.com")}</ul><p>`,
+      `<section><h2>Who can open this prototype</h2><ul class="list">${shared("anna@example.com")}${shared("zoe@example.com")}</ul>${SHARE.en}</section>`,
     );
-    expect(english.body).not.toContain("shared with nobody");
     expect(french.body).toContain(
       `<ul class="list">${shared("anna@example.com", "fr")}${shared("zoe@example.com", "fr")}</ul>`,
     );
     // Alone: not the whole space.
     expect(access.body).toContain(
-      "Nobody but you views the whole space.</p></section><section><h2>Prototypes shared on their own</h2>",
+      "Nobody but you sees the whole space.</p></section><section><h2>Who can open a single prototype</h2>",
     );
   });
 
@@ -1349,7 +1442,7 @@ describe("the sharing of a prototype", () => {
       `<ul class="list">${shared("anna@example.com")}</ul>`,
     );
     expect(access.body).toContain(
-      `<h2>People who view the whole space</h2><ul class="list"><li><span>${outsider}</span>`,
+      `</form><ul class="list"><li><span>${outsider}</span>`,
     );
   });
 
@@ -1373,7 +1466,7 @@ describe("the sharing of a prototype", () => {
       `<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#email">Enter an e-mail address, like name@example.com.</a></section><a class="back" href="${SPACE}">Back to Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div>`,
     );
     expect(english.body).toContain(
-      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="a&quot;b@c" aria-invalid="true" aria-describedby="email-hint refusal"/>',
+      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="a&quot;b@c" aria-invalid="true" aria-describedby="refusal"/>',
     );
     expect(english.body).toContain(
       '<input type="hidden" name="return" value="/"/>',
@@ -1385,7 +1478,7 @@ describe("the sharing of a prototype", () => {
     expect(french.body).toContain(
       '<a id="refusal" href="#email">Saisissez une adresse e-mail, comme nom@example.com.</a>',
     );
-    expect(after.body).toContain("It is shared with nobody on its own.");
+    expect(after.body).toContain("Nobody but you can open it.");
   });
 
   test("does not share it with its owner: it says the space is theirs", async () => {
@@ -1401,10 +1494,10 @@ describe("the sharing of a prototype", () => {
 
     expect(english.status).toBe(422);
     expect(english.body).toContain(
-      '<a id="refusal" href="#email">This is your own address: the space is yours, and you view all of it.</a>',
+      '<a id="refusal" href="#email">This is your own address: the space is yours, and you see all of it.</a>',
     );
     expect(english.body).toContain(
-      'value=" Owner@Example.com " aria-invalid="true" aria-describedby="email-hint refusal"/>',
+      'value=" Owner@Example.com " aria-invalid="true" aria-describedby="refusal"/>',
     );
     expect(french.status).toBe(422);
     expect(french.body).toContain(
@@ -1432,7 +1525,7 @@ describe("the sharing of a prototype", () => {
       '<a id="refusal" href="#email">This space already gives 500 accesses, the most one may.</a>',
     );
     expect(english.body).toContain(
-      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="guest@example.com" aria-describedby="email-hint refusal"/>',
+      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="guest@example.com" aria-describedby="refusal"/>',
     );
     expect(french.status).toBe(409);
     expect(french.body).toContain(
@@ -1451,6 +1544,20 @@ describe("the sharing of a prototype", () => {
 
     expect(given.status).toBe(404);
     expect(given.body).toContain("<h1>Page not found</h1>");
+  });
+
+  test("is not found when the space is gone by the time a share is taken back, and nothing is carried as done", async () => {
+    const { remove } = await withSharing({
+      revokeAccess: {
+        execute: async () => ({ ok: false, error: "space-not-found" }),
+      },
+    });
+
+    const removed = await remove("guest@example.com");
+
+    expect(removed.status).toBe(404);
+    expect(removed.body).toContain("<h1>Page not found</h1>");
+    expect(removed.kept).toEqual([]);
   });
 
   test("is not found by anyone but the owner, nor at an address that names no prototype of the space, and changes nothing", async () => {
@@ -1503,7 +1610,7 @@ describe("the sharing of a prototype", () => {
       expect(answer.body).toContain("<h1>Page not found</h1>");
     }
     expect(after.body).toContain(`<ul class="list">${shared(guest)}</ul>`);
-    expect(two.body).not.toContain("Prototypes shared on their own");
+    expect(two.body).not.toContain("Who can open a single prototype");
   });
 
   test("is not found at an address that is not one of a prototype of a space, whoever asks", async () => {
@@ -1598,6 +1705,224 @@ describe("the sharing of a prototype", () => {
       `<ul class="list">${shared("guest@example.com")}</ul>`,
     );
   });
+});
+
+describe("what was just done to an access", () => {
+  // What a browser keeps of the cookie that carries it: the pair it sends
+  // back, and what it was told of it.
+  const NAME = "__Host-just-done";
+  const carried = ({ kept }: { kept: readonly string[] }) => {
+    const [pair = "", ...attributes] = (
+      kept.find((cookie) => cookie.startsWith(`${NAME}=`)) ?? ""
+    ).split("; ");
+    return { cookies: [pair], attributes };
+  };
+  const ACCESS = `${SPACE}/access`;
+  async function withShares() {
+    const made = await withPrototype();
+    const change = (path: string, email: string) =>
+      made.ask(path, { method: "POST", as: owner, form: { email } });
+    // The page, as the browser is sent to it after the form.
+    const read = (page: string, cookies: readonly string[], language = {}) =>
+      made.ask(page, { as: owner, cookies, ...language });
+    return { ...made, change, read };
+  }
+  const ZOE = "zoe@example.com";
+
+  test("is carried for a minute by a cookie that no script and no other site reaches, and by nothing in the address", async () => {
+    const { change } = await withShares();
+
+    const given = await change(`${PROTOTYPE}/access`, " Zoe@example.com ");
+
+    expect(given.headers).toMatchObject({ location: PROTOTYPE });
+    expect(carried(given).attributes.toSorted()).toEqual([
+      "HttpOnly",
+      "Max-Age=60",
+      "Path=/",
+      "SameSite=Strict",
+      "Secure",
+    ]);
+  });
+
+  test("is told once by the page of the prototype, over the people it is shared with, with its address to send, and the cookie is forgotten", async () => {
+    const { change, read, publish } = await withShares();
+    const { cookies } = carried(await change(`${PROTOTYPE}/access`, ZOE));
+
+    const before = await read(PROTOTYPE, cookies);
+    const beforeInFrench = await read(PROTOTYPE, cookies, FRENCH);
+    await publish([1]);
+    const english = await read(PROTOTYPE, cookies);
+    const french = await read(PROTOTYPE, cookies, FRENCH);
+    const again = await read(PROTOTYPE, []);
+
+    const title = "<h2>Who can open this prototype</h2>";
+    const send = {
+      en: addressOf(SITE) + COPY.en(),
+      fr: addressOf(SITE) + COPY.fr(),
+    };
+    expect(before.body).toContain(
+      `${title}${told(ZOE, "can open this prototype as soon as a version is published. draftbox sends no e-mail: send them this address.", send.en)}<ul class="list">${shared(ZOE)}</ul>`,
+    );
+    expect(beforeInFrench.body).toContain(
+      told(
+        ZOE,
+        "pourra ouvrir ce prototype dès qu’une version sera publiée. draftbox n’envoie pas d’e-mail : envoyez-lui cette adresse.",
+        send.fr,
+      ),
+    );
+    expect(english.body).toContain(
+      `${title}${told(ZOE, "can open this prototype. draftbox sends no e-mail: send them this address.", send.en)}<ul class="list">${shared(ZOE)}</ul>`,
+    );
+    expect(french.body).toContain(
+      told(
+        ZOE,
+        "peut ouvrir ce prototype. draftbox n’envoie pas d’e-mail : envoyez-lui cette adresse.",
+        send.fr,
+      ),
+    );
+    expect(english.kept).toEqual([`${NAME}=; Max-Age=0; Path=/; Secure`]);
+    expect(again.body).not.toContain('aria-labelledby="done"');
+    expect(again.kept).toEqual([]);
+  });
+
+  test("is told of a share that was taken back, also when the person still opens the prototype with the whole space", async () => {
+    const { change, read, share } = await withShares();
+    await share();
+    await change(`${PROTOTYPE}/access`, ZOE);
+    await change(`${PROTOTYPE}/access`, outsider);
+
+    const gone = carried(await change(`${PROTOTYPE}/access/removal`, ZOE));
+    const still = carried(
+      await change(`${PROTOTYPE}/access/removal`, outsider),
+    );
+
+    expect((await read(PROTOTYPE, gone.cookies)).body).toContain(
+      told(ZOE, "can no longer open this prototype."),
+    );
+    expect((await read(PROTOTYPE, gone.cookies, FRENCH)).body).toContain(
+      told(ZOE, "ne peut plus ouvrir ce prototype."),
+    );
+    expect((await read(PROTOTYPE, still.cookies)).body).toContain(
+      told(
+        outsider,
+        "no longer has an access of their own, but can still open this prototype, as they see the whole space.",
+      ),
+    );
+    expect((await read(PROTOTYPE, still.cookies, FRENCH)).body).toContain(
+      told(
+        outsider,
+        "n’a plus d’accès à part, mais peut encore ouvrir ce prototype, car cette personne voit tout l’espace.",
+      ),
+    );
+  });
+
+  test("is told by the page of the access of the space for the whole space, over its form, with the address of the space", async () => {
+    const { change, read, shareWith } = await withShares();
+    await shareWith("guest@example.com");
+
+    const given = carried(await change(ACCESS, ZOE));
+    const english = await read(ACCESS, given.cookies);
+    const french = await read(ACCESS, given.cookies, FRENCH);
+    const gone = carried(await change(`${ACCESS}/removal`, ZOE));
+    await change(ACCESS, "guest@example.com");
+    const still = carried(
+      await change(`${ACCESS}/removal`, "guest@example.com"),
+    );
+
+    const space = addressOf(`${ORIGIN}${SPACE}`);
+    expect(english.body).toContain(
+      `<h2>Who sees the whole space</h2>${told(ZOE, "sees the whole space. draftbox sends no e-mail: send them this address.", space)}<form`,
+    );
+    expect(english.kept).toEqual([`${NAME}=; Max-Age=0; Path=/; Secure`]);
+    expect(french.body).toContain(
+      told(
+        ZOE,
+        "voit tout l’espace. draftbox n’envoie pas d’e-mail : envoyez-lui cette adresse.",
+        space,
+      ),
+    );
+    expect((await read(ACCESS, gone.cookies)).body).toContain(
+      told(ZOE, "no longer sees the whole space."),
+    );
+    expect((await read(ACCESS, gone.cookies, FRENCH)).body).toContain(
+      told(ZOE, "ne voit plus tout l’espace."),
+    );
+    expect((await read(ACCESS, still.cookies)).body).toContain(
+      told(
+        "guest@example.com",
+        "no longer sees the whole space, but can still open what is shared with them below.",
+      ),
+    );
+    expect((await read(ACCESS, still.cookies, FRENCH)).body).toContain(
+      told(
+        "guest@example.com",
+        "ne voit plus tout l’espace, mais peut encore ouvrir ce qui est partagé avec cette personne ci-dessous.",
+      ),
+    );
+  });
+
+  test("is not told by another page, which leaves it to its own", async () => {
+    const { change, read } = await withShares();
+    const { cookies } = carried(await change(`${PROTOTYPE}/access`, ZOE));
+
+    const other = await read(ACCESS, cookies);
+
+    expect(other.body).not.toContain('aria-labelledby="done"');
+    expect(other.kept).toEqual([]);
+  });
+
+  test("is not told once it is no longer so", async () => {
+    const { change, read } = await withShares();
+    const given = carried(await change(`${PROTOTYPE}/access`, ZOE));
+    const gone = carried(await change(`${PROTOTYPE}/access/removal`, ZOE));
+
+    const notGiven = await read(PROTOTYPE, given.cookies);
+    await change(`${PROTOTYPE}/access`, ZOE);
+    const notGone = await read(PROTOTYPE, gone.cookies);
+
+    expect(notGiven.body).not.toContain('aria-labelledby="done"');
+    expect(notGone.body).not.toContain('aria-labelledby="done"');
+  });
+
+  test.each([
+    ["nothing", ""],
+    ["no such thing", `path=${PROTOTYPE}&did=sold&email=${ZOE}`],
+    ["nobody", `path=${PROTOTYPE}&did=gave&email=zoe`],
+    ["no page", `did=gave&email=${ZOE}`],
+  ])("is not read of a cookie that tells of %s", async (_, value) => {
+    const { change, read } = await withShares();
+    await change(`${PROTOTYPE}/access`, ZOE);
+
+    const answer = await read(PROTOTYPE, [
+      `${NAME}=${encodeURIComponent(value)}`,
+    ]);
+
+    expect(answer.status).toBe(200);
+    expect(answer.body).not.toContain('aria-labelledby="done"');
+    expect(answer.kept).toEqual([]);
+  });
+
+  test.each([
+    ["the prototype", `${PROTOTYPE}/access`],
+    ["the space", ACCESS],
+  ])(
+    "is neither carried from a form of %s that is not taken, nor told by its answer",
+    async (_, path) => {
+      const { ask, change } = await withShares();
+      const { cookies } = carried(await change(path, ZOE));
+
+      const refused = await ask(path, {
+        method: "POST",
+        as: owner,
+        cookies,
+        form: { email: owner },
+      });
+
+      expect(refused.status).toBe(422);
+      expect(refused.kept).toEqual([]);
+      expect(refused.body).not.toContain('aria-labelledby="done"');
+    },
+  );
 });
 
 describe("the deletion of a prototype", () => {
@@ -1781,8 +2106,8 @@ const ACCESS_TABS = {
   fr: `<nav class="tabs" aria-label="Sections de l’espace"><a href="${SPACE}">Prototypes</a><a href="${ACCESS}" aria-current="page">Accès</a><a href="${SPACE}/settings">Réglages</a></nav>`,
 };
 const GIVE = {
-  en: `<section><h2>Give access to the whole space</h2><p class="hint" id="email-hint">draftbox sends no e-mail: once you give access, tell the person yourself where to find the space.</p><form class="field" method="post" action="${ACCESS}"><label for="email">E-mail address</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" aria-describedby="email-hint"/><button class="button main" type="submit">Give access</button></form></section>`,
-  fr: `<section><h2>Donner accès à tout l’espace</h2><p class="hint" id="email-hint">draftbox n’envoie aucun e-mail : une fois l’accès donné, dites vous-même à la personne où trouver l’espace.</p><form class="field" method="post" action="${ACCESS}"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" aria-describedby="email-hint"/><button class="button main" type="submit">Donner l’accès</button></form></section>`,
+  en: `<section><h2>Who sees the whole space</h2><form class="field" method="post" action="${ACCESS}"><label for="email">E-mail address</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button main" type="submit">Give access</button></form>`,
+  fr: `<section><h2>Qui voit tout l’espace</h2><form class="field" method="post" action="${ACCESS}"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off"/><button class="button main" type="submit">Donner l’accès</button></form>`,
 };
 
 // The line of someone who was let into the whole space, with the button
@@ -1825,14 +2150,14 @@ describe("the access of a space", () => {
       "<title>Access · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>${ACCESS_TABS.en}<section><h2>People who view the whole space</h2><p class="none">Nobody but you views the whole space.</p></section>${GIVE.en}</main>`,
+      `<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>${ACCESS_TABS.en}${GIVE.en}<p class="none">Nobody but you sees the whole space.</p></section></main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${ACCESS}"/>`,
     );
     expect(french.body).toContain("<title>Accès · Clients · draftbox</title>");
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="/">Tous les espaces</a><div class="top"><h1>Clients</h1></div>${ACCESS_TABS.fr}<section><h2>Personnes qui voient tout l’espace</h2><p class="none">Personne d’autre que vous ne voit tout l’espace.</p></section>${GIVE.fr}</main>`,
+      `<main id="main"><a class="back" href="/">Tous les espaces</a><div class="top"><h1>Clients</h1></div>${ACCESS_TABS.fr}${GIVE.fr}<p class="none">Personne d’autre que vous ne voit tout l’espace.</p></section></main>`,
     );
   });
 
@@ -1849,7 +2174,7 @@ describe("the access of a space", () => {
     expect(given.headers).toMatchObject({ location: ACCESS });
     expect(given.body).toBe("");
     expect(english.body).toContain(
-      `<section><h2>People who view the whole space</h2><ul class="list">${line("anna@example.com")}${line("zoe@example.com")}</ul></section>${GIVE.en}`,
+      `${GIVE.en}<ul class="list">${line("anna@example.com")}${line("zoe@example.com")}</ul></section></main>`,
     );
     expect(english.body).not.toContain("Nobody but you");
     expect(french.body).toContain(
@@ -1869,10 +2194,10 @@ describe("the access of a space", () => {
     const french = await ask(ACCESS, { as: owner, ...FRENCH });
 
     expect(english.body).toContain(
-      `<p class="none">Nobody but you views the whole space.</p></section><section><h2>Prototypes shared on their own</h2>${share}</section>${GIVE.en}`,
+      `<p class="none">Nobody but you sees the whole space.</p></section><section><h2>Who can open a single prototype</h2>${share}</section></main>`,
     );
     expect(french.body).toContain(
-      `<section><h2>Prototypes partagés séparément</h2>${share}</section>`,
+      `<section><h2>Qui peut ouvrir un seul prototype</h2>${share}</section>`,
     );
   });
 
@@ -1888,7 +2213,7 @@ describe("the access of a space", () => {
     expect(removed.status).toBe(303);
     expect(removed.headers).toMatchObject({ location: ACCESS });
     expect(removed.body).toBe("");
-    expect(after.body).toContain("Nobody but you views the whole space.");
+    expect(after.body).toContain("Nobody but you sees the whole space.");
     expect(after.body).toContain(
       `<h3><a href="${SPACE}/prototypes/proto1xxxxxx">Hero</a></h3>`,
     );
@@ -1908,7 +2233,7 @@ describe("the access of a space", () => {
 
     expect(removed.status).toBe(400);
     expect(after.body).toContain(
-      `<ul class="list">${line("guest@example.com")}</ul></section><section><h2>Prototypes shared on their own</h2>`,
+      `<ul class="list">${line("guest@example.com")}</ul></section><section><h2>Who can open a single prototype</h2>`,
     );
   });
 
@@ -1949,7 +2274,7 @@ describe("the access of a space", () => {
       expect(answered.body).toContain("<h1>Page not found</h1>");
     }
     expect(after.body).toContain(
-      `<ul class="list">${line(outsider)}</ul></section>${GIVE.en}`,
+      `${GIVE.en}<ul class="list">${line(outsider)}</ul></section>`,
     );
   });
 
@@ -2019,7 +2344,7 @@ describe("the access of a space", () => {
       '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#email">Enter an e-mail address, like name@example.com.</a></section><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>',
     );
     expect(english.body).toContain(
-      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="a&quot;b@c" aria-invalid="true" aria-describedby="email-hint refusal"/>',
+      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="a&quot;b@c" aria-invalid="true" aria-describedby="refusal"/>',
     );
     expect(french.status).toBe(422);
     expect(french.body).toContain(
@@ -2028,7 +2353,7 @@ describe("the access of a space", () => {
     expect(french.body).toContain(
       '<a id="refusal" href="#email">Saisissez une adresse e-mail, comme nom@example.com.</a>',
     );
-    expect(after.body).toContain("Nobody but you views the whole space.");
+    expect(after.body).toContain("Nobody but you sees the whole space.");
   });
 
   test("does not let the owner in by their own address: it says the space is theirs", async () => {
@@ -2044,10 +2369,10 @@ describe("the access of a space", () => {
 
     expect(english.status).toBe(422);
     expect(english.body).toContain(
-      '<a id="refusal" href="#email">This is your own address: the space is yours, and you view all of it.</a>',
+      '<a id="refusal" href="#email">This is your own address: the space is yours, and you see all of it.</a>',
     );
     expect(english.body).toContain(
-      'value=" Owner@Example.com " aria-invalid="true" aria-describedby="email-hint refusal"/>',
+      'value=" Owner@Example.com " aria-invalid="true" aria-describedby="refusal"/>',
     );
     expect(french.status).toBe(422);
     expect(french.body).toContain(
@@ -2075,7 +2400,7 @@ describe("the access of a space", () => {
       '<a id="refusal" href="#email">This space already gives 500 accesses, the most one may.</a>',
     );
     expect(english.body).toContain(
-      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="guest@example.com" aria-describedby="email-hint refusal"/>',
+      '<input id="email" name="email" type="email" required="" maxlength="254" autocomplete="off" value="guest@example.com" aria-describedby="refusal"/>',
     );
     expect(french.status).toBe(409);
     expect(french.body).toContain(
@@ -2123,7 +2448,7 @@ describe("the access of a space", () => {
     expect(asked.status).toBe(400);
     expect(asked.body).toBe("");
     expect(after.body).toContain(
-      `<ul class="list">${line("guest@example.com")}</ul></section>${GIVE.en}`,
+      `${GIVE.en}<ul class="list">${line("guest@example.com")}</ul></section>`,
     );
   });
 });
@@ -2152,13 +2477,13 @@ describe("the settings of a space", () => {
       "<title>Settings · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>${SETTINGS_TABS.en}<section><h2>Rename the space</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Name</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Rename</button></form></section><section><h2>Delete the space</h2><a class="danger" href="${SPACE}/deletion">Delete the space</a></section></main>`,
+      `<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>${SETTINGS_TABS.en}<form class="field" method="post" action="${SETTINGS}"><label for="name">Name</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Rename</button></form><p class="end"><a class="danger" href="${SPACE}/deletion">Delete the space</a></p></main>`,
     );
     expect(french.body).toContain(
       "<title>Réglages · Clients · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<div class="top"><h1>Clients</h1></div>${SETTINGS_TABS.fr}<section><h2>Renommer l’espace</h2><form class="field" method="post" action="${SETTINGS}"><label for="name">Nom</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Renommer</button></form></section><section><h2>Supprimer l’espace</h2><a class="danger" href="${SPACE}/deletion">Supprimer l’espace</a></section></main>`,
+      `<div class="top"><h1>Clients</h1></div>${SETTINGS_TABS.fr}<form class="field" method="post" action="${SETTINGS}"><label for="name">Nom</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="Clients"/><button class="button main" type="submit">Renommer</button></form><p class="end"><a class="danger" href="${SPACE}/deletion">Supprimer l’espace</a></p></main>`,
     );
   });
 
@@ -2267,6 +2592,22 @@ describe("the settings of a space", () => {
 
     expect(renamed.status).toBe(404);
     expect(renamed.body).toContain("<h1>Page not found</h1>");
+  });
+
+  test("do not rename the space to what shows nothing: the page asks for a name, and no more", async () => {
+    const { ask } = await withSpace();
+    const sent = { method: "POST", as: owner, form: { name: "  " } };
+
+    const english = await ask(SETTINGS, sent);
+    const french = await ask(SETTINGS, { ...sent, ...FRENCH });
+
+    expect(english.status).toBe(422);
+    expect(english.body).toContain(
+      '<a id="refusal" href="#name">Enter a name for the space.</a>',
+    );
+    expect(french.body).toContain(
+      '<a id="refusal" href="#name">Saisissez un nom pour l’espace.</a>',
+    );
   });
 
   test("rename nothing from a form that has no name", async () => {
@@ -2985,7 +3326,7 @@ describe("the page about privacy", () => {
         "Without your e-mail address, you cannot open what is private.",
         "draftbox does no advertising and no tracking, sells no data and makes no automated decision about you.",
         "Cookies",
-        "draftbox only sets those that signing in takes, yours or that of an application you allow, for 7 days at most, and those that keep the language and the theme you choose, for 1 year. None needs your consent.",
+        "draftbox only sets those that signing in takes, yours or that of an application you allow, for 7 days at most, those that keep the language and the theme you choose, for 1 year, and one that tells the next page whose access you just gave or took back, for 1 minute at most. None needs your consent.",
         "A prototype is a site of its own: whoever publishes it decides what else it keeps in your browser.",
         "On this installation",
         "Hosted by &lt;b&gt;Example&lt;/b&gt; Hosting.",
@@ -3019,7 +3360,7 @@ describe("the page about privacy", () => {
         "Sans votre adresse e-mail, vous ne pouvez pas ouvrir ce qui est privé.",
         "draftbox ne fait ni publicité ni pistage, ne vend aucune donnée et ne prend aucune décision automatisée à votre sujet.",
         "Cookies",
-        "draftbox ne dépose que ceux qu’exige la connexion, la vôtre ou celle d’une application que vous autorisez, pour 7 jours au plus, et ceux qui gardent la langue et le thème que vous choisissez, pour 1 an. Aucun ne demande votre consentement.",
+        "draftbox ne dépose que ceux qu’exige la connexion, la vôtre ou celle d’une application que vous autorisez, pour 7 jours au plus, ceux qui gardent la langue et le thème que vous choisissez, pour 1 an, et un qui dit à la page suivante à qui vous venez de donner ou de retirer un accès, pour 1 minute au plus. Aucun ne demande votre consentement.",
         "Un prototype est un site à part : la personne qui le publie décide de ce qu’il garde d’autre dans votre navigateur.",
         "Sur cette installation",
         "Hébergé par &lt;b&gt;Example&lt;/b&gt; Hosting.",
@@ -3266,10 +3607,10 @@ describe("the request of an agent", () => {
     expect(page.body).toContain(
       "<dd><strong>agent.example</strong><small>/client.json</small></dd>",
     );
-    expect(told(page.body, "can")).toEqual([
+    expect(linesOf(page.body, "can")).toEqual([
       [expect.stringMatching(/^See the spaces and prototypes you can open/)],
     ]);
-    expect(told(page.body, "cannot")).toEqual([NEVER]);
+    expect(linesOf(page.body, "cannot")).toEqual([NEVER]);
     expect(page.body).not.toContain("http-equiv");
     expect(did).toEqual([["pending", exchange, "u1", owner], ["question"]]);
   });
@@ -3428,7 +3769,7 @@ describe("the request of an agent", () => {
     });
     owns.barred.add(owner);
     const can = async ({ ask, exchange }: typeof creates, language = {}) =>
-      told(
+      linesOf(
         (await ask(AT, { as: owner, exchange, ...language })).body,
         "can",
       )[0];
@@ -3837,13 +4178,13 @@ describe("the applications that someone allowed", () => {
     expect(page.body.match(/nothing vouches for/g)).toHaveLength(1);
     expect(page.body).toContain('<h2>What each can do</h2><ul class="can">');
     expect(page.body).toContain('<h2>What none can do</h2><ul class="cannot">');
-    expect(told(page.body, "can")).toEqual([
+    expect(linesOf(page.body, "can")).toEqual([
       [
         expect.stringMatching(/^See the spaces .*, yours and those shared/),
         "Create spaces and prototypes, and publish versions in the spaces you own. A new version replaces at once the one that people see.",
       ],
     ]);
-    expect(told(page.body, "cannot")).toEqual([NEVER]);
+    expect(linesOf(page.body, "cannot")).toEqual([NEVER]);
     expect(french.body).toContain("<h2>Ce que chacune peut faire</h2>");
     expect(french.body).toContain("<h2>Ce qu’aucune ne peut faire</h2>");
     expect(french.body).toContain(
@@ -3905,22 +4246,22 @@ describe("the applications that someone allowed", () => {
     await store.allow(allowed({ client: third, scopes: new Set(["publish"]) }));
     const apart = await ask("/agents", { as: owner });
 
-    expect(told(same.body, "can")).toEqual([[reads, publishes]]);
-    expect(told(apart.body, "can")).toEqual([
+    expect(linesOf(same.body, "can")).toEqual([[reads, publishes]]);
+    expect(linesOf(apart.body, "can")).toEqual([
       [reads, publishes],
       [reads, publishes],
       [publishes],
     ]);
     expect(same.body).toContain("<h2>What each can do</h2>");
     expect(apart.body).not.toContain("<h2>What each can do</h2>");
-    expect(told(apart.body, "cannot")).toEqual([NEVER]);
+    expect(linesOf(apart.body, "cannot")).toEqual([NEVER]);
   });
 
   test("are told to do no more than the person may when the page is read, whatever that was when they allowed them", async () => {
     const { ask, barred, store } = setup();
     await store.allow(allowed());
     const publishes = async () =>
-      told((await ask("/agents", { as: owner })).body, "can")[0]?.[1];
+      linesOf((await ask("/agents", { as: owner })).body, "can")[0]?.[1];
 
     const before = await publishes();
     barred.add(owner);

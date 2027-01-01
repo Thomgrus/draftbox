@@ -48,6 +48,12 @@ import { signedIn, signOut } from "../session-cookie.ts";
 import { STATUS } from "../statuses.ts";
 import { type Goal, goalIn } from "../visits.ts";
 import {
+  JUST_DONE_COOKIE,
+  justDoneCookie,
+  justDoneOn,
+  NOTHING_JUST_DONE,
+} from "./just-done.ts";
+import {
   agentRequestFailedDetail,
   agentRequestOverDetail,
   agentRequestOverTitle,
@@ -415,6 +421,14 @@ export function pages(deps: {
       : undefined;
   }
 
+  // What was just done on the page at path, which tells it once.
+  function justDone(c: Context<Env>, path: string) {
+    const held = getCookie(c, JUST_DONE_COOKIE);
+    const done = held === undefined ? undefined : justDoneOn(path, held);
+    if (done !== undefined) c.header("set-cookie", NOTHING_JUST_DONE);
+    return done;
+  }
+
   // Who the owner of a space let into it, and what just kept them from
   // letting someone in, if anything did. The page of an address with
   // nothing for anyone else.
@@ -433,7 +447,9 @@ export function pages(deps: {
         space={listed.value.space}
         viewers={listed.value.viewers}
         shares={listed.value.shares}
+        address={`${deps.origin}${spacePath(slug)}`}
         refused={refused}
+        done={refused ? undefined : justDone(c, spaceAccessPath(slug))}
       />,
       refused === undefined ? 200 : refusalStatus(refused.why),
     );
@@ -460,12 +476,14 @@ export function pages(deps: {
     // The address names the space too: none but the one that holds it.
     if (!viewed.ok || viewed.value.space.slug !== slug) return c.notFound();
     c.set("publishes", true);
+    const page = prototypePath(viewed.value.space.slug, prototypeId.value);
     return c.html(
       <PrototypePage
         frame={set}
         {...viewed.value}
         site={siteOf(prototypeId.value)}
         refused={refused}
+        done={refused ? undefined : justDone(c, page)}
       />,
       refused === undefined ? 200 : refusalStatus(refused.why),
     );
@@ -495,7 +513,11 @@ export function pages(deps: {
       email: email.value,
       target,
     });
-    if (granted.ok) return c.redirect(page, 303);
+    if (granted.ok) {
+      const done = { did: "gave", email: email.value } as const;
+      c.header("set-cookie", justDoneCookie(page, done));
+      return c.redirect(page, 303);
+    }
     if (granted.error === "space-not-found") return c.notFound();
     return again({ sent, why: granted.error });
   }
@@ -519,7 +541,10 @@ export function pages(deps: {
       email: email.value,
       target,
     });
-    return revoked.ok ? c.redirect(page, 303) : c.notFound();
+    if (!revoked.ok) return c.notFound();
+    const done = { did: "took-back", email: email.value } as const;
+    c.header("set-cookie", justDoneCookie(page, done));
+    return c.redirect(page, 303);
   }
 
   // The settings of a space, for its owner, and what just kept them from

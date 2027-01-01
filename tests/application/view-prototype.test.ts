@@ -20,6 +20,7 @@ import { inMemoryStore } from "./in-memory-store.ts";
 
 const owner = unwrap(parseEmail("owner@example.com"));
 const member = unwrap(parseEmail("member@example.com"));
+const helen = unwrap(parseEmail("helen@example.com"));
 const zoe = unwrap(parseEmail("zoe@example.com"));
 const adam = unwrap(parseEmail("adam@example.com"));
 const stranger = unwrap(parseEmail("stranger@example.com"));
@@ -59,6 +60,7 @@ const notFound = { ok: false, error: "prototype-not-found" };
 async function setup(published = 2) {
   const shared = [
     [member, { scope: "space" }],
+    [helen, { scope: "space" }],
     [zoe, { scope: "prototype", prototypeId: hero.id }],
     [adam, { scope: "prototype", prototypeId: hero.id }],
     [zoe, { scope: "prototype", prototypeId: pricing.id }],
@@ -99,7 +101,7 @@ async function setup(published = 2) {
 }
 
 describe("ViewPrototype", () => {
-  test("shows the owner of the space the prototype, its space, who it is shared with on its own and its versions, the newest first", async () => {
+  test("shows the owner of the space the prototype, its space, who it is shared with on its own, who views the whole space and its versions, the newest first", async () => {
     const { viewAs } = await setup();
 
     expect(await viewAs(owner)).toEqual({
@@ -108,6 +110,7 @@ describe("ViewPrototype", () => {
         space: landing,
         prototype: hero,
         viewers: [adam, zoe],
+        spaceViewers: [helen, member],
         versions: [
           { number: 2, createdAt: at(2), files: 2, size: 160 },
           { number: 1, createdAt: at(1), files: 2, size: 160 },
@@ -125,7 +128,13 @@ describe("ViewPrototype", () => {
 
     expect(await viewAs(owner, pricing)).toEqual({
       ok: true,
-      value: { space: landing, prototype: pricing, viewers: [], versions: [] },
+      value: {
+        space: landing,
+        prototype: pricing,
+        viewers: [],
+        spaceViewers: [helen, member],
+        versions: [],
+      },
     });
   });
 

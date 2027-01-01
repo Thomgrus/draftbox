@@ -1,32 +1,37 @@
+import { VERSIONS_ANCHOR } from "../../../../browser/contract.ts";
 import type { Email } from "../../../../domain/email.ts";
 import { LIMITS } from "../../../../domain/limits.ts";
 import type { Prototype } from "../../../../domain/prototype.ts";
 import type { Space } from "../../../../domain/space.ts";
 import type { VersionSummary } from "../../../../domain/version.ts";
+import type { JustDone } from "../just-done.ts";
 import {
   backTo,
+  canOpen,
+  canOpenLater,
+  canOpenNoMore,
+  canOpenStill,
   deletePrototype,
+  earlierVersions,
   errorIn,
-  giveAccessToPrototypeTitle,
   type Message,
   manageAccess,
   noPrototypeViewers,
   noVersions,
-  openPrototype,
-  passPrototypeOn,
+  open,
+  openPrototypeNamed,
   prototypeAddress,
   prototypeViewers,
   removeFromPrototype,
   spaceViewersSeeIt,
   verbatim,
-  versionFiles,
   versionNumber,
-  versionPublished,
-  versionSize,
   versionsKept,
   versionsTitle,
 } from "../messages.ts";
+import type { Language } from "../preferences.ts";
 import {
+  assetPath,
   prototypeAccessPath,
   prototypeAccessRemovalPath,
   prototypeDeletionPath,
@@ -36,33 +41,104 @@ import {
 } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 import { dayOf, Heading, type Refused, sizeOf } from "./parts.tsx";
-import { PublishVersion } from "./publishing.tsx";
+import { LatestOnline, PublishVersion } from "./publishing.tsx";
 import {
+  AccessDone,
   AccessProblem,
   type AccessRefusal,
+  Address,
+  CopyAddress,
   GiveAccess,
   Viewers,
 } from "./sharing.tsx";
 
+// How many of the latest versions are shown before someone asks for the
+// others.
+const SHOWN_VERSIONS = 3;
+
+// Some versions of a prototype, a row each: its number, its day and its
+// size.
+function VersionRows(props: {
+  readonly language: Language;
+  readonly versions: readonly VersionSummary[];
+}) {
+  const { language } = props;
+  return (
+    <ul class="versions">
+      {props.versions.map(({ number, createdAt, size }) => (
+        <li>
+          <strong>{versionNumber(number)[language]}</strong>
+          <time datetime={createdAt.toISOString()}>
+            {dayOf(createdAt, language)}
+          </time>
+          <span>{sizeOf(size, language)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// The versions of a prototype that has some, the newest first: the latest
+// few, and the others once they are asked for.
+function Versions(props: {
+  readonly language: Language;
+  readonly versions: readonly VersionSummary[];
+}) {
+  const { language, versions } = props;
+  const earlier = versions.slice(SHOWN_VERSIONS);
+  return (
+    <section id={VERSIONS_ANCHOR}>
+      <h2>{versionsTitle[language]}</h2>
+      <VersionRows
+        language={language}
+        versions={versions.slice(0, SHOWN_VERSIONS)}
+      />
+      {earlier.length === 0 ? null : (
+        <details class="more">
+          <summary>{earlierVersions(earlier.length)[language]}</summary>
+          <VersionRows language={language} versions={earlier} />
+          <p class="none">
+            {versionsKept(LIMITS.versionsPerPrototype)[language]}
+          </p>
+        </details>
+      )}
+    </section>
+  );
+}
+
 // What the owner of a space finds at the address of one of its prototypes:
-// where its site is, how to publish a version of it, its versions, who it
-// is shared with on its own, how to change that, and the way to delete it.
+// how to publish a version of it, where its site is, who can open it and how
+// to change that, its versions, and the way to delete it. Until it has a
+// version, publishing one is what the page is for.
 export function PrototypePage(props: {
   readonly frame: Frame;
   readonly space: Space;
   readonly prototype: Prototype;
   // Who it is shared with on its own.
   readonly viewers: readonly Email[];
+  // Who views the whole space.
+  readonly spaceViewers: readonly Email[];
   // Its latest versions, the newest first.
   readonly versions: readonly VersionSummary[];
   // Where its site is.
   readonly site: string;
   readonly refused: Refused<AccessRefusal> | undefined;
+  readonly done: JustDone | undefined;
 }) {
-  const { frame, space, prototype, viewers, versions, site, refused } = props;
+  const { frame, space, prototype, viewers, spaceViewers } = props;
+  const { versions, site, refused } = props;
   const { language } = frame;
   const say = (message: Message) => message[language];
   const title = verbatim(`${prototype.label} · ${space.name}`);
+  const latest = versions[0]?.number;
+  const publishing = (
+    <PublishVersion
+      frame={frame}
+      prototype={prototype.id}
+      page={prototypePath(space.slug, prototype.id)}
+      latest={latest}
+    />
+  );
   return (
     <Layout
       frame={frame}
@@ -75,88 +151,83 @@ export function PrototypePage(props: {
         language={language}
         back={{ href: spacePath(space.slug), text: backTo(space.name) }}
         title={prototype.label}
+        action={latest === undefined ? null : publishing}
       />
+      {latest === undefined ? (
+        publishing
+      ) : (
+        <LatestOnline language={language} latest={latest} />
+      )}
       <section>
         <h2>{say(prototypeAddress)}</h2>
-        <p>
-          <code class="address">{site}</code>
-        </p>
-        <a class="button" href={site}>
-          {say(openPrototype)}
-        </a>
+        <Address address={site} />
+        {latest === undefined ? <p class="none">{say(noVersions)}</p> : null}
+        <CopyAddress language={language} address={site}>
+          {latest === undefined ? null : (
+            <a
+              class="button"
+              href={site}
+              aria-label={say(openPrototypeNamed(prototype.label))}
+            >
+              {say(open)}
+            </a>
+          )}
+        </CopyAddress>
       </section>
-      <PublishVersion
-        frame={frame}
-        prototype={prototype.id}
-        page={prototypePath(space.slug, prototype.id)}
-      />
-      <section>
-        <h2>{say(versionsTitle)}</h2>
-        {versions.length === 0 ? (
-          <p class="none">{say(noVersions)}</p>
-        ) : (
-          <>
-            <table class="versions">
-              <thead>
-                <tr>
-                  <th scope="col">{say(versionNumber)}</th>
-                  <th scope="col">{say(versionPublished)}</th>
-                  <th scope="col">{say(versionFiles)}</th>
-                  <th scope="col">{say(versionSize)}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {versions.map((version) => (
-                  <tr>
-                    <th scope="row">{version.number}</th>
-                    <td>
-                      <time datetime={version.createdAt.toISOString()}>
-                        {dayOf(version.createdAt, language)}
-                      </time>
-                    </td>
-                    <td>{version.files}</td>
-                    <td>{sizeOf(version.size, language)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p class="none">{say(versionsKept(LIMITS.versionsPerPrototype))}</p>
-          </>
-        )}
-      </section>
-      <section>
-        <h2>{say(prototypeViewers)}</h2>
-        {viewers.length === 0 ? (
-          <p class="none">{say(noPrototypeViewers)}</p>
-        ) : (
-          <Viewers
+      <div class="beside">
+        <section>
+          <h2>{say(prototypeViewers)}</h2>
+          <AccessDone
             language={language}
-            removal={prototypeAccessRemovalPath(space.slug, prototype.id)}
-            viewers={viewers}
-            named={(email) => removeFromPrototype(email, prototype.label)}
+            done={props.done}
+            listed={viewers}
+            otherwise={spaceViewers}
+            says={{
+              given: latest === undefined ? canOpenLater : canOpen,
+              takenBack: canOpenNoMore,
+              keptOtherwise: canOpenStill,
+            }}
+          >
+            <Address address={site} />
+            <CopyAddress language={language} address={site} />
+          </AccessDone>
+          {viewers.length === 0 ? null : (
+            <Viewers
+              language={language}
+              removal={prototypeAccessRemovalPath(space.slug, prototype.id)}
+              viewers={viewers}
+              named={(email) => removeFromPrototype(email, prototype.label)}
+            />
+          )}
+          {viewers.length + spaceViewers.length === 0 ? (
+            <p class="none">{say(noPrototypeViewers)}</p>
+          ) : null}
+          <GiveAccess
+            language={language}
+            action={prototypeAccessPath(space.slug, prototype.id)}
+            aside
+            refused={refused}
           />
+          {spaceViewers.length === 0 ? null : (
+            <p class="none">
+              {say(spaceViewersSeeIt(spaceViewers.length))}{" "}
+              <a href={spaceAccessPath(space.slug)}>{say(manageAccess)}</a>
+            </p>
+          )}
+        </section>
+        {latest === undefined ? null : (
+          <Versions language={language} versions={versions} />
         )}
-        <p>
-          {say(spaceViewersSeeIt)}{" "}
-          <a href={spaceAccessPath(space.slug)}>{say(manageAccess)}</a>
-        </p>
-      </section>
-      <GiveAccess
-        language={language}
-        title={giveAccessToPrototypeTitle}
-        action={prototypeAccessPath(space.slug, prototype.id)}
-        hint={passPrototypeOn}
-        refused={refused}
-      />
-      <section>
-        <h2>{say(deletePrototype)}</h2>
+      </div>
+      <p class="end">
         <a
           class="danger"
           href={prototypeDeletionPath(space.slug, prototype.id)}
         >
           {say(deletePrototype)}
         </a>
-      </section>
+      </p>
+      <script type="module" src={assetPath(frame.version, "browser/main.js")} />
     </Layout>
   );
 }

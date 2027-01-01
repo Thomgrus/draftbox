@@ -51,6 +51,11 @@ export type ReadCodes = {
     | (typeof TURNED_DOWN)[number];
 };
 
+// What names, in an address of the page of a prototype, where it says that
+// its latest version is online, and where it lists them all.
+export const latestAnchor = (version: number) => `version-${version}`;
+export const VERSIONS_ANCHOR = "versions";
+
 // What a publication is doing, in the order it does it.
 // waiting: for the application to be done removing a content.
 export type Phase = "reading" | "waiting" | "sending" | "publishing";
@@ -59,6 +64,7 @@ export type Phase = "reading" | "waiting" | "sending" | "publishing";
 export type PublicationText =
   | Phase
   | "published"
+  | "unchanged"
   | "cancelled"
   | "unreadable"
   | "unsent"
