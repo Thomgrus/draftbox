@@ -17,6 +17,10 @@ export type Space = {
   readonly createdAt: Date;
 };
 
+// What someone may do about spaces of their own: create more, publish in
+// those they have and create none, or neither.
+export type Standing = "creator" | "owner" | "neither";
+
 // A space that is about to be stored.
 export type NewSpace = Space & { readonly name: SeenSpaceName };
 

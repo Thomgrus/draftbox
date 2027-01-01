@@ -437,7 +437,7 @@ describe("connecting an agent", () => {
     const back = await person.signIn(sent.location, owner);
     const again = await person.follow(back.location);
 
-    expect(page.body).toContain("Let an application use draftbox for you?");
+    expect(page.body).toContain("<h1>Allow this application?</h1>");
     expect(again.status).toBe(200);
     expect(again.body).toContain("<h1>One last step</h1>");
     expect(await grants()).toEqual([]);
@@ -819,7 +819,7 @@ describe("connecting an agent", () => {
     const page = await asked(person, owner);
 
     expect(page.body).toContain('<html lang="fr"');
-    expect(page.body).toContain("Autoriser une application");
+    expect(page.body).toContain("Autoriser cette application");
     expect(page.body).toContain("Pendant 30 jours au plus");
     expect(page.body).toContain(">Autoriser</button>");
     expect(page.body).toContain(">Refuser</button>");

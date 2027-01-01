@@ -1,7 +1,8 @@
 import { AGENT_SCOPES } from "../../../../domain/agent.ts";
 import type { AgentGrant } from "../../../../domain/agent-grant.ts";
+import type { Standing } from "../../../../domain/space.ts";
 import {
-  agentAllowedOn,
+  agentLastAllowed,
   agentsDetail,
   agentsDo,
   agentsDoNot,
@@ -19,13 +20,7 @@ import {
 } from "../messages.ts";
 import type { Language } from "../preferences.ts";
 import { AGENT_REVOCATION } from "../routes.ts";
-import {
-  addressOf,
-  Can,
-  Cannot,
-  ClientAddress,
-  type Rights,
-} from "./client.tsx";
+import { addressOf, Can, Cannot, ClientAddress } from "./client.tsx";
 import { type Frame, Layout } from "./layout.tsx";
 import { dayOf, Heading } from "./parts.tsx";
 
@@ -49,9 +44,9 @@ function Agent(props: {
   // The other clients on the page.
   readonly others: readonly AgentGrant[];
   // Undefined when the page tells what each client can do once for all.
-  readonly rights: Rights | undefined;
+  readonly standing: Standing | undefined;
 }) {
-  const { language, agent, rights } = props;
+  const { language, agent, standing } = props;
   const describedAt = new URL(agent.client);
   const { host, rest } = addressOf(describedAt);
   const address = `${host}${rest}`;
@@ -65,24 +60,24 @@ function Agent(props: {
     .map((other) => other.rest);
   return (
     <li class="agent">
-      <h2>
-        {agent.name === undefined ? (
-          agentUnnamed(host)[language]
-        ) : (
-          // Whatever direction its characters ask for stays in it.
+      {agent.name === undefined ? (
+        <h2 class="unnamed">{agentUnnamed[language]}</h2>
+      ) : (
+        <h2>
+          {/* Whatever direction its characters ask for stays in it. */}
           <bdi>{agent.name}</bdi>
-        )}
-      </h2>
+        </h2>
+      )}
       <p class="hint">
         <ClientAddress describedAt={describedAt} beside={alike} />
       </p>
       <p class="hint">
-        {agentAllowedOn[language]}{" "}
+        {agentLastAllowed[language]}{" "}
         <Day language={language} date={agent.allowedAt} />,{" "}
         {agentUntil[language]} <Day language={language} date={agent.endsAt} />
       </p>
-      {rights === undefined ? null : (
-        <Can language={language} scopes={scopesOf(agent)} rights={rights} />
+      {standing === undefined ? null : (
+        <Can language={language} scopes={scopesOf(agent)} standing={standing} />
       )}
       {/* Of one name, so that the browser keeps one open at a time. */}
       <details name="revocation">
@@ -114,9 +109,9 @@ export function AgentsPage(props: {
   readonly frame: Frame;
   readonly agents: readonly AgentGrant[];
   // What whoever is signed in may do.
-  readonly rights: Rights;
+  readonly standing: Standing;
 }) {
-  const { frame, agents, rights } = props;
+  const { frame, agents, standing } = props;
   const { language } = frame;
   const say = (message: Message) => message[language];
   const [first, ...rest] = agents;
@@ -143,14 +138,14 @@ export function AgentsPage(props: {
                 language={language}
                 agent={agent}
                 others={agents.filter((other) => other !== agent)}
-                rights={common === undefined ? rights : undefined}
+                standing={common === undefined ? standing : undefined}
               />
             ))}
           </ul>
           {common === undefined ? null : (
             <>
               <h2>{say(agentsDo)}</h2>
-              <Can language={language} scopes={common} rights={rights} />
+              <Can language={language} scopes={common} standing={standing} />
             </>
           )}
           <h2>{say(agentsDoNot)}</h2>

@@ -56,6 +56,7 @@ import { revokeAgent } from "../application/revoke-agent.ts";
 import { servePrototypeFile } from "../application/serve-prototype-file.ts";
 import { beginSignIn, completeSignIn } from "../application/sign-in.ts";
 import { spendAllowance } from "../application/spend-allowance.ts";
+import { standingOf } from "../application/standing-of.ts";
 import {
   viewPrototype,
   viewPrototypeVersions,
@@ -154,6 +155,7 @@ export function draftbox(
     privacy: config.privacy,
     prototypesDomain: config.prototypesDomain,
     canCreateSpace: canCreateSpace(deps),
+    standingOf: standingOf(deps),
     deletePrototype: deletePrototype(deps),
     deleteSpace: deleteSpace(deps),
     viewPrototype: viewPrototype(deps),

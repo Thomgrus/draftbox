@@ -4,10 +4,6 @@ import type { Language } from "./preferences.ts";
 // One thing a page says, in each language.
 export type Message = Readonly<Record<Language, string>>;
 
-// What a page says around something that is not draftbox's to say, which the
-// page sets apart: what comes before it, then after it.
-export type Around = Readonly<Record<Language, readonly [string, string]>>;
-
 export const skipToContent = {
   en: "Skip to content",
   fr: "Aller au contenu",
@@ -597,25 +593,17 @@ export const missingEntryPage = {
   fr: "Le dossier n’a pas de fichier index.html à sa racine.",
 } satisfies Message;
 
-// What the tab of the page is called. Not by the name of the client: no word
-// beside a tab says that nothing vouches for it.
+// Of no name that a client gives itself: one could close a quotation and
+// write what draftbox would seem to say.
 export const agentRequestTitle = {
-  en: "Let an application use draftbox for you?",
-  fr: "Autoriser une application à utiliser draftbox pour vous ?",
+  en: "Allow this application?",
+  fr: "Autoriser cette application ?",
 } satisfies Message;
 
-// Around the name a client gives itself. The marks tell where the name
-// begins and ends, whatever it says.
-export const allowNamed = {
-  en: ["Allow “", "”?"],
-  fr: ["Autoriser «\u00a0", "\u00a0»\u00a0?"],
-} satisfies Around;
-
-// Around the host that describes a client with no name.
-export const allowUnnamed = {
-  en: ["Allow the application described at ", "?"],
-  fr: ["Autoriser l’application décrite sur ", "\u00a0?"],
-} satisfies Around;
+export const agentName = {
+  en: "The name it gives itself",
+  fr: "Le nom qu’elle se donne",
+} satisfies Message;
 
 export const agentNameUnchecked = {
   en: "Nothing vouches for this name: anyone can choose it.",
@@ -627,11 +615,11 @@ export const agentNoName = {
   fr: "Elle ne donne aucun nom qui puisse être affiché.",
 } satisfies Message;
 
-// Around the address of whoever is asked.
+// Before the address of whoever is asked.
 export const agentActsAs = {
-  en: ["The application would act as ", "."],
-  fr: ["L’application agirait en tant que ", "."],
-} satisfies Around;
+  en: "It would act as",
+  fr: "Elle agirait en tant que",
+} satisfies Message;
 
 export const agentDescribedAt = {
   en: "It is described at",
@@ -668,13 +656,13 @@ export const agentWillNotDo = {
 } satisfies Message;
 
 export const agentsDo = {
-  en: "They can",
-  fr: "Elles peuvent",
+  en: "What each can do",
+  fr: "Ce que chacune peut faire",
 } satisfies Message;
 
 export const agentsDoNot = {
-  en: "They cannot",
-  fr: "Elles ne peuvent pas",
+  en: "What none can do",
+  fr: "Ce qu’aucune ne peut faire",
 } satisfies Message;
 
 // What a client can do, for someone who owns spaces or may create some,
@@ -693,24 +681,24 @@ export const agentReadsShared = {
 // For someone who may create spaces, for someone who only owns some, then
 // for someone who does neither.
 export const agentPublishes = {
-  en: "Create spaces and prototypes, and publish versions in the spaces you own.",
-  fr: "Créer des espaces et des prototypes, et publier des versions dans vos espaces.",
+  en: "Create spaces and prototypes, and publish versions in the spaces you own. A new version replaces at once the one that people see.",
+  fr: "Créer des espaces et des prototypes, et publier des versions dans vos espaces. Une nouvelle version remplace aussitôt celle que les gens voient.",
 } satisfies Message;
 
 export const agentPublishesInOwned = {
-  en: "Create prototypes and publish versions in the spaces you own, and create spaces if you are ever allowed to.",
-  fr: "Créer des prototypes et publier des versions dans vos espaces, et créer des espaces si vous en obtenez un jour le droit.",
+  en: "Create prototypes and publish versions in the spaces you own, and create spaces if you are ever allowed to. A new version replaces at once the one that people see.",
+  fr: "Créer des prototypes et publier des versions dans vos espaces, et créer des espaces si vous en obtenez un jour le droit. Une nouvelle version remplace aussitôt celle que les gens voient.",
 } satisfies Message;
 
 export const agentPublishesNothing = {
-  en: "Create and publish, but only once you may yourself: for now, you own no space and may not create any.",
-  fr: "Créer et publier, mais seulement quand vous en aurez vous-même le droit : pour l’instant, vous n’avez aucun espace et ne pouvez pas en créer.",
+  en: "Create and publish, but only once you may yourself: for now, you own no space and may not create any. A new version would replace at once the one that people see.",
+  fr: "Créer et publier, mais seulement quand vous en aurez vous-même le droit : pour l’instant, vous n’avez aucun espace à vous et ne pouvez pas en créer. Une nouvelle version remplacerait aussitôt celle que les gens voient.",
 } satisfies Message;
 
 // What no client can do, whatever it was allowed and for whom.
 export const agentNeverShares = {
-  en: "Share or delete a space or a prototype: you do it yourself, from a link.",
-  fr: "Partager ou supprimer un espace ou un prototype : vous le faites vous-même, depuis un lien.",
+  en: "Share or delete a space or a prototype: the application can only give you the link to do it yourself.",
+  fr: "Partager ou supprimer un espace ou un prototype : l’application peut seulement vous donner le lien pour le faire vous-même.",
 } satisfies Message;
 
 export const agentNeverTells = {
@@ -719,8 +707,8 @@ export const agentNeverTells = {
 } satisfies Message;
 
 export const agentRevocable = {
-  en: "Once allowed, you can revoke it at any time, under Applications.",
-  fr: "Une fois autorisée, vous pouvez la révoquer à tout moment, dans Applications.",
+  en: "If you allow it, you can revoke its access at any time, under Applications.",
+  fr: "Si vous l’autorisez, vous pourrez révoquer son accès à tout moment, dans Applications.",
 } satisfies Message;
 
 // What the bar of every page calls the page of the clients someone allowed.
@@ -735,13 +723,13 @@ export const agentsTitle = {
 } satisfies Message;
 
 export const agentsDetail = {
-  en: "You allowed these applications to use draftbox for you. They can go on after you sign out, until their access ends or you revoke it.",
-  fr: "Vous avez autorisé ces applications à utiliser draftbox pour vous. Elles le peuvent encore après votre déconnexion, jusqu’à la fin de leur accès ou jusqu’à ce que vous le révoquiez.",
+  en: "Each application here can use draftbox for you, also after you sign out, until its access ends or you revoke it.",
+  fr: "Chaque application de cette page peut utiliser draftbox pour vous, même après votre déconnexion, jusqu’à la fin de son accès ou jusqu’à ce que vous le révoquiez.",
 } satisfies Message;
 
 export const agentsNamesUnchecked = {
-  en: "They choose their names, and nothing vouches for them: go by the address under each.",
-  fr: "Elles choisissent leur nom, et rien ne le garantit : fiez-vous à l’adresse qui le suit.",
+  en: "An application chooses its name, and nothing vouches for it: go by the address under it.",
+  fr: "Une application choisit son nom, et rien ne le garantit : fiez-vous à l’adresse qui le suit.",
 } satisfies Message;
 
 export const noAgents = {
@@ -749,17 +737,17 @@ export const noAgents = {
   fr: "Aucune application ne peut utiliser draftbox pour vous. Celles que vous autorisez s’affichent ici.",
 } satisfies Message;
 
-// What a client is called that gives no name that can be shown.
-export const agentUnnamed = (host: string) =>
-  ({
-    en: `Unnamed application (${host})`,
-    fr: `Application sans nom (${host})`,
-  }) satisfies Message;
+// In the place of the name of a client that gives none that can be shown. A
+// client may call itself this: the pages show it unlike any name.
+export const agentUnnamed = {
+  en: "Unnamed application",
+  fr: "Application sans nom",
+} satisfies Message;
 
 // Each before a day.
-export const agentAllowedOn = {
-  en: "Allowed on",
-  fr: "Autorisée le",
+export const agentLastAllowed = {
+  en: "Last allowed on",
+  fr: "Dernière autorisation le",
 } satisfies Message;
 
 export const agentUntil = { en: "until", fr: "jusqu’au" } satisfies Message;

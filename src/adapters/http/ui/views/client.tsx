@@ -1,7 +1,7 @@
 // What the pages tell of a client that acts, or would act, for someone:
 // where it is described, and what it can do.
 import type { AgentScope } from "../../../../domain/agent.ts";
-import type { Space } from "../../../../domain/space.ts";
+import type { Standing } from "../../../../domain/space.ts";
 import {
   agentNeverShares,
   agentNeverTells,
@@ -14,45 +14,32 @@ import {
 } from "../messages.ts";
 import type { Language } from "../preferences.ts";
 
-// What someone may do with spaces, which a client that acts for them does
-// no more than.
-export type Rights = {
-  readonly mayCreate: boolean;
-  readonly owned: readonly Space[];
-};
-
-function standingOf({ mayCreate, owned }: Rights) {
-  if (mayCreate) return "creates";
-  return owned.length > 0 ? "owns" : "neither";
-}
-
 // What each scope lets a client do for someone, in plain words. Not for
-// other files to read: what a client can do is told from the rights of the
-// person, and Can asks for them.
+// other files to read: a client does no more than the person may, and Can asks
+// for what that is.
 const DOES = {
   read: {
-    creates: agentReads,
-    owns: agentReads,
+    creator: agentReads,
+    owner: agentReads,
     neither: agentReadsShared,
   },
   publish: {
-    creates: agentPublishes,
-    owns: agentPublishesInOwned,
+    creator: agentPublishes,
+    owner: agentPublishesInOwned,
     neither: agentPublishesNothing,
   },
-} satisfies Record<AgentScope, Record<ReturnType<typeof standingOf>, Message>>;
+} satisfies Record<AgentScope, Record<Standing, Message>>;
 
-// What a client that holds scopes can do for someone who has rights.
+// What a client that holds scopes can do for someone of that standing.
 export function Can(props: {
   readonly language: Language;
   readonly scopes: readonly AgentScope[];
-  readonly rights: Rights;
+  readonly standing: Standing;
 }) {
-  const standing = standingOf(props.rights);
   return (
     <ul class="can">
       {props.scopes.map((scope) => (
-        <li>{DOES[scope][standing][props.language]}</li>
+        <li>{DOES[scope][props.standing][props.language]}</li>
       ))}
     </ul>
   );
@@ -88,7 +75,8 @@ function sharedStart(first: string, others: readonly string[]) {
 // That address, its host first to see: whoever holds the host answers for
 // the client, and the rest tells it from others of the same host. beside is
 // the rest of the addresses it is to be told from, if any: what it does not
-// share with them is as plain to see as the host.
+// share with them is marked, and not as the host is, for the client chooses
+// it.
 export function ClientAddress(props: {
   readonly describedAt: URL;
   readonly beside?: readonly string[];
@@ -101,7 +89,7 @@ export function ClientAddress(props: {
     <>
       <strong>{host}</strong>
       <small>{shared}</small>
-      {own === "" ? null : <strong>{own}</strong>}
+      {own === "" ? null : <mark>{own}</mark>}
     </>
   );
 }

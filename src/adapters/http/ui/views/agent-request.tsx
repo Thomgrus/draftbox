@@ -1,12 +1,12 @@
-import type { Child } from "hono/jsx";
 import type { AgentScope, ClientName } from "../../../../domain/agent.ts";
 import type { Email } from "../../../../domain/email.ts";
 import { LIMITS } from "../../../../domain/limits.ts";
+import type { Standing } from "../../../../domain/space.ts";
 import {
-  type Around,
   agentActsAs,
   agentAnswerGoesTo,
   agentDescribedAt,
+  agentName,
   agentNameUnchecked,
   agentNoName,
   agentOnThisComputer,
@@ -16,13 +16,10 @@ import {
   agentWillDo,
   agentWillNotDo,
   allow,
-  allowNamed,
-  allowUnnamed,
   refuse,
 } from "../messages.ts";
-import type { Language } from "../preferences.ts";
 import { agentRequestPath } from "../routes.ts";
-import { Can, Cannot, ClientAddress, type Rights } from "./client.tsx";
+import { Can, Cannot, ClientAddress } from "./client.tsx";
 import { type Frame, Layout } from "./layout.tsx";
 
 // What a client asks of someone, as the page that asks them shows it.
@@ -47,21 +44,6 @@ export type AnswerGoes = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-function Within(props: {
-  readonly language: Language;
-  readonly text: Around;
-  readonly children: Child;
-}) {
-  const [before, after] = props.text[props.language];
-  return (
-    <>
-      {before}
-      {props.children}
-      {after}
-    </>
-  );
-}
-
 // The question put to someone before a client acts for them: who asks and as
 // whom it would act, what that lets it do and what it does not, where it
 // comes from as far as it can be known, and the two answers, neither made to
@@ -72,7 +54,7 @@ export function AgentRequestPage(props: {
   readonly uid: string;
   // Who is asked, signed in, and what they may do.
   readonly person: Email;
-  readonly rights: Rights;
+  readonly standing: Standing;
   readonly request: AgentRequest;
   readonly redirect: AnswerGoes;
 }) {
@@ -82,29 +64,27 @@ export function AgentRequestPage(props: {
   return (
     <Layout frame={frame} title={agentRequestTitle}>
       <section class="asked">
-        <h1>
+        <h1>{agentRequestTitle[language]}</h1>
+        <dl class="facts">
+          <dt>{agentName[language]}</dt>
           {name === undefined ? (
-            <Within language={language} text={allowUnnamed}>
-              {describedAt.host}
-            </Within>
+            <dd class="unnamed">{agentNoName[language]}</dd>
           ) : (
-            <Within language={language} text={allowNamed}>
+            <dd>
               {/* Whatever direction its characters ask for stays in it. */}
               <bdi>{name}</bdi>
-            </Within>
+              <small>{agentNameUnchecked[language]}</small>
+            </dd>
           )}
-        </h1>
+        </dl>
         <p>
-          {(name === undefined ? agentNoName : agentNameUnchecked)[language]}{" "}
-          <Within language={language} text={agentActsAs}>
-            <strong>{props.person}</strong>
-          </Within>
+          {agentActsAs[language]} <strong>{props.person}</strong>
         </p>
         <h2>{agentWillDo(LIMITS.agentGrantAge / DAY)[language]}</h2>
         <Can
           language={language}
           scopes={request.scopes}
-          rights={props.rights}
+          standing={props.standing}
         />
         <h2>{agentWillNotDo[language]}</h2>
         <Cannot language={language} />

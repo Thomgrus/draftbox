@@ -21,7 +21,7 @@ import type {
   PrototypeSessionToken,
   SessionToken,
 } from "../../domain/session.ts";
-import type { Space, SpaceSlug } from "../../domain/space.ts";
+import type { Space, SpaceSlug, Standing } from "../../domain/space.ts";
 import type {
   ManifestError,
   PrototypeVersion,
@@ -80,6 +80,11 @@ export interface DeleteSpace {
 // Whether the actor may create spaces at all, however many they own.
 export interface CanCreateSpace {
   execute(query: { readonly actor: Email }): boolean;
+}
+
+// What the actor may do about spaces of their own, now.
+export interface StandingOf {
+  execute(query: { readonly actor: Email }): Promise<Standing>;
 }
 
 // The spaces the actor owns, newest first, then by slug.

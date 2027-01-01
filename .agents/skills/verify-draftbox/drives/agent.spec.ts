@@ -17,7 +17,7 @@ test("someone whom an agent sends here signs in, is asked, allows, and finds the
   await page.goto(agent.asking);
   await prove(page, OWNER);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Allow “Example Agent”?",
+    "Allow this application?",
   );
   await expect(
     page.getByText("Your answer goes to an application on this computer:"),

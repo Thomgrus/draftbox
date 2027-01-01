@@ -28,7 +28,8 @@ name)` from `e2e/agent.ts` is another application for each address and name
 it is given.
 
 - List: `getByRole("link", { name: "Applications" })`. The page is headed
-  `Connected applications`, with one `getByText("Allowed on")` for each.
+  `Connected applications`, with one `getByText("Last allowed on")` for
+  each.
 - Revoke: `getByLabel("Revoke Example Agent (<address>)")` unfolds what it
   does, and folds that of another, then `getByRole("button", { name: "Revoke
   access: Example Agent (<address>)" })`, where the address is the id of the client without
@@ -43,5 +44,5 @@ it is given.
   for the minute that the code lasts.
 - One allowed several times is one entry, and revoking it ends them all.
 - Every application of `dev/agent.ts` is described at `agent.example`: the
-  rest of the address tells apart two of one name, from where it is no
-  longer the same, as plainly as the host.
+  rest of the address tells apart two of one name, and is marked from where
+  it is no longer the same.
