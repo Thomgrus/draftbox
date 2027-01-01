@@ -17,14 +17,16 @@ test("someone whom an agent sends here signs in, is asked, allows, and finds the
   await page.goto(agent.asking);
   await prove(page, OWNER);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Let an application use draftbox for you?",
+    "Allow “Example Agent”?",
   );
   await expect(
-    page.getByText("Your answer goes to an application on this computer."),
+    page.getByText("Your answer goes to an application on this computer:"),
   ).toBeVisible();
   await expect(page.getByRole("main").getByRole("listitem")).toHaveText([
-    /^See your spaces/,
+    /^See the spaces and prototypes you can open, yours and/,
     /^Create spaces and prototypes, and publish versions/,
+    /^Share or delete/,
+    /^See who a space or a prototype is shared with/,
   ]);
   await capture(page, "agent-request");
   const question = page.url();
@@ -67,6 +69,17 @@ test("someone who allows an application of their computer is told that a click o
     page.getByRole("link", { name: "Open the application" }),
   ).toBeVisible();
   await capture(page, "agent-request-open-application");
+});
+
+test("someone who may not create spaces and owns none is not told that the application creates any", async ({
+  page,
+}) => {
+  await page.goto(agentOpenedAt("com.example.agent:/callback").asking);
+  await prove(page, "guest@example.com");
+  await expect(page.getByRole("main").getByRole("listitem").nth(1)).toHaveText(
+    /^Create and publish, but only once you may yourself/,
+  );
+  await capture(page, "agent-request-guest");
 });
 
 test("someone who refuses sends the agent back with nothing", async ({

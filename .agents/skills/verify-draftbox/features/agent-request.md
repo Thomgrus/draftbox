@@ -2,14 +2,17 @@
 
 An application that someone uses, an agent, asks to act for them in
 draftbox. It sends their browser here, they sign in if they are not, and a
-page asks them: who asks, as far as it is known, where the answer goes, what
-is asked, and as whom. They allow or refuse, and the browser goes back to
-the application with the answer.
+page asks them: who asks, as whom, what the application could do and what it
+could not, then where it comes from and where the answer goes, as far as it
+is known. They allow or refuse, and the browser goes back to the application
+with the answer.
 
 ## Sub-features
 
 - `agent-request-allow` asks and, once allowed, sends the browser back
   with a code that the application exchanges for tokens.
+- `agent-request-rights` tells what the application could do from what the
+  person may do themselves as the page is shown.
 - `agent-request-open-application` has someone who allows an application
   that their computer opens do so with a click.
 - `agent-request-refuse` sends the browser back with `access_denied`.
@@ -30,11 +33,14 @@ that the application of this machine knows, `Example Agent`, listening on a
 port of its own.
 
 - Ask: `page.goto(agent.asking)`, then `prove(page, email)` when nobody is
-  signed in. The page is headed `Let an application use draftbox for you?`
-  and shows `Example Agent`, `agent.example` and the rest of the address
-  it is described at, `127.0.0.1:<port>`, the address signed in, a
-  warning that the answer goes to an application on this computer, and one
-  line for each thing asked: seeing, then creating and publishing.
+  signed in. The page is headed `Allow “Example Agent”?` and shows the
+  address signed in, one line for each thing asked, seeing, then creating
+  and publishing, two lines for what no application can do, `agent.example`
+  and the rest of the address it is described at, and a warning that the
+  answer goes to an application on this computer, with `127.0.0.1:<port>`.
+- Rights: `guest@example.com`, who may not create spaces and owns none,
+  reads `Create and publish, but only once you may yourself`, where `OWNER`
+  reads `Create spaces and prototypes, and publish versions`.
 - Allow: `getByRole("button", { name: "Allow" })`. A page headed `One
   moment` goes on by itself at once, unless `stayAfterAnswer(page)` has it
   stay: it then shows a `Go on` link after five seconds. The browser ends

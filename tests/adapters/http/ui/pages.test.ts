@@ -152,7 +152,24 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
 // Where a page sends the browser by itself, then where its button does.
 const goesOnTo = ({ body }: { body: string }) => [
   /<meta http-equiv="refresh" content="0; url=([^"]*)"\/>/.exec(body)?.[1],
-  /<a class="button" href="([^"]*)">/.exec(body)?.[1],
+  /<a class="button main" href="([^"]*)">/.exec(body)?.[1],
+];
+
+// What the page of a request, or of the applications allowed, says that an
+// application can do and, under the next title, that it cannot, by the name
+// of the list.
+const told = (body: string, list: "can" | "cannot") =>
+  [...body.matchAll(new RegExp(`<ul class="${list}">(.*?)</ul>`, "g"))].map(
+    ([, items = ""]) =>
+      [...items.matchAll(/<li>([^<]*)<\/li>/g)].map(([, item]) => item),
+  );
+
+// An installation where nobody may create spaces any more.
+const MAY_NOT_CREATE = { canCreateSpace: { execute: () => false } };
+
+const NEVER = [
+  "Share or delete a space or a prototype: you do it yourself, from a link.",
+  "See who a space or a prototype is shared with.",
 ];
 
 const FRENCH = { accept: "fr-CA,fr;q=0.9,en;q=0.8" };
@@ -2872,6 +2889,7 @@ describe("the request of an agent", () => {
       | "answered"
       | undefined,
     local?: "listener" | "application",
+    overrides: Parameters<typeof setup>[0] = {},
   ) {
     const did: unknown[][] = [];
     const exchange = anExchange();
@@ -2880,6 +2898,7 @@ describe("the request of an agent", () => {
       return to;
     };
     const made = setup({
+      ...overrides,
       authorizationServer: {
         async pending(given, uid, person) {
           did.push(["pending", given, uid, person]);
@@ -2918,8 +2937,12 @@ describe("the request of an agent", () => {
       "cache-control": "no-store",
     });
     expect(page.body).toContain(
-      "<h1>Let an application use draftbox for you?</h1>",
+      "<title>Let an application use draftbox for you? · draftbox</title>",
     );
+    expect(page.body).toContain(
+      "<h1>Allow “<bdi>Example Agent</bdi>”?</h1><p>Nothing vouches for this name: anyone can choose it. ",
+    );
+    expect(page.body).toContain(`as <strong>${owner}</strong>.</p>`);
     expect(page.body).toContain(
       `<form class="choice" method="post" action="${AT}">`,
     );
@@ -2931,8 +2954,10 @@ describe("the request of an agent", () => {
     expect(page.body).toContain(
       "<dd><strong>agent.example</strong><small>/client.json</small></dd>",
     );
-    expect(page.body).toContain("<li>See your spaces");
-    expect(page.body).not.toContain("<li>Create spaces and prototypes");
+    expect(told(page.body, "can")).toEqual([
+      [expect.stringMatching(/^See the spaces and prototypes you can open/)],
+    ]);
+    expect(told(page.body, "cannot")).toEqual([NEVER]);
     expect(page.body).not.toContain("http-equiv");
     expect(did).toEqual([["pending", exchange, "u1", owner], ["question"]]);
   });
@@ -3078,6 +3103,64 @@ describe("the request of an agent", () => {
     },
   );
 
+  test("says what the application could do from what the person may do as the page is shown, in both languages", async () => {
+    const both: AgentRequest = { ...question, scopes: ["read", "publish"] };
+    const creates = asking(both);
+    const neither = asking(both, undefined, MAY_NOT_CREATE);
+    const owns = asking(both, undefined, MAY_NOT_CREATE);
+    await owns.ask("/spaces", {
+      method: "POST",
+      as: owner,
+      form: { name: "Kept from before" },
+    });
+    const can = async ({ ask, exchange }: typeof creates, language = {}) =>
+      told(
+        (await ask(AT, { as: owner, exchange, ...language })).body,
+        "can",
+      )[0];
+
+    expect({
+      creates: await can(creates),
+      owns: await can(owns),
+      neither: await can(neither),
+    }).toMatchInlineSnapshot(`
+      {
+        "creates": [
+          "See the spaces and prototypes you can open, yours and those shared with you, and the versions of yours.",
+          "Create spaces and prototypes, and publish versions in the spaces you own.",
+        ],
+        "neither": [
+          "See the spaces and prototypes you can open: for now, those shared with you.",
+          "Create and publish, but only once you may yourself: for now, you own no space and may not create any.",
+        ],
+        "owns": [
+          "See the spaces and prototypes you can open, yours and those shared with you, and the versions of yours.",
+          "Create prototypes and publish versions in the spaces you own, and create spaces if you are ever allowed to.",
+        ],
+      }
+    `);
+    expect({
+      creates: await can(creates, FRENCH),
+      owns: await can(owns, FRENCH),
+      neither: await can(neither, FRENCH),
+    }).toMatchInlineSnapshot(`
+      {
+        "creates": [
+          "Voir les espaces et les prototypes que vous pouvez ouvrir, les vôtres et ceux partagés avec vous, et les versions des vôtres.",
+          "Créer des espaces et des prototypes, et publier des versions dans vos espaces.",
+        ],
+        "neither": [
+          "Voir les espaces et les prototypes que vous pouvez ouvrir : pour l’instant, ceux partagés avec vous.",
+          "Créer et publier, mais seulement quand vous en aurez vous-même le droit : pour l’instant, vous n’avez aucun espace et ne pouvez pas en créer.",
+        ],
+        "owns": [
+          "Voir les espaces et les prototypes que vous pouvez ouvrir, les vôtres et ceux partagés avec vous, et les versions des vôtres.",
+          "Créer des prototypes et publier des versions dans vos espaces, et créer des espaces si vous en obtenez un jour le droit.",
+        ],
+      }
+    `);
+  });
+
   test("goes on by itself to a program that listens on this computer", async () => {
     const { ask, exchange } = asking(question, "listener");
 
@@ -3180,56 +3263,94 @@ describe("the request of an agent", () => {
 
     expect(await read(named)).toMatchInlineSnapshot(`
       [
-        "Let an application use draftbox for you?",
-        "The name it gives itself",
+        "Allow “",
         "Example Agent",
-        "Nothing vouches for this name: anyone can choose it.",
+        "”?",
+        "Nothing vouches for this name: anyone can choose it. The application would act as ",
+        "owner@example.com",
+        ".",
+        "For 30 days at most, it will be able to",
+        "See the spaces and prototypes you can open, yours and those shared with you, and the versions of yours.",
+        "Create spaces and prototypes, and publish versions in the spaces you own.",
+        "It will not be able to",
+        "Share or delete a space or a prototype: you do it yourself, from a link.",
+        "See who a space or a prototype is shared with.",
+        "It is described at",
+        "agent.example",
+        "/client.json",
+        "Your answer goes to an application on this computer: agent.example",
+        "Any program running on it could have asked under this name. Allow only if you have just started this yourself.",
+        "Allow",
+        "Refuse",
+        "Once allowed, you can revoke it at any time, under Applications.",
+      ]
+    `);
+    expect(await read(named, FRENCH)).toMatchInlineSnapshot(`
+      [
+        "Autoriser « ",
+        "Example Agent",
+        " » ?",
+        "Rien ne garantit ce nom : n’importe qui peut le choisir. L’application agirait en tant que ",
+        "owner@example.com",
+        ".",
+        "Pendant 30 jours au plus, elle pourra",
+        "Voir les espaces et les prototypes que vous pouvez ouvrir, les vôtres et ceux partagés avec vous, et les versions des vôtres.",
+        "Créer des espaces et des prototypes, et publier des versions dans vos espaces.",
+        "Elle ne pourra pas",
+        "Partager ou supprimer un espace ou un prototype : vous le faites vous-même, depuis un lien.",
+        "Voir avec qui un espace ou un prototype est partagé.",
+        "Elle est décrite sur",
+        "agent.example",
+        "/client.json",
+        "Votre réponse est envoyée à une application sur cet ordinateur : agent.example",
+        "N’importe quel programme qui y tourne a pu faire cette demande sous ce nom. N’autorisez que si vous venez de la lancer vous-même.",
+        "Autoriser",
+        "Refuser",
+        "Une fois autorisée, vous pouvez la révoquer à tout moment, dans Applications.",
+      ]
+    `);
+    expect(await read(unnamed)).toMatchInlineSnapshot(`
+      [
+        "Allow the application described at agent.example?",
+        "It gives no name that can be shown. The application would act as ",
+        "owner@example.com",
+        ".",
+        "For 30 days at most, it will be able to",
+        "See the spaces and prototypes you can open, yours and those shared with you, and the versions of yours.",
+        "It will not be able to",
+        "Share or delete a space or a prototype: you do it yourself, from a link.",
+        "See who a space or a prototype is shared with.",
         "It is described at",
         "agent.example",
         "/client.json",
         "Your answer goes to",
         "agent.example",
-        "It would act as",
-        "owner@example.com",
-        "Your answer goes to an application on this computer.",
-        "Any program running on it could have asked under this name. Allow only if you have just started this yourself.",
-        "It asks to",
-        "See your spaces, your prototypes and their versions, but not who they are shared with.",
-        "Create spaces and prototypes, and publish versions in the spaces you own.",
-        "If you allow it, it can do so for 30 days at most.",
         "Allow",
         "Refuse",
+        "Once allowed, you can revoke it at any time, under Applications.",
       ]
     `);
-    expect(await read(named, FRENCH)).toMatchInlineSnapshot(`
+    expect(await read(unnamed, FRENCH)).toMatchInlineSnapshot(`
       [
-        "Autoriser une application à utiliser draftbox pour vous ?",
-        "Le nom qu’elle se donne",
-        "Example Agent",
-        "Rien ne garantit ce nom : n’importe qui peut le choisir.",
+        "Autoriser l’application décrite sur agent.example ?",
+        "Elle ne donne aucun nom qui puisse être affiché. L’application agirait en tant que ",
+        "owner@example.com",
+        ".",
+        "Pendant 30 jours au plus, elle pourra",
+        "Voir les espaces et les prototypes que vous pouvez ouvrir, les vôtres et ceux partagés avec vous, et les versions des vôtres.",
+        "Elle ne pourra pas",
+        "Partager ou supprimer un espace ou un prototype : vous le faites vous-même, depuis un lien.",
+        "Voir avec qui un espace ou un prototype est partagé.",
         "Elle est décrite sur",
         "agent.example",
         "/client.json",
         "Votre réponse est envoyée à",
         "agent.example",
-        "Elle agirait en tant que",
-        "owner@example.com",
-        "Votre réponse est envoyée à une application sur cet ordinateur.",
-        "N’importe quel programme qui y tourne a pu faire cette demande sous ce nom. N’autorisez que si vous venez de la lancer vous-même.",
-        "Elle demande à",
-        "Voir vos espaces, vos prototypes et leurs versions, mais pas avec qui ils sont partagés.",
-        "Créer des espaces et des prototypes, et publier des versions dans vos espaces.",
-        "Si vous l’autorisez, elle le pourra pendant 30 jours au plus.",
         "Autoriser",
         "Refuser",
+        "Une fois autorisée, vous pouvez la révoquer à tout moment, dans Applications.",
       ]
     `);
-    expect((await read(unnamed))[2]).toMatchInlineSnapshot(
-      `"It gives no name that can be shown."`,
-    );
-    expect((await read(unnamed, FRENCH))[2]).toMatchInlineSnapshot(
-      `"Elle ne donne aucun nom qui puisse être affiché."`,
-    );
     expect(await read(over)).toMatchInlineSnapshot(`
       [
         "This request cannot go on",
@@ -3362,41 +3483,87 @@ describe("the applications that someone allowed", () => {
     const french = await ask("/agents", { as: owner, ...FRENCH });
 
     expect(page.body).toContain(
-      "<li><h2><bdi>Example Agent</bdi></h2>" +
+      '<li class="agent"><h2><bdi>Example Agent</bdi></h2>' +
         '<p class="hint"><strong>agent.example</strong><small>/client.json</small></p>' +
-        "<p>See your spaces, your prototypes and their versions, but not who they are shared with. Create spaces and prototypes, and publish versions in the spaces you own.</p>" +
-        '<p class="hint">Last allowed on <time datetime="2026-03-05T23:30:00.000Z">March 5, 2026</time>. ' +
-        `Access ends on <time datetime="${ends.toISOString().slice(0, 10)}`,
+        '<p class="hint">Allowed on <time datetime="2026-03-05T23:30:00.000Z">March 5, 2026</time>, ' +
+        `until <time datetime="${ends.toISOString().slice(0, 10)}`,
     );
     expect(page.body).toContain("They can go on after you sign out");
     expect(page.body.match(/nothing vouches for/g)).toHaveLength(1);
-    expect(french.body).toContain("<p>Voir vos espaces");
+    expect(page.body).toContain('<h2>They can</h2><ul class="can">');
+    expect(page.body).toContain('<h2>They cannot</h2><ul class="cannot">');
+    expect(told(page.body, "can")).toEqual([
+      [
+        expect.stringMatching(/^See the spaces .*, yours and those shared/),
+        "Create spaces and prototypes, and publish versions in the spaces you own.",
+      ],
+    ]);
+    expect(told(page.body, "cannot")).toEqual([NEVER]);
+    expect(french.body).toContain("<h2>Elles peuvent</h2>");
+    expect(french.body).toContain("<h2>Elles ne peuvent pas</h2>");
     expect(french.body).toContain(
-      'Dernière autorisation le <time datetime="2026-03-05T23:30:00.000Z">5 mars 2026</time>. Fin de l’accès le <time',
+      'Autorisée le <time datetime="2026-03-05T23:30:00.000Z">5 mars 2026</time>, jusqu’au <time',
     );
     expect(french.body).toContain("rien ne le garantit");
     expect(french.body).toContain("encore après votre déconnexion");
   });
 
-  test("are told by where they are described when they give no name, and to publish alone when that is what they can", async () => {
+  test("are told by the host that describes them when they give no name", async () => {
     const { ask, store } = setup();
-    await store.allow(
-      allowed({ name: undefined, scopes: new Set(["publish"]) }),
-    );
+    await store.allow(allowed({ name: undefined }));
 
     const page = await ask("/agents", { as: owner });
     const french = await ask("/agents", { as: owner, ...FRENCH });
 
-    expect(page.body).toContain("<h2>It gives no name that can be shown.</h2>");
+    expect(page.body).toContain("<h2>Unnamed application (agent.example)</h2>");
     expect(page.body).toContain(
-      "<p>Create spaces and prototypes, and publish versions in the spaces you own.</p>",
-    );
-    expect(page.body).toContain(
-      'aria-label="Revoke agent.example/client.json"',
+      'aria-label="Revoke access: agent.example/client.json"',
     );
     expect(french.body).toContain(
-      "<p>Créer des espaces et des prototypes, et publier des versions dans vos espaces.</p>",
+      "<h2>Application sans nom (agent.example)</h2>",
     );
+  });
+
+  test("are told what they can do once when it is the same for all, and each on its own when it is not", async () => {
+    const { ask, store } = setup();
+    const other = unwrap(parseClientId("https://other.example/client.json"));
+    const third = unwrap(parseClientId("https://third.example/client.json"));
+    const reads = expect.stringMatching(/^See /);
+    const publishes = expect.stringMatching(/^Create /);
+
+    await store.allow(allowed());
+    await store.allow(allowed({ client: other }));
+    const same = await ask("/agents", { as: owner });
+    await store.allow(allowed({ client: third, scopes: new Set(["publish"]) }));
+    const apart = await ask("/agents", { as: owner });
+
+    expect(told(same.body, "can")).toEqual([[reads, publishes]]);
+    expect(told(apart.body, "can")).toEqual([
+      [reads, publishes],
+      [reads, publishes],
+      [publishes],
+    ]);
+    expect(same.body).toContain("<h2>They can</h2>");
+    expect(apart.body).not.toContain("<h2>They can</h2>");
+    expect(told(apart.body, "cannot")).toEqual([NEVER]);
+  });
+
+  test("are told to do no more than the person may when the page is read, whatever that was when they allowed them", async () => {
+    let may = true;
+    const { ask, store } = setup({ canCreateSpace: { execute: () => may } });
+    await store.allow(allowed());
+    const publishes = async () =>
+      told((await ask("/agents", { as: owner })).body, "can")[0]?.[1];
+
+    const before = await publishes();
+    may = false;
+    const taken = await publishes();
+    await ask("/spaces", { method: "POST", as: owner, form: { name: "Mine" } });
+    const owning = await publishes();
+
+    expect(before).toMatch(/^Create spaces and prototypes/);
+    expect(taken).toMatch(/^Create and publish, but only once you may/);
+    expect(owning).toMatch(/^Create prototypes .* if you are ever allowed to/);
   });
 
   test("are asked about in the page before they are revoked, each by a button that says which", async () => {
@@ -3407,16 +3574,16 @@ describe("the applications that someone allowed", () => {
     const french = await ask("/agents", { as: owner, ...FRENCH });
 
     expect(page.body).toContain(
-      '<details><summary aria-label="Revoke access: Example Agent (agent.example/client.json)">Revoke access</summary>' +
+      '<details name="revocation"><summary class="revoke danger" aria-label="Revoke Example Agent (agent.example/client.json)">Revoke</summary>' +
         "<p>It loses its access at once, on every device where you connected it. To use it again, connect it again from the application itself.</p>" +
         `<form method="post" action="/agents/revocation"><input type="hidden" name="client" value="${AGENT}"/>` +
-        '<button class="button danger" type="submit" aria-label="Revoke Example Agent (agent.example/client.json)">Revoke</button></form></details>',
+        '<button class="button danger" type="submit" aria-label="Revoke access: Example Agent (agent.example/client.json)">Revoke access</button></form></details>',
     );
     expect(french.body).toContain(
-      '<summary aria-label="Révoquer l’accès : Example Agent (agent.example/client.json)">Révoquer l’accès</summary><p>Elle perd son accès aussitôt',
+      'aria-label="Révoquer Example Agent (agent.example/client.json)">Révoquer</summary><p>Elle perd son accès aussitôt',
     );
     expect(french.body).toContain(
-      'aria-label="Révoquer Example Agent (agent.example/client.json)">Révoquer</button>',
+      'aria-label="Révoquer l’accès : Example Agent (agent.example/client.json)">Révoquer l’accès</button>',
     );
   });
 
@@ -3445,21 +3612,90 @@ describe("the applications that someone allowed", () => {
 
     // Where each entry says it is described, what its two buttons are
     // called, and what the second one posts.
-    const entries = body.split("<li>").slice(1);
+    const entries = body.split('<li class="agent">').slice(1);
     const at = 'host\\.example([^<)"]*)';
     const each = [
-      `<strong>host\\.example</strong><small>([^<]*)<`,
-      `aria-label="Revoke access: Example Agent \\(${at}\\)"`,
-      `name="client" value="https://${at}"`,
       `aria-label="Revoke Example Agent \\(${at}\\)"`,
+      `name="client" value="https://${at}"`,
+      `aria-label="Revoke access: Example Agent \\(${at}\\)"`,
     ].map((one) => new RegExp(one));
     expect(
       entries.map((entry) => each.map((one) => one.exec(entry)?.[1])),
     ).toEqual(
       ["/a/client.json", "/b/client.json", "/b/client.json?for=a"].map(
-        (rest) => [rest, rest, rest, rest],
+        (rest) => [rest, rest, rest],
       ),
     );
+    expect(addressesOf(body)).toEqual([
+      "<strong>host.example</strong><small>/</small><strong>a/client.json</strong>",
+      "<strong>host.example</strong><small>/</small><strong>b/client.json</strong>",
+      "<strong>host.example</strong><small>/</small><strong>b/client.json?for=a</strong>",
+    ]);
+  });
+
+  // How a page shows the address of each application.
+  const addressesOf = (body: string) =>
+    [...body.matchAll(/<p class="hint">(<strong>.*?)<\/p>/g)].map(
+      ([, address]) => address,
+    );
+
+  test.each([
+    [
+      "from the last place where a word begins",
+      ["/oauth/notes-a.json", "/oauth/notes-b.json"],
+      [
+        "<small>/oauth/</small><strong>notes-a.json</strong>",
+        "<small>/oauth/</small><strong>notes-b.json</strong>",
+      ],
+    ],
+    [
+      "in what follows a question mark",
+      ["/c?for=a&on=x", "/c?for=a&on=y"],
+      [
+        "<small>/c?for=a&amp;on=</small><strong>x</strong>",
+        "<small>/c?for=a&amp;on=</small><strong>y</strong>",
+      ],
+    ],
+    [
+      "when one is where the other begins",
+      ["/a/", "/a/b"],
+      ["<small>/a/</small>", "<small>/a/</small><strong>b</strong>"],
+    ],
+  ])(
+    "show what tells their addresses apart as plainly as the host, %s",
+    async (_, rests, shown) => {
+      const { ask, store } = setup();
+      for (const rest of rests) {
+        const client = unwrap(parseClientId(`https://host.example${rest}`));
+        await store.allow(allowed({ client }));
+      }
+
+      const { body } = await ask("/agents", { as: owner });
+
+      expect(addressesOf(body)).toEqual(
+        shown.map((rest) => `<strong>host.example</strong>${rest}`),
+      );
+    },
+  );
+
+  test("show the rest of an address quietly when the host or the name tells an application from the others", async () => {
+    const { ask, store } = setup();
+    const at = (host: string) =>
+      unwrap(parseClientId(`https://${host}/client.json`));
+    await store.allow(allowed({ client: at("a.example") }));
+    await store.allow(allowed({ client: at("b.example") }));
+    const other = unwrap(parseClientId("https://b.example/other.json"));
+    await store.allow(
+      allowed({ client: other, name: clientNameOf("Another Agent") }),
+    );
+
+    const { body } = await ask("/agents", { as: owner });
+
+    expect(addressesOf(body)).toEqual([
+      "<strong>a.example</strong><small>/client.json</small>",
+      "<strong>b.example</strong><small>/client.json</small>",
+      "<strong>b.example</strong><small>/other.json</small>",
+    ]);
   });
 
   test("are one for each, however many times it was allowed, and revoked all at once", async () => {

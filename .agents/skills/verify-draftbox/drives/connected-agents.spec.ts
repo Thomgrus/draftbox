@@ -45,17 +45,17 @@ test("someone finds the applications they allowed, revokes one, and it can do no
   await allow(page, agentOpenedAt("com.example.other:/callback"));
   await page.goto("/");
   await page.getByRole("link", { name: "Applications" }).click();
-  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByText("Allowed on")).toHaveCount(3);
   await capture(page, "connected-agents");
 
-  await page.getByLabel(`Revoke access: ${MINE}`).click();
+  await page.getByLabel(`Revoke ${MINE}`).click();
   await expect(
     page.getByText("It loses its access at once").filter({ visible: true }),
   ).toHaveCount(1);
   await capture(page, "connected-agents-revoking");
-  await page.getByRole("button", { name: `Revoke ${MINE}` }).click();
-  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(2);
-  await expect(page.getByLabel(`Revoke access: ${MINE}`)).toBeHidden();
+  await page.getByRole("button", { name: `Revoke access: ${MINE}` }).click();
+  await expect(page.getByText("Allowed on")).toHaveCount(2);
+  await expect(page.getByLabel(`Revoke ${MINE}`)).toBeHidden();
   await capture(page, "connected-agents-revoked");
   // A second view of what was stored: the agent gets no more tokens.
   const refreshed = await page.request.post("/oauth/token", {

@@ -29,7 +29,7 @@ export function GoingOnPage(props: {
         <h1>{goingOnTitle[language]}</h1>
         <div class="late">
           <p>{goingOnDetail[language]}</p>
-          <a class="button" href={props.next}>
+          <a class="button main" href={props.next}>
             {goOn[language]}
           </a>
         </div>
@@ -51,7 +51,7 @@ export function OpenApplicationPage(props: {
       <section class="hero">
         <h1>{openApplicationTitle[language]}</h1>
         <p>{openApplicationDetail[language]}</p>
-        <a class="button" href={props.next}>
+        <a class="button main" href={props.next}>
           {openApplication[language]}
         </a>
       </section>

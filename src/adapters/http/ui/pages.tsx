@@ -106,6 +106,7 @@ import {
   type AnswerGoes,
 } from "./views/agent-request.tsx";
 import { AgentsPage } from "./views/agents.tsx";
+import type { Rights } from "./views/client.tsx";
 import { PrototypeDeletionPage, SpaceDeletionPage } from "./views/deletion.tsx";
 import { GoingOnPage, OpenApplicationPage } from "./views/going-on.tsx";
 import { Home } from "./views/home.tsx";
@@ -484,6 +485,13 @@ export function pages(deps: {
     );
   }
 
+  // What actor may do with spaces as the page is shown: a client is held to
+  // it as it is at each call.
+  const rightsOf = async (actor: Email): Promise<Rights> => ({
+    mayCreate: deps.canCreateSpace.execute({ actor }),
+    owned: await deps.listMySpaces.execute({ actor }),
+  });
+
   // The page of a request of a client that is over, that began in another
   // browser or that is someone else's to answer: which, it does not tell.
   const over = (c: Context<Env>) =>
@@ -784,7 +792,8 @@ export function pages(deps: {
     const set = await frame(c);
     if (set.actor === undefined) return toSignIn(c, set, set.path);
     const agents = await deps.listAllowedAgents.execute({ actor: set.actor });
-    return c.html(<AgentsPage frame={set} agents={agents} />);
+    const rights = await rightsOf(set.actor);
+    return c.html(<AgentsPage frame={set} agents={agents} rights={rights} />);
   });
 
   app.post(AGENT_REVOCATION, async (c) => {
@@ -826,6 +835,7 @@ export function pages(deps: {
         frame={set}
         uid={uid}
         person={set.actor}
+        rights={await rightsOf(set.actor)}
         request={request}
         redirect={pending.redirect}
       />,

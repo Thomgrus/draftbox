@@ -169,14 +169,15 @@ describe("connecting an agent", () => {
     expect(page.body).toContain(
       "<dd><strong>agent.example</strong><small>/oauth/client.json</small></dd>",
     );
-    expect(page.body).toContain("<dd>127.0.0.1:7777</dd>");
-    expect(page.body).toContain(`<dd>${owner}</dd>`);
-    expect(page.body).toContain("an application on this computer");
-    expect(page.body).toContain("<li>See your spaces");
+    expect(page.body).toContain(
+      "an application on this computer: 127.0.0.1:7777</strong>",
+    );
+    expect(page.body).toContain(`as <strong>${owner}</strong>`);
+    expect(page.body).toContain("<li>See the spaces");
     expect(page.body).toContain(
       "<li>Create spaces and prototypes, and publish",
     );
-    expect(page.body).toContain("for 30 days at most");
+    expect(page.body).toContain("For 30 days at most");
     expect(
       [
         ...page.body.matchAll(/<button class="([^"]*)"[^>]*name="decision"/g),
@@ -246,7 +247,7 @@ describe("connecting an agent", () => {
     const page = await person.follow(asking({ prompt: "login" }));
     const sent = sentTo(await decided(person, page, "allow"));
 
-    expect(page.body).toContain(`<dd>${owner}</dd>`);
+    expect(page.body).toContain(`as <strong>${owner}</strong>`);
     expect(await exchange(sent.code ?? "")).toMatchObject({ status: 200 });
   });
 
@@ -281,7 +282,7 @@ describe("connecting an agent", () => {
     const { code } = sentTo(await decided(person, page, "allow"));
 
     expect(waiting.location).toMatch(/^memory:sign-in/);
-    expect(page.body).toContain(`<dd>${owner}</dd>`);
+    expect(page.body).toContain(`as <strong>${owner}</strong>`);
     expect(await exchange(code ?? "")).toMatchObject({ status: 200 });
   });
 
@@ -763,8 +764,9 @@ describe("connecting an agent", () => {
         redirect_uri: redirect,
       });
 
-      expect(page.body).toContain(`<dd>${host}</dd>`);
-      expect(page.body).toContain("an application on this computer");
+      expect(page.body).toContain(
+        `an application on this computer: ${host}</strong>`,
+      );
     },
   );
 
@@ -818,7 +820,7 @@ describe("connecting an agent", () => {
 
     expect(page.body).toContain('<html lang="fr"');
     expect(page.body).toContain("Autoriser une application");
-    expect(page.body).toContain("pendant 30 jours au plus");
+    expect(page.body).toContain("Pendant 30 jours au plus");
     expect(page.body).toContain(">Autoriser</button>");
     expect(page.body).toContain(">Refuser</button>");
   });
@@ -832,7 +834,7 @@ describe("what a client may ask for", () => {
     const { code } = sentTo(await decided(person, page, "allow"));
     const tokens = await exchange(code ?? "");
 
-    expect(page.body).toContain("<li>See your spaces");
+    expect(page.body).toContain("<li>See the spaces");
     expect(page.body).not.toContain("<li>Create spaces and prototypes");
     expect(tokens.json.scope).toBe("read");
     expect(await grants()).toMatchObject([
@@ -881,7 +883,7 @@ describe("what a client may ask for", () => {
       const page = await asked(person, owner, asks);
       await decided(person, page, "allow");
 
-      expect(page.body).toContain("<li>See your spaces");
+      expect(page.body).toContain("<li>See the spaces");
       expect(page.body).toContain("<li>Create spaces and prototypes");
       expect(await grants()).toMatchObject([
         { payload: { resources: { [MCP]: "read publish" } } },
@@ -918,7 +920,7 @@ describe("what a client may ask for", () => {
         redirect_uri: REDIRECT,
       });
 
-      expect(page.body).toContain("<li>See your spaces");
+      expect(page.body).toContain("<li>See the spaces");
       expect(page.body).not.toContain("<li>Create spaces and prototypes");
       expect(tokens.json.scope).toBe("read");
     },

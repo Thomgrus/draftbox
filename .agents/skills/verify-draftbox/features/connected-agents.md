@@ -3,8 +3,10 @@
 What someone allowed an application, an agent, to do for them goes on after
 they sign out, for 30 days at most. A page lists the applications that can
 still act for them, each under the name it gives itself, with the address it is
-described at, what it can do, when they last allowed it and when that ends.
-They revoke one there, and it can do nothing more at once.
+described at, when they last allowed it and when that ends. Under the list,
+it tells what they can do, once when that is the same for all and in each
+entry when it is not, and what none of them can. They revoke one there, and
+it can do nothing more at once.
 
 ## Sub-features
 
@@ -26,10 +28,10 @@ name)` from `e2e/agent.ts` is another application for each address and name
 it is given.
 
 - List: `getByRole("link", { name: "Applications" })`. The page is headed
-  `Connected applications`, with one list item for each.
-- Revoke: `getByLabel("Revoke access: Example Agent (<address>)")` unfolds
-  what it does, then `getByRole("button", { name: "Revoke Example Agent
-  (<address>)" })`, where the address is the id of the client without
+  `Connected applications`, with one `getByText("Allowed on")` for each.
+- Revoke: `getByLabel("Revoke Example Agent (<address>)")` unfolds what it
+  does, and folds that of another, then `getByRole("button", { name: "Revoke
+  access: Example Agent (<address>)" })`, where the address is the id of the client without
   `https://`. The entry is gone from the list. A second
   view: `request.post("/oauth/token", { form:
   agent.refreshing(refresh_token) })` answers 400 with `invalid_grant`.
@@ -41,4 +43,5 @@ it is given.
   for the minute that the code lasts.
 - One allowed several times is one entry, and revoking it ends them all.
 - Every application of `dev/agent.ts` is described at `agent.example`: the
-  rest of the address tells apart two of one name.
+  rest of the address tells apart two of one name, from where it is no
+  longer the same, as plainly as the host.
