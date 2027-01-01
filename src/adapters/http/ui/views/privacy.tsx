@@ -16,6 +16,7 @@ import {
   privacyKeptTitle,
   privacyLogs,
   privacyNever,
+  privacyPublishersKept,
   privacyResponsible,
   privacyResponsibleTitle,
   privacyRights,
@@ -31,8 +32,10 @@ import { type Language, PREFERENCES_KEPT_FOR } from "../preferences.ts";
 import type { PrivacySettings } from "../privacy-settings.ts";
 import { type Frame, Layout } from "./layout.tsx";
 
-const HOUR = 60 * 60 * 1000;
-const UNITS = { hour: HOUR, day: 24 * HOUR, year: 365 * 24 * HOUR } as const;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const UNITS = { minute: MINUTE, hour: HOUR, day: DAY, year: 365 * DAY };
 
 // A time in milliseconds, told in a unit as language writes it. In a
 // sentence, its number and its unit stay on one line.
@@ -61,6 +64,7 @@ export function PrivacyPage(props: {
   const session = lasting(LIMITS.sessionAge, "day", language);
   const idle = lasting(LIMITS.sessionIdleTime, "hour", language);
   const grant = lasting(LIMITS.agentGrantAge, "day", language);
+  const unanswered = lasting(LIMITS.authorizationTime, "minute", language);
   const chosen = lasting(PREFERENCES_KEPT_FOR * 1000, "year", language);
   const address = <a href={`mailto:${settings.contact}`}>{settings.contact}</a>;
   return (
@@ -78,7 +82,8 @@ export function PrivacyPage(props: {
           <li>{say(privacyEmailKept)}</li>
           <li>{say(privacySessionKept(session, idle))}</li>
           <li>{say(privacySpacesKept)}</li>
-          <li>{say(privacyClientsKept(grant))}</li>
+          <li>{say(privacyClientsKept(grant, unanswered))}</li>
+          <li>{say(privacyPublishersKept)}</li>
         </ul>
         <p>{say(privacyErased)}</p>
         <p>{say(privacyLogs)}</p>

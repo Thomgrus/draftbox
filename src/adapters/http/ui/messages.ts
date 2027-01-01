@@ -788,8 +788,8 @@ export const privacyKept = {
 } satisfies Message;
 
 export const privacyEmailKept = {
-  en: "Your e-mail address. It comes from the service you sign in with, or from the person who shares something with you. It is kept for as long as anything below is.",
-  fr: "Votre adresse e-mail. Elle vient du service avec lequel vous vous connectez, ou de la personne qui partage quelque chose avec vous. Elle est gardée aussi longtemps que l’un des éléments suivants.",
+  en: "Your e-mail address. It comes from the service you sign in with, or from the person who shares something with you. Inside draftbox, only that person sees it. It is kept for as long as anything below is.",
+  fr: "Votre adresse e-mail. Elle vient du service avec lequel vous vous connectez, ou de la personne qui partage quelque chose avec vous. Dans draftbox, seule cette personne la voit. Elle est gardée aussi longtemps que l’un des éléments suivants.",
 } satisfies Message;
 
 // longest and idle are times, as the language writes them.
@@ -804,11 +804,18 @@ export const privacySpacesKept = {
   fr: "Vos espaces, vos prototypes et ce qui est partagé avec vous. Jusqu’à leur suppression, ou au retrait de l’accès.",
 } satisfies Message;
 
-export const privacyClientsKept = (longest: string) =>
+// longest and unanswered are times, as the language writes them. Each step
+// of a request, signing in then answering, begins its time again.
+export const privacyClientsKept = (longest: string, unanswered: string) =>
   ({
-    en: `The applications that ask to use draftbox for you: their address, the name they give themselves, what you allow them and how much they use it. Until you revoke them, ${longest} at most after you allow them.`,
-    fr: `Les applications qui demandent à utiliser draftbox pour vous\u00a0: leur adresse, le nom qu’elles se donnent, ce que vous leur permettez et combien elles s’en servent. Jusqu’à ce que vous les révoquiez, ${longest} au plus après votre autorisation.`,
+    en: `The applications that ask to use draftbox for you: their address, the name they give themselves, what you allow them and how much they use it. Until you revoke them, ${longest} at most after you allow them. A request you do not allow ends at most ${unanswered} after its last step.`,
+    fr: `Les applications qui demandent à utiliser draftbox pour vous\u00a0: leur adresse, le nom qu’elles se donnent, ce que vous leur permettez et combien elles s’en servent. Jusqu’à ce que vous les révoquiez, ${longest} au plus après votre autorisation. Une demande que vous n’autorisez pas prend fin au plus ${unanswered} après sa dernière étape.`,
   }) satisfies Message;
+
+export const privacyPublishersKept = {
+  en: "The address of an application that publishes a version for you. It stays with that version, for as long as the version is kept.",
+  fr: "L’adresse d’une application qui publie une version pour vous. Elle reste avec cette version, aussi longtemps que celle-ci est gardée.",
+} satisfies Message;
 
 export const privacyErased = {
   en: "What is over or deleted opens nothing any more. A clean-up, meant to run each day, erases what is left of it.",
