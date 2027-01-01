@@ -367,7 +367,8 @@ export function pages(deps: {
 
   // What was just done on the page at path, which tells it once.
   function justDone(c: Context<Env>, path: string) {
-    const done = justDoneOn(path, getCookie(c, JUST_DONE_COOKIE));
+    const held = getCookie(c, JUST_DONE_COOKIE);
+    const done = held === undefined ? undefined : justDoneOn(path, held);
     if (done !== undefined) c.header("set-cookie", NOTHING_JUST_DONE);
     return done;
   }

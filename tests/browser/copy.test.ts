@@ -9,6 +9,7 @@ function setup(clipboard: (held: string[]) => Copy["clipboard"]) {
   const shown = { hidden: true, said: ["left"] };
   const copy = copying({
     button: {
+      value: "https://hero.example.com/",
       toggleAttribute(name: string, has: boolean) {
         if (name === "hidden") shown.hidden = has;
       },
@@ -33,7 +34,10 @@ test("the button that copies an address is there once it works, copies it, and s
   await copy();
   await copy();
 
-  expect(held).toEqual(["<data-copy>", "<data-copy>"]);
+  expect(held).toEqual([
+    "https://hero.example.com/",
+    "https://hero.example.com/",
+  ]);
   // Emptied in between, for a screen reader to read the same words again.
   expect(shown.said).toEqual([
     "left",
@@ -54,11 +58,8 @@ test("the button that copies an address says so when the browser does not let it
   expect(shown.said).toEqual(["left", "", "<data-uncopied>"]);
 });
 
-test("the button that copies an address stays hidden in a browser that has no clipboard", async () => {
-  const { copy, shown } = setup(() => undefined);
+test("the button that copies an address stays hidden in a browser that has no clipboard", () => {
+  const { shown } = setup(() => undefined);
+
   expect(shown.hidden).toBe(true);
-
-  await copy();
-
-  expect(shown.said).toEqual(["left", "", "<data-uncopied>"]);
 });

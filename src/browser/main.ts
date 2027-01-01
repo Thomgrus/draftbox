@@ -56,7 +56,7 @@ function start(section: Element): void {
 }
 
 for (const button of document.querySelectorAll("button")) {
-  if (!button.hasAttribute("data-copy")) continue;
+  if (!button.hasAttribute("data-copied")) continue;
   const around = button.parentElement ?? document;
   const status = part(around, "[role=status]", HTMLElement);
   const copy = copying({ button, status, clipboard: navigator.clipboard });

@@ -2,8 +2,10 @@
 // uses of it, which main.ts takes from the document.
 
 export type Copy = {
-  // Holds the address and each text it says, in the language of the page.
+  // Its value is the address. It holds each text it says too, in the
+  // language of the page.
   readonly button: {
+    readonly value: string;
     toggleAttribute(name: "hidden", has: boolean): void;
     getAttribute(name: string): string | null;
   };
@@ -16,15 +18,15 @@ export type Copy = {
 // Shows the button, in a browser that can copy, and tells what pressing it
 // does. Without it, the address is there to be selected.
 export function copying({ button, status, clipboard }: Copy) {
-  const held = (name: string) => button.getAttribute(`data-${name}`) ?? "";
+  const say = (outcome: "copied" | "uncopied") => () => {
+    status.textContent = button.getAttribute(`data-${outcome}`);
+  };
   button.toggleAttribute("hidden", clipboard === undefined);
-  return async function copy(): Promise<void> {
+  return function copy() {
     // Emptied first: said again, the same words are read out again.
     status.textContent = "";
-    const copied = await clipboard?.writeText(held("copy")).then(
-      () => true,
-      () => false,
-    );
-    status.textContent = held(copied === true ? "copied" : "uncopied");
+    return clipboard
+      ?.writeText(button.value)
+      .then(say("copied"), say("uncopied"));
   };
 }

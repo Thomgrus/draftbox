@@ -819,9 +819,9 @@ const addressOf = (address: string) =>
   `<p><code class="address">${address}</code></p>`;
 const COPY = {
   en: (open = "") =>
-    `<div class="copy"><button type="button" hidden="" data-copy="${SITE}" data-copied="Address copied." data-uncopied="The address could not be copied. Select it, and copy it yourself.">Copy the address</button>${open}<p role="status"></p></div>`,
+    `<div class="copy"><button type="button" hidden="" value="${SITE}" data-copied="Address copied." data-uncopied="The address could not be copied. Select it, and copy it yourself.">Copy the address</button>${open}<p role="status"></p></div>`,
   fr: (open = "") =>
-    `<div class="copy"><button type="button" hidden="" data-copy="${SITE}" data-copied="Adresse copiée." data-uncopied="L’adresse n’a pas pu être copiée. Sélectionnez-la, et copiez-la vous-même.">Copier l’adresse</button>${open}<p role="status"></p></div>`,
+    `<div class="copy"><button type="button" hidden="" value="${SITE}" data-copied="Adresse copiée." data-uncopied="L’adresse n’a pas pu être copiée. Sélectionnez-la, et copiez-la vous-même.">Copier l’adresse</button>${open}<p role="status"></p></div>`,
 };
 
 // What a page says was just done to the access of someone, with the address
@@ -1290,6 +1290,20 @@ describe("the sharing of a prototype", () => {
 
     expect(given.status).toBe(404);
     expect(given.body).toContain("<h1>Page not found</h1>");
+  });
+
+  test("is not found when the space is gone by the time a share is taken back, and nothing is carried as done", async () => {
+    const { remove } = await withSharing({
+      revokeAccess: {
+        execute: async () => ({ ok: false, error: "space-not-found" }),
+      },
+    });
+
+    const removed = await remove("guest@example.com");
+
+    expect(removed.status).toBe(404);
+    expect(removed.body).toContain("<h1>Page not found</h1>");
+    expect(removed.kept).toEqual([]);
   });
 
   test("is not found by anyone but the owner, nor at an address that names no prototype of the space, and changes nothing", async () => {

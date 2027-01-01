@@ -170,7 +170,7 @@ export function CopyAddress(props: {
       <button
         type="button"
         hidden
-        data-copy={props.address}
+        value={props.address}
         data-copied={addressCopied[language]}
         data-uncopied={addressNotCopied[language]}
       >

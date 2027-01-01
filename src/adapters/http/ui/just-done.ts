@@ -51,13 +51,8 @@ const Held = z.object({
 
 // What the value of the cookie says was done on the page at this path, if
 // it says anything of it.
-export function justDoneOn(
-  path: string,
-  value: string | undefined,
-): JustDone | undefined {
-  const held = Held.safeParse(
-    Object.fromEntries(new URLSearchParams(value ?? "")),
-  );
+export function justDoneOn(path: string, value: string): JustDone | undefined {
+  const held = Held.safeParse(Object.fromEntries(new URLSearchParams(value)));
   if (!held.success || held.data.path !== path) return undefined;
   const email = parseEmail(held.data.email);
   return email.ok ? { did: held.data.did, email: email.value } : undefined;
