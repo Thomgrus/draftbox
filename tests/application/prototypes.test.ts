@@ -11,6 +11,7 @@ import {
   parseSpaceSlug,
   type Space,
 } from "../../src/domain/space.ts";
+import { files, hero, pricing, publishIn } from "../contracts/store.ts";
 import { unwrap } from "../unwrap.ts";
 import { inMemoryStore } from "./in-memory-store.ts";
 
@@ -183,6 +184,7 @@ describe("ViewSpace", () => {
         spaces: { ...store.spaces, ...removed },
         access: { ...store.access, ...removed },
         prototypes: store.prototypes,
+        versions: store.versions,
         journal: store.journal,
       });
 
@@ -191,6 +193,39 @@ describe("ViewSpace", () => {
       );
     },
   );
+
+  test("tells which version each prototype shows, or that it shows none", async () => {
+    const store = inMemoryStore({
+      spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+      prototypes: [hero, pricing],
+    });
+    for (const number of [1, 2]) {
+      await publishIn(store, hero.id, () => ({
+        prototypeId: hero.id,
+        number,
+        files,
+        createdAt: new Date(Date.UTC(2026, 1, number)),
+        client: undefined,
+      }));
+    }
+
+    expect(
+      await viewSpace(store).execute({ actor: owner, space: landing.slug }),
+    ).toStrictEqual({
+      ok: true,
+      value: {
+        space: landing,
+        owned: true,
+        prototypes: [
+          {
+            ...hero,
+            latest: { number: 2, createdAt: new Date(Date.UTC(2026, 1, 2)) },
+          },
+          { ...pricing, latest: undefined },
+        ],
+      },
+    });
+  });
 
   test("shows the space, and tells its owner alone that they own it", async () => {
     const { createAs, grant: share, viewAs } = setup();

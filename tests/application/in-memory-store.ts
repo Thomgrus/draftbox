@@ -17,6 +17,7 @@ import type {
 import type { SecurityEvent } from "../../src/application/ports/security-event.ts";
 import type { UploadTarget } from "../../src/application/ports/upload.ts";
 import {
+  canViewPrototype,
   foundSpaceAccess,
   type Role,
   roleOf,
@@ -30,7 +31,7 @@ import type {
   Session,
   SessionId,
 } from "../../src/domain/session.ts";
-import type { Space, SpaceSlug } from "../../src/domain/space.ts";
+import type { Holdings, Space, SpaceSlug } from "../../src/domain/space.ts";
 import type {
   ContentHash,
   PrototypeVersion,
@@ -272,6 +273,24 @@ export function inMemoryStore(
         );
         return new Set(shared.map(([slug]) => slug));
       },
+      async viewableBy(email) {
+        const held = new Map<SpaceSlug, Holdings>();
+        for (const [slug, { access }] of stored) {
+          const viewed = prototypes.filter(
+            (p) => p.spaceId === slug && canViewPrototype(access, p.id, email),
+          );
+          if (viewed.length === 0) continue;
+          const published = viewed
+            .flatMap(({ id }) => versions.get(id) ?? [])
+            .map(({ createdAt }) => createdAt)
+            .toSorted((a, b) => a.getTime() - b.getTime());
+          held.set(slug, {
+            prototypes: viewed.length,
+            published: published.at(-1),
+          });
+        }
+        return held;
+      },
     },
     prototypes: {
       async insert(prototype, mayAdd) {
@@ -359,6 +378,15 @@ export function inMemoryStore(
           .toReversed()
           .slice(0, most)
           .map(summaryOf),
+      latestOfEach: async (prototypeIds) =>
+        new Map(
+          prototypeIds.flatMap((id) => {
+            const latest = versions.get(id)?.at(-1);
+            if (latest === undefined) return [];
+            const { number, createdAt } = latest;
+            return [[id, { number, createdAt }] as const];
+          }),
+        ),
       async claim(prototypeId, hashes, from) {
         if (!prototypes.some((p) => p.id === prototypeId)) {
           return { ok: false, error: "prototype-not-found" };

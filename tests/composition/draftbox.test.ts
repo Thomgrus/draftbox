@@ -364,9 +364,9 @@ describe("draftbox", () => {
     const shared = await (await call(guest, "GET", `${APP}/`)).text();
 
     expect(mine).toContain(`<a href="/spaces/${space.slug}">Landing</a>`);
-    expect(mine).toContain('action="/spaces"');
+    expect(mine).toContain('href="/spaces/new"');
     expect(theirs).not.toContain(">Landing</a>");
-    expect(theirs).not.toContain('action="/spaces"');
+    expect(theirs).not.toContain('href="/spaces/new"');
     expect(shared).toContain(
       `<h2>Shared with me</h2><ul class="list"><li><a href="/spaces/${space.slug}">Landing</a>`,
     );

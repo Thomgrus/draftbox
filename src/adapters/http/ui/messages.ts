@@ -53,17 +53,46 @@ export const sharedWithMe = {
   fr: "Partagés avec moi",
 } satisfies Message;
 
+// What keeps someone from finding here what they came for: email is the
+// address they signed in with.
+export const nothingShared = (email: Email) =>
+  ({
+    en: `Nothing is shared with ${email}.`,
+    fr: `Rien n’est partagé avec ${email}.`,
+  }) satisfies Message;
+
+export const askWhoSentTheLink = {
+  en: "If you were sent a link, ask the person who sent it which e-mail address they gave access to.",
+  fr: "Si vous avez reçu un lien, demandez à la personne qui l’a envoyé à quelle adresse e-mail elle a donné accès.",
+} satisfies Message;
+
 export const noSpaces = {
   en: "You have no space yet.",
   fr: "Vous n’avez pas encore d’espace.",
 } satisfies Message;
 
 // day is a day as the language the message is read in writes it.
-export const createdOn = (day: string) =>
+export const publishedOn = (day: string) =>
   ({
-    en: `Created on ${day}`,
-    fr: `Créé le ${day}`,
+    en: `Published on ${day}`,
+    fr: `Publié le ${day}`,
   }) satisfies Message;
+
+export const emptySpace = { en: "Empty", fr: "Vide" } satisfies Message;
+
+// count is how many prototypes of a space someone can view, one at least.
+export const prototypeCount = (count: number) => {
+  const counted = count === 1 ? "1 prototype" : `${count} prototypes`;
+  return { en: counted, fr: counted } satisfies Message;
+};
+
+export const prototypesUnpublished = (count: number) => {
+  const counted = prototypeCount(count);
+  return {
+    en: `${counted.en}, nothing published`,
+    fr: `${counted.fr}, rien de publié`,
+  } satisfies Message;
+};
 
 export const createSpaceTitle = {
   en: "Create a space",
@@ -86,6 +115,11 @@ export const errorIn = (title: Message) =>
 export const problemTitle = {
   en: "There is a problem",
   fr: "Il y a un problème",
+} satisfies Message;
+
+export const missingSpaceName = {
+  en: "Enter a name for the space.",
+  fr: "Saisissez un nom pour l’espace.",
 } satisfies Message;
 
 export const invalidSpaceName = (longest: number) =>
@@ -145,10 +179,17 @@ export const failedTitle = {
   fr: "Une erreur est survenue",
 } satisfies Message;
 
-export const failedDetail = {
+export const pageFailedDetail = {
   en: "The page could not be shown. Try again in a moment.",
   fr: "La page n’a pas pu être affichée. Réessayez dans un instant.",
 } satisfies Message;
+
+export const formFailedDetail = {
+  en: "What you sent may have been saved, or not. Go back and reload the page to see, before you send it again.",
+  fr: "Ce que vous avez envoyé a peut-être été enregistré, ou pas. Revenez en arrière et rechargez la page pour le voir, avant de le renvoyer.",
+} satisfies Message;
+
+export const tryAgain = { en: "Try again", fr: "Réessayer" } satisfies Message;
 
 export const backHome = {
   en: "Back to the home page",
@@ -174,6 +215,17 @@ export const noPrototypes = {
   fr: "Cet espace n’a pas encore de prototype.",
 } satisfies Message;
 
+export const nothingPublished = {
+  en: "Nothing published",
+  fr: "Rien de publié",
+} satisfies Message;
+
+export const versionNumbered = (number: number) =>
+  ({
+    en: `Version ${number}`,
+    fr: `Version ${number}`,
+  }) satisfies Message;
+
 export const addPrototypeTitle = {
   en: "Add a prototype",
   fr: "Ajouter un prototype",
@@ -184,6 +236,11 @@ export const prototypeLabel = { en: "Label", fr: "Libellé" } satisfies Message;
 export const addPrototype = {
   en: "Add the prototype",
   fr: "Ajouter le prototype",
+} satisfies Message;
+
+export const missingPrototypeLabel = {
+  en: "Enter a label for the prototype.",
+  fr: "Saisissez un libellé pour le prototype.",
 } satisfies Message;
 
 export const invalidPrototypeLabel = (longest: number) =>
@@ -202,16 +259,6 @@ export const prototypeNotAdded = {
   en: "The prototype could not be added. Try again.",
   fr: "Le prototype n’a pas pu être ajouté. Réessayez.",
 } satisfies Message;
-
-export const open = { en: "Open", fr: "Ouvrir" } satisfies Message;
-
-// What a link to the site of a prototype is called by a screen reader,
-// which reads the links apart from their lines.
-export const openPrototypeNamed = (label: string) =>
-  ({
-    en: `Open ${label}`,
-    fr: `Ouvrir ${label}`,
-  }) satisfies Message;
 
 export const openPrototype = {
   en: "Open the prototype",

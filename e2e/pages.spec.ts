@@ -41,6 +41,26 @@ async function expectAccessible(page: Page) {
   expect(beside).toBe(0);
 }
 
+// What leads to the pages that create a space and that add a prototype.
+const CREATE = /^(Create a space|Créer un espace)$/;
+const ADD = /^(Add a prototype|Ajouter un prototype)$/;
+
+// Creates a space from the page of the spaces, which leads to its page.
+async function createSpace(page: Page, name: string) {
+  await page.getByRole("link", { name: CREATE }).click();
+  await page.getByRole("textbox").fill(name);
+  await page.getByRole("textbox").press("Enter");
+  await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
+}
+
+// Adds a prototype from the page of a space, which leads to its page.
+async function addPrototype(page: Page, label: string) {
+  await page.getByRole("link", { name: ADD }).click();
+  await page.getByRole("textbox").fill(label);
+  await page.getByRole("textbox").press("Enter");
+  await expect(page).toHaveURL(/\/prototypes\/[a-z0-9]{12}$/);
+}
+
 // The narrowest screen a page is made for, as WCAG asks. One scheme of
 // colours is enough to see it: no colour changes where things go.
 const NARROW = { width: 320, height: 640 };
@@ -108,6 +128,9 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         ).toBeVisible();
         await expectAccessible(page);
         await account.click();
+        await page.getByRole("link", { name: CREATE }).click();
+        await expect(page).toHaveURL(`${APP}/spaces/new`);
+        await expectAccessible(page);
 
         // Spaces alone pass what the browser asks of the field, and are
         // no name.
@@ -132,11 +155,25 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         );
         await expectAccessible(page);
 
+        await page.getByRole("link", { name: ADD }).click();
+        await expect(page).toHaveURL(/\/prototypes\/new$/);
+        await expectAccessible(page);
         await page.getByRole("textbox").fill("   ");
         await page.getByRole("textbox").press("Enter");
 
         await expect(page).toHaveTitle(/^Err(o|eu)r/);
         await expect(page.getByRole("region")).toBeFocused();
+        await expectAccessible(page);
+
+        // The space with a prototype in it, which has nothing published.
+        await page.getByRole("textbox").fill("Hero");
+        await page.getByRole("textbox").press("Enter");
+        await page
+          .getByRole("link", { name: /^(Back to|Retour à) Clients$/ })
+          .click();
+        await expect(
+          page.getByText(/^(Nothing published|Rien de publié)$/),
+        ).toBeVisible();
         await expectAccessible(page);
 
         // The page of who was let into the space, which a browser lets
@@ -165,7 +202,7 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
 
         // A form that is refused is told of at the address it was sent to,
         // for the status of its answer, and nothing else is.
-        const refused = /\/spaces(\/[a-z0-9]{12}\/(prototypes|access))?$/;
+        const refused = /\/(new|access)$/;
         expect(heard.filter((at) => !refused.test(at))).toEqual([]);
       });
 
@@ -175,12 +212,8 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         const heard = complaints(page);
         await page.goto("/sign-in");
         await prove(page, "owner@example.com");
-        await page.getByRole("textbox").fill("Clients");
-        await page.getByRole("textbox").press("Enter");
-        await page.getByRole("textbox").fill("Hero");
-        await page.getByRole("textbox").press("Enter");
-
-        await page.getByRole("link", { name: "Hero", exact: true }).click();
+        await createSpace(page, "Clients");
+        await addPrototype(page, "Hero");
 
         await expect(page).toHaveURL(/\/prototypes\/[a-z0-9]{12}$/);
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -318,11 +351,8 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         const heard = complaints(page);
         await page.goto("/sign-in");
         await prove(page, "owner@example.com");
-        await page.getByRole("textbox").fill("Clients");
-        await page.getByRole("textbox").press("Enter");
-        await page.getByRole("textbox").fill("Hero");
-        await page.getByRole("textbox").press("Enter");
-        await page.getByRole("link", { name: "Hero", exact: true }).click();
+        await createSpace(page, "Clients");
+        await addPrototype(page, "Hero");
         await expect(page).toHaveURL(/\/prototypes\/[a-z0-9]{12}$/);
         const prototype = page.url();
 
@@ -378,9 +408,7 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         const heard = complaints(page);
         await page.goto("/sign-in");
         await prove(page, "owner@example.com");
-        await page.getByRole("textbox").fill("Clients");
-        await page.getByRole("textbox").press("Enter");
-        await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
+        await createSpace(page, "Clients");
 
         // The settings of the space, where it gets another name.
         await page.getByRole("link", { name: /^(Settings|Réglages)$/ }).click();
@@ -567,6 +595,7 @@ test("someone signs in from the home page, creates a space, adds a prototype to 
   await expect(page.getByRole("heading", { name: "My spaces" })).toBeVisible();
   await expect(page.getByRole("link", { name })).toHaveCount(0);
 
+  await page.getByRole("link", { name: "Create a space" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill(name);
   await page.getByRole("button", { name: "Create the space" }).click();
 
@@ -576,26 +605,26 @@ test("someone signs in from the home page, creates a space, adds a prototype to 
     page.getByText("This space has no prototype yet."),
   ).toBeVisible();
 
+  await page.getByRole("link", { name: "Add a prototype" }).click();
   await page.getByRole("textbox", { name: "Label" }).fill("Hero");
   await page.getByRole("button", { name: "Add the prototype" }).click();
 
-  await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
-  await expect(
-    page.getByRole("link", { name: "Hero", exact: true }),
-  ).toHaveAttribute(
-    "href",
-    /^\/spaces\/[a-z0-9]{12}\/prototypes\/[a-z0-9]{12}$/,
-  );
-  await expect(page.getByRole("link", { name: "Open Hero" })).toHaveAttribute(
-    "href",
-    /^https:\/\/[a-z0-9]{12}\.prototypes\.localhost:\d+\/$/,
-  );
+  // Its own page, where it is published.
+  await expect(page).toHaveURL(/\/prototypes\/[a-z0-9]{12}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hero");
+  const prototype = new URL(page.url()).pathname;
 
-  await page.getByRole("link", { name: "All spaces" }).click();
+  await page.getByRole("link", { name: "Spaces", exact: true }).click();
 
   await expect(page).toHaveURL(`${APP}/`);
+  await expect(
+    page.getByRole("listitem").filter({ hasText: name }),
+  ).toContainText("1 prototype, nothing published");
   await page.getByRole("link", { name }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  await expect(
+    page.getByRole("link", { name: "Hero", exact: true }),
+  ).toHaveAttribute("href", prototype);
 
   await page.getByLabel("Account: owner@example.com").click();
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -654,9 +683,12 @@ test("a space opens from anywhere on its row, and the bar stays on one line on a
     .filter({ hasText: "Opened from its row" });
   const around = await row.boundingBox();
   if (around === null) throw new Error("the row is not shown");
-  // Its corner, which neither its name nor its date reaches.
+  // Its corner, which neither its name nor what it holds reaches.
   const corner = { x: around.width - 10, y: 10 };
-  for (const part of [row.getByRole("link"), row.getByRole("time")]) {
+  for (const part of [
+    row.getByRole("link"),
+    row.getByText("1 prototype, nothing published"),
+  ]) {
     const box = await part.boundingBox();
     if (box === null) throw new Error("a part of the row is not shown");
     const x = around.x + corner.x - box.x;
@@ -671,15 +703,18 @@ test("a space opens from anywhere on its row, and the bar stays on one line on a
   await discard();
 });
 
-test("someone who may not create spaces is offered no way to", async ({
+test("someone who may not create spaces is offered no way to, and is told under which address nothing is shared with them", async ({
   page,
 }) => {
   await page.goto("/sign-in");
-  await prove(page, "guest@example.com");
+  await prove(page, "nobody@example.com");
 
-  await expect(page.getByRole("heading", { name: "My spaces" })).toBeVisible();
-  await expect(page.getByText("You have no space yet.")).toBeVisible();
-  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(
+    page.getByText("Nothing is shared with nobody@example.com."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create a space" })).toHaveCount(
+    0,
+  );
 });
 
 // Ends the session of whoever is signed in, here and at the identity
@@ -692,14 +727,16 @@ test("someone whose session is over when they create a space signs in again, com
   const heard = complaints(page);
   await page.goto("/sign-in");
   await prove(page, "owner@example.com");
+  await page.getByRole("link", { name: "Create a space" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("Never created");
   await endSession(page);
 
   await page.getByRole("button", { name: "Create the space" }).click();
   await prove(page, "owner@example.com");
 
-  await expect(page).toHaveURL(`${APP}/`);
+  await expect(page).toHaveURL(`${APP}/spaces/new`);
   await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("");
+  await page.getByRole("link", { name: "All spaces" }).click();
   await expect(page.getByRole("link", { name: "Never created" })).toHaveCount(
     0,
   );

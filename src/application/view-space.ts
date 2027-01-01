@@ -8,6 +8,7 @@ import { newestFirst } from "../domain/prototype.ts";
 import { type ManagingDeps, managedSpace } from "./managed-space.ts";
 import type {
   PrototypeRepository,
+  PrototypeVersionRepository,
   SecurityJournal,
   SpaceAccessRepository,
   SpaceRepository,
@@ -20,6 +21,7 @@ export function viewSpace(deps: {
   readonly spaces: Pick<SpaceRepository, "findBySlugs">;
   readonly access: Pick<SpaceAccessRepository, "find">;
   readonly prototypes: Pick<PrototypeRepository, "findBySpace">;
+  readonly versions: Pick<PrototypeVersionRepository, "latestOfEach">;
   readonly journal: SecurityJournal;
 }): ViewSpace {
   return {
@@ -40,12 +42,18 @@ export function viewSpace(deps: {
         });
         return NOT_FOUND;
       }
+      const latest = await deps.versions.latestOfEach(
+        visible.map(({ id }) => id),
+      );
       return {
         ok: true,
         value: {
           space,
           owned: canManageSpace(access, person),
-          prototypes: newestFirst(visible),
+          prototypes: newestFirst(visible).map((prototype) => ({
+            ...prototype,
+            latest: latest.get(prototype.id),
+          })),
         },
       };
     },

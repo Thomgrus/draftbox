@@ -21,6 +21,7 @@ import { grantAccess } from "../application/grant-access.ts";
 import { listAllowedAgents } from "../application/list-allowed-agents.ts";
 import { listMySpaces } from "../application/list-my-spaces.ts";
 import { listSpaceAccess } from "../application/list-space-access.ts";
+import { listSpaces } from "../application/list-spaces.ts";
 import { listSpacesSharedWithMe } from "../application/list-spaces-shared-with-me.ts";
 import { beginPass, issuePass, redeemPass } from "../application/pass.ts";
 import type {
@@ -153,6 +154,7 @@ export function draftbox(
     privacy: config.privacy,
     prototypesDomain: config.prototypesDomain,
     canCreateSpace: canCreateSpace(deps),
+    listSpaces: listSpaces({ ...deps, ...reading }),
     deletePrototype: deletePrototype(deps),
     deleteSpace: deleteSpace(deps),
     viewPrototype: viewPrototype(deps),

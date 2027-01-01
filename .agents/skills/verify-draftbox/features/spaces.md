@@ -1,15 +1,18 @@
 # The spaces of someone
 
 The home page of someone signed in lists the spaces they own and those
-shared with them, and lets who may create one.
+shared with them, each with how many prototypes they can view in it and the
+day of the last publication, and leads who may to where one is created.
 
 ## Sub-features
 
-- `spaces-empty` says there is no space yet.
-- `spaces-create` creates a space and opens its page.
+- `spaces-empty` says there is no space yet, to who may create one.
+- `spaces-create` creates a space from a page of its own, and opens it.
 - `spaces-refused` says what to enter when the name is not one.
-- `spaces-shared` lists apart the spaces of others.
-- `spaces-no-form` shows no form to who may not create spaces.
+- `spaces-shared` lists apart the spaces of others, counting only what the
+  person can view in them, and never tells who shared them.
+- `spaces-nothing` tells who may not create spaces, and was let into none,
+  what to do and which address they signed in with.
 
 ## How to get to it (user POV)
 
@@ -17,27 +20,35 @@ shared with them, and lets who may create one.
 - The `Spaces` link at the top of every page, once signed in, marked on the
   pages of the spaces.
 - The `All spaces` link of any page of a space.
+- `Create a space` there leads to `/spaces/new`, also when it is asked for
+  directly, signing in on the way.
 
 ## Driving it with Playwright
 
 Preconditions: signed in as `OWNER`, who alone may create spaces.
 
-- Create: `getByLabel("Name").fill("Clients")`, then
+- Create: `getByRole("link", { name: "Create a space" })`, then
+  `getByLabel("Name").fill("Clients")` and
   `getByRole("button", { name: "Create the space" })`. The page of the
   space opens, at `/spaces/<slug>`, with the name as its heading.
 - Refused: fill the name with spaces, or with a character that shows
-  nothing such as U+200B, and press Enter. The title starts with
-  `Error:`, the region `There is a problem` has the focus and the field has
+  nothing such as U+200B, and press Enter. The page of the form comes back,
+  its title starts with `Error:`, the region `There is a problem` has the
+  focus and says `Enter a name for the space.`, and the field has
   `aria-invalid="true"`.
-- Listed: back at `/`, a link has the name of the space, with the day it
-  was created.
+- Listed: back at `/`, a link has the name of the space. Its row says
+  `Empty`, then `1 prototype, nothing published` once one is added, then
+  `1 prototype` and the day once it is published.
 - Shared: let `guest@example.com` into a space (see the access), sign in as
-  them in a new context. `Shared with me` lists the space.
-- No form: signed in as anyone but `OWNER`, the page has no `Name` field.
+  them in a new context. `Shared with me` lists the space. Shared one of
+  its prototypes alone instead, they read `1 prototype`, whatever else the
+  space holds.
+- Nothing: signed in as someone nothing is shared with, the page names
+  their address and has neither `My spaces` nor `Create a space`.
 
 ## Gotchas
 
 - An owner may own 50 spaces: a run that creates more is refused.
 - On a phone screen each date is under its name; on a desktop it is beside.
-- A row with one link opens from anywhere on it: click the list item, since
-  the link covers its date.
+- A row opens from anywhere on it: click the list item, since the link
+  covers what is beside it.
