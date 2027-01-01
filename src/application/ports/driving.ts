@@ -21,13 +21,18 @@ import type {
   PrototypeSessionToken,
   SessionToken,
 } from "../../domain/session.ts";
-import type { Space, SpaceSlug } from "../../domain/space.ts";
+import type { ListedSpace, Space, SpaceSlug } from "../../domain/space.ts";
 import type {
+  LatestVersion,
   ManifestError,
   PrototypeVersion,
   VersionSummary,
 } from "../../domain/version.ts";
-import type { SignInStart, SignInTransaction } from "./sign-in.ts";
+import type {
+  AccountAsked,
+  SignInStart,
+  SignInTransaction,
+} from "./sign-in.ts";
 import type { Upload } from "./upload.ts";
 
 // The actor of a use case is who runs it. An Email is a person who signed
@@ -87,6 +92,16 @@ export interface ListMySpaces {
 // their prototypes: newest first, then by slug.
 export interface ListSpacesSharedWithMe {
   execute(query: { readonly actor: Actor<"read"> }): Promise<readonly Space[]>;
+}
+
+// The spaces of ListMySpaces and of ListSpacesSharedWithMe, in their order,
+// with what the actor can view in each, never more: who was let into one
+// prototype is told nothing of the others.
+export interface ListSpaces {
+  execute(query: { readonly actor: Email }): Promise<{
+    readonly owned: readonly ListedSpace[];
+    readonly shared: readonly ListedSpace[];
+  }>;
 }
 
 // The actor, the owner of space, adds a prototype to it. The prototype has
@@ -176,6 +191,12 @@ export interface Sweep {
   }>;
 }
 
+// A prototype with the version its site shows. Undefined while it has none:
+// its site then has nothing to show.
+type ListedPrototype = Prototype & {
+  readonly latest: LatestVersion | undefined;
+};
+
 // What the actor sees of a space.
 type SpaceView = {
   readonly space: Space;
@@ -184,7 +205,7 @@ type SpaceView = {
   // Those the actor can view, newest first and by id when created at the
   // same instant: all of them for a member of the space, otherwise only
   // those shared with the actor.
-  readonly prototypes: readonly Prototype[];
+  readonly prototypes: readonly ListedPrototype[];
 };
 
 // A missing space and a space where the actor can view nothing both read as
@@ -196,13 +217,19 @@ export interface ViewSpace {
   }): Promise<Result<SpaceView, "space-not-found">>;
 }
 
-// The same for its owner alone: a missing space and an actor who does not own
-// it both read as space-not-found.
+// The space with all its prototypes, in the same order, for its owner alone:
+// a missing space and an actor who does not own it both read as
+// space-not-found.
 export interface ViewOwnedSpace {
   execute(query: {
     readonly actor: Email;
     readonly space: SpaceSlug;
-  }): Promise<Result<Omit<SpaceView, "owned">, "space-not-found">>;
+  }): Promise<
+    Result<
+      { readonly space: Space; readonly prototypes: readonly Prototype[] },
+      "space-not-found"
+    >
+  >;
 }
 
 // The actor, the owner of the prototype's space, describes the files of a new
@@ -345,15 +372,32 @@ type ServedContent =
   | Extract<Served, { kind: "redirect" }>;
 
 // What the prototype's latest version answers to a request for path, the
-// decoded path of the URL without its leading slash. A missing prototype, a
-// viewer who may not see it, a prototype with no version and a path with no
-// file all read as not-found.
+// decoded path of the URL without its leading slash. A missing prototype and
+// a viewer who may not see it both read as prototype-not-found, whatever
+// versions it has: only who may see it is told that it has no version, or no
+// file at path, by file-not-found.
 export interface ServePrototypeFile {
   execute(query: {
     readonly viewer: Email;
     readonly prototypeId: PrototypeId;
     readonly path: string;
-  }): Promise<Result<ServedContent, "not-found">>;
+  }): Promise<Result<ServedContent, "prototype-not-found" | "file-not-found">>;
+}
+
+// What someone may be told of a prototype whose address showed them nothing:
+// the prototype, and whether it has a version. A missing prototype and a
+// viewer who may not see it both read as prototype-not-found. The journal is
+// told nothing: it was when they were refused at that address.
+export interface ExplainVisit {
+  execute(query: {
+    readonly viewer: Email;
+    readonly prototypeId: PrototypeId;
+  }): Promise<
+    Result<
+      { readonly prototype: Prototype; readonly published: boolean },
+      "prototype-not-found"
+    >
+  >;
 }
 
 export interface CanViewPrototype {
@@ -429,7 +473,7 @@ export interface RevokeAgent {
 // Begins a sign-in: where the browser goes for someone to prove who they
 // are, and the transaction it keeps until it comes back.
 export interface BeginSignIn {
-  execute(): Promise<SignInStart>;
+  execute(command: { readonly account: AccountAsked }): Promise<SignInStart>;
 }
 
 // Finishes a sign-in with what the browser came back with and the

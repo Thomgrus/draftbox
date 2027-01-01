@@ -28,6 +28,7 @@ import type {
   SessionToken,
 } from "../../domain/session.ts";
 import type {
+  Holdings,
   NewSpace,
   SeenSpaceName,
   Space,
@@ -35,12 +36,17 @@ import type {
 } from "../../domain/space.ts";
 import type {
   ContentHash,
+  LatestVersion,
   PrototypeVersion,
   VersionFile,
   VersionSummary,
 } from "../../domain/version.ts";
 import type { SecurityEvent } from "./security-event.ts";
-import type { SignInStart, SignInTransaction } from "./sign-in.ts";
+import type {
+  AccountAsked,
+  SignInStart,
+  SignInTransaction,
+} from "./sign-in.ts";
 import type { UploadTarget } from "./upload.ts";
 
 export interface SpaceRepository {
@@ -92,6 +98,10 @@ export interface SpaceAccessRepository {
   // The spaces email does not own and is among the viewers of, or of one of
   // their prototypes.
   sharedWith(email: Email): Promise<ReadonlySet<SpaceSlug>>;
+  // What email can view in each space: all of it for a member, otherwise
+  // the prototypes shared with them alone. A space where that is nothing
+  // has no entry.
+  viewableBy(email: Email): Promise<ReadonlyMap<SpaceSlug, Holdings>>;
 }
 
 export interface PrototypeRepository {
@@ -206,6 +216,10 @@ export interface PrototypeVersionRepository {
     prototypeId: PrototypeId,
     most: number,
   ): Promise<readonly VersionSummary[]>;
+  // The latest version of each of these prototypes that has one.
+  latestOfEach(
+    prototypeIds: readonly PrototypeId[],
+  ): Promise<ReadonlyMap<PrototypeId, LatestVersion>>;
   // Writes down that the storage may come to hold contents with these
   // hashes for the prototype through upload targets counted from an
   // instant, so that sweep leaves them alone until none of those targets
@@ -452,7 +466,7 @@ export interface PassVerifiers {
 // their browser comes back with the proof.
 export interface IdentityProvider {
   // Each sign-in has a transaction of its own.
-  begin(): Promise<SignInStart>;
+  begin(account: AccountAsked): Promise<SignInStart>;
   // The e-mail address proven by what a browser came back with, the query
   // of the address the provider sent it to, for the transaction that browser
   // kept. sign-in-refused when the two do not go together, when the proof

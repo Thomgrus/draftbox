@@ -27,7 +27,7 @@ export function identityProviderContract(
   describe("IdentityProvider", () => {
     test("gives the e-mail address someone proved, for the browser that began", async () => {
       const { provider, prove } = await open();
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
 
       const back = await prove(url, { email: guest });
 
@@ -39,7 +39,7 @@ export function identityProviderContract(
 
     test("gives the address as the application writes addresses", async () => {
       const { provider, prove } = await open();
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
 
       const back = await prove(url, { email: "Guest@Example.COM" });
 
@@ -51,7 +51,7 @@ export function identityProviderContract(
 
     test("refuses an address the provider has not verified", async () => {
       const { provider, prove } = await open();
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
 
       const back = await prove(url, { email: guest, verified: false });
 
@@ -60,7 +60,7 @@ export function identityProviderContract(
 
     test("refuses someone the provider knows no address of", async () => {
       const { provider, prove } = await open();
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
 
       const back = await prove(url, {});
 
@@ -69,7 +69,7 @@ export function identityProviderContract(
 
     test("refuses what is no e-mail address", async () => {
       const { provider, prove } = await open();
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
 
       const back = await prove(url, { email: "guest" });
 
@@ -78,7 +78,7 @@ export function identityProviderContract(
 
     test("refuses someone who declined", async () => {
       const { provider, decline } = await open();
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
 
       const back = await decline(url);
 
@@ -87,8 +87,8 @@ export function identityProviderContract(
 
     test("refuses a proof brought back by another browser than the one that began", async () => {
       const { provider, prove } = await open();
-      const mine = await provider.begin();
-      const theirs = await provider.begin();
+      const mine = await provider.begin("any");
+      const theirs = await provider.begin("any");
 
       const back = await prove(theirs.url, { email: guest });
 
@@ -98,7 +98,7 @@ export function identityProviderContract(
 
     test("refuses a proof a second time", async () => {
       const { provider, prove } = await open();
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
       const back = await prove(url, { email: guest });
       await provider.finish(back, transaction);
 
@@ -107,7 +107,7 @@ export function identityProviderContract(
 
     test("refuses a proof for a transaction that something was added to", async () => {
       const { provider, prove } = await open();
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
       const back = await prove(url, { email: guest });
 
       const finished = await provider.finish(
@@ -120,7 +120,7 @@ export function identityProviderContract(
 
     test("refuses a proof for a transaction that was altered", async () => {
       const { provider, prove } = await open();
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
       const back = await prove(url, { email: guest });
       const altered = `${transaction.startsWith("a") ? "b" : "a"}${transaction.slice(1)}`;
 
@@ -137,7 +137,7 @@ export function identityProviderContract(
       ["twice", (back: URLSearchParams) => back.append("code", "x")],
     ])("refuses a proof that came back with its code %s", async (_, spoil) => {
       const { provider, prove } = await open();
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
       const back = await prove(url, { email: guest });
 
       spoil(back);
@@ -147,7 +147,7 @@ export function identityProviderContract(
 
     test("refuses a proof that came back without its code", async () => {
       const { provider, prove } = await open();
-      const { url, transaction } = await provider.begin();
+      const { url, transaction } = await provider.begin("any");
       const back = await prove(url, { email: guest });
 
       back.delete("code");
@@ -157,7 +157,7 @@ export function identityProviderContract(
 
     test("refuses a proof for a transaction it never began", async () => {
       const { provider, prove } = await open();
-      const { url } = await provider.begin();
+      const { url } = await provider.begin("any");
       const back = await prove(url, { email: guest });
 
       const finished = await provider.finish(

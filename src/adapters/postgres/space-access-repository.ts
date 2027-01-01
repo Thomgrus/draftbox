@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, or } from "drizzle-orm";
+import { and, countDistinct, eq, inArray, max, ne, or } from "drizzle-orm";
 import type { SpaceAccessRepository } from "../../application/ports/driven.ts";
 import type { SpaceAccess, SpaceGrants } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
@@ -8,6 +8,7 @@ import { type Database, LOCK_THEN_READ, type Transaction } from "./database.ts";
 import { stored } from "./row.ts";
 import {
   prototypes,
+  prototypeVersions,
   prototypeViewers,
   spaces,
   spaceViewers,
@@ -137,6 +138,45 @@ export function postgresSpaceAccessRepository(
           ),
         );
       return new Set(found.map((row) => stored(parseSpaceSlug(row.slug))));
+    },
+    async viewableBy(email) {
+      const viewed = database
+        .select({ slug: spaceViewers.spaceSlug })
+        .from(spaceViewers)
+        .where(eq(spaceViewers.email, email));
+      const shared = database
+        .select({ id: prototypeViewers.prototypeId })
+        .from(prototypeViewers)
+        .where(eq(prototypeViewers.email, email));
+      const held = await database
+        .select({
+          slug: prototypes.spaceSlug,
+          prototypes: countDistinct(prototypes.id),
+          published: max(prototypeVersions.createdAt),
+        })
+        .from(prototypes)
+        .innerJoin(spaces, eq(spaces.slug, prototypes.spaceSlug))
+        .leftJoin(
+          prototypeVersions,
+          eq(prototypeVersions.prototypeId, prototypes.id),
+        )
+        .where(
+          or(
+            eq(spaces.ownerEmail, email),
+            inArray(spaces.slug, viewed),
+            inArray(prototypes.id, shared),
+          ),
+        )
+        .groupBy(prototypes.spaceSlug);
+      return new Map(
+        held.map((row) => [
+          stored(parseSpaceSlug(row.slug)),
+          {
+            prototypes: row.prototypes,
+            published: row.published ?? undefined,
+          },
+        ]),
+      );
     },
   };
 }

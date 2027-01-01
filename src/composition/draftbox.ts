@@ -17,10 +17,12 @@ import { createPrototype } from "../application/create-prototype.ts";
 import { createSpace } from "../application/create-space.ts";
 import { deletePrototype } from "../application/delete-prototype.ts";
 import { deleteSpace } from "../application/delete-space.ts";
+import { explainVisit } from "../application/explain-visit.ts";
 import { grantAccess } from "../application/grant-access.ts";
 import { listAllowedAgents } from "../application/list-allowed-agents.ts";
 import { listMySpaces } from "../application/list-my-spaces.ts";
 import { listSpaceAccess } from "../application/list-space-access.ts";
+import { listSpaces } from "../application/list-spaces.ts";
 import { listSpacesSharedWithMe } from "../application/list-spaces-shared-with-me.ts";
 import { beginPass, issuePass, redeemPass } from "../application/pass.ts";
 import type {
@@ -153,6 +155,7 @@ export function draftbox(
     privacy: config.privacy,
     prototypesDomain: config.prototypesDomain,
     canCreateSpace: canCreateSpace(deps),
+    listSpaces: listSpaces({ ...deps, ...reading }),
     deletePrototype: deletePrototype(deps),
     deleteSpace: deleteSpace(deps),
     viewPrototype: viewPrototype(deps),
@@ -163,6 +166,7 @@ export function draftbox(
     revokeAccess: revokeAccess(deps),
     listAllowedAgents: listAllowedAgents(deps),
     revokeAgent: revokeAgent(deps),
+    explainVisit: explainVisit(deps),
     servePrototypeFile: servePrototypeFile(deps),
   });
 }

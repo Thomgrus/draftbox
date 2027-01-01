@@ -11,10 +11,12 @@ import { createPrototype } from "../../../../src/application/create-prototype.ts
 import { createSpace } from "../../../../src/application/create-space.ts";
 import { deletePrototype } from "../../../../src/application/delete-prototype.ts";
 import { deleteSpace } from "../../../../src/application/delete-space.ts";
+import { explainVisit } from "../../../../src/application/explain-visit.ts";
 import { grantAccess } from "../../../../src/application/grant-access.ts";
 import { listAllowedAgents } from "../../../../src/application/list-allowed-agents.ts";
 import { listMySpaces } from "../../../../src/application/list-my-spaces.ts";
 import { listSpaceAccess } from "../../../../src/application/list-space-access.ts";
+import { listSpaces } from "../../../../src/application/list-spaces.ts";
 import { listSpacesSharedWithMe } from "../../../../src/application/list-spaces-shared-with-me.ts";
 import { renameSpace } from "../../../../src/application/rename-space.ts";
 import { revokeAccess } from "../../../../src/application/revoke-access.ts";
@@ -24,7 +26,7 @@ import {
   viewOwnedSpace,
   viewSpace,
 } from "../../../../src/application/view-space.ts";
-import { grant } from "../../../../src/domain/access.ts";
+import { type AccessTarget, grant } from "../../../../src/domain/access.ts";
 import { clientNameOf, parseClientId } from "../../../../src/domain/agent.ts";
 import { parseEmail } from "../../../../src/domain/email.ts";
 import { parsePrototypeId } from "../../../../src/domain/prototype.ts";
@@ -42,6 +44,8 @@ const ORIGIN = "https://draftbox.example";
 const owner = "owner@example.com";
 // Signs in like anyone, and may not create spaces.
 const outsider = "outsider@example.com";
+// Signs in like anyone, and may.
+const another = "another@example.com";
 const UPLOADS = "https://storage.example/files/bucket/";
 const STYLES = new TextEncoder().encode("body { margin: 0; }");
 const ICON = new TextEncoder().encode("<svg/>");
@@ -92,11 +96,15 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     closeSession: session.closeSession,
     canCreateSpace: canCreateSpace({ creators }),
     createSpace: createSpace({ ...store, ids, clock, creators }),
-    listMySpaces: listMySpaces(store),
-    listSpacesSharedWithMe: listSpacesSharedWithMe(store),
+    listSpaces: listSpaces({
+      listMySpaces: listMySpaces(store),
+      listSpacesSharedWithMe: listSpacesSharedWithMe(store),
+      access: store.access,
+    }),
     viewSpace: viewSpace(store),
     viewOwnedSpace: viewOwnedSpace(store),
     viewPrototype: viewPrototype(store),
+    explainVisit: explainVisit(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
     deletePrototype: deletePrototype({ ...store, clock }),
     deleteSpace: deleteSpace({ ...store, clock }),
@@ -274,7 +282,7 @@ describe("the bar", () => {
     ["a space that is not there", "/spaces/space9xxxxxx", {}],
     [
       "a form of the spaces that is refused",
-      "/spaces",
+      "/spaces/new",
       { method: "POST", form: { name: " " } },
     ],
   ])("marks the spaces on the page of %s", async (_page, path, asked) => {
@@ -323,13 +331,43 @@ describe("the bar", () => {
   });
 });
 
-const FORM = {
-  en: '<section><h2>Create a space</h2><form class="field" method="post" action="/spaces"><label for="name">Name</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Create the space</button></form></section>',
-  fr: '<section><h2>Créer un espace</h2><form class="field" method="post" action="/spaces"><label for="name">Nom</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Créer l’espace</button></form></section>',
+const NEW_SPACE = {
+  en: '<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Create a space</h1></div><form class="field" method="post" action="/spaces/new"><label for="name">Name</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Create the space</button></form></main>',
+  fr: '<main id="main"><a class="back" href="/">Tous les espaces</a><div class="top"><h1>Créer un espace</h1></div><form class="field" method="post" action="/spaces/new"><label for="name">Nom</label><input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Créer l’espace</button></form></main>',
 };
 
+// How many buttons of a page are filled: one at most tells what the page is
+// most come to for.
+const filled = ({ body }: { body: string }) =>
+  body.split('class="button main"').length - 1;
+
+const html = unwrap(
+  parseManifest([{ path: "index.html", hash: "0".repeat(64), size: 1 }]),
+);
+
+// Publishes as many versions of a prototype, one a day, the last on a day
+// of April.
+async function publishUntil(
+  store: ReturnType<typeof inMemoryStore>,
+  id: string,
+  versions: number,
+  lastDay: number,
+) {
+  const prototypeId = unwrap(parsePrototypeId(id));
+  for (let number = 1; number <= versions; number += 1) {
+    const day = lastDay - versions + number;
+    await publishIn(store, prototypeId, () => ({
+      prototypeId,
+      number,
+      files: html,
+      createdAt: new Date(Date.UTC(2026, 3, day, 23, 30)),
+      client: undefined,
+    }));
+  }
+}
+
 describe("the spaces of who is signed in", () => {
-  test("are none at first, and the page says so", async () => {
+  test("are none at first, and the page says so to who may create one, and leads there", async () => {
     const { ask } = setup();
 
     const english = await ask("/", { as: owner });
@@ -338,106 +376,191 @@ describe("the spaces of who is signed in", () => {
     expect(english.status).toBe(200);
     expect(english.body).toContain("<title>Spaces · draftbox</title>");
     expect(english.body).toContain(
-      `<main id="main"><div class="top"><h1>Spaces</h1></div><section><h2>My spaces</h2><p class="none">You have no space yet.</p></section>${FORM.en}</main>`,
+      '<main id="main"><div class="top"><h1>Spaces</h1><a class="button main" href="/spaces/new">Create a space</a></div><section><h2 class="unseen">My spaces</h2><p class="none">You have no space yet.</p></section></main>',
     );
     expect(french.body).toContain("<title>Espaces · draftbox</title>");
     expect(french.body).toContain(
-      `<main id="main"><div class="top"><h1>Espaces</h1></div><section><h2>Mes espaces</h2><p class="none">Vous n’avez pas encore d’espace.</p></section>${FORM.fr}</main>`,
+      '<main id="main"><div class="top"><h1>Espaces</h1><a class="button main" href="/spaces/new">Créer un espace</a></div><section><h2 class="unseen">Mes espaces</h2><p class="none">Vous n’avez pas encore d’espace.</p></section></main>',
     );
   });
 
-  test("are listed once created, the newest first, each with its name and the day it was created", async () => {
-    const { ask } = setup();
+  test("are listed once created, the newest first, each with how many prototypes it has and the day of the last publication in it", async () => {
+    const { ask, store } = setup();
+    const create = (name: string) =>
+      ask("/spaces/new", { method: "POST", as: owner, form: { name } });
+    const add = (space: string) =>
+      ask(`/spaces/${space}/prototypes/new`, {
+        method: "POST",
+        as: owner,
+        form: { label: "Hero" },
+      });
 
-    const first = await ask("/spaces", {
-      method: "POST",
-      as: owner,
-      form: { name: "  Tom & <Jerry>  " },
-    });
-    await ask("/spaces", { method: "POST", as: owner, form: { name: "Two" } });
+    const first = await create("  Tom & <Jerry>  ");
+    await create("Two");
+    await create("Three");
+    await create("Four");
+    await add("space2xxxxxx");
+    await add("space3xxxxxx");
+    await add("space3xxxxxx");
+    await add("space4xxxxxx");
+    await add("space4xxxxxx");
+    await publishUntil(store, "proto1xxxxxx", 1, 2);
+    await publishUntil(store, "proto2xxxxxx", 3, 9);
+    await publishUntil(store, "proto3xxxxxx", 1, 4);
     const english = await ask("/", { as: owner });
     const french = await ask("/", { as: owner, ...FRENCH });
-    const other = await ask("/", { as: outsider });
 
     expect(first.status).toBe(303);
     expect(first.headers).toMatchObject({ location: "/spaces/space1xxxxxx" });
     expect(first.body).toBe("");
     expect(english.body).toContain(
-      '<section><h2>My spaces</h2><ul class="list"><li><a href="/spaces/space2xxxxxx">Two</a><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time></li><li><a href="/spaces/space1xxxxxx">Tom &amp; &lt;Jerry&gt;</a><time datetime="2026-03-05T23:30:00.000Z">Created on March 5, 2026</time></li></ul></section>',
+      '<ul class="list"><li><a href="/spaces/space4xxxxxx">Four</a><span class="holds">2 prototypes, nothing published</span></li><li><a href="/spaces/space3xxxxxx">Three</a><span class="holds">2 prototypes</span><time datetime="2026-04-09T23:30:00.000Z">Published on April 9, 2026</time></li><li><a href="/spaces/space2xxxxxx">Two</a><span class="holds">1 prototype</span><time datetime="2026-04-02T23:30:00.000Z">Published on April 2, 2026</time></li><li><a href="/spaces/space1xxxxxx">Tom &amp; &lt;Jerry&gt;</a><span class="holds">Empty</span></li></ul></section></main>',
     );
     expect(english.body).not.toContain("You have no space yet.");
     expect(french.body).toContain(
-      '<li><a href="/spaces/space2xxxxxx">Two</a><time datetime="2026-03-06T23:30:00.000Z">Créé le 6 mars 2026</time></li>',
+      '<span class="holds">2 prototypes, rien de publié</span>',
     );
-    expect(other.body).toContain("You have no space yet.");
+    expect(french.body).toContain(
+      '<span class="holds">1 prototype</span><time datetime="2026-04-02T23:30:00.000Z">Publié le 2 avril 2026</time></li>',
+    );
+    expect(french.body).toContain('<span class="holds">Vide</span>');
   });
 
   test("are listed apart when they are someone else's and were shared, in both languages", async () => {
-    const { ask, store } = setup();
-    await ask("/spaces", {
+    const { ask, share } = await withSpace();
+    await share();
+    await ask("/spaces/new", {
       method: "POST",
-      as: owner,
-      form: { name: "Clients" },
+      as: another,
+      form: { name: "Mine" },
     });
-    await store.access.update(unwrap(parseSpaceSlug("space1xxxxxx")), (now) =>
-      grant(now, unwrap(parseEmail(owner)), unwrap(parseEmail(outsider)), {
-        scope: "space",
-      }),
-    );
+    await share(another);
 
     const english = await ask("/", { as: outsider });
     const french = await ask("/", { as: outsider, ...FRENCH });
+    const both = await ask("/", { as: another });
     const theirs = await ask("/", { as: owner });
 
     expect(english.body).toContain(
-      '<p class="none">You have no space yet.</p></section><section><h2>Shared with me</h2><ul class="list"><li><a href="/spaces/space1xxxxxx">Clients</a><time datetime="2026-03-05T23:30:00.000Z">Created on March 5, 2026</time></li></ul></section></main>',
+      '<main id="main"><div class="top"><h1>Spaces</h1></div><section><h2>Shared with me</h2><ul class="list"><li><a href="/spaces/space1xxxxxx">Clients</a><span class="holds">Empty</span></li></ul></section></main>',
     );
     expect(french.body).toContain(
-      '<section><h2>Partagés avec moi</h2><ul class="list"><li><a href="/spaces/space1xxxxxx">Clients</a><time datetime="2026-03-05T23:30:00.000Z">Créé le 5 mars 2026</time></li></ul></section></main>',
+      '<section><h2>Partagés avec moi</h2><ul class="list"><li><a href="/spaces/space1xxxxxx">Clients</a>',
+    );
+    // Each under its title, once there are two lists to tell apart.
+    expect(both.body).toContain(
+      '<section><h2>My spaces</h2><ul class="list"><li><a href="/spaces/space2xxxxxx">Mine</a><span class="holds">Empty</span></li></ul></section><section><h2>Shared with me</h2><ul class="list"><li><a href="/spaces/space1xxxxxx">',
     );
     expect(theirs.body).not.toContain("Shared with me");
   });
 
-  test("cannot be created by who may not, who is shown no form for it", async () => {
+  test("tell who was let into one prototype of a space about that one alone, and never by whom", async () => {
+    const { ask, add, shareOne, store } = await withSpace();
+    await add("Hero");
+    await add("Pricing");
+    await add("Secret");
+    await publishUntil(store, "proto1xxxxxx", 2, 3);
+    await publishUntil(store, "proto3xxxxxx", 1, 20);
+    await shareOne("proto1xxxxxx", outsider);
+    await shareOne("proto2xxxxxx", another);
+
+    const published = await ask("/", { as: outsider });
+    const unpublished = await ask("/", { as: another });
+
+    expect(published.body).toContain(
+      '<a href="/spaces/space1xxxxxx">Clients</a><span class="holds">1 prototype</span><time datetime="2026-04-03T23:30:00.000Z">Published on April 3, 2026</time></li></ul>',
+    );
+    expect(unpublished.body).toContain(
+      '<a href="/spaces/space1xxxxxx">Clients</a><span class="holds">1 prototype, nothing published</span></li></ul>',
+    );
+    for (const { body } of [published, unpublished]) {
+      expect(body).not.toContain(owner);
+    }
+  });
+
+  test("are not said to be none yet to who may not create any: the page says what to do, under which address", async () => {
     const { ask } = setup();
 
-    const home = await ask("/", { as: outsider });
-    const english = await ask("/spaces", {
-      method: "POST",
-      as: outsider,
-      form: { name: "Mine" },
+    const english = await ask("/", { as: outsider });
+    const french = await ask("/", { as: outsider, ...FRENCH });
+
+    expect(english.body).toContain(
+      '<main id="main"><div class="top"><h1>Spaces</h1></div><section><p>Nothing is shared with outsider@example.com.</p><p>If you were sent a link, ask the person who sent it which e-mail address they gave access to.</p></section></main>',
+    );
+    expect(french.body).toContain(
+      '<main id="main"><div class="top"><h1>Espaces</h1></div><section><p>Rien n’est partagé avec outsider@example.com.</p><p>Si vous avez reçu un lien, demandez à la personne qui l’a envoyé à quelle adresse e-mail elle a donné accès.</p></section></main>',
+    );
+  });
+
+  test("are listed for who may create none any more, with no way to", async () => {
+    const { ask } = await withSpace({
+      canCreateSpace: { execute: () => false },
     });
-    const french = await ask("/spaces", {
+    await ask("/spaces/new", {
       method: "POST",
-      as: outsider,
-      form: { name: "Mine" },
-      ...FRENCH,
+      as: owner,
+      form: { name: "Two" },
     });
-    const after = await ask("/", { as: outsider });
+
+    const home = await ask("/", { as: owner });
 
     expect(home.body).toContain(
-      '<p class="none">You have no space yet.</p></section></main>',
+      '<div class="top"><h1>Spaces</h1></div><section><h2 class="unseen">My spaces</h2><ul class="list"><li><a href="/spaces/space2xxxxxx">Two</a><span class="holds">Empty</span></li><li><a href="/spaces/space1xxxxxx">Clients</a><span class="holds">Empty</span></li></ul></section></main>',
     );
-    expect(english.status).toBe(403);
-    expect(english.body).toContain("<h1>Request refused</h1>");
-    expect(english.body).toContain("<p>You may not create spaces here.</p>");
+  });
+
+  test("are created from a page of its own", async () => {
+    const { ask } = setup();
+
+    const english = await ask("/spaces/new", { as: owner });
+    const french = await ask("/spaces/new", { as: owner, ...FRENCH });
+    const unsigned = await ask("/spaces/new");
+
+    expect(english.status).toBe(200);
+    expect(english.body).toContain("<title>Create a space · draftbox</title>");
+    expect(english.body).toContain(NEW_SPACE.en);
+    expect(french.body).toContain("<title>Créer un espace · draftbox</title>");
+    expect(french.body).toContain(NEW_SPACE.fr);
+    expect(unsigned.status).toBe(303);
+    expect(unsigned.headers).toMatchObject({
+      location: "/sign-in?return=%2Fspaces%2Fnew",
+    });
+  });
+
+  test("cannot be created by who may not, who is shown no form for it", async () => {
+    const { ask } = setup();
+    const sent = { method: "POST", as: outsider, form: { name: "Mine" } };
+
+    const english = [
+      await ask("/spaces/new", { as: outsider }),
+      await ask("/spaces/new", sent),
+    ];
+    const french = await ask("/spaces/new", { ...sent, ...FRENCH });
+    const after = await ask("/", { as: outsider });
+
+    for (const refused of english) {
+      expect(refused.status).toBe(403);
+      expect(refused.body).toContain("<h1>Request refused</h1>");
+      expect(refused.body).toContain("<p>You may not create spaces here.</p>");
+      expect(refused.body).not.toContain('name="name"');
+    }
     expect(french.status).toBe(403);
     expect(french.body).toContain("<h1>Demande refusée</h1>");
     expect(french.body).toContain(
       "<p>Vous ne pouvez pas créer d’espace ici.</p>",
     );
-    expect(after.body).toContain("You have no space yet.");
+    expect(after.body).not.toContain("Mine");
   });
 
-  test("are not created with a name that is not one: the page says what to enter, and keeps what was sent", async () => {
+  test("are not created with a name that is not one: the page of the form says what to enter, and keeps what was sent", async () => {
     const { ask } = setup();
     // A tabulation is no character of a name.
     const name = 'a\t"b"';
     const refused = { method: "POST", as: owner, form: { name } };
 
-    const english = await ask("/spaces", refused);
-    const french = await ask("/spaces", { ...refused, ...FRENCH });
-    const long = await ask("/spaces", {
+    const english = await ask("/spaces/new", refused);
+    const french = await ask("/spaces/new", { ...refused, ...FRENCH });
+    const long = await ask("/spaces/new", {
       ...refused,
       form: { name: "x".repeat(101) },
     });
@@ -448,9 +571,11 @@ describe("the spaces of who is signed in", () => {
       ...PAGE_HEADERS,
       "cache-control": "no-store",
     });
-    expect(english.body).toContain("<title>Error: Spaces · draftbox</title>");
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><div class="top"><h1>Spaces</h1></div>',
+      "<title>Error: Create a space · draftbox</title>",
+    );
+    expect(english.body).toContain(
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#name">Enter a name of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><div class="top"><h1>Create a space</h1></div>',
     );
     expect(english.body).toContain(
       '<input id="name" name="name" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
@@ -460,13 +585,36 @@ describe("the spaces of who is signed in", () => {
       '<input type="hidden" name="return" value="/"/>',
     );
     expect(french.status).toBe(422);
-    expect(french.body).toContain("<title>Erreur : Espaces · draftbox</title>");
+    expect(french.body).toContain(
+      "<title>Erreur : Créer un espace · draftbox</title>",
+    );
     expect(french.body).toContain(
       '<h2 id="problem">Il y a un problème</h2><a id="refusal" href="#name">Saisissez un nom de 1 à 100 caractères, dont au moins un visible, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
     );
     expect(long.status).toBe(422);
+    expect(long.body).toContain("Enter a name of 1 to 100 characters");
     expect(after.body).toContain("You have no space yet.");
   });
+
+  test.each(["", "   ", "\u200b"])(
+    "are not created with a name that shows nothing, %j: the page asks for one, and no more",
+    async (name) => {
+      const { ask } = setup();
+      const refused = { method: "POST", as: owner, form: { name } };
+
+      const english = await ask("/spaces/new", refused);
+      const french = await ask("/spaces/new", { ...refused, ...FRENCH });
+
+      expect(english.status).toBe(422);
+      expect(english.body).toContain(
+        '<a id="refusal" href="#name">Enter a name for the space.</a>',
+      );
+      expect(english.body).toContain('aria-invalid="true"');
+      expect(french.body).toContain(
+        '<a id="refusal" href="#name">Saisissez un nom pour l’espace.</a>',
+      );
+    },
+  );
 
   test.each([
     {
@@ -489,8 +637,8 @@ describe("the spaces of who is signed in", () => {
       });
       const refused = { method: "POST", as: owner, form: { name: "Mine" } };
 
-      const english = await ask("/spaces", refused);
-      const french = await ask("/spaces", { ...refused, ...FRENCH });
+      const english = await ask("/spaces/new", refused);
+      const french = await ask("/spaces/new", { ...refused, ...FRENCH });
 
       expect(english.status).toBe(status);
       expect(english.body).toContain(`<a id="refusal" href="#name">${en}</a>`);
@@ -505,21 +653,21 @@ describe("the spaces of who is signed in", () => {
   test("are not created by who is not signed in, who is sent to sign in", async () => {
     const { ask } = setup();
 
-    const asked = await ask("/spaces", {
+    const asked = await ask("/spaces/new", {
       method: "POST",
       form: { name: "Mine" },
     });
 
     expect(asked.status).toBe(200);
-    // The form is on the home page.
-    const signIn = "/sign-in?return=%2F";
+    // Back to the page of the form.
+    const signIn = "/sign-in?return=%2Fspaces%2Fnew";
     expect(goesOnTo(asked)).toEqual([signIn, signIn]);
   });
 
   test("are not created by a form that has no name", async () => {
     const { ask } = setup();
 
-    const asked = await ask("/spaces", {
+    const asked = await ask("/spaces/new", {
       method: "POST",
       as: owner,
       form: { label: "Mine" },
@@ -538,32 +686,37 @@ const TABS = {
   en: `<nav class="tabs" aria-label="Sections of the space"><a href="${SPACE}" aria-current="page">Prototypes</a><a href="${SPACE}/access">Access</a><a href="${SPACE}/settings">Settings</a></nav>`,
   fr: `<nav class="tabs" aria-label="Sections de l’espace"><a href="${SPACE}" aria-current="page">Prototypes</a><a href="${SPACE}/access">Accès</a><a href="${SPACE}/settings">Réglages</a></nav>`,
 };
+const NEW_PROTOTYPE = `${SPACE}/prototypes/new`;
 const ADD = {
-  en: `<section><h2>Add a prototype</h2><form class="field" method="post" action="${SPACE}/prototypes"><label for="label">Name</label><input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Add the prototype</button></form></section>`,
-  fr: `<section><h2>Ajouter un prototype</h2><form class="field" method="post" action="${SPACE}/prototypes"><label for="label">Nom</label><input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Ajouter le prototype</button></form></section>`,
+  en: `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Add a prototype</h1></div><form class="field" method="post" action="${NEW_PROTOTYPE}"><label for="label">Name</label><input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Add the prototype</button></form></main>`,
+  fr: `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Ajouter un prototype</h1></div><form class="field" method="post" action="${NEW_PROTOTYPE}"><label for="label">Nom</label><input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off"/><button class="button main" type="submit">Ajouter le prototype</button></form></main>`,
 };
 
 // A setup where the owner has one space, Clients, at SPACE.
 async function withSpace(overrides: Parameters<typeof setup>[0] = {}) {
   const made = setup(overrides);
-  await made.ask("/spaces", {
+  await made.ask("/spaces/new", {
     method: "POST",
     as: owner,
     form: { name: "Clients" },
   });
   const add = (label: string, as = owner) =>
-    made.ask(`${SPACE}/prototypes`, { method: "POST", as, form: { label } });
-  const share = () =>
+    made.ask(NEW_PROTOTYPE, { method: "POST", as, form: { label } });
+  const letIn = (email: string, target: AccessTarget) =>
     made.store.access.update(unwrap(parseSpaceSlug("space1xxxxxx")), (now) =>
-      grant(now, unwrap(parseEmail(owner)), unwrap(parseEmail(outsider)), {
-        scope: "space",
-      }),
+      grant(now, unwrap(parseEmail(owner)), unwrap(parseEmail(email)), target),
     );
-  return { ...made, add, share };
+  const share = (email = outsider) => letIn(email, { scope: "space" });
+  const shareOne = (id: string, email: string) =>
+    letIn(email, {
+      scope: "prototype",
+      prototypeId: unwrap(parsePrototypeId(id)),
+    });
+  return { ...made, add, share, shareOne };
 }
 
 describe("the page of a space", () => {
-  test("shows its owner that it has no prototype yet, and how to add one", async () => {
+  test("shows its owner that it has no prototype yet, and leads to where one is added", async () => {
     const { ask } = await withSpace();
 
     const english = await ask(SPACE, { as: owner });
@@ -572,40 +725,75 @@ describe("the page of a space", () => {
     expect(english.status).toBe(200);
     expect(english.body).toContain("<title>Clients · draftbox</title>");
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>${TABS.en}<section><h2>Prototypes</h2><p class="none">This space has no prototype yet.</p></section>${ADD.en}</main>`,
+      `<main id="main"><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1><a class="button main" href="${NEW_PROTOTYPE}">Add a prototype</a></div>${TABS.en}<section><h2 class="unseen">Prototypes</h2><p class="none">This space has no prototype yet.</p></section></main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${SPACE}"/>`,
     );
     expect(french.body).toContain("<title>Clients · draftbox</title>");
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="/">Tous les espaces</a><div class="top"><h1>Clients</h1></div>${TABS.fr}<section><h2>Prototypes</h2><p class="none">Cet espace n’a pas encore de prototype.</p></section>${ADD.fr}</main>`,
+      `<main id="main"><a class="back" href="/">Tous les espaces</a><div class="top"><h1>Clients</h1><a class="button main" href="${NEW_PROTOTYPE}">Ajouter un prototype</a></div>${TABS.fr}<section><h2 class="unseen">Prototypes</h2><p class="none">Cet espace n’a pas encore de prototype.</p></section></main>`,
     );
   });
 
-  test("lists the prototypes its owner adds, the newest first, each a link to its page, beside a link to its site", async () => {
-    const { ask, add } = await withSpace();
+  test("has a page that adds a prototype, for its owner alone", async () => {
+    const { ask, share } = await withSpace();
+    await share();
+
+    const english = await ask(NEW_PROTOTYPE, { as: owner });
+    const french = await ask(NEW_PROTOTYPE, { as: owner, ...FRENCH });
+    const unsigned = await ask(NEW_PROTOTYPE);
+    const hidden = [
+      await ask(NEW_PROTOTYPE, { as: outsider }),
+      await ask("/spaces/space9xxxxxx/prototypes/new", { as: owner }),
+      await ask("/spaces/Clients/prototypes/new", { as: owner }),
+    ];
+
+    expect(english.status).toBe(200);
+    expect(english.body).toContain("<title>Add a prototype · draftbox</title>");
+    expect(english.body).toContain(ADD.en);
+    expect(french.body).toContain(
+      "<title>Ajouter un prototype · draftbox</title>",
+    );
+    expect(french.body).toContain(ADD.fr);
+    expect(unsigned.status).toBe(303);
+    expect(unsigned.headers).toMatchObject({
+      location: `/sign-in?return=${encodeURIComponent(NEW_PROTOTYPE)}`,
+    });
+    for (const answered of hidden) {
+      expect(answered.status).toBe(404);
+      expect(answered.body).toContain("<h1>Page not found</h1>");
+    }
+  });
+
+  test("leads its owner to the page of the prototype they add, and lists it, the newest first, with its latest version or none", async () => {
+    const { ask, add, store } = await withSpace();
 
     const first = await add("  Hero & <more>  ");
     await add("Pricing");
+    await publishUntil(store, "proto1xxxxxx", 7, 9);
     const english = await ask(SPACE, { as: owner });
     const french = await ask(SPACE, { as: owner, ...FRENCH });
 
     expect(first.status).toBe(303);
-    expect(first.headers).toMatchObject({ location: SPACE });
+    expect(first.headers).toMatchObject({
+      location: `${SPACE}/prototypes/proto1xxxxxx`,
+    });
     expect(first.body).toBe("");
     expect(english.body).toContain(
-      `<section><h2>Prototypes</h2><ul class="list"><li><a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Created on March 7, 2026</time><a class="button" href="https://proto2xxxxxx.prototypes.example/" aria-label="Open Pricing">Open</a></li><li><a href="${SPACE}/prototypes/proto1xxxxxx">Hero &amp; &lt;more&gt;</a><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time><a class="button" href="https://proto1xxxxxx.prototypes.example/" aria-label="Open Hero &amp; &lt;more&gt;">Open</a></li></ul></section>${ADD.en}`,
+      `<section><h2 class="unseen">Prototypes</h2><ul class="list"><li><a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a><span class="holds">Nothing published</span></li><li><a href="${SPACE}/prototypes/proto1xxxxxx">Hero &amp; &lt;more&gt;</a><span class="holds">Version 7</span><time datetime="2026-04-09T23:30:00.000Z">Published on April 9, 2026</time></li></ul></section></main>`,
     );
-    expect(english.body).not.toContain("This space has no prototype yet.");
     expect(french.body).toContain(
-      `<a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a><time datetime="2026-03-07T23:30:00.000Z">Créé le 7 mars 2026</time><a class="button" href="https://proto2xxxxxx.prototypes.example/" aria-label="Ouvrir Pricing">Ouvrir</a></li>`,
+      '<span class="holds">Version 7</span><time datetime="2026-04-09T23:30:00.000Z">Publié le 9 avril 2026</time></li>',
     );
+    expect(french.body).toContain('<span class="holds">Rien de publié</span>');
   });
 
-  test("shows someone it was shared with its prototypes, and no way to add one", async () => {
-    const { ask, add, share } = await withSpace();
+  test("shows someone it was shared with its prototypes, each a link to its site once something is published there, and no way to add one", async () => {
+    const { ask, add, share, store } = await withSpace();
     await add("Hero");
+    await add("Pricing");
+    await publishUntil(store, "proto1xxxxxx", 2, 9);
     await share();
 
     const seen = await ask(SPACE, { as: outsider });
@@ -614,11 +802,9 @@ describe("the page of a space", () => {
 
     expect(seen.status).toBe(200);
     expect(seen.body).toContain(
-      '<a href="https://proto1xxxxxx.prototypes.example/">Hero</a><time datetime="2026-03-06T23:30:00.000Z">Created on March 6, 2026</time></li></ul></section></main>',
+      '<div class="top"><h1>Clients</h1></div><section><h2>Prototypes</h2><ul class="list"><li><strong>Pricing</strong><span class="holds">Nothing published</span></li><li><a href="https://proto1xxxxxx.prototypes.example/">Hero</a><span class="holds">Version 2</span><time datetime="2026-04-09T23:30:00.000Z">Published on April 9, 2026</time></li></ul></section></main>',
     );
-    expect(seen.body).toContain(
-      '<div class="top"><h1>Clients</h1></div><section>',
-    );
+    expect(seen.body).not.toContain("proto2xxxxxx");
     expect(tried.status).toBe(404);
     expect(tried.body).toContain("<h1>Page not found</h1>");
     expect(after.body).not.toContain("Mine");
@@ -631,13 +817,13 @@ describe("the page of a space", () => {
     const hidden = await ask(SPACE, { as: outsider });
     const missing = await ask("/spaces/space9xxxxxx", { as: owner });
     const malformed = await ask("/spaces/Clients", { as: owner });
-    const added = await ask("/spaces/Clients/prototypes", {
+    const added = await ask("/spaces/Clients/prototypes/new", {
       method: "POST",
       as: owner,
       form: { label: "Hero" },
     });
     // Whatever is sent there.
-    const empty = await ask("/spaces/Clients/prototypes", {
+    const empty = await ask("/spaces/Clients/prototypes/new", {
       method: "POST",
       as: owner,
       form: {},
@@ -645,7 +831,7 @@ describe("the page of a space", () => {
 
     // Whoever asks, signed in or not.
     const unsigned = await ask("/spaces/Clients");
-    const unsignedAdded = await ask("/spaces/Clients/prototypes", {
+    const unsignedAdded = await ask("/spaces/Clients/prototypes/new", {
       method: "POST",
       form: { label: "Hero" },
     });
@@ -668,7 +854,7 @@ describe("the page of a space", () => {
     const { ask } = await withSpace();
 
     const seen = await ask(`${SPACE}?tab=1`);
-    const tried = await ask(`${SPACE}/prototypes`, {
+    const tried = await ask(NEW_PROTOTYPE, {
       method: "POST",
       form: { label: "Hero" },
     });
@@ -679,7 +865,7 @@ describe("the page of a space", () => {
       location: "/sign-in?return=%2Fspaces%2Fspace1xxxxxx%3Ftab%3D1",
     });
     // Back to the page of the form.
-    const signIn = "/sign-in?return=%2Fspaces%2Fspace1xxxxxx";
+    const signIn = `/sign-in?return=${encodeURIComponent(NEW_PROTOTYPE)}`;
     expect(tried.status).toBe(200);
     expect(goesOnTo(tried)).toEqual([signIn, signIn]);
     expect(after.body).toContain("This space has no prototype yet.");
@@ -690,14 +876,16 @@ describe("the page of a space", () => {
     // A tabulation is no character of a label.
     const refused = { method: "POST", as: owner, form: { label: 'a\t"b"' } };
 
-    const english = await ask(`${SPACE}/prototypes`, refused);
-    const french = await ask(`${SPACE}/prototypes`, { ...refused, ...FRENCH });
+    const english = await ask(NEW_PROTOTYPE, refused);
+    const french = await ask(NEW_PROTOTYPE, { ...refused, ...FRENCH });
     const after = await ask(SPACE, { as: owner });
 
     expect(english.status).toBe(422);
-    expect(english.body).toContain("<title>Error: Clients · draftbox</title>");
     expect(english.body).toContain(
-      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#label">Enter a name of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><a class="back" href="/">All spaces</a><div class="top"><h1>Clients</h1></div>',
+      "<title>Error: Add a prototype · draftbox</title>",
+    );
+    expect(english.body).toContain(
+      '<main id="main"><section class="problem" aria-labelledby="problem" tabIndex="-1" autoFocus=""><h2 id="problem">There is a problem</h2><a id="refusal" href="#label">Enter a name of 1 to 100 characters, at least one of them visible, without control characters such as tabs or line breaks.</a></section><a class="back" href="/spaces/space1xxxxxx">Clients</a><div class="top"><h1>Add a prototype</h1></div>',
     );
     expect(english.body).toContain(
       '<input id="label" name="label" type="text" required="" maxlength="100" autocomplete="off" value="a\t&quot;b&quot;" aria-invalid="true" aria-describedby="refusal"/>',
@@ -706,11 +894,55 @@ describe("the page of a space", () => {
       '<input type="hidden" name="return" value="/"/>',
     );
     expect(french.status).toBe(422);
-    expect(french.body).toContain("<title>Erreur : Clients · draftbox</title>");
+    expect(french.body).toContain(
+      "<title>Erreur : Ajouter un prototype · draftbox</title>",
+    );
     expect(french.body).toContain(
       '<a id="refusal" href="#label">Saisissez un nom de 1 à 100 caractères, dont au moins un visible, sans caractère de contrôle, comme une tabulation ou un retour à la ligne.</a>',
     );
     expect(after.body).toContain("This space has no prototype yet.");
+  });
+
+  test.each(["", "   ", "\u200b"])(
+    "adds no prototype under a label that shows nothing, %j: it asks for one, and no more",
+    async (label) => {
+      const { ask } = await withSpace();
+      const refused = { method: "POST", as: owner, form: { label } };
+
+      const english = await ask(NEW_PROTOTYPE, refused);
+      const french = await ask(NEW_PROTOTYPE, { ...refused, ...FRENCH });
+
+      expect(english.status).toBe(422);
+      expect(english.body).toContain(
+        '<a id="refusal" href="#label">Enter a name for the prototype.</a>',
+      );
+      expect(english.body).toContain('aria-invalid="true"');
+      expect(french.body).toContain(
+        '<a id="refusal" href="#label">Saisissez un nom pour le prototype.</a>',
+      );
+    },
+  );
+
+  test("fills one button at most, and so do the pages before it and after it", async () => {
+    const { ask, add, share } = await withSpace();
+    await add("Hero");
+    await share();
+
+    const owned = ["/", "/spaces/new", SPACE, NEW_PROTOTYPE];
+    for (const path of owned) {
+      expect(filled(await ask(path, { as: owner })), path).toBe(1);
+    }
+    for (const path of ["/", SPACE]) {
+      expect(filled(await ask(path, { as: outsider })), path).toBe(0);
+    }
+    const refused = { method: "POST", as: owner };
+    for (const [path, field] of [
+      ["/spaces/new", "name"],
+      [NEW_PROTOTYPE, "label"],
+    ] as const) {
+      const again = await ask(path, { ...refused, form: { [field]: " " } });
+      expect(filled(again), path).toBe(1);
+    }
   });
 
   test.each([
@@ -734,8 +966,8 @@ describe("the page of a space", () => {
       });
       const refused = { method: "POST", as: owner, form: { label: "Hero" } };
 
-      const english = await ask(`${SPACE}/prototypes`, refused);
-      const french = await ask(`${SPACE}/prototypes`, {
+      const english = await ask(NEW_PROTOTYPE, refused);
+      const french = await ask(NEW_PROTOTYPE, {
         ...refused,
         ...FRENCH,
       });
@@ -753,7 +985,7 @@ describe("the page of a space", () => {
   test("adds no prototype from a form that has no label", async () => {
     const { ask } = await withSpace();
 
-    const asked = await ask(`${SPACE}/prototypes`, {
+    const asked = await ask(NEW_PROTOTYPE, {
       method: "POST",
       as: owner,
       form: { name: "Hero" },
@@ -865,7 +1097,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publish a version</h2>${PUBLISH.en(0)}</section><section><h2>Address</h2>${addressOf(SITE)}<p class="none">No version is published yet: nothing answers at this address.</p>${COPY.en()}</section><div class="beside"><section><h2>Who can open this prototype</h2><p class="none">Nobody but you can open it.</p>${SHARE.en}</section></div><p class="end"><a class="danger" href="${DELETION}">Delete the prototype</a></p>${script}</main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Back to Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publish a version</h2>${PUBLISH.en(0)}</section><section><h2>Address</h2>${addressOf(SITE)}<p class="none">No version is published yet: this address has nothing to show.</p>${COPY.en()}</section><div class="beside"><section><h2>Who can open this prototype</h2><p class="none">Nobody but you can open it.</p>${SHARE.en}</section></div><p class="end"><a class="danger" href="${DELETION}">Delete the prototype</a></p>${script}</main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${PROTOTYPE}"/>`,
@@ -874,7 +1106,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publier une version</h2>${PUBLISH.fr(0)}</section><section><h2>Adresse</h2>${addressOf(SITE)}<p class="none">Aucune version n’est encore publiée : rien ne répond à cette adresse.</p>${COPY.fr()}</section><div class="beside"><section><h2>Qui peut ouvrir ce prototype</h2><p class="none">Personne d’autre que vous ne peut l’ouvrir.</p>${SHARE.fr}</section></div><p class="end"><a class="danger" href="${DELETION}">Supprimer le prototype</a></p>${script}</main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Retour à Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publier une version</h2>${PUBLISH.fr(0)}</section><section><h2>Adresse</h2>${addressOf(SITE)}<p class="none">Aucune version n’est encore publiée : cette adresse n’a rien à montrer.</p>${COPY.fr()}</section><div class="beside"><section><h2>Qui peut ouvrir ce prototype</h2><p class="none">Personne d’autre que vous ne peut l’ouvrir.</p>${SHARE.fr}</section></div><p class="end"><a class="danger" href="${DELETION}">Supprimer le prototype</a></p>${script}</main>`,
     );
   });
 
@@ -1057,7 +1289,11 @@ describe("the page of a prototype", () => {
     const { ask, share, shareWith } = await withPrototype();
     await share();
     await shareWith("guest@example.com");
-    await ask("/spaces", { method: "POST", as: owner, form: { name: "Two" } });
+    await ask("/spaces/new", {
+      method: "POST",
+      as: owner,
+      form: { name: "Two" },
+    });
 
     const answers = [
       // Who views the whole space, who views the prototype, who views
@@ -1310,7 +1546,11 @@ describe("the sharing of a prototype", () => {
     const { ask, give, remove, share } = await withSharing();
     await share();
     await give("guest@example.com");
-    await ask("/spaces", { method: "POST", as: owner, form: { name: "Two" } });
+    await ask("/spaces/new", {
+      method: "POST",
+      as: owner,
+      form: { name: "Two" },
+    });
     await ask("/spaces/space2xxxxxx/prototypes", {
       method: "POST",
       as: owner,
@@ -1726,7 +1966,11 @@ describe("the deletion of a prototype", () => {
 
   test("is not found by anyone but the owner, who deletes nothing, nor at an address that names no prototype of the space", async () => {
     const { ask } = await withPrototypes();
-    await ask("/spaces", { method: "POST", as: owner, form: { name: "Two" } });
+    await ask("/spaces/new", {
+      method: "POST",
+      as: owner,
+      form: { name: "Two" },
+    });
     const elsewhere = "/spaces/space2xxxxxx/prototypes/proto1xxxxxx/deletion";
 
     const answers = [
@@ -2332,6 +2576,22 @@ describe("the settings of a space", () => {
     expect(renamed.body).toContain("<h1>Page not found</h1>");
   });
 
+  test("do not rename the space to what shows nothing: the page asks for a name, and no more", async () => {
+    const { ask } = await withSpace();
+    const sent = { method: "POST", as: owner, form: { name: "  " } };
+
+    const english = await ask(SETTINGS, sent);
+    const french = await ask(SETTINGS, { ...sent, ...FRENCH });
+
+    expect(english.status).toBe(422);
+    expect(english.body).toContain(
+      '<a id="refusal" href="#name">Enter a name for the space.</a>',
+    );
+    expect(french.body).toContain(
+      '<a id="refusal" href="#name">Saisissez un nom pour l’espace.</a>',
+    );
+  });
+
   test("rename nothing from a form that has no name", async () => {
     const { ask } = await withSpace();
 
@@ -2423,7 +2683,11 @@ describe("the deletion of a space", () => {
 
   test("takes the space out of the list of its owner for good, with its pages, and leaves the others", async () => {
     const { ask, add } = await withPrototypes(2);
-    await ask("/spaces", { method: "POST", as: owner, form: { name: "Two" } });
+    await ask("/spaces/new", {
+      method: "POST",
+      as: owner,
+      form: { name: "Two" },
+    });
     const other = "/spaces/space2xxxxxx";
 
     const deleted = await ask(SPACE_DELETION, { method: "POST", as: owner });
@@ -3127,7 +3391,7 @@ describe("an address with no page", () => {
 });
 
 describe("a page that fails", () => {
-  test("says so, tells who runs the application, and shows no one as signed in", async () => {
+  test("says so, tells who runs the application, and shows no one as signed in when that is what failed", async () => {
     const failure = new Error("the database is away");
     const { ask, reported } = setup({
       resolveSession: {
@@ -3137,7 +3401,7 @@ describe("a page that fails", () => {
       },
     });
 
-    const english = await ask("/spaces", {
+    const english = await ask("/spaces/new", {
       as: owner,
       cookies: ["__Host-theme=dark"],
     });
@@ -3157,13 +3421,77 @@ describe("a page that fails", () => {
     expect(english.body).toContain(
       "<p>The page could not be shown. Try again in a moment.</p>",
     );
-    expect(english.body).toContain('name="return" value="/spaces"');
+    expect(english.body).toContain('name="return" value="/spaces/new"');
     expect(english.body).not.toContain("owner@example.com");
     expect(french.status).toBe(500);
     expect(french.body).toContain('<html lang="fr">');
     expect(french.body).toContain("<h1>Une erreur est survenue</h1>");
     expect(french.body).toContain(
       "<p>La page n’a pas pu être affichée. Réessayez dans un instant.</p>",
+    );
+  });
+
+  test("offers the same page again, at the application, to who it knows is signed in", async () => {
+    const { ask } = setup({
+      listSpaces: {
+        async execute() {
+          throw new Error("the database is away");
+        },
+      },
+    });
+
+    const english = await ask("/?a=1&b=2", { as: owner });
+    const french = await ask("/", { as: owner, ...FRENCH });
+
+    expect(english.status).toBe(500);
+    expect(english.body).toContain(
+      `<a class="button" href="${ORIGIN}/?a=1&amp;b=2">Try again</a></section>`,
+    );
+    expect(english.body).toContain("Account: owner@example.com");
+    expect(french.body).toContain(
+      `<a class="button" href="${ORIGIN}/">Réessayer</a></section>`,
+    );
+  });
+
+  test("offers nothing at another host for an address that reads as one", async () => {
+    const { ask } = setup({
+      resolveSession: {
+        async execute() {
+          throw new Error("the database is away");
+        },
+      },
+    });
+
+    const failed = await ask("//elsewhere.example/", { as: owner });
+
+    expect(failed.status).toBe(500);
+    expect(failed.body).toContain(
+      `<a class="button" href="${ORIGIN}//elsewhere.example/">Try again</a>`,
+    );
+  });
+
+  test("does not say after a form that nothing was done, and leads home, where it can be seen", async () => {
+    const { ask, reported } = setup({
+      createSpace: {
+        async execute() {
+          throw new Error("the answer was lost");
+        },
+      },
+    });
+    const sent = { method: "POST", as: owner, form: { name: "Mine" } };
+
+    const english = await ask("/spaces/new", sent);
+    const french = await ask("/spaces/new", { ...sent, ...FRENCH });
+
+    expect(reported).toHaveLength(2);
+    expect(english.status).toBe(500);
+    expect(english.body).toContain("<h1>Something went wrong</h1>");
+    expect(english.body).toContain(
+      '<p>What you sent may have been saved, or not. Go back and reload the page to see, before you send it again.</p><a class="button" href="/">Back to the home page</a>',
+    );
+    expect(english.body).toContain("Account: owner@example.com");
+    expect(french.body).toContain(
+      "<p>Ce que vous avez envoyé a peut-être été enregistré, ou pas. Revenez en arrière et rechargez la page pour le voir, avant de le renvoyer.</p>",
     );
   });
 });
@@ -3945,8 +4273,8 @@ describe("a form sent once the session is over", () => {
     }
 
     expect(back).toEqual({
-      "/spaces": "/",
-      [`${SPACE}/prototypes`]: SPACE,
+      "/spaces/new": "/spaces/new",
+      [NEW_PROTOTYPE]: NEW_PROTOTYPE,
       [`${PROTOTYPE}/access`]: PROTOTYPE,
       [`${PROTOTYPE}/access/removal`]: PROTOTYPE,
       [`${PROTOTYPE}/deletion`]: `${PROTOTYPE}/deletion`,
@@ -3957,5 +4285,199 @@ describe("a form sent once the session is over", () => {
       "/agents/revocation": "/agents",
       "/agents/requests/u1": "/agents/requests/u1",
     });
+  });
+});
+
+describe("the page of who cannot open a prototype", () => {
+  const VISIT = "/visits/proto1xxxxxx";
+  const SITE = "https://proto1xxxxxx.prototypes.example/";
+  const CHANGE =
+    "/sign-in?return=%2Fvisits%2Fproto1xxxxxx%2Fsite&amp;choose-account";
+  const hero = unwrap(parsePrototypeId("proto1xxxxxx"));
+
+  const published = (store: ReturnType<typeof setup>["store"]) =>
+    publishIn(store, hero, () => ({
+      prototypeId: hero,
+      number: 1,
+      files: unwrap(
+        parseManifest([{ path: "index.html", hash: "a".repeat(64), size: 9 }]),
+      ),
+      createdAt: new Date("2026-03-01T00:00:00Z"),
+      client: undefined,
+    }));
+
+  const actions = (main: string, text: string, more: string) =>
+    `<div class="choice"><a class="button main" href="${main}">${text}</a><a class="button" href="/">${more}</a></div></section></main>`;
+
+  test("tells who may not view it which account they use and that it may be another's, and lets them change it, in both languages", async () => {
+    const { ask, add } = await withSpace();
+    await add("Hero");
+
+    const english = await ask(VISIT, { as: outsider });
+    const french = await ask(VISIT, { as: outsider, ...FRENCH });
+
+    expect(english.status).toBe(404);
+    expect(english.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      "cache-control": "no-store",
+    });
+    expect(english.body).toContain(
+      "<title>Nothing to open here with this account · draftbox</title>",
+    );
+    expect(english.body).toContain(
+      `<main id="main"><section class="hero"><h1>Nothing to open here with this account</h1><p>You are using the account <strong>outsider@example.com</strong>. Either this link leads nowhere, or it is shared with another e-mail address.</p><p>Ask the person who sent you the link which address they invited.</p>${actions(CHANGE, "Change account", "See my spaces")}`,
+    );
+    expect(french.body).toContain(
+      `<h1>Rien à ouvrir ici avec ce compte</h1><p>Vous utilisez le compte <strong>outsider@example.com</strong>. Soit ce lien ne mène à rien, soit il est partagé avec une autre adresse e-mail.</p><p>Demandez à la personne qui vous a envoyé le lien quelle adresse elle a invitée.</p>${actions(CHANGE, "Changer de compte", "Voir mes espaces")}`,
+    );
+  });
+
+  test("tells them the same whether it exists, has a version, or neither", async () => {
+    const missing = await withSpace();
+    const empty = await withSpace();
+    await empty.add("Hero");
+    const there = await withSpace();
+    await there.add("Hero");
+    await published(there.store);
+
+    const answers = [
+      await there.ask(VISIT, { as: outsider }),
+      await empty.ask(VISIT, { as: outsider }),
+      await missing.ask(VISIT, { as: outsider }),
+    ];
+    const unsigned = [
+      await there.ask(VISIT),
+      await empty.ask(VISIT),
+      await missing.ask(VISIT),
+    ];
+
+    expect(answers).toEqual(answers.map(() => answers[0]));
+    expect(unsigned).toEqual(unsigned.map(() => unsigned[0]));
+  });
+
+  test("has who is not signed in go and sign in at its address, by a link", async () => {
+    const { ask } = setup();
+
+    const english = await ask(VISIT);
+    const french = await ask(VISIT, FRENCH);
+
+    expect(english.status).toBe(404);
+    expect(english.body).toContain(
+      `<h1>Sign in to open this link</h1><p>draftbox opens a prototype only to the people invited to see it.</p>${actions(SITE, "Sign in", "Back to the home page")}`,
+    );
+    expect(french.body).toContain(
+      `<h1>Connectez-vous pour ouvrir ce lien</h1><p>draftbox n’ouvre un prototype qu’aux personnes invitées à le voir.</p>${actions(SITE, "Se connecter", "Retour à l’accueil")}`,
+    );
+  });
+
+  test("tells who may view it that it has no version yet, or not that page, in both languages", async () => {
+    const { ask, add, store } = await withSpace();
+    await add("Hero");
+
+    const yet = await ask(VISIT, { as: owner });
+    const encore = await ask(VISIT, { as: owner, ...FRENCH });
+    await published(store);
+    const page = await ask(VISIT, { as: owner });
+    const french = await ask(VISIT, { as: owner, ...FRENCH });
+
+    expect(yet.status).toBe(404);
+    expect(yet.body).toContain(
+      `<h1>Nothing is published yet</h1><p>You have access to Hero, which has no version yet. Try again once one is published.</p>${actions(SITE, "Try again", "See my spaces")}`,
+    );
+    expect(encore.body).toContain(
+      `<h1>Rien n’est encore publié</h1><p>Vous avez accès à Hero, qui n’a pas encore de version. Réessayez quand une version sera publiée.</p>${actions(SITE, "Réessayer", "Voir mes espaces")}`,
+    );
+    expect(page.status).toBe(404);
+    expect(page.body).toContain(
+      `<h1>No page to show here</h1><p>You have access to Hero, but the page you asked for may not be in its latest version. Open it from its first page.</p>${actions(SITE, "Open the prototype", "See my spaces")}`,
+    );
+    expect(french.body).toContain(
+      `<h1>Aucune page à montrer ici</h1><p>Vous avez accès à Hero, mais la page demandée n’est peut-être pas dans sa dernière version. Ouvrez-le par sa première page.</p>${actions(SITE, "Ouvrir le prototype", "Voir mes espaces")}`,
+    );
+  });
+
+  test("leads to the site of a prototype, there or not, and to nothing else", async () => {
+    const { ask } = setup();
+
+    const led = await ask(`${VISIT}/site`);
+    const others = [
+      await ask("/visits"),
+      await ask("/visits/Hero"),
+      await ask("/visits/Hero/site"),
+      await ask("/visits/evil.example/site"),
+    ];
+
+    expect(led).toMatchObject({ status: 303, headers: { location: SITE } });
+    for (const other of others) {
+      expect(other.status).toBe(404);
+      expect(other.headers).not.toHaveProperty("location");
+      expect(other.body).toContain("<h1>Page not found</h1>");
+    }
+  });
+});
+
+describe("the page of who was stopped on their way", () => {
+  const SITE = "https://proto1xxxxxx.prototypes.example/";
+
+  test("tells who did not get through signing in what to check, in both languages", async () => {
+    const { ask } = setup();
+
+    const english = await ask("/sign-in/unfinished", { as: outsider });
+    const french = await ask("/sign-in/unfinished", FRENCH);
+
+    expect(english.status).toBe(200);
+    expect(english.body).toContain(
+      'aria-label="Account: outsider@example.com"',
+    );
+    expect(english.body).toContain(
+      '<h1>Sign-in did not finish</h1><p>It may have been cancelled or taken too long. Try again. If it happens again, check that your browser accepts cookies and that the service you sign in with has verified your e-mail address.</p><div class="choice"><a class="button main" href="/sign-in">Try again</a><a class="button" href="/">See my spaces</a></div>',
+    );
+    expect(french.body).toContain(
+      '<h1>La connexion n’a pas abouti</h1><p>Elle a peut-être été annulée, ou a pris trop de temps. Réessayez. Si cela se reproduit, vérifiez que votre navigateur accepte les cookies et que le service avec lequel vous vous connectez a vérifié votre adresse e-mail.</p><div class="choice"><a class="button main" href="/sign-in">Réessayer</a><a class="button" href="/">Retour à l’accueil</a></div>',
+    );
+  });
+
+  test("tells of an error even when who is signed in cannot be found out", async () => {
+    const { ask, reported } = setup({
+      resolveSession: { execute: () => Promise.reject(new Error("down")) },
+    });
+
+    const failed = await ask("/failed?prototype=proto1xxxxxx", { as: owner });
+
+    expect(failed.status).toBe(200);
+    expect(failed.body).toContain(
+      `<h1>Something went wrong</h1><p>The page could not be shown. Try again in a moment.</p><div class="choice"><a class="button main" href="${SITE}">Try again</a><a class="button" href="/">Back to the home page</a></div>`,
+    );
+    expect(reported).toEqual([]);
+  });
+
+  test.each([
+    ["prototype=proto1xxxxxx", SITE],
+    [
+      "return=%2Fspaces%2Fabc%3Ftab%3D1",
+      "/sign-in?return=%2Fspaces%2Fabc%3Ftab%3D1",
+    ],
+    [
+      "return=%2Fspaces%2Fabc%3Ftab%3D1&choose-account",
+      "/sign-in?return=%2Fspaces%2Fabc%3Ftab%3D1&amp;choose-account",
+    ],
+    // Nothing but the id of a prototype or a path of this host leads on.
+    ["prototype=evil.example", "/sign-in"],
+    ["return=https%3A%2F%2Fevil.example%2F", "/sign-in"],
+    ["prototype=proto1xxxxxx&prototype=proto2xxxxxx", "/sign-in"],
+    ["return=%2Fa&return=%2Fb", "/sign-in"],
+  ])("has someone try again, from ?%s, at %s", async (query, again) => {
+    const { ask } = setup();
+
+    const pages = [
+      await ask(`/sign-in/unfinished?${query}`),
+      await ask(`/failed?${query}`),
+    ];
+
+    for (const { body } of pages) {
+      expect(body).toContain(
+        `<a class="button main" href="${again}">Try again`,
+      );
+    }
   });
 });

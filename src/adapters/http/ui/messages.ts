@@ -53,17 +53,46 @@ export const sharedWithMe = {
   fr: "Partagés avec moi",
 } satisfies Message;
 
+// What keeps someone from finding here what they came for: email is the
+// address they signed in with.
+export const nothingShared = (email: Email) =>
+  ({
+    en: `Nothing is shared with ${email}.`,
+    fr: `Rien n’est partagé avec ${email}.`,
+  }) satisfies Message;
+
+export const askWhoSentTheLink = {
+  en: "If you were sent a link, ask the person who sent it which e-mail address they gave access to.",
+  fr: "Si vous avez reçu un lien, demandez à la personne qui l’a envoyé à quelle adresse e-mail elle a donné accès.",
+} satisfies Message;
+
 export const noSpaces = {
   en: "You have no space yet.",
   fr: "Vous n’avez pas encore d’espace.",
 } satisfies Message;
 
 // day is a day as the language the message is read in writes it.
-export const createdOn = (day: string) =>
+export const publishedOn = (day: string) =>
   ({
-    en: `Created on ${day}`,
-    fr: `Créé le ${day}`,
+    en: `Published on ${day}`,
+    fr: `Publié le ${day}`,
   }) satisfies Message;
+
+export const emptySpace = { en: "Empty", fr: "Vide" } satisfies Message;
+
+// count is how many prototypes of a space someone can view, one at least.
+export const prototypeCount = (count: number) => {
+  const counted = count === 1 ? "1 prototype" : `${count} prototypes`;
+  return { en: counted, fr: counted } satisfies Message;
+};
+
+export const prototypesUnpublished = (count: number) => {
+  const counted = prototypeCount(count);
+  return {
+    en: `${counted.en}, nothing published`,
+    fr: `${counted.fr}, rien de publié`,
+  } satisfies Message;
+};
 
 export const createSpaceTitle = {
   en: "Create a space",
@@ -86,6 +115,11 @@ export const errorIn = (title: Message) =>
 export const problemTitle = {
   en: "There is a problem",
   fr: "Il y a un problème",
+} satisfies Message;
+
+export const missingSpaceName = {
+  en: "Enter a name for the space.",
+  fr: "Saisissez un nom pour l’espace.",
 } satisfies Message;
 
 export const invalidSpaceName = (longest: number) =>
@@ -150,6 +184,11 @@ export const failedDetail = {
   fr: "La page n’a pas pu être affichée. Réessayez dans un instant.",
 } satisfies Message;
 
+export const formFailedDetail = {
+  en: "What you sent may have been saved, or not. Go back and reload the page to see, before you send it again.",
+  fr: "Ce que vous avez envoyé a peut-être été enregistré, ou pas. Revenez en arrière et rechargez la page pour le voir, avant de le renvoyer.",
+} satisfies Message;
+
 export const backHome = {
   en: "Back to the home page",
   fr: "Retour à l’accueil",
@@ -174,6 +213,17 @@ export const noPrototypes = {
   fr: "Cet espace n’a pas encore de prototype.",
 } satisfies Message;
 
+export const nothingPublished = {
+  en: "Nothing published",
+  fr: "Rien de publié",
+} satisfies Message;
+
+export const versionNumbered = (number: number) =>
+  ({
+    en: `Version ${number}`,
+    fr: `Version ${number}`,
+  }) satisfies Message;
+
 export const addPrototypeTitle = {
   en: "Add a prototype",
   fr: "Ajouter un prototype",
@@ -184,6 +234,11 @@ export const prototypeLabel = { en: "Name", fr: "Nom" } satisfies Message;
 export const addPrototype = {
   en: "Add the prototype",
   fr: "Ajouter le prototype",
+} satisfies Message;
+
+export const missingPrototypeLabel = {
+  en: "Enter a name for the prototype.",
+  fr: "Saisissez un nom pour le prototype.",
 } satisfies Message;
 
 export const invalidPrototypeLabel = (longest: number) =>
@@ -213,6 +268,11 @@ export const openPrototypeNamed = (label: string) =>
     fr: `Ouvrir ${label}`,
   }) satisfies Message;
 
+export const openPrototype = {
+  en: "Open the prototype",
+  fr: "Ouvrir le prototype",
+} satisfies Message;
+
 export const prototypeAddress = {
   en: "Address",
   fr: "Adresse",
@@ -239,8 +299,8 @@ export const versionsTitle = {
 } satisfies Message;
 
 export const noVersions = {
-  en: "No version is published yet: nothing answers at this address.",
-  fr: "Aucune version n’est encore publiée : rien ne répond à cette adresse.",
+  en: "No version is published yet: this address has nothing to show.",
+  fr: "Aucune version n’est encore publiée : cette adresse n’a rien à montrer.",
 } satisfies Message;
 
 export const versionNumber = (version: number) =>
@@ -948,3 +1008,81 @@ export const complaintInFrance = {
   en: "In France, complain to the CNIL",
   fr: "En France, adresser une plainte à la CNIL",
 } satisfies Message;
+
+// What someone finds who followed an address and did not get there. Told to
+// who may not view a prototype whether or not it exists.
+export const nothingToOpenTitle = {
+  en: "Nothing to open here with this account",
+  fr: "Rien à ouvrir ici avec ce compte",
+} satisfies Message;
+
+// Before the address of who is signed in.
+export const yourAccount = {
+  en: "You are using the account",
+  fr: "Vous utilisez le compte",
+} satisfies Message;
+
+export const nothingToOpenDetail = {
+  en: "Either this link leads nowhere, or it is shared with another e-mail address.",
+  fr: "Soit ce lien ne mène à rien, soit il est partagé avec une autre adresse e-mail.",
+} satisfies Message;
+
+export const askWhichAddress = {
+  en: "Ask the person who sent you the link which address they invited.",
+  fr: "Demandez à la personne qui vous a envoyé le lien quelle adresse elle a invitée.",
+} satisfies Message;
+
+export const changeAccount = {
+  en: "Change account",
+  fr: "Changer de compte",
+} satisfies Message;
+
+export const seeMySpaces = {
+  en: "See my spaces",
+  fr: "Voir mes espaces",
+} satisfies Message;
+
+export const signInToOpenTitle = {
+  en: "Sign in to open this link",
+  fr: "Connectez-vous pour ouvrir ce lien",
+} satisfies Message;
+
+export const signInToOpenDetail = {
+  en: "draftbox opens a prototype only to the people invited to see it.",
+  fr: "draftbox n’ouvre un prototype qu’aux personnes invitées à le voir.",
+} satisfies Message;
+
+export const notPublishedTitle = {
+  en: "Nothing is published yet",
+  fr: "Rien n’est encore publié",
+} satisfies Message;
+
+export const notPublishedDetail = (label: string) =>
+  ({
+    en: `You have access to ${label}, which has no version yet. Try again once one is published.`,
+    fr: `Vous avez accès à ${label}, qui n’a pas encore de version. Réessayez quand une version sera publiée.`,
+  }) satisfies Message;
+
+export const noSuchPageTitle = {
+  en: "No page to show here",
+  fr: "Aucune page à montrer ici",
+} satisfies Message;
+
+// True too of who was let in, or of what was published, a moment ago.
+export const noSuchPageDetail = (label: string) =>
+  ({
+    en: `You have access to ${label}, but the page you asked for may not be in its latest version. Open it from its first page.`,
+    fr: `Vous avez accès à ${label}, mais la page demandée n’est peut-être pas dans sa dernière version. Ouvrez-le par sa première page.`,
+  }) satisfies Message;
+
+export const unfinishedTitle = {
+  en: "Sign-in did not finish",
+  fr: "La connexion n’a pas abouti",
+} satisfies Message;
+
+export const unfinishedDetail = {
+  en: "It may have been cancelled or taken too long. Try again. If it happens again, check that your browser accepts cookies and that the service you sign in with has verified your e-mail address.",
+  fr: "Elle a peut-être été annulée, ou a pris trop de temps. Réessayez. Si cela se reproduit, vérifiez que votre navigateur accepte les cookies et que le service avec lequel vous vous connectez a vérifié votre adresse e-mail.",
+} satisfies Message;
+
+export const tryAgain = { en: "Try again", fr: "Réessayer" } satisfies Message;

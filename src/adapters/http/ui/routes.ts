@@ -1,14 +1,17 @@
 // The addresses of the pages, and of what they send their forms to. A page
 // links to nothing that is not spelled here.
+import type { AccountAsked } from "../../../application/ports/sign-in.ts";
 import type { PrototypeId } from "../../../domain/prototype.ts";
 import type { SpaceSlug } from "../../../domain/space.ts";
+import { CHOOSE_ACCOUNT, SIGN_IN } from "../sign-in-addresses.ts";
 
 export { SIGN_IN } from "../sign-in-addresses.ts";
 
 export const HOME = "/";
-export const SPACES = "/spaces";
+// No slug and no id is spelled "new".
+export const NEW_SPACE = "/spaces/new";
 export const SPACE = "/spaces/:slug";
-export const SPACE_PROTOTYPES = "/spaces/:slug/prototypes";
+export const NEW_PROTOTYPE = "/spaces/:slug/prototypes/new";
 export const PROTOTYPE = "/spaces/:slug/prototypes/:id";
 export const PROTOTYPE_ACCESS = "/spaces/:slug/prototypes/:id/access";
 export const PROTOTYPE_ACCESS_REMOVAL =
@@ -26,6 +29,17 @@ export const AGENT_REQUEST_FAILED = "/agents/requests";
 export const PREFERENCES = "/preferences";
 export const PRIVACY = "/privacy";
 export const SIGN_OUT = "/sign-out";
+// Where someone who went to the address of a prototype and cannot open it
+// is sent. No page is at the address that names none of them: who asked for
+// what can be no prototype finds the page of an address with nothing.
+export const VISITS = "/visits";
+export const VISIT = "/visits/:id";
+// Leads to the site of a prototype, for who signs in to go there.
+export const VISIT_SITE = "/visits/:id/site";
+// Where someone who did not get through signing in is sent, and someone
+// whom an error stopped on the way.
+export const UNFINISHED = "/sign-in/unfinished";
+export const FAILED = "/failed";
 // A file may sit in a folder: its name is the rest of the address.
 export const ASSET = "/assets/:version/:name{.+}";
 
@@ -62,9 +76,10 @@ export function spacePath(slug: SpaceSlug): string {
   return `/spaces/${slug}`;
 }
 
-// Where the form that adds a prototype to a space is sent.
-export function spacePrototypesPath(slug: SpaceSlug): string {
-  return `/spaces/${slug}/prototypes`;
+// Where the page that adds a prototype to a space is, and where its form is
+// sent.
+export function newPrototypePath(slug: SpaceSlug): string {
+  return `/spaces/${slug}/prototypes/new`;
 }
 
 // Where the page of a prototype of a space is.
@@ -121,4 +136,27 @@ export function spaceDeletionPath(slug: SpaceSlug): string {
 // form that answers is sent.
 export function agentRequestPath(uid: string): string {
   return `/agents/requests/${uid}`;
+}
+
+// Where the page is that someone who cannot open a prototype is sent to.
+export function visitPath(id: PrototypeId): string {
+  return `/visits/${id}`;
+}
+
+// What a query says for someone to sign in with an account and come back to
+// page, a path and a query of the application.
+export function pageQuery(page: string, account: AccountAsked): string {
+  const query = `return=${encodeURIComponent(page)}`;
+  return account === "chosen" ? `${query}&${CHOOSE_ACCOUNT}` : query;
+}
+
+// Where someone signs in with an account to come back to page.
+export function signInPath(page: string, account: AccountAsked): string {
+  return `${SIGN_IN}?${pageQuery(page, account)}`;
+}
+
+// Where someone chooses the account they sign in with, then goes to the
+// site of a prototype. They stay signed in as they are until they have.
+export function changeAccountPath(id: PrototypeId): string {
+  return signInPath(`${visitPath(id)}/site`, "chosen");
 }

@@ -12,12 +12,13 @@ test("an owner finds the address, the versions and the shares of a prototype on 
 }, testInfo) => {
   const { project } = testInfo;
   await signInAs(page, OWNER);
+  await page.getByRole("link", { name: "Create a space" }).click();
   await page.getByLabel("Name").fill(`Releases on a ${project.name}`);
   await page.getByRole("button", { name: "Create the space" }).click();
+  await page.getByRole("link", { name: "Add a prototype" }).click();
   await page.getByLabel("Name").fill("Landing page");
   await page.getByRole("button", { name: "Add the prototype" }).click();
 
-  await page.getByRole("link", { name: "Landing page", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Landing page",
   );

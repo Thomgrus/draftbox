@@ -40,6 +40,10 @@ const FORGOTTEN = [FORGET, FORGET_WANTED, FORGET_PAGE];
 const pageWanted = (page: string) =>
   `__Host-page-wanted=${Buffer.from(page).toString("base64url")}`;
 
+// The same when they asked to choose the account they sign in with.
+const chosenPageWanted = (page: string) =>
+  pageWanted(page).replace("=", "=chosen.");
+
 const PROTOTYPES = "prototypes.example";
 const HERO = "p1aaaaaaaaaa";
 const CHALLENGE = "c".repeat(64);
@@ -75,11 +79,16 @@ function setup(overrides: Overrides = {}) {
     ...overrides,
   });
   const resolve = resolveSession(deps);
-  async function get(path: string, cookie?: string, method = "GET") {
+  async function get(
+    path: string,
+    cookie?: string,
+    method = "GET",
+    headers: Record<string, string> = {},
+  ) {
     const response = await pages(
       new Request(`${ORIGIN}${path}`, {
         method,
-        headers: cookie === undefined ? {} : { cookie },
+        headers: { ...headers, ...(cookie !== undefined && { cookie }) },
       }),
     );
     return {
@@ -94,6 +103,12 @@ function setup(overrides: Overrides = {}) {
       body: await response.text(),
     };
   }
+  // The same, for someone whose browser says that they go there.
+  const visit = (path: string, cookie?: string) =>
+    get(path, cookie, "GET", {
+      "sec-fetch-mode": "navigate",
+      "sec-fetch-dest": "document",
+    });
   // Begins a sign-in, and gives what the browser then keeps and where it
   // was sent.
   async function begun() {
@@ -118,6 +133,7 @@ function setup(overrides: Overrides = {}) {
   }
   return {
     get,
+    visit,
     begun,
     who,
     passAt,
@@ -522,5 +538,124 @@ describe("asking for a pass", () => {
     );
 
     expect(returned).toMatchObject({ status: 303, location: "/" });
+  });
+});
+
+describe("being stopped while signing in", () => {
+  const TRY_AGAIN = `${ORIGIN}/sign-in/unfinished`;
+  const FAILED = `${ORIGIN}/failed`;
+  const PAGE = pageWanted("/spaces/abc?tab=1");
+  const CHOSEN = chosenPageWanted("/spaces/abc?tab=1");
+
+  test.each([
+    ["nothing", "", ""],
+    ["a prototype", WANTED, `?prototype=${HERO}`],
+    ["a page", PAGE, "?return=%2Fspaces%2Fabc%3Ftab%3D1"],
+    [
+      "a page, with an account to choose",
+      CHOSEN,
+      "?return=%2Fspaces%2Fabc%3Ftab%3D1&choose-account",
+    ],
+    ["a prototype, and a page", `${PAGE}; ${WANTED}`, `?prototype=${HERO}`],
+  ])(
+    "has who declined, and wanted %s, try again to get there",
+    async (_, wanted, query) => {
+      const { visit, begun, decline } = setup();
+      const { url, cookie } = await begun();
+      const back = await decline(url);
+
+      const stopped = await visit(
+        `/sign-in/callback?${back}`,
+        `${cookie}; ${wanted}`,
+      );
+
+      expect(stopped).toMatchObject({
+        status: 303,
+        location: `${TRY_AGAIN}${query}`,
+        cache: "no-store",
+        headers: expect.objectContaining(APPLICATION_HEADERS),
+        body: "",
+      });
+      expect(stopped.cookies).toEqual(FORGOTTEN);
+    },
+  );
+
+  test.each([
+    ["for what can be no prototype", "/pass?prototype=x", ""],
+    ["with no challenge", `/pass?prototype=${HERO}`, `?prototype=${HERO}`],
+  ])("has who asks for a pass %s try again", async (_, asked, query) => {
+    const { visit } = setup();
+
+    expect(await visit(asked)).toMatchObject({
+      status: 303,
+      location: `${TRY_AGAIN}${query}`,
+      cookies: [],
+    });
+  });
+
+  test("has who is stopped by something that breaks try again to get where they were going, and reports it", async () => {
+    const down = new Error("down");
+    const fails = { execute: () => Promise.reject(down) };
+    const { visit, reported } = setup({
+      beginSignIn: fails,
+      completeSignIn: fails,
+    });
+
+    const answers = [
+      await visit("/sign-in"),
+      await visit("/sign-in?return=%2Fspaces"),
+      await visit("/sign-in?return=%2Fspaces&choose-account"),
+      await visit(ASKED),
+      await visit("/sign-in/callback", WANTED),
+      await visit("/sign-in/callback", PAGE),
+      await visit("/sign-in/callback", CHOSEN),
+    ];
+
+    expect(answers.map(({ status }) => status)).toEqual(answers.map(() => 303));
+    expect(answers.map(({ location }) => location)).toEqual([
+      FAILED,
+      `${FAILED}?return=%2Fspaces`,
+      `${FAILED}?return=%2Fspaces&choose-account`,
+      `${FAILED}?prototype=${HERO}`,
+      `${FAILED}?prototype=${HERO}`,
+      `${FAILED}?return=%2Fspaces%2Fabc%3Ftab%3D1`,
+      `${FAILED}?return=%2Fspaces%2Fabc%3Ftab%3D1&choose-account`,
+    ]);
+    expect(reported).toEqual(answers.map(() => down));
+  });
+});
+
+describe("changing account", () => {
+  test("has the identity provider ask which account, and leaves the session open until one is proven", async () => {
+    const asked: unknown[] = [];
+    const identity = inMemoryIdentityProvider();
+    const { get, session } = setup({
+      beginSignIn: {
+        execute(command) {
+          asked.push(command);
+          return identity.provider.begin(command.account);
+        },
+      },
+    });
+    const cookie = await session.cookie(guest);
+    const token = present(tokenOf(cookie));
+
+    const sent = await get("/sign-in?return=%2Fspaces&choose-account", cookie);
+    await get("/sign-in?return=%2Fspaces", cookie);
+    await get("/sign-in");
+    await get(ASKED);
+
+    expect(sent.status).toBe(303);
+    expect(sent.cookies.slice(1)).toEqual([
+      FORGET_WANTED,
+      [...KEPT, "Max-Age=600", chosenPageWanted("/spaces")].sort(),
+    ]);
+    expect(asked).toEqual([
+      { account: "chosen" },
+      { account: "any" },
+      { account: "any" },
+      { account: "any" },
+    ]);
+    expect(await session.resolveSession.execute({ token })).toBe(guest);
   });
 });

@@ -2,10 +2,10 @@ import type { Child } from "hono/jsx";
 import type { SpaceSlug } from "../../../../domain/space.ts";
 import {
   accessTitle,
-  createdOn,
   type Message,
   problemTitle,
   prototypesTitle,
+  publishedOn,
   settingsTitle,
   spaceSections,
 } from "../messages.ts";
@@ -92,39 +92,35 @@ export function Heading(props: {
   );
 }
 
-// Some things of one kind, each a link under its name, with the day it was
-// created, and a link to what can be done to it, if anything. With nothing
-// to be done to it, its whole row is the link.
+// Some things of one kind, a row each: its name, what is in it and the day
+// of its last publication.
 export function Listing(props: {
   readonly language: Language;
   readonly items: readonly {
-    readonly href: string;
+    // Where the row leads, from anywhere on it. Undefined when nothing is
+    // there to see.
+    readonly href: string | undefined;
     readonly name: string;
-    readonly createdAt: Date;
-    // text is what the link shows, and name what a screen reader calls it.
-    readonly action?: {
-      readonly href: string;
-      readonly text: Message;
-      readonly name: Message;
-    };
+    readonly holds: Message;
+    // Undefined when nothing was published, which holds then tells.
+    readonly published: Date | undefined;
   }[];
 }) {
+  const { language } = props;
   return (
     <ul class="list">
-      {props.items.map((item) => (
+      {props.items.map(({ href, name, holds, published }) => (
         <li>
-          <a href={item.href}>{item.name}</a>
-          <time datetime={item.createdAt.toISOString()}>
-            {createdOn(dayOf(item.createdAt, props.language))[props.language]}
-          </time>
-          {item.action === undefined ? null : (
-            <a
-              class="button"
-              href={item.action.href}
-              aria-label={item.action.name[props.language]}
-            >
-              {item.action.text[props.language]}
-            </a>
+          {href === undefined ? (
+            <strong>{name}</strong>
+          ) : (
+            <a href={href}>{name}</a>
+          )}
+          <span class="holds">{holds[language]}</span>
+          {published === undefined ? null : (
+            <time datetime={published.toISOString()}>
+              {publishedOn(dayOf(published, language))[language]}
+            </time>
           )}
         </li>
       ))}
@@ -161,11 +157,9 @@ export function RefusalSummary(props: {
   );
 }
 
-// A form of one field of text, under its title unless what is around it says
-// what it is for.
+// A form of one field of text. What is around it says what it is for.
 export function FieldForm(props: {
   readonly language: Language;
-  readonly title?: Message;
   readonly action: string;
   readonly field: string;
   readonly label: Message;
@@ -183,8 +177,8 @@ export function FieldForm(props: {
     | { readonly sent: string; readonly invalid: boolean }
     | undefined;
 }) {
-  const { language, title, field, refused } = props;
-  const form = (
+  const { language, field, refused } = props;
+  return (
     <form class="field" method="post" action={props.action}>
       <label htmlFor={field}>{props.label[language]}</label>
       <input
@@ -202,14 +196,6 @@ export function FieldForm(props: {
         {props.button[language]}
       </button>
     </form>
-  );
-  return title === undefined ? (
-    form
-  ) : (
-    <section>
-      <h2>{title[language]}</h2>
-      {form}
-    </section>
   );
 }
 

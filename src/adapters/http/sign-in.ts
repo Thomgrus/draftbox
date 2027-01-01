@@ -4,10 +4,11 @@ import type {
   CompleteSignIn,
   IssuePass,
 } from "../../application/ports/driving.ts";
+import type { AccountAsked } from "../../application/ports/sign-in.ts";
 import { parsePassChallenge } from "../../domain/pass.ts";
 import { parsePrototypeId } from "../../domain/prototype.ts";
 import type { SessionToken } from "../../domain/session.ts";
-import { pageAt, pagePathOf } from "./page-path.ts";
+import { pageAt, pageWantedIn } from "./page-path.ts";
 import { only, PASS, passReturn } from "./pass-addresses.ts";
 import { type Routed, telling } from "./routed.ts";
 import { applicationHeaders } from "./secure-headers.ts";
@@ -26,9 +27,13 @@ import {
   signInCookie,
 } from "./session-cookie.ts";
 import { SIGN_IN, SIGN_IN_RETURN } from "./sign-in-addresses.ts";
+import { type Goal, type Refusal, refuse } from "./visits.ts";
 
 // The addresses that signInPages answers at.
 export const SIGN_IN_PATHS: readonly string[] = [PASS, SIGN_IN, SIGN_IN_RETURN];
+
+// Where whoever asks is going, once a route knows it.
+type Env = { Variables: { goal?: Goal | undefined } };
 
 // Signing in, as a function from a request to its response: /sign-in sends
 // the browser to the identity provider, which sends it back to the return
@@ -48,7 +53,7 @@ export function signInPages(deps: {
   readonly report: (error: unknown) => void;
   readonly routed?: Routed | undefined;
 }): (request: Request) => Promise<Response> {
-  const app = new Hono();
+  const app = new Hono<Env>();
   app.use(telling(deps.routed));
 
   // The address the browser comes back to holds the proof of who signs in:
@@ -60,9 +65,20 @@ export function signInPages(deps: {
   });
   app.onError((error, c) => {
     deps.report(error);
-    return c.body(null, 500);
+    return stopped(c, 500, "failed");
   });
   app.notFound((c) => c.body(null, 404));
+
+  // Refuses a request, telling someone who visits how to try again to get
+  // where they were going.
+  function stopped(
+    c: Context<Env>,
+    status: Refusal["status"],
+    why: "unfinished" | "failed",
+  ) {
+    const stop = { why, goal: c.var.goal };
+    return refuse(c.req.raw, deps.origin, { status, stop });
+  }
 
   // Where a pass for the session of a token is brought, or undefined when
   // that session is over.
@@ -81,8 +97,13 @@ export function signInPages(deps: {
   // Begins a sign-in. The browser keeps what it wants once signed in, a
   // pass or a page, and forgets the other: no sign-in ends where an
   // earlier one that was given up was going.
-  async function begin(c: Context, pass: string, page: string) {
-    const { url, transaction } = await deps.beginSignIn.execute();
+  async function begin(
+    c: Context,
+    account: AccountAsked,
+    pass: string,
+    page: string,
+  ) {
+    const { url, transaction } = await deps.beginSignIn.execute({ account });
     for (const cookie of [signInCookie(transaction), pass, page]) {
       c.header("set-cookie", cookie, { append: true });
     }
@@ -96,7 +117,9 @@ export function signInPages(deps: {
     const query = new URL(c.req.url).searchParams;
     const prototypeId = parsePrototypeId(only(query, "prototype"));
     const challenge = parsePassChallenge(only(query, "challenge"));
-    if (!prototypeId.ok || !challenge.ok) return c.body(null, 400);
+    if (!prototypeId.ok) return stopped(c, 400, "unfinished");
+    c.set("goal", { prototypeId: prototypeId.value });
+    if (!challenge.ok) return stopped(c, 400, "unfinished");
     const wanted = {
       prototypeId: prototypeId.value,
       challenge: challenge.value,
@@ -104,16 +127,18 @@ export function signInPages(deps: {
     const token = presentedToken(c.req.raw);
     const to = token === undefined ? undefined : await passFor(token, wanted);
     return to === undefined
-      ? begin(c, passWantedCookie(wanted), NO_PAGE_WANTED_COOKIE)
+      ? begin(c, "any", passWantedCookie(wanted), NO_PAGE_WANTED_COOKIE)
       : c.redirect(to, 303);
   });
 
   app.get(SIGN_IN, async (c) => {
-    const page = pagePathOf(only(new URL(c.req.url).searchParams, "return"));
+    const wanted = pageWantedIn(new URL(c.req.url).searchParams);
+    c.set("goal", wanted);
     return begin(
       c,
+      wanted?.account ?? "any",
       NO_PASS_WANTED_COOKIE,
-      page === undefined ? NO_PAGE_WANTED_COOKIE : pageWantedCookie(page),
+      wanted === undefined ? NO_PAGE_WANTED_COOKIE : pageWantedCookie(wanted),
     );
   });
 
@@ -128,24 +153,25 @@ export function signInPages(deps: {
       c.header("set-cookie", NO_PAGE_WANTED_COOKIE, { append: true });
     },
     async (c) => {
+      const wanted = presentedPassWanted(c.req.raw);
+      const page = presentedPageWanted(c.req.raw);
+      c.set("goal", wanted ?? page);
       const signedIn = await deps.completeSignIn.execute({
         returned: new URL(c.req.url).searchParams,
         transaction: presentedSignIn(c.req.raw),
         presented: presentedToken(c.req.raw),
       });
-      if (!signedIn.ok) return c.body(null, 403);
+      if (!signedIn.ok) return stopped(c, 403, "unfinished");
       c.header("set-cookie", sessionCookie(signedIn.value));
       // The pass is issued here, not by sending the browser to ask again:
       // a browser that keeps no session would go round for ever.
-      const wanted = presentedPassWanted(c.req.raw);
       const to =
         wanted === undefined
           ? undefined
           : await passFor(signedIn.value, wanted);
       if (to !== undefined) return c.redirect(to, 303);
-      const page = presentedPageWanted(c.req.raw);
       return c.redirect(
-        page === undefined ? "/" : pageAt(deps.origin, page),
+        page === undefined ? "/" : pageAt(deps.origin, page.page),
         303,
       );
     },

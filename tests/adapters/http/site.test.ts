@@ -55,21 +55,25 @@ type Call = {
   readonly headers?: Record<string, string>;
 };
 
+// What is at the address of the prototype.
+type Contents = "published" | "empty" | "missing";
+
 type Overrides = Partial<Parameters<typeof prototypeSite>[0]>;
 
-async function setup(overrides: Overrides = {}) {
+async function setup(overrides: Overrides = {}, there: Contents = "published") {
   const store = inMemoryStore({
     spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
-    prototypes: [hero, pricing],
+    prototypes: there === "missing" ? [pricing] : [hero, pricing],
   });
-  await publishIn(store, hero.id, (latest) =>
-    versionAfter(latest, {
-      prototypeId: hero.id,
-      files: unwrap(parseManifest([home, style, summer])),
-      createdAt: new Date("2026-03-01T00:00:00Z"),
-      client: undefined,
-    }),
-  );
+  if (there === "published")
+    await publishIn(store, hero.id, (latest) =>
+      versionAfter(latest, {
+        prototypeId: hero.id,
+        files: unwrap(parseManifest([home, style, summer])),
+        createdAt: new Date("2026-03-01T00:00:00Z"),
+        client: undefined,
+      }),
+    );
   const reported: unknown[] = [];
   const session = signIn(store, systemClock);
   const passes = {
@@ -146,6 +150,28 @@ const VISIT = {
 const RETURN = { ...VISIT, "sec-fetch-site": "cross-site" };
 
 const PASS_RETURN = "/.draftbox/pass";
+
+// Where the application tells someone that a prototype opens nothing for
+// them, and that they did not get through signing in to it.
+const nothingAt = (id: string) => `${APP}/visits/${id}`;
+const UNFINISHED = `${APP}/sign-in/unfinished?prototype=${hero.id}`;
+
+// What a browser leaves with, always the same where answers are compared.
+const VERIFIER = randomPassVerifiers.draw();
+const LEFT = {
+  verifier: VERIFIER,
+  challenge: randomPassVerifiers.challengeOf(VERIFIER),
+};
+
+// What tells a browser to forget its prototype session, and that its pass
+// was just taken, in any order.
+const FORGET_SESSION = [
+  "Max-Age=0",
+  "Path=/",
+  "Secure",
+  "__Host-prototype-session=",
+];
+const FORGET_TAKEN = ["Max-Age=0", "Path=/", "Secure", "__Host-pass-taken="];
 
 // What every cookie that is kept carries, in any order.
 const KEPT = ["HttpOnly", "Path=/", "SameSite=Lax", "Secure"];
@@ -318,18 +344,6 @@ describe("a prototype's site", () => {
       expect(missing.status).toBe(401);
     },
   );
-
-  test("answers not found to someone who may not view the prototype, even with the tag of the file", async () => {
-    const { get, upload } = await setup();
-    upload();
-
-    const response = await get(`${SITE}/`, {
-      as: stranger,
-      headers: { "if-none-match": ETAG },
-    });
-
-    expect(response.status).toBe(404);
-  });
 
   test("answers not found on a host that is no prototype, session or not", async () => {
     const { get } = await setup();
@@ -628,8 +642,8 @@ describe("coming to a prototype without a session", () => {
       cache: "no-store",
     });
     expect(returned.headers).toMatchObject(PASSING_HEADERS);
-    const [forgotten, session] = returned.cookies;
-    expect(returned.cookies).toHaveLength(2);
+    const [forgotten, session, taken] = returned.cookies;
+    expect(returned.cookies).toHaveLength(3);
     expect(forgotten).toEqual(forget(sent.location));
     expect(session).toHaveLength(KEPT.length + 2);
     expect(session).toEqual(
@@ -638,6 +652,9 @@ describe("coming to a prototype without a session", () => {
         "Max-Age=604800",
         expect.stringMatching(/^__Host-prototype-session=.+$/),
       ]),
+    );
+    expect(taken).toEqual(
+      [...KEPT, "Max-Age=60", "__Host-pass-taken=1"].sort(),
     );
     expect(served.status).toBe(200);
     expect(await served.text()).toBe(HOME);
@@ -672,7 +689,7 @@ describe("coming to a prototype without a session", () => {
 
     const again = await back(sent.left(), `?ticket=${ticket}`);
 
-    expect(again.status).toBe(400);
+    expect(again.location).toBe(UNFINISHED);
   });
 
   test.each<[string, (ticket: string) => string, boolean]>([
@@ -690,27 +707,32 @@ describe("coming to a prototype without a session", () => {
       true,
     ],
     ["nothing kept from the visit", (ticket) => `?ticket=${ticket}`, false],
-  ])(
-    "refuses who comes back with %s, and sends them nowhere",
-    async (_, query, keeps) => {
-      const { visit, back, passFor } = await setup();
-      const sent = await visit(`${SITE}/`);
-      const ticket = await passFor(owner, sent.location ?? "");
+  ])("has who comes back with %s try again", async (_, query, keeps) => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const ticket = await passFor(owner, sent.location ?? "");
 
-      const refused = await back(
-        keeps ? sent.left() : undefined,
-        query(ticket),
-      );
+    const refused = await back(keeps ? sent.left() : undefined, query(ticket));
 
-      expect(refused).toMatchObject({
-        status: 400,
-        location: null,
-        cache: "no-store",
-        cookies: [],
-      });
-      expect(refused.headers).toMatchObject(PASSING_HEADERS);
-    },
-  );
+    expect(refused).toMatchObject({
+      status: 303,
+      location: UNFINISHED,
+      cache: "no-store",
+      cookies: [],
+    });
+    expect(refused.headers).toMatchObject(PASSING_HEADERS);
+  });
+
+  test("refuses a script that asks where passes are brought back, and sends it nowhere", async () => {
+    const { get } = await setup();
+
+    const refused = told(
+      await get(`${SITE}${PASS_RETURN}?ticket=x`, { as: null }),
+    );
+
+    expect(refused).toMatchObject({ status: 400, location: null, cookies: [] });
+    expect(refused.headers).toMatchObject(PROTOTYPE_HEADERS);
+  });
 
   test("takes no pass that was brought back once without what the browser kept", async () => {
     const { visit, back, passFor } = await setup();
@@ -720,7 +742,7 @@ describe("coming to a prototype without a session", () => {
 
     const again = await back(sent.left(), `?ticket=${ticket}`);
 
-    expect(again.status).toBe(400);
+    expect(again.location).toBe(UNFINISHED);
   });
 
   test("refuses the pass of a visit to the browser of another", async () => {
@@ -731,7 +753,7 @@ describe("coming to a prototype without a session", () => {
 
     const refused = await back(other.left(), `?ticket=${ticket}`);
 
-    expect(refused).toMatchObject({ status: 400, cookies: [] });
+    expect(refused).toMatchObject({ location: UNFINISHED, cookies: [] });
   });
 
   test("refuses a browser that kept another verifier under the name of the visit", async () => {
@@ -744,10 +766,10 @@ describe("coming to a prototype without a session", () => {
 
     const refused = await back(`${name}=${value}`, `?ticket=${ticket}`);
 
-    expect(refused.status).toBe(400);
+    expect(refused.location).toBe(UNFINISHED);
   });
 
-  test("answers not found to who may not view the prototype", async () => {
+  test("tells who may not view the prototype at the application, and has the browser forget who it was there", async () => {
     const { visit, back, passFor } = await setup();
     const sent = await visit(`${SITE}/`);
     const ticket = await passFor(stranger, sent.location ?? "");
@@ -755,10 +777,10 @@ describe("coming to a prototype without a session", () => {
     const refused = await back(sent.left(), `?ticket=${ticket}`);
 
     expect(refused).toMatchObject({
-      status: 404,
-      location: null,
+      status: 303,
+      location: nothingAt(hero.id),
       cache: "no-store",
-      cookies: [],
+      cookies: [FORGET_SESSION],
     });
   });
 
@@ -776,7 +798,7 @@ describe("coming to a prototype without a session", () => {
 
     const refused = await back(leaving(verifier, wanted), `?ticket=${ticket}`);
 
-    expect(refused.status).toBe(400);
+    expect(refused.location).toBe(UNFINISHED);
   });
 
   test.each([
@@ -790,7 +812,7 @@ describe("coming to a prototype without a session", () => {
 
     const refused = await back(spoil(sent.left()), `?ticket=${ticket}`);
 
-    expect(refused.status).toBe(400);
+    expect(refused.location).toBe(UNFINISHED);
   });
 
   test("stays at the prototype's address, whatever address the browser kept", async () => {
@@ -823,4 +845,245 @@ describe("coming to a prototype without a session", () => {
     expect(head.status).toBe(401);
     expect(returned.status).toBe(303);
   });
+
+  test("sends who kept no session after their pass nowhere but to a page, and lets them try again", async () => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const ticket = await passFor(owner, sent.location ?? "");
+    const returned = await back(sent.left(), `?ticket=${ticket}`);
+    const taken = returned.kept("__Host-pass-taken=") ?? "";
+
+    const stopped = await visit(`${SITE}/`, { cookie: taken });
+    const again = await visit(`${SITE}/`);
+
+    expect(stopped).toMatchObject({
+      status: 303,
+      location: UNFINISHED,
+      cookies: [FORGET_TAKEN],
+    });
+    expect(again.location).toMatch(/\/pass\?prototype=/);
+  });
+
+  test("gives who brings a pass back a session, even when that of another page was just taken", async () => {
+    const { visit, back, passFor } = await setup();
+    const sent = await visit(`${SITE}/`);
+    const ticket = await passFor(owner, sent.location ?? "");
+
+    const returned = await back(
+      `${sent.left()}; __Host-pass-taken=1`,
+      `?ticket=${ticket}`,
+    );
+
+    expect(returned.location).toBe(`${BACK}/`);
+    expect(returned.cookies).toContainEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^__Host-prototype-session=.+$/),
+      ]),
+    );
+  });
+
+  test("has who arrives with their session forget that their pass was taken", async () => {
+    const { get, upload, session } = await setup();
+    upload();
+    const cookie = await session.cookieAt(hero.id, owner);
+
+    const arrived = told(
+      await get(`${SITE}/`, {
+        as: null,
+        headers: { ...VISIT, cookie: `${cookie}; __Host-pass-taken=1` },
+      }),
+    );
+
+    expect(arrived).toMatchObject({ status: 200, cookies: [FORGET_TAKEN] });
+  });
+});
+
+describe("going to a prototype that opens nothing", () => {
+  const whole = async (response: Response) => ({
+    status: response.status,
+    headers: [...response.headers],
+    body: await response.text(),
+  });
+
+  // What someone finds who may not view the prototype, whatever is there.
+  // The browser keeps the session of who could view it once: a deleted
+  // prototype has none, so that the browser then shows one of nothing.
+  async function asStranger(there: Contents) {
+    const made = await setup({ beginPass: { execute: () => LEFT } }, there);
+    const cookie =
+      there === "missing"
+        ? `__Host-prototype-session=${"a".repeat(43)}`
+        : await made.session.cookieAt(hero.id, stranger);
+    return {
+      ...made,
+      cookie,
+      go: async (path: string, { method = "GET", headers = {} }: Call = {}) =>
+        whole(
+          await made.get(`${SITE}${path}`, {
+            as: null,
+            method,
+            headers: { ...VISIT, cookie, ...headers },
+          }),
+        ),
+    };
+  }
+
+  // Each way to ask, with what it adds to the cookies of the browser.
+  const WAYS: readonly [string, Call, string][] = [
+    ["visits", {}, ""],
+    ["visits again, its pass just taken,", {}, "__Host-pass-taken=1"],
+    ["asks for the headers of", { method: "HEAD" }, ""],
+    ["asks by a script for", { headers: { "sec-fetch-mode": "cors" } }, ""],
+    ["frames", { headers: { "sec-fetch-dest": "iframe" } }, ""],
+    [
+      "asks with the tag of the file for",
+      { headers: { "sec-fetch-mode": "cors", "if-none-match": ETAG } },
+      "",
+    ],
+  ];
+  const PATHS = [
+    ["the entry page", "/"],
+    ["a file it has", "/styles/caf%C3%A9.css"],
+    ["a file it has not", "/missing.html"],
+    ["a folder it has", "/%C3%A9t%C3%A9%202026"],
+    ["a path that is not valid encoding", "/%E0%A4%A"],
+  ] as const;
+
+  test.each(
+    WAYS.flatMap(([way, call, taken]) =>
+      PATHS.map(([name, path]) => ({ way, name, path, call, taken })),
+    ),
+  )(
+    "tells a stranger whose browser $way $name what it tells one with no session, whether or not it exists or has a version",
+    async ({ path, call, taken }) => {
+      const answer = async (there: Contents, known: boolean) => {
+        const { go, cookie } = await asStranger(there);
+        const held = `${known ? cookie : ""}; ${taken}`;
+        // From the site itself, which a browser lets ask in any way.
+        const headers = {
+          "sec-fetch-site": "same-origin",
+          ...call.headers,
+          cookie: held,
+        };
+        return go(path, { ...call, headers });
+      };
+
+      const nobody = await answer("published", false);
+
+      expect(await answer("published", true)).toEqual(nobody);
+      expect(await answer("empty", true)).toEqual(nobody);
+      expect(await answer("missing", true)).toEqual(nobody);
+    },
+  );
+
+  test("tells a stranger who comes back with a pass nothing of whether it exists or has a version", async () => {
+    const returned = async (there: Contents) => {
+      const { go, passFor } = await asStranger(there);
+      const sent = new Map((await go("/")).headers);
+      const ticket = await passFor(stranger, sent.get("location") ?? "");
+      return go(`${PASS_RETURN}?ticket=${ticket}`, {
+        headers: { cookie: sent.get("set-cookie") ?? "" },
+      });
+    };
+
+    const there = await returned("published");
+
+    expect(new Map(there.headers).get("location")).toBe(nothingAt(hero.id));
+    expect(await returned("empty")).toEqual(there);
+    expect(await returned("missing")).toEqual(there);
+  });
+
+  test("asks the application again who visits, when who they were there may not view it", async () => {
+    const { get, visit, back, upload, session, passFor } = await setup();
+    upload();
+    const cookie = await session.cookieAt(hero.id, stranger);
+
+    const sent = await visit(`${SITE}/`, { cookie });
+    const ticket = await passFor(owner, sent.location ?? "");
+    const returned = await back(
+      `${cookie}; ${sent.left()}`,
+      `?ticket=${ticket}`,
+    );
+    const served = await get(`${SITE}/`, {
+      as: null,
+      headers: {
+        ...VISIT,
+        cookie: returned.kept("__Host-prototype-session=") ?? "",
+      },
+    });
+
+    expect(sent.location).toMatch(/\/pass\?prototype=/);
+    expect(served.status).toBe(200);
+  });
+
+  test("sends who may not view it, and whose pass was just taken, to no other pass", async () => {
+    const { visit, session } = await setup();
+    const cookie = await session.cookieAt(hero.id, stranger);
+
+    const refused = await visit(`${SITE}/`, {
+      cookie: `${cookie}; __Host-pass-taken=1`,
+    });
+
+    expect(refused).toMatchObject({
+      status: 303,
+      location: UNFINISHED,
+      cookies: [FORGET_TAKEN],
+    });
+  });
+
+  test("sends who may view it to the same page from an address with no file, and leaves them their session", async () => {
+    const { get } = await setup();
+
+    const refused = told(await get(`${SITE}/missing.html`, { headers: VISIT }));
+
+    expect(refused).toMatchObject({
+      status: 303,
+      location: nothingAt(hero.id),
+      cookies: [],
+    });
+  });
+
+  test("sends who goes to what can be no prototype to the page of an address with nothing", async () => {
+    const { visit } = await setup();
+
+    const refused = await visit(`https://www.${DOMAIN}/`);
+
+    expect(refused).toMatchObject({
+      status: 303,
+      location: `${APP}/visits`,
+      cookies: [],
+    });
+  });
+
+  test("has who visits while something breaks try again, and reports it", async () => {
+    const { get, reported } = await setup();
+
+    const failed = told(await get(`${SITE}/`, { headers: VISIT }));
+
+    expect(failed).toMatchObject({
+      status: 303,
+      location: `${APP}/failed?prototype=${hero.id}`,
+      cache: "no-store",
+    });
+    expect(reported).toEqual([new Error("content not held")]);
+  });
+
+  test.each([
+    ["a script that asks", { "sec-fetch-mode": "cors" }],
+    ["a frame", { "sec-fetch-dest": "iframe" }],
+  ])(
+    "tells %s for who may view it that a file is not found, and nothing more",
+    async (_, other) => {
+      const { get } = await setup();
+      const headers = { ...VISIT, ...other, "sec-fetch-site": "same-origin" };
+
+      const refused = told(await get(`${SITE}/missing.html`, { headers }));
+
+      expect(refused).toMatchObject({
+        status: 404,
+        location: null,
+        cookies: [],
+      });
+    },
+  );
 });

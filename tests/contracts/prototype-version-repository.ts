@@ -16,6 +16,7 @@ import {
   owner,
   portal,
   pricing,
+  prototypeOf,
   publishIn,
   type Store,
 } from "./store.ts";
@@ -124,6 +125,32 @@ export function prototypeVersionRepositoryContract(open: OpenStore): void {
 
       expect(await store.versions.recent(pricing.id, 10)).toEqual([]);
       expect(await store.versions.recent(portal.id, 10)).toEqual([]);
+    });
+
+    test("tells the latest version of each of some prototypes, and nothing of one that has none, is not stored or was not asked about", async () => {
+      const store = await withPrototypes(open);
+      const other = prototypeOf("p4aaaaaaaaaa", landing);
+      await store.prototypes.insert(other, always);
+      // An agent published one, which changes nothing of what is told.
+      const client = unwrap(parseClientId("https://agent.example/client"));
+      await publishIn(store, hero.id, () => version(hero, 1));
+      await publishIn(store, hero.id, () => ({ ...version(hero, 2), client }));
+      await publishIn(store, pricing.id, () => version(pricing, 1));
+      await publishIn(store, other.id, () => version(other, 1));
+
+      const latest = await store.versions.latestOfEach([
+        hero.id,
+        pricing.id,
+        portal.id,
+      ]);
+
+      expect(latest).toStrictEqual(
+        new Map([
+          [hero.id, { number: 2, createdAt: version(hero, 2).createdAt }],
+          [pricing.id, { number: 1, createdAt: version(pricing, 1).createdAt }],
+        ]),
+      );
+      expect(await store.versions.latestOfEach([])).toEqual(new Map());
     });
 
     test("keeps the client a version was published through, and none for a version a person published", async () => {

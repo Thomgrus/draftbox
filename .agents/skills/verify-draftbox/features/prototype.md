@@ -8,7 +8,7 @@ versions, and the way to delete it.
 ## Sub-features
 
 - `prototype-first` puts the form first while there is no version, and says
-  that nothing answers at the address: nothing opens it.
+  that the address has nothing to show: no link opens it.
 - `prototype-address` shows the address of the site, selected whole by one
   click, a button that copies it and says so, and a link that opens it.
 - `prototype-publish` publishes the folder someone chooses as the next
@@ -54,7 +54,7 @@ with a prototype `Landing page`.
 - Reach: `getByRole("link", { name: "Landing page", exact: true })` leads
   to a page headed `Landing page`, with a link `Back to <space>`.
 - First: the form, then the address, under which
-  `No version is published yet: nothing answers at this address.`
+  `No version is published yet: this address has nothing to show.`
 - Address: the text `https://<id>.prototypes.localhost:9543/`. One click
   on it selects it whole. `getByRole("button", { name: "Copy the address" })`
   says `Address copied.` beside it. Once there is a version, a link

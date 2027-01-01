@@ -1,6 +1,8 @@
 import { LIMITS } from "../../../../domain/limits.ts";
-import type { Prototype, PrototypeId } from "../../../../domain/prototype.ts";
+import type { Prototype } from "../../../../domain/prototype.ts";
 import type { Space } from "../../../../domain/space.ts";
+import { showsSomething } from "../../../../domain/text.ts";
+import type { LatestVersion } from "../../../../domain/version.ts";
 import {
   addPrototype,
   addPrototypeTitle,
@@ -8,16 +10,17 @@ import {
   errorIn,
   invalidPrototypeLabel,
   type Message,
+  missingPrototypeLabel,
   noPrototypes,
-  open,
-  openPrototypeNamed,
+  nothingPublished,
   prototypeLabel,
   prototypeNotAdded,
   prototypesTitle,
   tooManyPrototypes,
   verbatim,
+  versionNumbered,
 } from "../messages.ts";
-import { HOME, prototypePath, spacePrototypesPath } from "../routes.ts";
+import { HOME, newPrototypePath, prototypePath, spacePath } from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 import {
   FieldForm,
@@ -39,38 +42,37 @@ const REFUSALS = {
 } satisfies Record<PrototypeRefusal, Message>;
 
 // What someone finds at the address of a space: the prototypes of it they
-// can view, each a link to its site. Its owner finds each a link to its
-// own page instead, beside a link to its site, and a form that adds one.
+// can view, each a link to its site once something is published there. Its
+// owner finds each a link to its own page instead, and the way to add one.
 export function SpacePage(props: {
   readonly frame: Frame;
   readonly space: Space;
   // Whether who reads the page owns the space.
   readonly owned: boolean;
-  // Those of its prototypes they can view.
-  readonly prototypes: readonly Prototype[];
-  // Where the site of a prototype is.
-  readonly site: (id: PrototypeId) => string;
-  readonly refused: Refused<PrototypeRefusal> | undefined;
+  // Those of its prototypes they can view. The address of a site comes with
+  // the version that answers there: without one, there is none to link to.
+  readonly prototypes: readonly (Prototype & {
+    readonly latest: (LatestVersion & { readonly site: string }) | undefined;
+  })[];
 }) {
-  const { frame, space, prototypes, refused } = props;
+  const { frame, space, owned, prototypes } = props;
   const { language } = frame;
   const say = (message: Message) => message[language];
-  const name = verbatim(space.name);
   return (
-    <Layout frame={frame} title={refused === undefined ? name : errorIn(name)}>
-      {refused === undefined ? null : (
-        <RefusalSummary
-          language={language}
-          field="label"
-          message={REFUSALS[refused.why]}
-        />
-      )}
+    <Layout frame={frame} title={verbatim(space.name)}>
       <Heading
         language={language}
         back={{ href: HOME, text: allSpaces }}
         title={space.name}
+        action={
+          owned ? (
+            <a class="button main" href={newPrototypePath(space.slug)}>
+              {say(addPrototypeTitle)}
+            </a>
+          ) : null
+        }
       />
-      {props.owned ? (
+      {owned ? (
         <SpaceTabs
           language={language}
           space={space.slug}
@@ -78,47 +80,72 @@ export function SpacePage(props: {
         />
       ) : null}
       <section>
-        <h2>{say(prototypesTitle)}</h2>
+        {/* To the eye, the tab says it already. */}
+        <h2 class={owned ? "unseen" : undefined}>{say(prototypesTitle)}</h2>
         {prototypes.length === 0 ? (
           <p class="none">{say(noPrototypes)}</p>
         ) : (
           <Listing
             language={language}
-            items={prototypes.map(({ id, label, createdAt }) =>
-              props.owned
-                ? {
-                    href: prototypePath(space.slug, id),
-                    name: label,
-                    createdAt,
-                    action: {
-                      href: props.site(id),
-                      text: open,
-                      name: openPrototypeNamed(label),
-                    },
-                  }
-                : { href: props.site(id), name: label, createdAt },
-            )}
+            items={prototypes.map(({ id, label, latest }) => ({
+              href: owned ? prototypePath(space.slug, id) : latest?.site,
+              name: label,
+              holds:
+                latest === undefined
+                  ? nothingPublished
+                  : versionNumbered(latest.number),
+              published: latest?.createdAt,
+            }))}
           />
         )}
       </section>
-      {props.owned ? (
-        <FieldForm
+    </Layout>
+  );
+}
+
+// The page that adds a prototype to a space, for its owner, and what just
+// kept it from doing so, if anything did.
+export function NewPrototypePage(props: {
+  readonly frame: Frame;
+  readonly space: Space;
+  readonly refused: Refused<PrototypeRefusal> | undefined;
+}) {
+  const { frame, space, refused } = props;
+  const { language } = frame;
+  const invalid = refused?.why === "invalid-prototype-label";
+  return (
+    <Layout
+      frame={frame}
+      title={
+        refused === undefined ? addPrototypeTitle : errorIn(addPrototypeTitle)
+      }
+    >
+      {refused === undefined ? null : (
+        <RefusalSummary
           language={language}
-          title={addPrototypeTitle}
-          action={spacePrototypesPath(space.slug)}
           field="label"
-          label={prototypeLabel}
-          type="text"
-          longest={LIMITS.prototypeLabelLength}
-          button={addPrototype}
-          refused={
-            refused && {
-              sent: refused.sent,
-              invalid: refused.why === "invalid-prototype-label",
-            }
+          message={
+            invalid && !showsSomething(refused.sent)
+              ? missingPrototypeLabel
+              : REFUSALS[refused.why]
           }
         />
-      ) : null}
+      )}
+      <Heading
+        language={language}
+        back={{ href: spacePath(space.slug), text: verbatim(space.name) }}
+        title={addPrototypeTitle[language]}
+      />
+      <FieldForm
+        language={language}
+        action={newPrototypePath(space.slug)}
+        field="label"
+        label={prototypeLabel}
+        type="text"
+        longest={LIMITS.prototypeLabelLength}
+        button={addPrototype}
+        refused={refused && { sent: refused.sent, invalid }}
+      />
     </Layout>
   );
 }

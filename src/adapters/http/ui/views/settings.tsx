@@ -1,11 +1,13 @@
 import { LIMITS } from "../../../../domain/limits.ts";
 import type { Space } from "../../../../domain/space.ts";
+import { showsSomething } from "../../../../domain/text.ts";
 import {
   allSpaces,
   deleteSpace,
   errorIn,
   invalidSpaceName,
   type Message,
+  missingSpaceName,
   renameSpace,
   settingsOf,
   spaceName,
@@ -46,7 +48,11 @@ export function SettingsPage(props: {
         <RefusalSummary
           language={language}
           field="name"
-          message={REFUSALS[refused.why]}
+          message={
+            showsSomething(refused.sent)
+              ? REFUSALS[refused.why]
+              : missingSpaceName
+          }
         />
       )}
       <Heading
