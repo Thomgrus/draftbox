@@ -1077,7 +1077,7 @@ const COPY = {
 // What a page says was just done to the access of someone, with the address
 // to send them, if there is one to send.
 const told = (email: string, what: string, send = "") =>
-  `<section class="done" aria-labelledby="done" tabIndex="-1" autoFocus=""><p id="done"><strong>${email}</strong> ${what}</p>${send}</section>`;
+  `<section class="done" id="just-done" aria-labelledby="done" tabIndex="-1"><p id="done"><strong>${email}</strong> ${what}</p>${send}</section>`;
 
 // What publishes a version of the prototype at PROTOTYPE, whose latest is
 // the one of this number, 0 with none: what it says until the script of the
@@ -1400,7 +1400,7 @@ describe("the sharing of a prototype", () => {
     const access = await ask(ACCESS, { as: owner });
 
     expect(given.status).toBe(303);
-    expect(given.headers).toMatchObject({ location: PROTOTYPE });
+    expect(given.headers).toMatchObject({ location: `${PROTOTYPE}#just-done` });
     expect(given.body).toBe("");
     expect(english.body).toContain(
       `<section><h2>Who can open this prototype</h2><ul class="list">${shared("anna@example.com")}${shared("zoe@example.com")}</ul>${SHARE.en}</section>`,
@@ -1436,7 +1436,9 @@ describe("the sharing of a prototype", () => {
     const access = await ask(ACCESS, { as: owner });
 
     expect(removed.status).toBe(303);
-    expect(removed.headers).toMatchObject({ location: PROTOTYPE });
+    expect(removed.headers).toMatchObject({
+      location: `${PROTOTYPE}#just-done`,
+    });
     expect(removed.body).toBe("");
     expect(after.body).toContain(
       `<ul class="list">${shared("anna@example.com")}</ul>`,
@@ -1734,7 +1736,7 @@ describe("what was just done to an access", () => {
 
     const given = await change(`${PROTOTYPE}/access`, " Zoe@example.com ");
 
-    expect(given.headers).toMatchObject({ location: PROTOTYPE });
+    expect(given.headers).toMatchObject({ location: `${PROTOTYPE}#just-done` });
     expect(carried(given).attributes.toSorted()).toEqual([
       "HttpOnly",
       "Max-Age=60",
@@ -2186,7 +2188,7 @@ describe("the access of a space", () => {
     const seen = await ask(SPACE, { as: "zoe@example.com" });
 
     expect(given.status).toBe(303);
-    expect(given.headers).toMatchObject({ location: ACCESS });
+    expect(given.headers).toMatchObject({ location: `${ACCESS}#just-done` });
     expect(given.body).toBe("");
     expect(english.body).toContain(
       `${WHO.en}<ul class="list">${line("anna@example.com")}${line("zoe@example.com")}</ul>${GIVE.en}</main>`,
@@ -2226,7 +2228,7 @@ describe("the access of a space", () => {
     const after = await ask(ACCESS, { as: owner });
 
     expect(removed.status).toBe(303);
-    expect(removed.headers).toMatchObject({ location: ACCESS });
+    expect(removed.headers).toMatchObject({ location: `${ACCESS}#just-done` });
     expect(removed.body).toBe("");
     expect(after.body).toContain("Nobody but you sees the whole space.");
     expect(after.body).toContain(
