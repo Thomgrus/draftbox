@@ -31,6 +31,7 @@ const excluded = [
 // half the processes of a runner, and the files with the most mutants
 // that compile get a shard of their own.
 const groups = [
+  ["src/adapters/http/ui/pages.tsx"],
   ["src/adapters/http/ui/**/*.ts", "src/adapters/http/ui/**/*.tsx"],
   [
     "src/domain/agent.ts",
