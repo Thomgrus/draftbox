@@ -16,7 +16,6 @@ import type {
 import type { Prototype, PrototypeId } from "../../domain/prototype.ts";
 import type { PublishingTicket } from "../../domain/publishing-ticket.ts";
 import type { Result } from "../../domain/result.ts";
-import type { Served } from "../../domain/serving.ts";
 import type {
   PrototypeSessionToken,
   SessionToken,
@@ -33,6 +32,7 @@ import type {
   SignInStart,
   SignInTransaction,
 } from "./sign-in.ts";
+import type { ServedContent } from "./site.ts";
 import type { Upload } from "./upload.ts";
 
 // The actor of a use case is who runs it. An Email is a person who signed
@@ -187,6 +187,35 @@ export interface Sweep {
     // uploaded and never was counts too.
     readonly contents: number;
     // What the storage failed with, for each prototype it failed for.
+    readonly failures: readonly unknown[];
+  }>;
+}
+
+// A version whose picture failed for what the version is, as far as the
+// camera can tell.
+export type FailedPreview = {
+  readonly prototypeId: PrototypeId;
+  readonly number: number;
+  readonly reason: string;
+};
+
+// Takes the pictures that are missing, of the prototypes whose latest
+// version has none, the newest version first: as many as the limits let one
+// run take, and the next run goes on. It can run at any time: nothing waits
+// for it, and what it does not do is found again by the next run. Not twice
+// at a time with one camera, though: a page that is pictured can reach all
+// that is shown to the camera at that moment.
+export interface TakePreviews {
+  execute(): Promise<{
+    // How many pictures were taken and kept.
+    readonly taken: number;
+    // Each has one try less.
+    readonly failed: readonly FailedPreview[];
+    // How many prototypes still wait for a picture.
+    readonly left: number;
+    // What kept it from taking a picture that is no fault of a version: the
+    // storage, which did not give a file that it may have, or the camera,
+    // after which it tries no other.
     readonly failures: readonly unknown[];
   }>;
 }
@@ -362,14 +391,6 @@ export interface ResolvePublishingTicket {
     | undefined
   >;
 }
-
-// A file comes with the way to its bytes, which are read only when content is
-// called: who has the file's content already needs none of them.
-type ServedContent =
-  | (Extract<Served, { kind: "file" }> & {
-      readonly content: () => Promise<ReadableStream<Uint8Array>>;
-    })
-  | Extract<Served, { kind: "redirect" }>;
 
 // What the prototype's latest version answers to a request for path, the
 // decoded path of the URL without its leading slash. A missing prototype and

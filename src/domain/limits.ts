@@ -24,6 +24,18 @@ export const LIMITS = {
   prototypesPerSpace: 100,
   // A publication past it drops the oldest version.
   versionsPerPrototype: 50,
+  // In bytes. The picture of a page is a few thousand, and one of noise
+  // alone, which nothing makes smaller, stays well under it.
+  previewPictureSize: 256 * 1024,
+  // How many times the picture of a version is tried. More than once, for
+  // the camera cannot tell a page it will never picture from a machine too
+  // busy at that moment; and not for ever, for it would be at every run.
+  previewTries: 3,
+  // How many pictures one run tries to take, and how long after it began it
+  // starts no other, in milliseconds: on a schedule of every five minutes, a
+  // run is over before the next one, or nearly. That one then does nothing.
+  previewsPerRun: 10,
+  previewRunTime: 4 * 60 * 1000,
   // In milliseconds. A session ends this long after it was opened, however
   // much it is used, and sooner when it goes unused for the idle time.
   sessionAge: 7 * 24 * 60 * 60 * 1000,

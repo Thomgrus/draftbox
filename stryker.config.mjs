@@ -3,8 +3,8 @@ const sources = ["src/**/*.ts", "src/**/*.tsx"];
 // sees a change to a constraint; the lint task does, as it fails when the
 // tables ask for a migration that is not written.
 // So are the entry points, the application, the sweep, the commands that
-// let the pages send files and that migrate, and the preload of telemetry:
-// their tests run them as processes of their own, where no mutant is
+// take the pictures, that let the pages send files and that migrate, and the
+// preload of telemetry: their tests run them as processes of their own, where no mutant is
 // switched on. What they decide is in modules of their own.
 // So is what the page of a prototype runs first in a browser, for the same
 // reason: the tests in a browser run it, in a process of the browser. It
@@ -15,6 +15,7 @@ const excluded = [
   "!src/adapters/postgres/schema.ts",
   "!src/browser/main.ts",
   "!src/composition/allow-uploads.ts",
+  "!src/composition/capture.ts",
   "!src/composition/main.ts",
   "!src/composition/migrate.ts",
   "!src/composition/sweep.ts",

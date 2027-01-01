@@ -1,12 +1,13 @@
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { inspect } from "node:util";
-import { Client } from "pg";
+import { Client, Pool } from "pg";
 import { describe, expect, inject, onTestFinished, test } from "vitest";
+import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import {
   ConnectionFailure,
   PostgresRefusal,
@@ -17,7 +18,10 @@ import {
   migrate,
 } from "../../../src/adapters/postgres/migrations.ts";
 import { parseDatabaseUrl } from "../../../src/adapters/postgres/settings.ts";
+import { postgresStore } from "../../../src/adapters/postgres/store.ts";
 import { relay } from "../../composition/installation.ts";
+import { hero, landing } from "../../contracts/store.ts";
+import { pictureOf } from "../../picture.ts";
 import { freePort } from "../../run-resources.ts";
 import { unwrap } from "../../unwrap.ts";
 import {
@@ -74,6 +78,40 @@ describe("migrate", () => {
     expect(await database.tables()).toEqual(schemaTables());
     expect(await database.migrations()).toBe(await writtenMigrations());
     await expect.poll(database.connections, LET_GO).toBe(0);
+  });
+
+  test("brings up to date a database that version 0.8.0 filled, whose versions still read and wait for their pictures", async () => {
+    const database = await fresh();
+    const older = await mkdtemp(join(tmpdir(), "draftbox-migrations-"));
+    onTestFinished(() => rm(older, { recursive: true }));
+    await cp("db/drizzle", older, { recursive: true });
+    const journal = join(older, "meta/_journal.json");
+    const { entries, ...rest } = JSON.parse(await readFile(journal, "utf8"));
+    await writeFile(
+      journal,
+      JSON.stringify({ ...rest, entries: entries.slice(0, 12) }),
+    );
+    await migrating(database.url, TIMES, older).done;
+    const filling = await holder(database.url);
+    await filling.query(`
+      INSERT INTO spaces VALUES ('${landing.slug}', 'Landing', 'o@example.com', now());
+      INSERT INTO prototypes VALUES ('${hero.id}', '${landing.slug}', 'Hero', now());
+      INSERT INTO prototype_versions (prototype_id, number, created_at)
+        VALUES ('${hero.id}', 1, now()), ('${hero.id}', 2, now());
+      INSERT INTO version_files
+        SELECT '${hero.id}', number, 'index.html', repeat('a', 64), 120
+        FROM prototype_versions;
+    `);
+
+    await migrating(database.url).done;
+
+    const pool = new Pool({ connectionString: database.url });
+    onTestFinished(() => pool.end());
+    const store = postgresStore(postgresDatabase(pool));
+    expect(await store.previews.missing(1)).toEqual([hero.id]);
+    expect(await store.versions.latest(hero.id)).toMatchObject({ number: 2 });
+    await store.previews.keep(hero.id, 2, pictureOf(1));
+    expect(await store.previews.missing(1)).toEqual([]);
   });
 
   test("leaves a database that is up to date as it is", async () => {

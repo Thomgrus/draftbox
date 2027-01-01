@@ -3,6 +3,7 @@
 services:
   application: &local
     image: draftbox:local
+  capture: *local
   migrate: *local
   sweep: *local
   uploads: *local

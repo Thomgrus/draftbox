@@ -1,19 +1,23 @@
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
+import { gotenbergCamera } from "../adapters/gotenberg/camera.ts";
 import type { Routed } from "../adapters/http/routed.ts";
+import { shownSite } from "../adapters/http/shown-site.ts";
 import { readAssets } from "../adapters/node/assets.ts";
 import { listen } from "../adapters/node/server.ts";
 import type { ListenSettings } from "../adapters/node/settings.ts";
+import { listenTowards } from "../adapters/node/towards.ts";
 import { oidcIdentityProvider } from "../adapters/oidc/identity-provider.ts";
 import { openPostgres } from "../adapters/postgres/store.ts";
 import { s3FileStore } from "../adapters/s3/file-store.ts";
 import { systemClock } from "../adapters/system/clock.ts";
 import { systemStopwatch } from "../adapters/system/stopwatch.ts";
 import type { SecurityJournal } from "../application/ports/driven.ts";
-import type { Sweep } from "../application/ports/driving.ts";
+import type { Sweep, TakePreviews } from "../application/ports/driving.ts";
 import { sweep } from "../application/sweep.ts";
+import { takePreviews } from "../application/take-previews.ts";
 import { agentAuthorization } from "./agents.ts";
-import type { Config, SweepConfig } from "./config.ts";
+import type { CaptureConfig, Config, SweepConfig } from "./config.ts";
 import { draftbox } from "./draftbox.ts";
 
 // Where the files that the pages load are kept, next to the pages.
@@ -27,6 +31,13 @@ const DATABASE_PATIENCE = 10_000;
 
 // How long the storage has to start its answer, in milliseconds.
 const STORAGE_PATIENCE = 10_000;
+
+// How long the camera has to take a connection, in milliseconds.
+const CAMERA_PATIENCE = 10_000;
+
+// How long a shot may take, in milliseconds: twice what Gotenberg gives
+// itself unless told otherwise, so that it is the one that gives up.
+const SHOT_PATIENCE = 60_000;
 
 // How long the database has to answer whether the instance can serve, in
 // milliseconds: half the second that Kubernetes waits for a probe by
@@ -123,6 +134,40 @@ export async function sweepOnce(
       clock: systemClock,
       stopwatch: systemStopwatch,
     }).execute();
+  } finally {
+    await postgres.close();
+  }
+}
+
+// The lock of the database that one run takes pictures under at a time.
+const CAPTURE_LOCK = 0x6472_6167;
+
+// The pictures that one run takes of what an installation keeps, with the
+// camera it has. Resolves to what came of it, with the database let go of,
+// and to undefined when another run is at it. Each shot has an address of
+// its own, which answers for that one version and for as long as the shot
+// lasts. The camera reaches every port of this machine, so a page could look
+// for what another run shows: one run at a time leaves it nothing to find.
+export async function captureOnce(
+  config: CaptureConfig,
+  report: (error: unknown) => void,
+): Promise<Awaited<ReturnType<TakePreviews["execute"]>> | undefined> {
+  const postgres = openPostgres(config.database, DATABASE_PATIENCE, report);
+  const camera = new URL(config.camera);
+  try {
+    const { execute } = takePreviews({
+      ...postgres.store,
+      files: s3FileStore(config.storage, STORAGE_PATIENCE),
+      camera: gotenbergCamera(config.camera, SHOT_PATIENCE, (site) =>
+        listenTowards(camera, CAMERA_PATIENCE, shownSite(site), {
+          // Nobody waits for the rest once the picture is taken.
+          grace: 0,
+          report,
+        }),
+      ),
+      stopwatch: systemStopwatch,
+    });
+    return await postgres.alone(CAPTURE_LOCK, execute);
   } finally {
     await postgres.close();
   }

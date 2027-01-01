@@ -94,7 +94,7 @@ It does when it changes what a step of the model stands for:
 | Tell | `src/application/claim-contents.ts`, `PrototypeFileStore.missing`, then `src/application/prepare-version.ts`, `uploadTarget`, once the claim is stored, with no transaction open |
 | Upload | the storage itself, which asks the database nothing. It takes a content at an upload target alone, from a browser or, for the files whose text an agent gives, from the application, through `PrototypeFileStore.send`, or from the script that an agent runs to publish a folder, `src/publisher`, which is told the targets as a browser is, so all send for as long as the claim leaves them. `send` signs a target of its own, for the address at which the server reaches the storage, counted from the instant of its claim: a content that the application sends late is refused as that of a browser is |
 | Begin, See | `src/application/publish-version.ts`: `PrototypeVersionRepository.removal`, then `PrototypeFileStore.missing`, with no transaction open |
-| Publish, Refuse | `PrototypeVersionRepository.publish`: one transaction holds the row of the prototype, refuses when `removal` changed or a content of the version is being removed, stores the version, drops those past `LIMITS.versionsPerPrototype` and writes their contents in `loose_contents`. It stores nothing for a prototype that is gone |
+| Publish, Refuse | `PrototypeVersionRepository.publish`: one transaction holds the row of the prototype, refuses when `removal` changed or a content of the version is being removed, stores the version, drops those past `LIMITS.versionsPerPrototype` and writes their contents in `loose_contents`. It stores nothing for a prototype that is gone. The picture of a version goes with its row, by the foreign key of `prototype_previews`, here and in Delete |
 | Delete | `src/application/delete-prototype.ts`, `PrototypeRepository.delete`: one transaction removes the rows, those of `loose_contents` too, and writes the row of `deleted_prototypes`, with an instant asked for once the prototype is held. `src/application/delete-space.ts`, `SpaceRepository.delete`: the same step for every prototype of a space at once, in one transaction with the rows of the space, through `removePrototypes` in `src/adapters/postgres/prototype-removal.ts`, which both deletions share. It takes the tickets that publish the prototype along |
 | SweepDeleted | `src/application/sweep.ts`, `PrototypeRepository.sweep`, `PrototypeFileStore.removeAll`, `sweptSince` and `LIMITS.sweepMargin`: one transaction for each deletion holds its row while the files go, then removes the row. The one place where a transaction stays open around the storage: the row it holds is what keeps another sweep away |
 | Mark | `src/application/sweep.ts`, `PrototypeVersionRepository.sweep`, `sweptSince`, `LIMITS.removalTime`: one transaction chooses a prototype, holds its row, reads the rows of `loose_contents` that are due and whether a version uses each, removes the rows of those a version uses and writes `removing_since` on the others, with the database's `now()`, after the stopwatch of that removal was started. It takes over the same way what another sweep wrote there longer ago than the removal time |
@@ -113,10 +113,17 @@ each time is counted from a claim of its own. Nor does a ticket: a script that
 shows one runs the steps of a browser, through `src/adapters/http/versions.ts`,
 which both share.
 
+Nor does `src/application/take-previews.ts`, which pictures what versions
+look like. It reads files as a visitor does and removes none, and a picture is
+a row, not a file: one statement writes it while its version is stored, and it
+goes in the transaction that deletes the version, so nothing is left of it to
+sweep. A picture kept in the storage would be another matter.
+
 Last confirmed when the sweep came to ask the database before each lot of
 requests, on top of commit `d35bd18`, and for what the application uploads
 itself, from Prepare to Publish, on top of commit `348c8ac`, and for the tickets, in
-Upload and Delete, on top of commit `c43e49e`. Move
+Upload and Delete, on top of commit `c43e49e`, and for the pictures, in
+Publish and Delete, on top of commit `8e36e9f`. Move
 this forward only after reading the steps above against the code at the new
 commit.
 
