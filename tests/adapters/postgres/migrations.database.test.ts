@@ -20,7 +20,7 @@ import {
 import { parseDatabaseUrl } from "../../../src/adapters/postgres/settings.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
 import { relay } from "../../composition/installation.ts";
-import { hero, landing } from "../../contracts/store.ts";
+import { hero, landing, pricing } from "../../contracts/store.ts";
 import { pictureOf } from "../../picture.ts";
 import { freePort } from "../../run-resources.ts";
 import { unwrap } from "../../unwrap.ts";
@@ -112,6 +112,42 @@ describe("migrate", () => {
     expect(await store.versions.latest(hero.id)).toMatchObject({ number: 2 });
     await store.previews.keep(hero.id, 2, pictureOf(1));
     expect(await store.previews.missing(1)).toEqual([]);
+  });
+
+  test("brings up to date a database that version 0.9.0 filled, whose prototypes are private, while that version still adds some", async () => {
+    const database = await fresh();
+    const older = await mkdtemp(join(tmpdir(), "draftbox-migrations-"));
+    onTestFinished(() => rm(older, { recursive: true }));
+    await cp("db/drizzle", older, { recursive: true });
+    const journal = join(older, "meta/_journal.json");
+    const { entries, ...rest } = JSON.parse(await readFile(journal, "utf8"));
+    await writeFile(
+      journal,
+      JSON.stringify({ ...rest, entries: entries.slice(0, 13) }),
+    );
+    await migrating(database.url, TIMES, older).done;
+    // What version 0.9.0 sends when it adds a prototype.
+    const adding = (id: string) => `
+      INSERT INTO prototypes (id, space_slug, label, created_at, removal)
+        VALUES ('${id}', '${landing.slug}', 'Hero', '2026-01-02', default)`;
+    const filling = await holder(database.url);
+    await filling.query(`
+      INSERT INTO spaces VALUES ('${landing.slug}', 'Landing', 'o@example.com', now());
+      ${adding(hero.id)};
+    `);
+
+    await migrating(database.url).done;
+    await filling.query(adding(pricing.id));
+
+    const pool = new Pool({ connectionString: database.url });
+    onTestFinished(() => pool.end());
+    const store = postgresStore(postgresDatabase(pool));
+    const found = await store.prototypes.findBySpace(landing.slug);
+    expect(found.map(({ id }) => id).toSorted()).toEqual([hero.id, pricing.id]);
+    expect(found.map(({ openTo }) => openTo)).toEqual([
+      { kind: "invited" },
+      { kind: "invited" },
+    ]);
   });
 
   test("leaves a database that is up to date as it is", async () => {

@@ -53,12 +53,13 @@ export const kept = postgresAuthorizationAdapter(database);
 // The documents that clients publish, each at the address that is its id.
 export const documents = new Map<string, unknown>();
 
-const configAt = (origin: string) =>
+const configAt = (origin: string, publicLinks: "on" | "off") =>
   unwrap(
     parseConfig({
       DRAFTBOX_ORIGIN: origin,
       DRAFTBOX_PROTOTYPES_DOMAIN: "prototypes.example",
       DRAFTBOX_CREATORS: owner,
+      DRAFTBOX_PUBLIC_LINKS: publicLinks,
       DATABASE_URL: inject("databaseUrl"),
       DRAFTBOX_STORAGE_ENDPOINT: "https://storage.example",
       DRAFTBOX_STORAGE_REGION: "region",
@@ -115,6 +116,8 @@ afterEach(async () => {
 export async function serverWith(overrides: {
   // Where the application answers, APP unless told.
   readonly origin?: string;
+  // Whether a prototype may be public, which it may unless told.
+  readonly publicLinks?: "on" | "off";
   // What the authorization server keeps things of a kind with.
   readonly storage?: (kind: string) => Partial<ReturnType<typeof kept>>;
   // What the application stores the rest with.
@@ -125,6 +128,7 @@ export async function serverWith(overrides: {
   readonly assets?: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
 }) {
   const { origin = APP, files = inMemoryStore().files } = overrides;
+  const { publicLinks = "on" } = overrides;
   const reported: unknown[] = [];
   const events: SecurityEvent[] = [];
   const journal: SecurityJournal = {
@@ -142,7 +146,7 @@ export async function serverWith(overrides: {
     },
     { report: (error) => reported.push(error), journal },
   );
-  const app = draftbox(configAt(origin), {
+  const app = draftbox(configAt(origin, publicLinks), {
     ...store,
     ...overrides.store,
     files,

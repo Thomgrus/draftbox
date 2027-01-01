@@ -4,10 +4,11 @@ import type {
   BeginPass,
   RedeemPass,
   ResolvePrototypeSession,
-  ServePrototypeFile,
 } from "../../application/ports/driving.ts";
+import type { ServePrototypeFile } from "../../application/ports/visiting.ts";
 import { parsePassTicket } from "../../domain/pass.ts";
 import { type PrototypeId, parsePrototypeId } from "../../domain/prototype.ts";
+import type { Visitor } from "../../domain/visitor.ts";
 import { only, originAt, PASS_RETURN, passRequest } from "./pass-addresses.ts";
 import { type Routed, telling } from "./routed.ts";
 import { prototypeHeaders } from "./secure-headers.ts";
@@ -87,7 +88,7 @@ function prototypeAt(hostname: string, domain: string) {
 }
 
 // Serves each prototype's latest version at the root of its own subdomain of
-// domain, to who may view it.
+// domain, to who may view it: whoever asks when it is public.
 export function prototypeSite(deps: {
   readonly servePrototypeFile: ServePrototypeFile;
   readonly resolvePrototypeSession: ResolvePrototypeSession;
@@ -147,11 +148,15 @@ export function prototypeSite(deps: {
     ]);
   }
 
-  async function viewerOf(request: Request, prototypeId: PrototypeId) {
+  async function visitorOf(
+    request: Request,
+    prototypeId: PrototypeId,
+  ): Promise<Visitor> {
     const token = presentedPrototypeToken(request);
-    return token === undefined
-      ? undefined
-      : deps.resolvePrototypeSession.execute({ token, prototypeId });
+    const email =
+      token &&
+      (await deps.resolvePrototypeSession.execute({ token, prototypeId }));
+    return email === undefined ? { kind: "anyone" } : { kind: "person", email };
   }
 
   async function serve(
@@ -164,17 +169,16 @@ export function prototypeSite(deps: {
     if (path === undefined) return nothingAt(prototypeId);
     // A browser that kept no session after its pass would go round.
     const mayLeave = isVisit(request) && !presentedPassTaken(request);
-    const viewer = await viewerOf(request, prototypeId);
-    const served =
-      viewer &&
-      (await deps.servePrototypeFile.execute({ viewer, prototypeId, path }));
+    const visitor = await visitorOf(request, prototypeId);
+    const served = await deps.servePrototypeFile.execute({
+      visitor,
+      prototypeId,
+      path,
+    });
     // Who may not view it any more is answered as who has no session, as
     // they have none once it is deleted: nothing tells them which. And they
     // may be signed in as someone else by now.
-    if (
-      served === undefined ||
-      (!served.ok && served.error === "prototype-not-found")
-    ) {
+    if (!served.ok && served.error === "prototype-not-found") {
       return mayLeave
         ? leave(context, url, prototypeId)
         : unfinished(401, prototypeId);
@@ -188,8 +192,17 @@ export function prototypeSite(deps: {
   // Every path of a prototype is answered by the one route below.
   app.use(telling(deps.routed, "/*"));
   app.use(prototypeHeaders());
+  // Asks search engines to list nothing of it. On every answer, so that it
+  // does not tell which prototypes are public. No robots.txt: that path is
+  // the prototype's, and an engine it kept out would never read this.
+  app.use(async (c, next) => {
+    await next();
+    c.header("x-robots-tag", "noindex, nofollow");
+  });
   // A browser may keep an answer, but asks again before each use, since the
-  // viewer's access and the latest version both change.
+  // viewer's access and the latest version both change. No cache between the
+  // two may: a public prototype that is made private opens to nobody else
+  // from the next request.
   app.use(async (c, next) => {
     await next();
     if (!c.res.headers.has("cache-control")) {

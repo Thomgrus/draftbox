@@ -13,6 +13,7 @@ import type {
 import type { PreviewPicture } from "../../domain/preview.ts";
 import type {
   NewPrototype,
+  OpenTo,
   Prototype,
   PrototypeId,
 } from "../../domain/prototype.ts";
@@ -136,6 +137,11 @@ export interface PrototypeRepository {
   // from before the wait. False, with now not asked and nothing stored,
   // when no prototype has this id.
   delete(id: PrototypeId, now: () => Date): Promise<boolean>;
+  // Opens the prototype to anyone since an instant, or to those it is
+  // shared with alone, when owner owns its space at that very moment: one
+  // step. False, and nothing stored, when they do not, when no prototype has
+  // this id, and when it is open so already, whatever the instant.
+  open(id: PrototypeId, owner: Email, openTo: OpenTo): Promise<boolean>;
   // Hands remove the id of each prototype deleted at or before an instant,
   // one at a time, the earliest first, and forgets the deletion once remove
   // is done: its id is free again. A deletion that another sweep holds at

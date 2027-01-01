@@ -17,6 +17,7 @@ import {
   agentRequestPath,
   prototypeDeletionPath,
   prototypePath,
+  prototypePublicPath,
   spaceDeletionPath,
   spacePath,
 } from "../adapters/http/ui/routes.ts";
@@ -72,21 +73,31 @@ export async function agentAuthorization(
 // What agents call with those tokens: the use cases they may run, at the
 // addresses of the application.
 export function agentTools(
-  config: { readonly origin: string; readonly prototypesDomain: string },
-  deps: Omit<Agents, "resource" | "metadataUrl" | "issuer" | "addresses">,
+  config: {
+    readonly origin: string;
+    readonly prototypesDomain: string;
+    readonly publicLinks: boolean;
+  },
+  deps: Omit<
+    Agents,
+    "resource" | "metadataUrl" | "issuer" | "addresses" | "publicLinks"
+  >,
 ) {
-  const { origin, prototypesDomain } = config;
+  const { origin, prototypesDomain, publicLinks } = config;
   return agentServer({
     ...deps,
     resource: `${origin}${MCP}`,
     metadataUrl: `${origin}${MCP_METADATA}`,
     issuer: origin,
+    publicLinks,
     addresses: {
       space: (slug) => `${origin}${spacePath(slug)}`,
       spaceDeletion: (slug) => `${origin}${spaceDeletionPath(slug)}`,
       prototype: (slug, id) => `${origin}${prototypePath(slug, id)}`,
       prototypeDeletion: (slug, id) =>
         `${origin}${prototypeDeletionPath(slug, id)}`,
+      prototypePublic: (slug, id) =>
+        `${origin}${prototypePublicPath(slug, id)}`,
       site: (id) => `${originAt(origin, `${id}.${prototypesDomain}`)}/`,
       publisher: `${origin}${PUBLISHER}`,
       versions: `${origin}${TICKETED_VERSIONS}`,

@@ -77,6 +77,28 @@ test.each<[SecurityEvent, object]>([
     },
   ],
   [
+    { kind: "made-public", space, prototypeId: prototype },
+    {
+      level: "info",
+      event: "authz_change",
+      change: "made-public",
+      space,
+      prototype,
+      msg: "a prototype was made public",
+    },
+  ],
+  [
+    { kind: "made-private", space, prototypeId: prototype },
+    {
+      level: "info",
+      event: "authz_change",
+      change: "made-private",
+      space,
+      prototype,
+      msg: "a prototype was made private",
+    },
+  ],
+  [
     { kind: "agent-allowed", client, scopes: ["read", "publish"] },
     {
       level: "info",

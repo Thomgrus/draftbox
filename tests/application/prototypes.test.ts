@@ -104,6 +104,7 @@ describe("CreatePrototype", () => {
       id: firstId,
       spaceId: landing.slug,
       label: "Hero v2",
+      openTo: { kind: "invited" as const },
       createdAt: january,
     };
 

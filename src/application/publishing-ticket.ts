@@ -1,5 +1,6 @@
 import { allowed } from "../domain/agent.ts";
 import { LIMITS } from "../domain/limits.ts";
+import { isPublic } from "../domain/prototype.ts";
 import { type OwningDeps, ownedPrototype } from "./owned-prototype.ts";
 import type {
   PublishingTicketRepository,
@@ -14,6 +15,7 @@ export function issuePublishingTicket(
   deps: OwningDeps & {
     readonly publishingTickets: Pick<PublishingTicketRepository, "insert">;
     readonly ticketSecrets: PublishingTicketSecrets;
+    readonly publicLinks: boolean;
   },
 ): IssuePublishingTicket {
   return {
@@ -29,7 +31,15 @@ export function issuePublishingTicket(
         LIMITS.publishingTicketAge,
       );
       return ends.ok
-        ? { ok: true, value: { ticket, prototypeId, endsAt: ends.value } }
+        ? {
+            ok: true,
+            value: {
+              ticket,
+              prototypeId,
+              endsAt: ends.value,
+              public: isPublic(prototype, deps.publicLinks),
+            },
+          }
         : ends;
     },
   };

@@ -42,6 +42,7 @@ async function json(response: Promise<Response>) {
 function setup(
   ready: () => Promise<boolean> = async () => true,
   routed?: (route: string) => void,
+  publicLinks: "on" | "off" = "on",
 ) {
   const store = inMemoryStore();
   const identity = inMemoryIdentityProvider();
@@ -52,6 +53,7 @@ function setup(
         DRAFTBOX_ORIGIN: APP,
         DRAFTBOX_PROTOTYPES_DOMAIN: PROTOTYPES,
         DRAFTBOX_CREATORS: owner,
+        DRAFTBOX_PUBLIC_LINKS: publicLinks,
         DATABASE_URL: "postgres://user:secret@db.example/draftbox",
         DRAFTBOX_STORAGE_ENDPOINT: "https://storage.example",
         DRAFTBOX_STORAGE_REGION: "region",
@@ -435,6 +437,55 @@ describe("draftbox", () => {
     });
     expect(reported).toEqual([]);
   });
+
+  test.each([
+    ["on", 200],
+    ["off", 303],
+  ] as const)(
+    "with public links %s, answers who goes signed out to a prototype made public with %i, and gives them nothing at the application",
+    async (publicLinks, status) => {
+      const { store, call, app } = setup(
+        async () => true,
+        undefined,
+        publicLinks,
+      );
+      const space = await json(
+        call(owner, "POST", `${APP}/api/spaces`, { name: "Landing" }),
+      );
+      const spaceAt = `${APP}/api/spaces/${space.slug}`;
+      const prototype = await json(
+        call(owner, "POST", `${spaceAt}/prototypes`, { label: "Hero" }),
+      );
+      const versions = `${APP}/api/prototypes/${prototype.id}/versions`;
+      const prepared = await json(
+        call(owner, "POST", `${versions}/prepare`, { files: [page] }),
+      );
+      await store.send(prepared.missing[0].upload, BYTES);
+      await call(owner, "POST", versions, { files: [page] });
+      const site = `https://${prototype.id}.${PROTOTYPES}/`;
+      const at = `${APP}/spaces/${space.slug}/prototypes/${prototype.id}`;
+
+      const made = await call(owner, "POST", `${at}/public`);
+      const opened = await app(new Request(site, { headers: VISIT }));
+      const answers = [
+        await call(guest, "GET", at),
+        await call(guest, "GET", `${at}/preview`),
+        await call(guest, "GET", `${APP}/spaces/${space.slug}`),
+        await call(guest, "GET", spaceAt),
+        await call(guest, "GET", `${spaceAt}/prototypes`),
+      ];
+      const closed = await call(owner, "POST", `${at}/public/removal`);
+      const after = await app(new Request(site, { headers: VISIT }));
+
+      expect(made.status).toBe(publicLinks === "on" ? 303 : 404);
+      expect(opened.status).toBe(status);
+      expect(answers.map((answer) => answer.status)).toEqual(
+        answers.map(() => 404),
+      );
+      expect(closed.status).toBe(303);
+      expect(after.headers.get("location")).toMatch(/\/pass\?prototype=/);
+    },
+  );
 
   test("shows someone the spaces they own on the home page, those shared with them, and a way to create one only to who may", async () => {
     const { call } = setup();

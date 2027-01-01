@@ -1,6 +1,9 @@
 import type { Child } from "hono/jsx";
 import type { Email } from "../../../../domain/email.ts";
-import type { Prototype, PrototypeId } from "../../../../domain/prototype.ts";
+import type {
+  PrototypeId,
+  PrototypeLabel,
+} from "../../../../domain/prototype.ts";
 import {
   askWhichAddress,
   backHome,
@@ -9,10 +12,12 @@ import {
   failedTitle,
   type Message,
   noSuchPageDetail,
+  noSuchPagePublicDetail,
   noSuchPageTitle,
   nothingToOpenDetail,
   nothingToOpenTitle,
   notPublishedDetail,
+  notPublishedPublicDetail,
   notPublishedTitle,
   openPrototype,
   seeMySpaces,
@@ -106,21 +111,27 @@ export function SignInToOpenPage(props: {
 // the pages of its latest version is at the address they asked for.
 export function NothingServedPage(props: {
   readonly frame: Frame;
-  readonly prototype: Prototype;
+  // Undefined for who was not invited, and opens it because it is public.
+  readonly label: PrototypeLabel | undefined;
   readonly published: boolean;
   readonly site: string;
 }) {
-  const { frame, site } = props;
-  const { label } = props.prototype;
+  const { frame, site, label } = props;
   const told = props.published
     ? {
         title: noSuchPageTitle,
-        detail: noSuchPageDetail(label),
+        detail:
+          label === undefined
+            ? noSuchPagePublicDetail
+            : noSuchPageDetail(label),
         text: openPrototype,
       }
     : {
         title: notPublishedTitle,
-        detail: notPublishedDetail(label),
+        detail:
+          label === undefined
+            ? notPublishedPublicDetail
+            : notPublishedDetail(label),
         text: tryAgain,
       };
   return (

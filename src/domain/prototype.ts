@@ -15,6 +15,12 @@ export type PrototypeLabel =
 
 export type PrototypeFilePath = Brand<string, "PrototypeFilePath">;
 
+// Whom a prototype opens to: the people it is shared with alone or, since
+// its owner made it public, anyone who has its address too.
+export type OpenTo =
+  | { readonly kind: "invited" }
+  | { readonly kind: "anyone"; readonly since: Date };
+
 // What links and access grants point to. It stays the same while the site it
 // shows is replaced.
 export type Prototype = {
@@ -22,10 +28,23 @@ export type Prototype = {
   readonly spaceId: SpaceSlug;
   readonly label: PrototypeLabel;
   readonly createdAt: Date;
+  readonly openTo: OpenTo;
 };
 
-// A prototype that is about to be stored.
-export type NewPrototype = Prototype & { readonly label: SeenPrototypeLabel };
+// A prototype that is about to be stored. None is public from the start.
+export type NewPrototype = Prototype & {
+  readonly label: SeenPrototypeLabel;
+  readonly openTo: { readonly kind: "invited" };
+};
+
+// Whether anyone who has the address of the prototype opens it, where an
+// installation says with publicLinks whether it lets any be public.
+export function isPublic(
+  { openTo }: Pick<Prototype, "openTo">,
+  publicLinks: boolean,
+): boolean {
+  return publicLinks && openTo.kind === "anyone";
+}
 
 // The newest first, and those of one instant by id.
 export function newestFirst(

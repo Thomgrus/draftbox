@@ -144,10 +144,15 @@ describe("an agent that the person allowed to publish, and no more", () => {
         id,
         name: "Pricing",
         siteUrl,
+        public: false,
         createdAt: createdAt.toISOString(),
       },
     });
-    expect(published.structuredContent).toEqual({ version: 1, siteUrl });
+    expect(published.structuredContent).toEqual({
+      version: 1,
+      siteUrl,
+      public: false,
+    });
     expect(await served("")).toMatchObject({
       status: 200,
       type: "text/html; charset=utf-8",
@@ -159,9 +164,17 @@ describe("an agent that the person allowed to publish, and no more", () => {
       body: style.text,
     });
 
+    await store.prototypes.open(id, person, {
+      kind: "anyone",
+      since: new Date(),
+    });
     const next = await publish([{ ...page, text: "<h1>Next</h1>" }], id);
 
-    expect(next.structuredContent).toEqual({ version: 2, siteUrl });
+    expect(next.structuredContent).toEqual({
+      version: 2,
+      siteUrl,
+      public: true,
+    });
     expect(await served("")).toMatchObject({ body: "<h1>Next</h1>" });
     expect(await served(style.path)).toMatchObject({ status: 404 });
     expect(await recent(id)).toMatchObject([

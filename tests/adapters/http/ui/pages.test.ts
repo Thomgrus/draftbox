@@ -18,6 +18,10 @@ import { listMySpaces } from "../../../../src/application/list-my-spaces.ts";
 import { listSpaceAccess } from "../../../../src/application/list-space-access.ts";
 import { listSpaces } from "../../../../src/application/list-spaces.ts";
 import { listSpacesSharedWithMe } from "../../../../src/application/list-spaces-shared-with-me.ts";
+import {
+  makePrivate,
+  makePublic,
+} from "../../../../src/application/open-prototype.ts";
 import { renameSpace } from "../../../../src/application/rename-space.ts";
 import { revokeAccess } from "../../../../src/application/revoke-access.ts";
 import { revokeAgent } from "../../../../src/application/revoke-agent.ts";
@@ -117,6 +121,9 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     explainVisit: explainVisit(store),
     showPreview: showPreview(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
+    makePublic: makePublic({ ...store, clock }),
+    makePrivate: makePrivate(store),
+    publicLinks: store.publicLinks,
     deletePrototype: deletePrototype({ ...store, clock }),
     deleteSpace: deleteSpace({ ...store, clock }),
     listSpaceAccess: listSpaceAccess(store),
@@ -184,7 +191,7 @@ const linesOf = (body: string, list: "can" | "cannot") =>
   );
 
 const NEVER = [
-  "Share or delete a space or a prototype: the application can only give you the link to do it yourself.",
+  "Share or delete a space or a prototype, or make one public: the application can only give you the link to do it yourself.",
   "See who a space or a prototype is shared with.",
 ];
 
@@ -232,7 +239,7 @@ describe("the home page", () => {
       "<h1>Share website prototypes with the people you choose.</h1>",
     );
     expect(home.body).toContain(
-      "<p>Each prototype gets an address of its own, open only to those you invite.</p>",
+      "<p>Each prototype gets an address of its own, open only to those you invite, unless you decide otherwise.</p>",
     );
     expect(home.body).toContain(
       '<a class="button main" href="/sign-in">Sign in</a>',
@@ -257,7 +264,7 @@ describe("the home page", () => {
       "<h1>Partagez des prototypes de sites web avec les personnes de votre choix.</h1>",
     );
     expect(home.body).toContain(
-      "<p>Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez.</p>",
+      "<p>Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez, sauf si vous en décidez autrement.</p>",
     );
     expect(home.body).toContain(
       '<a class="button main" href="/sign-in">Se connecter</a>',
@@ -1245,8 +1252,8 @@ const DELETION = `${PROTOTYPE}/deletion`;
 
 const first = unwrap(parsePrototypeId("proto1xxxxxx"));
 // A setup where the space has a prototype, Hero & <more>, at PROTOTYPE.
-async function withPrototype() {
-  const made = await withSpace();
+async function withPrototype(overrides: Parameters<typeof withSpace>[0] = {}) {
+  const made = await withSpace(overrides);
   await made.add("Hero & <more>");
   // Publishes a version of the prototype for each list of the sizes of
   // its files, the first the oldest, on a day of April each.
@@ -1279,6 +1286,24 @@ async function withPrototype() {
     );
   return { ...made, publish, shareWith };
 }
+
+// Whom a private prototype opens to, and the way to the page that asks
+// whether to open it to anyone.
+const PUBLIC = `${PROTOTYPE}/public`;
+const opensTo = (who: string, link: string) =>
+  `<div class="opens" id="open-to"><p class="none">${who}</p><a href="${PUBLIC}">${link}</a></div>`;
+const OPEN_IT = "Open it to anyone who has the link…";
+const ALONE = {
+  en: opensTo("Nobody but you can open it.", OPEN_IT),
+  fr: opensTo(
+    "Personne d’autre que vous ne peut l’ouvrir.",
+    "L’ouvrir à toute personne qui a le lien…",
+  ),
+};
+const INVITED = opensTo(
+  "Only you and the people invited can open it.",
+  OPEN_IT,
+);
 
 // The form that shares the prototype at PROTOTYPE with someone.
 const SHARE = {
@@ -1339,7 +1364,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publish a version</h2>${PUBLISH.en(0)}</section><section><h2>Address</h2>${addressOf(SITE)}<p class="none">No version is published yet: this address has nothing to show.</p>${COPY.en()}</section><div class="beside"><section><h2>Who can open this prototype</h2><p class="none">Nobody but you can open it.</p>${SHARE.en}</section></div><p class="end"><a class="danger" href="${DELETION}">Delete the prototype</a></p>${script}</main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publish a version</h2>${PUBLISH.en(0)}</section><section><h2>Address</h2>${addressOf(SITE)}<p class="none">No version is published yet: this address has nothing to show.</p>${COPY.en()}</section><div class="beside"><section><h2>Who can open this prototype</h2>${ALONE.en}${SHARE.en}</section></div><p class="end"><a class="danger" href="${DELETION}">Delete the prototype</a></p>${script}</main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${PROTOTYPE}"/>`,
@@ -1348,7 +1373,7 @@ describe("the page of a prototype", () => {
       "<title>Hero &amp; &lt;more&gt; · Clients · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publier une version</h2>${PUBLISH.fr(0)}</section><section><h2>Adresse</h2>${addressOf(SITE)}<p class="none">Aucune version n’est encore publiée : cette adresse n’a rien à montrer.</p>${COPY.fr()}</section><div class="beside"><section><h2>Qui peut ouvrir ce prototype</h2><p class="none">Personne d’autre que vous ne peut l’ouvrir.</p>${SHARE.fr}</section></div><p class="end"><a class="danger" href="${DELETION}">Supprimer le prototype</a></p>${script}</main>`,
+      `<main id="main"><a class="back" href="${SPACE}">Clients</a><div class="top"><h1>Hero &amp; &lt;more&gt;</h1></div><section id="publish"><h2>Publier une version</h2>${PUBLISH.fr(0)}</section><section><h2>Adresse</h2>${addressOf(SITE)}<p class="none">Aucune version n’est encore publiée : cette adresse n’a rien à montrer.</p>${COPY.fr()}</section><div class="beside"><section><h2>Qui peut ouvrir ce prototype</h2>${ALONE.fr}${SHARE.fr}</section></div><p class="end"><a class="danger" href="${DELETION}">Supprimer le prototype</a></p>${script}</main>`,
     );
   });
 
@@ -1457,7 +1482,7 @@ describe("the page of a prototype", () => {
         }),
       );
     const titled = (people: string) =>
-      `<section><h2>Who can open this prototype</h2>${people}`;
+      `<section><h2>Who can open this prototype</h2>${INVITED}${people}`;
 
     await share();
     const one = await ask(PROTOTYPE, { as: owner });
@@ -1627,7 +1652,7 @@ describe("the sharing of a prototype", () => {
     expect(given.headers).toMatchObject({ location: `${PROTOTYPE}#just-done` });
     expect(given.body).toBe("");
     expect(english.body).toContain(
-      `<section><h2>Who can open this prototype</h2><ul class="list">${shared("anna@example.com")}${shared("zoe@example.com")}</ul>${SHARE.en}</section>`,
+      `<section><h2>Who can open this prototype</h2>${INVITED}<ul class="list">${shared("anna@example.com")}${shared("zoe@example.com")}</ul>${SHARE.en}</section>`,
     );
     expect(french.body).toContain(
       `<ul class="list">${shared("anna@example.com", "fr")}${shared("zoe@example.com", "fr")}</ul>`,
@@ -1987,7 +2012,7 @@ describe("what was just done to an access", () => {
       fr: addressOf(SITE) + COPY.fr(),
     };
     expect(before.body).toContain(
-      `${title}${told(ZOE, "can open this prototype as soon as a version is published. draftbox sends no e-mail: send them this address.", send.en)}<ul class="list">${shared(ZOE)}</ul>`,
+      `${title}${told(ZOE, "can open this prototype as soon as a version is published. draftbox sends no e-mail: send them this address.", send.en)}${INVITED}<ul class="list">${shared(ZOE)}</ul>`,
     );
     expect(beforeInFrench.body).toContain(
       told(
@@ -1997,7 +2022,7 @@ describe("what was just done to an access", () => {
       ),
     );
     expect(english.body).toContain(
-      `${title}${told(ZOE, "can open this prototype. draftbox sends no e-mail: send them this address.", send.en)}<ul class="list">${shared(ZOE)}</ul>`,
+      `${title}${told(ZOE, "can open this prototype. draftbox sends no e-mail: send them this address.", send.en)}${INVITED}<ul class="list">${shared(ZOE)}</ul>`,
     );
     expect(french.body).toContain(
       told(
@@ -2160,6 +2185,286 @@ describe("what was just done to an access", () => {
       expect(refused.body).not.toContain('aria-labelledby="done"');
     },
   );
+});
+
+describe("a prototype that its owner opens to anyone", () => {
+  const TITLE = "<h1>Make Hero &amp; &lt;more&gt; public?</h1>";
+  const post = { method: "POST", as: owner };
+  const SEEN = [
+    "You can go back to private at any time. The link then opens it to the people invited alone, but what others saw or copied is not taken back. Made public again, it has the same link.",
+    "Search engines are asked not to list it, and may not obey.",
+  ] as const;
+  const SEEN_IN_FRENCH = [
+    "Vous pouvez repasser en privé à tout moment. Le lien ne l’ouvre alors plus qu’aux personnes invitées, mais ce que d’autres ont vu ou copié n’est pas repris. Rendu public de nouveau, il garde le même lien.",
+    "Il est demandé aux moteurs de recherche de ne pas le référencer, mais ils peuvent ne pas en tenir compte.",
+  ] as const;
+  const PASSED_ON = {
+    en: "The link can be passed on, and you will not know who opens it. Someone whose access you took back can open it again.",
+    fr: "Le lien peut être transmis, et vous ne saurez pas qui l’ouvre. Une personne à qui vous avez retiré l’accès peut de nouveau l’ouvrir.",
+  };
+  const NEXT = {
+    en: "The next versions are public too, as soon as they are published, also when an application publishes them for you.",
+    fr: "Les prochaines versions sont publiques aussi, dès leur publication, y compris quand une application les publie pour vous.",
+  };
+  const list = (...items: readonly string[]) =>
+    `<ul class="points">${items.map((item) => `<li>${item}</li>`).join("")}</ul>`;
+  const answers = (action: string, cancel: string, button: string) =>
+    `<form class="choice" method="post" action="${action}"><a class="button" href="${PROTOTYPE}">${cancel}</a><button class="button main" type="submit">${button}</button></form></main>`;
+
+  const openTo = async ({ store }: ReturnType<typeof setup>) =>
+    (await store.prototypes.findById(first))?.openTo;
+
+  test("is asked first what that gives, with the way back on the left and the one to make it public on the right, in both languages", async () => {
+    const made = await withPrototype();
+    const { ask } = made;
+
+    const english = await ask(PUBLIC, { as: owner });
+    const french = await ask(PUBLIC, { as: owner, ...FRENCH });
+
+    expect(english.status).toBe(200);
+    expect(english.headers).toMatchObject(PAGE_HEADERS);
+    expect(english.body).toContain(
+      "<title>Make Hero &amp; &lt;more&gt; public? · draftbox</title>",
+    );
+    expect(english.body).toContain(
+      `<main id="main"><a class="back" href="${PROTOTYPE}">Hero &amp; &lt;more&gt;</a><div class="top">${TITLE}</div><p>Anyone who has this link will open it, without signing in:</p>${addressOf(SITE)}${list(PASSED_ON.en, NEXT.en, ...SEEN)}${answers(PUBLIC, "Cancel", "Make public")}`,
+    );
+    expect(french.body).toContain(
+      `<h1>Rendre Hero &amp; &lt;more&gt; public ?</h1></div><p>Toute personne qui a ce lien l’ouvrira, sans se connecter :</p>${addressOf(SITE)}${list(PASSED_ON.fr, NEXT.fr, ...SEEN_IN_FRENCH)}${answers(PUBLIC, "Annuler", "Rendre public")}`,
+    );
+    // Asking opens nothing.
+    expect(await openTo(made)).toEqual({ kind: "invited" });
+  });
+
+  test("names the applications that may publish for its owner, each by its address, and no other", async () => {
+    const { ask, store } = await withPrototype();
+    const allow = (
+      person: string,
+      client: string,
+      name: string | undefined,
+      ...scopes: readonly ("read" | "publish")[]
+    ) =>
+      store.allow({
+        person: unwrap(parseEmail(person)),
+        client: unwrap(parseClientId(client)),
+        name: name === undefined ? undefined : clientNameOf(name),
+        scopes: new Set(scopes),
+        allowedAt: new Date("2026-03-05T23:30:00Z"),
+        lasts: 3600,
+        holds: [{ kind: "RefreshToken", lasts: 3600 }],
+      });
+    await allow(owner, "https://one.example/a.json", "A & B", "publish");
+    await allow(owner, "https://two.example/b.json", "Reader", "read");
+    await allow(outsider, "https://six.example/c.json", "Not mine", "publish");
+
+    const one = await ask(PUBLIC, { as: owner });
+    await allow(
+      owner,
+      "https://tre.example/d.json",
+      undefined,
+      "read",
+      "publish",
+    );
+    const two = await ask(PUBLIC, { as: owner });
+    const french = await ask(PUBLIC, { as: owner, ...FRENCH });
+
+    const first =
+      '<bdi>A &amp; B</bdi> <span class="hint"><strong>one.example</strong><small>/a.json</small></span>';
+    const nameless = (text: string) =>
+      `<span class="unnamed">${text}</span> <span class="hint"><strong>tre.example</strong><small>/d.json</small></span>`;
+    expect(one.body).toContain(
+      `<li>${NEXT.en} The applications that can for now:<ul><li>${first}</li></ul><a href="/agents">See them, or revoke one</a></li>`,
+    );
+    for (const { body } of [one, two]) {
+      expect(body).not.toContain("Reader");
+      expect(body).not.toContain("Not mine");
+    }
+    expect(two.body).toContain(`<li>${first}</li>`);
+    expect(two.body).toContain(`<li>${nameless("Unnamed application")}</li>`);
+    expect(french.body).toContain(
+      `${NEXT.fr} Les applications qui le peuvent pour l’instant :<ul>`,
+    );
+    expect(french.body).toContain(nameless("Application sans nom"));
+    expect(french.body).toContain(
+      '<a href="/agents">Les voir, ou en révoquer une</a>',
+    );
+  });
+
+  test("is public once they confirm, which its page says with the day and the way back, and is private at once when they take it", async () => {
+    const made = await withPrototype();
+    const { ask, shareWith } = made;
+    await shareWith("zoe@example.com");
+
+    const opened = await ask(PUBLIC, post);
+    const page = await ask(PROTOTYPE, { as: owner });
+    const french = await ask(PROTOTYPE, { as: owner, ...FRENCH });
+    const asked = await ask(PUBLIC, { as: owner });
+    const askedInFrench = await ask(PUBLIC, { as: owner, ...FRENCH });
+    const wasOpenTo = await openTo(made);
+    const closed = await ask(`${PUBLIC}/removal`, post);
+    const after = await ask(PROTOTYPE, { as: owner });
+
+    expect(opened).toMatchObject({
+      status: 303,
+      headers: { location: `${PROTOTYPE}#open-to` },
+      body: "",
+    });
+    expect(wasOpenTo).toEqual({ kind: "anyone", since: expect.any(Date) });
+    const state = (words: string, button: string) =>
+      `<div class="opens notice" id="open-to"><p>${words}</p><form method="post" action="${PUBLIC}/removal"><button type="submit">${button}</button></form></div><ul class="list">`;
+    const ANYONE =
+      "Anyone who has the link can open it, without signing in, since March 7, 2026.";
+    const TOUS =
+      "Toute personne qui a le lien peut l’ouvrir, sans se connecter, depuis le 7 mars 2026.";
+    // Those who were invited are still listed.
+    expect(page.body).toContain(
+      `${state(ANYONE, "Back to private")}${shared("zoe@example.com")}</ul>`,
+    );
+    expect(page.body).not.toContain(OPEN_IT);
+    expect(french.body).toContain(state(TOUS, "Repasser en privé"));
+    // Asked again, it offers the way back.
+    expect(asked.body).toContain(
+      `<h1>Hero &amp; &lt;more&gt; is public</h1></div><p>${ANYONE}</p>${addressOf(SITE)}${list(PASSED_ON.en, NEXT.en, ...SEEN)}${answers(`${PUBLIC}/removal`, "Keep it public", "Back to private")}`,
+    );
+    expect(askedInFrench.body).toContain(
+      `<h1>Hero &amp; &lt;more&gt; est public</h1></div><p>${TOUS}</p>`,
+    );
+    expect(askedInFrench.body).toContain(
+      answers(`${PUBLIC}/removal`, "Le laisser public", "Repasser en privé"),
+    );
+    expect(closed).toMatchObject({
+      status: 303,
+      headers: { location: `${PROTOTYPE}#open-to` },
+      body: "",
+    });
+    expect(after.body).toContain(`${INVITED}<ul class="list">`);
+    expect(await openTo(made)).toEqual({ kind: "invited" });
+  });
+
+  test("is not said to be closed to someone whose access is taken back while it is public", async () => {
+    const { ask, shareWith } = await withPrototype();
+    await shareWith("zoe@example.com");
+    await ask(PUBLIC, post);
+
+    const removed = await ask(`${PROTOTYPE}/access/removal`, {
+      ...post,
+      form: { email: "zoe@example.com" },
+    });
+    const cookies = removed.kept.map((cookie) => cookie.split(";", 1).join());
+    const english = await ask(PROTOTYPE, { as: owner, cookies });
+    const french = await ask(PROTOTYPE, { as: owner, cookies, ...FRENCH });
+
+    expect(english.body).toContain(
+      told(
+        "zoe@example.com",
+        "no longer has an access of their own, but can still open this prototype, as anyone who has its link can.",
+      ),
+    );
+    expect(french.body).toContain(
+      told(
+        "zoe@example.com",
+        "n’a plus d’accès à part, mais peut encore ouvrir ce prototype, comme toute personne qui a son lien.",
+      ),
+    );
+  });
+
+  test("is opened and closed by nobody but its owner, nor at an address that names no prototype of the space", async () => {
+    const made = await withPrototype();
+    const { ask, share } = made;
+    await share();
+    await ask("/spaces/new", { ...post, form: { name: "Two" } });
+    const wrong = [
+      "/spaces/space2xxxxxx/prototypes/proto1xxxxxx/public",
+      "/spaces/Clients/prototypes/proto1xxxxxx/public",
+      `${SPACE}/prototypes/proto9xxxxxx/public`,
+      `${SPACE}/prototypes/Hero/public`,
+    ];
+    const tries = async () => [
+      await ask(PUBLIC, { as: outsider }),
+      await ask(PUBLIC, { method: "POST", as: outsider }),
+      await ask(`${PUBLIC}/removal`, { method: "POST", as: outsider }),
+      ...(await Promise.all(
+        wrong.flatMap((path) => [
+          ask(path, { as: owner }),
+          ask(path, post),
+          ask(`${path}/removal`, post),
+        ]),
+      )),
+    ];
+
+    const whilePrivate = await tries();
+    expect(await openTo(made)).toEqual({ kind: "invited" });
+    await ask(PUBLIC, post);
+    const whilePublic = await tries();
+    expect(await openTo(made)).toMatchObject({ kind: "anyone" });
+
+    for (const answer of [...whilePrivate, ...whilePublic]) {
+      expect(answer.status).toBe(404);
+      expect(answer.body).toContain("<h1>Page not found</h1>");
+    }
+  });
+
+  test.each([
+    ["another origin", { origin: "https://elsewhere.example" }],
+    ["no origin", { origin: null }],
+    ["another site", { from: "cross-site" }],
+  ])("is neither opened nor closed by a form from %s", async (_, asked) => {
+    const made = await withPrototype();
+    const { ask } = made;
+
+    const opened = await ask(PUBLIC, { ...post, ...asked });
+    expect(opened.status).toBe(403);
+    expect(await openTo(made)).toEqual({ kind: "invited" });
+
+    await ask(PUBLIC, post);
+    const closed = await ask(`${PUBLIC}/removal`, { ...post, ...asked });
+    expect(closed.status).toBe(403);
+    expect(await openTo(made)).toMatchObject({ kind: "anyone" });
+  });
+
+  test("is asked and offered nowhere where public links are switched off, and one that was public is said to be private, with the way to have it so for good", async () => {
+    const made = await withPrototype({ publicLinks: false });
+    const { ask, store } = made;
+
+    const page = await ask(PROTOTYPE, { as: owner });
+    const asked = await ask(PUBLIC, { as: owner });
+    await store.prototypes.open(first, unwrap(parseEmail(owner)), {
+      kind: "anyone",
+      since: new Date("2026-03-07T12:00:00Z"),
+    });
+    const marked = await ask(PROTOTYPE, { as: owner });
+    const french = await ask(PROTOTYPE, { as: owner, ...FRENCH });
+    const closed = await ask(`${PUBLIC}/removal`, post);
+
+    expect(page.body).toContain(
+      '<div class="opens" id="open-to"><p class="none">Nobody but you can open it.</p></div>',
+    );
+    expect(asked.status).toBe(404);
+    expect(marked.body).toContain(
+      "<p>You made it public on March 7, 2026, but public links are now switched off here: only you and the people invited can open it.</p>",
+    );
+    expect(marked.body).toContain(
+      '<button type="submit">Back to private</button>',
+    );
+    expect(french.body).toContain(
+      "<p>Vous l’avez rendu public le 7 mars 2026, mais les liens publics sont désormais désactivés ici : seules les personnes invitées et vous pouvez l’ouvrir.</p>",
+    );
+    expect(closed.status).toBe(303);
+    expect(await openTo(made)).toEqual({ kind: "invited" });
+  });
+
+  test("is not found by a form sent as public links are switched off", async () => {
+    const { ask } = await withPrototype({
+      makePublic: {
+        execute: async () => ({ ok: false, error: "public-links-off" }),
+      },
+    });
+
+    const answer = await ask(PUBLIC, post);
+
+    expect(answer.status).toBe(404);
+    expect(answer.body).toContain("<h1>Page not found</h1>");
+  });
 });
 
 describe("the deletion of a prototype", () => {
@@ -3559,10 +3864,11 @@ describe("the page about privacy", () => {
         "Your spaces, your prototypes and what is shared with you. Until they are deleted, or the access is taken back.",
         "The applications that ask to use draftbox for you: their address, the name they give themselves, what you allow them and how much they use it. Until you revoke them, 30 days at most after you allow them. A request you do not allow ends at most 20 minutes after its last step.",
         "The address of an application that publishes a version for you. It stays with that version, for as long as the version is kept.",
+        "Opening a prototype that its owner made public takes no account. draftbox keeps nothing of who opens one, and sets no cookie for it.",
         "What is over or deleted opens nothing any more. A clean-up, meant to run each day, erases what is left of it.",
         "The logs of the application hold neither your e-mail address nor your IP address.",
         "Why",
-        "To sign you in, to show a prototype only to the people it is shared with, and to let the applications you allow act for you. This is the service you ask for (GDPR, article 6.1.b).",
+        "To sign you in, to show a prototype only to the people it is shared with, unless its owner opens it to anyone, and to let the applications you allow act for you. This is the service you ask for (GDPR, article 6.1.b).",
         "To protect the service, and to let someone invite you. This is a legitimate interest (GDPR, article 6.1.f).",
         "Without your e-mail address, you cannot open what is private.",
         "draftbox does no advertising and no tracking, sells no data and makes no automated decision about you.",
@@ -3593,10 +3899,11 @@ describe("the page about privacy", () => {
         "Vos espaces, vos prototypes et ce qui est partagé avec vous. Jusqu’à leur suppression, ou au retrait de l’accès.",
         "Les applications qui demandent à utiliser draftbox pour vous : leur adresse, le nom qu’elles se donnent, ce que vous leur permettez et combien elles s’en servent. Jusqu’à ce que vous les révoquiez, 30 jours au plus après votre autorisation. Une demande que vous n’autorisez pas prend fin au plus 20 minutes après sa dernière étape.",
         "L’adresse d’une application qui publie une version pour vous. Elle reste avec cette version, aussi longtemps que celle-ci est gardée.",
+        "Ouvrir un prototype que son propriétaire a rendu public ne demande aucun compte. draftbox ne garde rien de qui l’ouvre, et ne dépose aucun cookie pour cela.",
         "Ce qui est terminé ou supprimé ne donne plus accès à rien. Un nettoyage, prévu chaque jour, efface ce qu’il en reste.",
         "Les journaux de l’application ne contiennent ni votre adresse e-mail, ni votre adresse IP.",
         "Pourquoi",
-        "Pour vous connecter, ne montrer un prototype qu’aux personnes avec qui il est partagé, et laisser agir pour vous les applications que vous autorisez. C’est le service que vous demandez (RGPD, article 6.1.b).",
+        "Pour vous connecter, ne montrer un prototype qu’aux personnes avec qui il est partagé, sauf si son propriétaire l’ouvre à tout le monde, et laisser agir pour vous les applications que vous autorisez. C’est le service que vous demandez (RGPD, article 6.1.b).",
         "Pour protéger le service, et permettre à quelqu’un de vous inviter. C’est un intérêt légitime (RGPD, article 6.1.f).",
         "Sans votre adresse e-mail, vous ne pouvez pas ouvrir ce qui est privé.",
         "draftbox ne fait ni publicité ni pistage, ne vend aucune donnée et ne prend aucune décision automatisée à votre sujet.",
@@ -4198,7 +4505,7 @@ describe("the request of an agent", () => {
         "See the spaces and prototypes you can open, yours and those shared with you, and the versions of yours.",
         "Create spaces and prototypes, and publish versions in the spaces you own. A new version replaces at once the one that people see.",
         "It will not be able to",
-        "Share or delete a space or a prototype: the application can only give you the link to do it yourself.",
+        "Share or delete a space or a prototype, or make one public: the application can only give you the link to do it yourself.",
         "See who a space or a prototype is shared with.",
         "It is described at",
         "agent.example",
@@ -4222,7 +4529,7 @@ describe("the request of an agent", () => {
         "Voir les espaces et les prototypes que vous pouvez ouvrir, les vôtres et ceux partagés avec vous, et les versions des vôtres.",
         "Créer des espaces et des prototypes, et publier des versions dans vos espaces. Une nouvelle version remplace aussitôt celle que les gens voient.",
         "Elle ne pourra pas",
-        "Partager ou supprimer un espace ou un prototype : l’application peut seulement vous donner le lien pour le faire vous-même.",
+        "Partager ou supprimer un espace ou un prototype, ou rendre un prototype public : l’application peut seulement vous donner le lien pour le faire vous-même.",
         "Voir avec qui un espace ou un prototype est partagé.",
         "Elle est décrite sur",
         "agent.example",
@@ -4244,7 +4551,7 @@ describe("the request of an agent", () => {
         "For 30 days at most, it will be able to",
         "See the spaces and prototypes you can open, yours and those shared with you, and the versions of yours.",
         "It will not be able to",
-        "Share or delete a space or a prototype: the application can only give you the link to do it yourself.",
+        "Share or delete a space or a prototype, or make one public: the application can only give you the link to do it yourself.",
         "See who a space or a prototype is shared with.",
         "It is described at",
         "agent.example",
@@ -4266,7 +4573,7 @@ describe("the request of an agent", () => {
         "Pendant 30 jours au plus, elle pourra",
         "Voir les espaces et les prototypes que vous pouvez ouvrir, les vôtres et ceux partagés avec vous, et les versions des vôtres.",
         "Elle ne pourra pas",
-        "Partager ou supprimer un espace ou un prototype : l’application peut seulement vous donner le lien pour le faire vous-même.",
+        "Partager ou supprimer un espace ou un prototype, ou rendre un prototype public : l’application peut seulement vous donner le lien pour le faire vous-même.",
         "Voir avec qui un espace ou un prototype est partagé.",
         "Elle est décrite sur",
         "agent.example",
@@ -4815,6 +5122,8 @@ describe("a form sent once the session is over", () => {
       [NEW_PROTOTYPE]: NEW_PROTOTYPE,
       [`${PROTOTYPE}/access`]: PROTOTYPE,
       [`${PROTOTYPE}/access/removal`]: PROTOTYPE,
+      [`${PROTOTYPE}/public`]: `${PROTOTYPE}/public`,
+      [`${PROTOTYPE}/public/removal`]: PROTOTYPE,
       [`${PROTOTYPE}/deletion`]: `${PROTOTYPE}/deletion`,
       [`${SPACE}/access`]: `${SPACE}/access`,
       [`${SPACE}/access/removal`]: `${SPACE}/access`,
@@ -4901,10 +5210,10 @@ describe("the page of who cannot open a prototype", () => {
 
     expect(english.status).toBe(404);
     expect(english.body).toContain(
-      `<h1>Sign in to open this link</h1><p>draftbox opens a prototype only to the people invited to see it.</p>${actions(SITE, "Sign in", "Back to the home page")}`,
+      `<h1>Sign in to open this link</h1><p>draftbox opens a private prototype only to the people invited to see it.</p>${actions(SITE, "Sign in", "Back to the home page")}`,
     );
     expect(french.body).toContain(
-      `<h1>Connectez-vous pour ouvrir ce lien</h1><p>draftbox n’ouvre un prototype qu’aux personnes invitées à le voir.</p>${actions(SITE, "Se connecter", "Retour à l’accueil")}`,
+      `<h1>Connectez-vous pour ouvrir ce lien</h1><p>draftbox n’ouvre un prototype privé qu’aux personnes invitées à le voir.</p>${actions(SITE, "Se connecter", "Retour à l’accueil")}`,
     );
   });
 
@@ -4932,6 +5241,45 @@ describe("the page of who cannot open a prototype", () => {
     expect(french.body).toContain(
       `<h1>Aucune page à montrer ici</h1><p>Vous avez accès à Hero, mais la page demandée n’est peut-être pas dans sa dernière version. Ouvrez-le par sa première page.</p>${actions(SITE, "Ouvrir le prototype", "Voir mes espaces")}`,
     );
+  });
+
+  test("tells who was not invited to a public prototype, signed in or not, that it has no version yet, or not that page, and not its name", async () => {
+    const { ask, add, store } = await withSpace();
+    await add("Hero");
+    await ask(`${SPACE}/prototypes/proto1xxxxxx/public`, {
+      method: "POST",
+      as: owner,
+    });
+
+    const yet = await ask(VISIT);
+    const encore = await ask(VISIT, FRENCH);
+    await published(store);
+    const page = await ask(VISIT);
+    const french = await ask(VISIT, FRENCH);
+    const signedIn = await ask(VISIT, { as: outsider });
+    const invited = await ask(VISIT, { as: owner });
+
+    expect(yet.status).toBe(404);
+    expect(yet.body).toContain(
+      `<h1>Nothing is published yet</h1><p>This prototype has no version yet. Try again once one is published.</p>${actions(SITE, "Try again", "Back to the home page")}`,
+    );
+    expect(encore.body).toContain(
+      "<p>Ce prototype n’a pas encore de version. Réessayez quand une version sera publiée.</p>",
+    );
+    expect(page.status).toBe(404);
+    expect(page.body).toContain(
+      `<h1>No page to show here</h1><p>The page you asked for may not be in the latest version of this prototype. Open it from its first page.</p>${actions(SITE, "Open the prototype", "Back to the home page")}`,
+    );
+    expect(french.body).toContain(
+      "<p>La page demandée n’est peut-être pas dans la dernière version de ce prototype. Ouvrez-le par sa première page.</p>",
+    );
+    expect(signedIn.body).toContain(
+      `Open it from its first page.</p>${actions(SITE, "Open the prototype", "See my spaces")}`,
+    );
+    for (const { body } of [yet, page, signedIn]) {
+      expect(body).not.toContain("Hero");
+    }
+    expect(invited.body).toContain("You have access to Hero,");
   });
 
   test("leads to the site of a prototype, there or not, and to nothing else", async () => {

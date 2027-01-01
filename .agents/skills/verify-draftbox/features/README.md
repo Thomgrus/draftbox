@@ -15,6 +15,7 @@ files: a new page gets its feature in the change that adds it.
 - [The spaces of someone](./spaces.md)
 - [The prototypes of a space](./space-prototypes.md)
 - [The page of a prototype](./prototype.md)
+- [A prototype open to anyone](./public-link.md)
 - [The access of a space](./space-access.md)
 - [The settings of a space](./space-settings.md)
 - [The request of an agent](./agent-request.md)

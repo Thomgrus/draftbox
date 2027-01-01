@@ -27,6 +27,7 @@ function setup(
     // What happens while it waits.
     readonly meanwhile?: () => Promise<unknown>;
     readonly clock?: Clock;
+    readonly publicLinks?: boolean;
   } = {},
 ) {
   const store = inMemoryStore({
@@ -39,6 +40,7 @@ function setup(
   const sent: number[] = [];
   const useCase = publishTexts({
     ...deps,
+    publicLinks: overrides.publicLinks ?? true,
     clock: overrides.clock ?? deps.clock,
     publishVersion: overrides.publish?.(real) ?? real,
     files: {
@@ -68,7 +70,7 @@ describe("PublishTexts", () => {
   test("publishes files whose bytes are their text in UTF-8", async () => {
     const { store, publish, latest, waited } = setup();
 
-    const published = unwrap(await publish());
+    const { version: published } = unwrap(await publish());
 
     expect(published).toMatchObject({ number: 1, createdAt: now });
     expect(await latest()).toEqual(published);
@@ -90,7 +92,7 @@ describe("PublishTexts", () => {
     await publish([page, { ...page, path: "copy.html" }]);
     const next = unwrap(await publish([page, style]));
 
-    expect(next.number).toBe(2);
+    expect(next.version.number).toBe(2);
     expect(sent).toEqual([1, 1]);
   });
 
@@ -116,6 +118,45 @@ describe("PublishTexts", () => {
     expect(sends).toHaveLength(3);
     expect(sends).toEqual(claims);
     expect(new Set(sends.map(Number)).size).toBe(3);
+  });
+
+  test.each([
+    ["is", true, true],
+    ["would be, were public links not switched off,", false, false],
+  ])(
+    "tells whether what it published %s seen by anyone who has the address, as of its end",
+    async (_, publicLinks, seen) => {
+      const since = { kind: "anyone", since: now } as const;
+      const { store, publish } = setup({
+        publicLinks,
+        // Its owner makes it public while it is published.
+        publish: (real) => ({
+          async execute(command) {
+            await store.prototypes.open(hero.id, owner, since);
+            return real.execute(command);
+          },
+        }),
+      });
+
+      expect(unwrap(await publish()).public).toBe(seen);
+
+      const quiet = setup({ publicLinks });
+      expect(unwrap(await quiet.publish()).public).toBe(false);
+    },
+  );
+
+  test("tells of a prototype deleted right after the publication that nobody sees it", async () => {
+    const { store, publish } = setup({
+      publish: (real) => ({
+        async execute(command) {
+          const published = await real.execute(command);
+          await store.prototypes.delete(hero.id, () => now);
+          return published;
+        },
+      }),
+    });
+
+    expect(unwrap(await publish()).public).toBe(false);
   });
 
   test("makes one version of the same files published twice", async () => {
@@ -157,7 +198,7 @@ describe("PublishTexts", () => {
     expect(await latest()).toBeUndefined();
 
     failing = false;
-    expect(unwrap(await publish()).number).toBe(1);
+    expect(unwrap(await publish()).version.number).toBe(1);
   });
 
   test("never publishes without a content that the storage lost, and tells so", async () => {
@@ -205,7 +246,7 @@ describe("PublishTexts", () => {
     await left(store);
     end = await sweeping(store);
 
-    const published = unwrap(await publish());
+    const { version: published } = unwrap(await publish());
 
     expect(published.number).toBe(1);
     expect(waited).toHaveLength(1);
@@ -243,7 +284,7 @@ describe("PublishTexts", () => {
       }),
     });
 
-    expect(unwrap(await publish()).number).toBe(1);
+    expect(unwrap(await publish()).version.number).toBe(1);
     expect(sent).toEqual([2, 2]);
     expect(waited).toHaveLength(1);
   });

@@ -56,6 +56,18 @@ export default {
       to: { pathNot: "^src/(domain|application)/" },
     },
     {
+      name: "only-two-use-cases-take-a-visitor",
+      comment:
+        "Only src/application/ports/visiting.ts and the two use cases it names, serve-prototype-file.ts and explain-visit.ts, may import src/domain/visitor.ts in src/domain and src/application: a public prototype gives who did not sign in its site and nothing else. Fix the root cause: take an Email, a person who signed in. If someone who did not sign in really has to run this use case too, put its port in visiting.ts and add it here.",
+      severity: "error",
+      from: {
+        path: "^src/(domain|application)/",
+        pathNot:
+          "^src/application/(ports/visiting|serve-prototype-file|explain-visit)\\.ts$",
+      },
+      to: { path: "^src/domain/visitor\\.ts$" },
+    },
+    {
       name: "only-composition-imports-adapters",
       comment:
         "Only the composition root, src/composition, may import src/adapters. Fix the root cause: depend on the port the adapter implements (src/application/ports) and let src/composition pass the adapter in.",

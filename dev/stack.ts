@@ -175,6 +175,7 @@ try {
         DRAFTBOX_ORIGIN: ORIGIN,
         DRAFTBOX_PROTOTYPES_DOMAIN: PROTOTYPES,
         DRAFTBOX_CREATORS: "owner@example.com",
+        DRAFTBOX_PUBLIC_LINKS: "on",
         DRAFTBOX_OIDC_ISSUER: provider.issuer,
         DRAFTBOX_OIDC_CLIENT_ID: CLIENT.id,
         DRAFTBOX_OIDC_CLIENT_SECRET: CLIENT.secret,

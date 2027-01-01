@@ -71,6 +71,7 @@ export function prototypeOf(
     spaceId: spaceOf.slug,
     label: unwrap(parsePrototypeLabel(label)),
     createdAt: new Date("2026-01-02T10:00:00.456Z"),
+    openTo: { kind: "invited" },
   };
 }
 
