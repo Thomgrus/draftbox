@@ -2550,8 +2550,9 @@ describe("a prototype that its owner opens to anyone", () => {
     const before = await ask(access, { as: owner });
     await ask(PUBLIC, post);
     const one = await ask(access, { as: owner });
-    await ask(`${SPACE}/prototypes/proto2xxxxxx/public`, post);
     await shareWith("guest@example.com");
+    const oneShared = await ask(access, { as: owner });
+    await ask(`${SPACE}/prototypes/proto2xxxxxx/public`, post);
     const two = await ask(access, { as: owner });
     const french = await ask(access, { as: owner, ...FRENCH });
 
@@ -2560,6 +2561,9 @@ describe("a prototype that its owner opens to anyone", () => {
     expect(before.body).not.toContain(titled);
     expect(one.body).toContain(
       `<section>${titled}<p>Anyone who has the link can open ${hero}.</p></section></main>`,
+    );
+    expect(oneShared.body).toContain(
+      `<section>${titled}<p>Anyone who has the link can open ${hero}.</p><h3>${hero}</h3>`,
     );
     expect(two.body).toContain(
       `<section>${titled}<p>Anyone who has the link can open ${pricing} and ${hero}.</p><h3>${hero}</h3>`,
