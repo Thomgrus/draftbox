@@ -803,12 +803,12 @@ export function pages(deps: {
   // and sends them to where its page tells whom it opens to. Who has to sign
   // in first comes back to the page that leads from does.
   async function opening(
-    c: Context<Env>,
+    c: Context<Env, typeof PROTOTYPE_PUBLIC | typeof PROTOTYPE_PUBLIC_REMOVAL>,
     use: Pick<MakePublic | MakePrivate, "execute">,
     from: (space: SpaceSlug, id: PrototypeId) => string,
   ) {
     const set = await frame(c);
-    const at = named(c.req.param("slug") ?? "", c.req.param("id") ?? "");
+    const at = named(c.req.param("slug"), c.req.param("id"));
     if (at === undefined) return c.notFound();
     const { space, target } = at;
     const { prototypeId } = target;
