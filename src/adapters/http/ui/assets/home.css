@@ -1,0 +1,1316 @@
+/* The home page alone. Its whole drawing is laid out here as it ends, a box
+   that is open, flat and still: what a print shows, a browser that draws no
+   depth or ties nothing to the scroll, and who asked for less motion. Under
+   that comes the motion, for the others: the scroll folds the box from a
+   sheet. */
+@layer base, layout, parts, home;
+
+@layer home {
+  :root {
+    /* What the page is set on, and what is read on it. */
+    --ground: light-dark(#4b3fd6, #1d1a3d);
+    --on-ground: light-dark(#ffffff, #ffffff);
+    --pressed: light-dark(#e4e1fd, #d3cffa);
+    --on-pressed: light-dark(#3a2fb8, #3a2fb8);
+    /* The sheet, and what is drawn on it. */
+    --sheet: light-dark(#ffffff, #eceaf8);
+    --trace: light-dark(#4b3fd6, #3a30b0);
+    --guide: light-dark(#b9b3f2, #a8a1e4);
+    /* The box, in its light and in its shade. */
+    --front: light-dark(#dcd8fb, #c3bdf0);
+    --side: light-dark(#a9a1f0, #8b82dd);
+    --print: light-dark(#2b2192, #2b2192);
+    --cast: light-dark(#3528ad, #110f26);
+    /* What comes out. */
+    --deep: light-dark(#0b5650, #0e6a61);
+    --green: light-dark(#137a63, #137a63);
+    --fresh: light-dark(#35a07a, #35a07a);
+    --red: light-dark(#ff5533, #ff5533);
+    --pink: light-dark(#ff9fc0, #ff9fc0);
+    --yellow: light-dark(#ffc933, #ffc933);
+    --cream: light-dark(#fffaf0, #fffaf0);
+    --sky: light-dark(#ffc48f, #ffc48f);
+    --glass: light-dark(#ffe0bd, #ffe0bd);
+    --text: light-dark(#1c1b22, #1c1b22);
+    --text-line: light-dark(#a5a29f, #a5a29f);
+
+    /* What the drawing is measured in: near the height of the box, as large
+       as the screen has room for. */
+    --unit: min(20vw, (100svh - 5rem) / 3.25);
+    --margin: max(1.25rem, 5vw);
+    --gap: clamp(1.25rem, 5svh, 3rem);
+    /* How far the eye is over the floor of the box. */
+    --tilt: 62deg;
+  }
+
+  body {
+    background: var(--ground);
+  }
+
+  :focus-visible {
+    outline-color: var(--on-ground);
+  }
+
+  footer {
+    background: var(--paper);
+
+    :focus-visible {
+      outline-color: var(--brand);
+    }
+  }
+
+  .bar {
+    position: relative;
+    z-index: 1;
+    border: 0;
+  }
+
+  .logo,
+  .logo span {
+    color: var(--on-ground);
+  }
+
+  main {
+    max-width: none;
+    padding: 0;
+  }
+
+  /* -- The words, and the place of the drawing -- */
+
+  .stage {
+    position: relative;
+    isolation: isolate;
+    /* Nothing scrolls in it, not even by a script or a screen reader. */
+    overflow: clip;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(calc(100svh - 11rem), auto) auto;
+    column-gap: 2.5rem;
+    padding: 0 var(--margin) 3rem;
+    color: var(--on-ground);
+  }
+
+  .words {
+    grid-column: 1 / 3;
+    align-self: end;
+    max-width: min(40rem, 44vw);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(1.75rem, min(2.7vw, 4.6svh), 3.25rem);
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+  }
+
+  main p {
+    margin: 0;
+    overflow-wrap: break-word;
+    text-wrap: pretty;
+  }
+
+  .words p {
+    margin-top: 0.75rem;
+    font-size: clamp(1rem, 1.3vw, 1.25rem);
+  }
+
+  .button.main {
+    grid-area: 2 / 1;
+    justify-self: start;
+    margin-block: 1.25rem var(--gap);
+    border-color: var(--on-ground);
+    background: var(--on-ground);
+    color: var(--on-pressed);
+  }
+
+  .button.main:hover {
+    border-color: var(--pressed);
+    background: var(--pressed);
+  }
+
+  .step {
+    grid-row: 3;
+    font-size: 1.125rem;
+  }
+
+  .scroll {
+    display: none;
+  }
+
+  /* Under the words, and over what comes after: it is not to be pressed. */
+  .scene {
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: calc(100svh - 3.25rem);
+    pointer-events: none;
+  }
+
+  /* The middle of the floor of the box. */
+  .place {
+    position: absolute;
+    top: 76%;
+    left: 68%;
+  }
+
+  /* Hardly wider than it is high, or with no room for two columns, the
+     drawing comes first, and the words under it. */
+  @media (max-aspect-ratio: 5 / 4) or (width < 36rem) {
+    :root {
+      --unit: min(27vw, max(17svh, 5.5rem));
+    }
+
+    .stage {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+      row-gap: 1.25rem;
+    }
+
+    .scene {
+      position: relative;
+      grid-row: 1;
+      height: calc(var(--unit) * 3.3);
+      margin-inline: calc(-1 * var(--margin));
+    }
+
+    .place {
+      top: 80%;
+      left: 50%;
+    }
+
+    .words {
+      grid-area: auto;
+      max-width: 36rem;
+    }
+
+    h1 {
+      font-size: clamp(1.5rem, 7vw, 3rem);
+    }
+
+    .button.main {
+      grid-area: auto;
+      margin-block: 0 0.5rem;
+    }
+
+    .step {
+      grid-row: auto;
+    }
+  }
+
+  /* -- The drawing -- */
+
+  /* Seen from above and from a corner. Without depth, what is high is only
+     flattened, and a face that stands goes up by this much of both sides of
+     the floor. */
+  .turn {
+    --size: calc(var(--unit) * 1.05);
+    --up: calc(tan(var(--tilt)) / sqrt(2));
+    position: absolute;
+    left: calc(var(--size) / -2);
+    top: calc(var(--size) / -2);
+    width: var(--size);
+    height: var(--size);
+    transform: scaleY(cos(var(--tilt))) rotate(45deg);
+  }
+
+  .face,
+  .inside,
+  .outside,
+  .shade {
+    position: absolute;
+    inset: 0;
+  }
+
+  .face svg,
+  .paper svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .face svg {
+    overflow: hidden;
+  }
+
+  /* Each face lies where the sheet has it, and turns on the edge that it is
+     folded along. */
+  .rear {
+    --dark: 0.16;
+    inset: -100% 0 100%;
+    transform-origin: 50% 100%;
+    transform: matrix(1, 0, var(--up), var(--up), 0, 0);
+  }
+
+  .wall {
+    --dark: 0.26;
+    inset: 0 100% 0 -100%;
+    transform-origin: 100% 50%;
+    transform: matrix(var(--up), var(--up), 0, 1, 0, 0);
+  }
+
+  .lid {
+    --dark: 0.001;
+    inset: 0 100% 0 -100%;
+    transform-origin: 100% 50%;
+    transform: matrix(1.246, -0.669, 0, 1, 0, 0);
+  }
+
+  .front {
+    inset: 100% 0 -100%;
+    transform-origin: 50% 0;
+    transform: matrix(1, 0, calc(-1 * var(--up)), calc(-1 * var(--up)), 0, 0);
+  }
+
+  .side {
+    inset: 0 -100% 0 100%;
+    transform-origin: 0 50%;
+    transform: matrix(calc(-1 * var(--up)), calc(-1 * var(--up)), 0, 1, 0, 0);
+  }
+
+  /* Of each face, the one side that is seen. */
+  :where(.lid) > .outside,
+  :where(.front, .side) > .inside {
+    display: none;
+  }
+
+  /* Printed for who looks at the box from there. */
+  .front > .outside {
+    transform: scaleY(-1);
+    outline: 1px solid var(--front);
+    background: var(--front);
+  }
+
+  .side > .outside {
+    transform: matrix(0, -1, -1, 0, 0, 0);
+    outline: 1px solid var(--side);
+    background: var(--side);
+  }
+
+  .lid > .outside {
+    background: var(--sheet);
+  }
+
+  .inside {
+    background: var(--sheet);
+  }
+
+  /* No face is as light as the one before it. */
+  .shade {
+    background: var(--print);
+    opacity: var(--dark);
+  }
+
+  .floor,
+  .front,
+  .side {
+    --dark: 0.4;
+  }
+
+  .cast {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 200%;
+    height: 200%;
+    background: var(--cast);
+    transform-origin: 0 100%;
+    clip-path: polygon(0 100%, 0 50%, 40% 10%, 90% 10%, 90% 60%, 50% 100%);
+  }
+
+  .guide,
+  .sketch,
+  .letter,
+  .print,
+  .frame,
+  .stem,
+  .menu-line,
+  .text-line,
+  .button-line {
+    fill: none;
+  }
+
+  .guide {
+    stroke: var(--guide);
+    stroke-width: 0.7;
+  }
+
+  .sketch {
+    stroke: var(--trace);
+    stroke-width: 1.1;
+  }
+
+  .letter {
+    stroke: var(--trace);
+    stroke-width: 13;
+  }
+
+  .print {
+    stroke: var(--print);
+    stroke-width: 15;
+  }
+
+  .lid .print {
+    stroke: var(--trace);
+  }
+
+  .address {
+    fill: var(--print);
+    font:
+      600 5.6px ui-monospace,
+      monospace;
+  }
+
+  /* -- What comes out, standing across the box, before who looks -- */
+
+  .garden {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: matrix(0.707, -0.707, var(--up), var(--up), 0, 0);
+  }
+
+  /* How wide it is, and where its foot is from the middle of the floor, in
+     sizes of the box: to the right, down, and towards who looks, which
+     without depth is down too. */
+  .paper {
+    --x: 0;
+    --z: 0;
+    position: absolute;
+    bottom: 0;
+    left: calc(var(--size) * var(--wide) / -2);
+    width: calc(var(--size) * var(--wide));
+    transform-origin: 50% 100%;
+    transform: translate(
+      calc(var(--size) * var(--x)),
+      calc(var(--size) * (var(--y) + var(--z) * 0.532))
+    );
+  }
+
+  .paper svg {
+    height: auto;
+  }
+
+  .ferns {
+    --wide: 2;
+    --y: -0.86;
+    --z: -0.3;
+  }
+
+  .blades {
+    --wide: 1.75;
+    --y: -0.86;
+    --z: -0.2;
+  }
+
+  .sun {
+    --wide: 0.74;
+    --x: 0.46;
+    --y: -1.7;
+    --z: -0.1;
+  }
+
+  .site {
+    --wide: 1.36;
+    --y: -0.45;
+  }
+
+  .glasshouse {
+    --wide: 1.36;
+    --y: -1.245;
+    --z: 0.12;
+  }
+
+  .red-flower {
+    --wide: 1.5;
+    --x: -0.16;
+    --y: -0.8;
+    --z: 0.2;
+  }
+
+  .pink-flower {
+    --wide: 1.5;
+    --x: 0.16;
+    --y: -0.8;
+    --z: 0.24;
+  }
+
+  .deep {
+    fill: var(--deep);
+  }
+
+  .green {
+    fill: var(--green);
+  }
+
+  .fresh {
+    fill: var(--fresh);
+  }
+
+  .red {
+    fill: var(--red);
+  }
+
+  .pink {
+    fill: var(--pink);
+  }
+
+  .yellow {
+    fill: var(--yellow);
+  }
+
+  .cream {
+    fill: var(--cream);
+  }
+
+  .sky {
+    fill: var(--sky);
+  }
+
+  .glass {
+    fill: var(--glass);
+  }
+
+  .frame {
+    stroke: var(--cream);
+    stroke-width: 1.3;
+  }
+
+  .stem {
+    stroke: var(--deep);
+    stroke-width: 2;
+  }
+
+  .title {
+    fill: var(--text);
+    font:
+      400 13px ui-serif,
+      Georgia,
+      serif;
+    letter-spacing: -0.02em;
+  }
+
+  .menu-line {
+    stroke: var(--text);
+    stroke-width: 1.2;
+  }
+
+  .text-line {
+    stroke: var(--text-line);
+    stroke-width: 1.4;
+  }
+
+  .button-line {
+    stroke: var(--cream);
+    stroke-width: 1.4;
+  }
+
+  /* Paper is white already, and keeps the colours of the drawing alone. */
+  @media print {
+    :root {
+      --ground: var(--paper);
+      --on-ground: var(--ink);
+      --cast: var(--line);
+      --unit: 8rem;
+    }
+
+    body {
+      display: block;
+    }
+
+    .stage {
+      overflow: visible;
+      grid-template-rows: none;
+      row-gap: 1.25rem;
+    }
+
+    .scene {
+      position: relative;
+      grid-area: 1 / 1 / auto / -1;
+      height: calc(var(--unit) * 3.3);
+      print-color-adjust: exact;
+    }
+
+    .place {
+      top: 80%;
+      left: 50%;
+    }
+
+    .words {
+      grid-area: 2 / 1 / auto / -1;
+      max-width: none;
+    }
+
+    .step {
+      break-inside: avoid;
+    }
+
+    .button.main,
+    footer {
+      display: none;
+    }
+  }
+
+  /* -- The motion: one clock for all, the scroll, from 0% at the top of the
+     page to 100% at its foot. Where there is no room for a sentence beside
+     the drawing, all stays still. -- */
+
+  @media screen and (prefers-reduced-motion: no-preference) and (
+      (min-aspect-ratio: 5 / 4) or (height >= 30rem)
+    ) and (height >= 20rem) {
+    @supports (animation-timeline: view()) and
+      (animation-range: contain) and
+      (transform-style: preserve-3d) {
+      :root {
+        /* The flat sheet: where its middle is from that of the box, and how
+           large it is. */
+        --flat: 1;
+        --flat-x: calc(var(--unit) * 0.5 - 10vw);
+        --flat-y: -27svh;
+        /* How high the box is held while it is folded. */
+        --lift: -3svh;
+      }
+
+      /* Over the sheet, and gone with the first scroll: the box goes by
+         there. */
+      .bar {
+        position: absolute;
+        inset: 0 0 auto;
+      }
+
+      /* Under four screens, the one that is seen first included. */
+      .story {
+        height: 380svh;
+        view-timeline: --folding block;
+      }
+
+      .stage {
+        position: sticky;
+        top: 0;
+        height: 100svh;
+        grid-template-rows: minmax(0, 1fr) auto;
+        padding-bottom: 0;
+      }
+
+      .scene {
+        height: 100%;
+      }
+
+      .place {
+        top: 74%;
+      }
+
+      /* The sentences follow one another in the place of the first. */
+      .words,
+      .step {
+        grid-area: 1 / 1 / auto / 3;
+      }
+
+      .step {
+        align-self: end;
+        max-width: min(33rem, 38vw);
+        font-size: clamp(1.125rem, min(2.1vw, 4.6svh), 2.25rem);
+        line-height: 1.4;
+      }
+
+      .scroll {
+        grid-area: 2 / 3;
+        place-self: center end;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-block: 1.25rem var(--gap);
+      }
+
+      .scroll::after {
+        content: "";
+        width: 0.5rem;
+        height: 0.5rem;
+        margin-top: -0.25rem;
+        border: solid;
+        border-width: 0 1.5px 1.5px 0;
+        rotate: 45deg;
+      }
+
+      @media (max-aspect-ratio: 5 / 4) or (width < 36rem) {
+        :root {
+          /* As high as the longest sentence, and the button, leave it. */
+          --room: calc(100svh - 20rem);
+          --unit: min(36vw, 18svh, var(--room) / 2.85);
+          --flat: 0.68;
+          --flat-x: calc(var(--unit) * 0.34);
+          --flat-y: calc(var(--unit) * -1.05);
+          --lift: -2svh;
+        }
+
+        .scene {
+          position: absolute;
+          margin: 0;
+        }
+
+        .place {
+          top: min(53%, var(--room));
+        }
+
+        .words,
+        .step {
+          grid-area: 1 / 1;
+        }
+
+        .step {
+          max-width: 36rem;
+          font-size: clamp(1.125rem, min(5.2vw, 3.2svh), 2rem);
+        }
+
+        .button.main {
+          grid-area: 2 / 1;
+          margin-block: 0 var(--gap);
+        }
+
+        .scroll {
+          grid-area: 2 / 1;
+          margin-block: 0 var(--gap);
+        }
+
+        .scroll span {
+          display: none;
+        }
+      }
+
+      @media (min-aspect-ratio: 5 / 4) and (height < 40rem) {
+        :root {
+          --flat: 0.9;
+          --flat-y: -31svh;
+        }
+
+        h1 {
+          font-size: 1.5rem;
+        }
+      }
+
+      /* A phone on its side: the first words are beside the sheet. */
+      @media (min-aspect-ratio: 5 / 4) and (height < 32rem) {
+        :root {
+          --flat: 0.8;
+          --flat-x: 5vw;
+          --flat-y: -27svh;
+        }
+
+        .place {
+          left: 71%;
+        }
+
+        .words {
+          max-width: 38vw;
+        }
+
+        .scroll span {
+          display: none;
+        }
+      }
+
+      /* In depth, the faces fold for good, and each is seen from one side
+         or from the other. */
+      .scene {
+        perspective: calc(var(--unit) * 10);
+      }
+
+      .place,
+      .turn,
+      .face,
+      .garden {
+        transform-style: preserve-3d;
+      }
+
+      /* Larger than it is shown, for what comes near to stay sharp. */
+      .turn {
+        --size: calc(var(--unit) * 1.5);
+      }
+
+      .inside,
+      .outside {
+        display: block;
+        -webkit-backface-visibility: hidden;
+        backface-visibility: hidden;
+      }
+
+      /* Some browsers smooth the edge of what turns only once it has an
+         outline, seen or not. */
+      .inside {
+        outline: 1px solid transparent;
+      }
+
+      /* A little larger than the inside, for none of it to show around. */
+      .front > .outside {
+        transform: rotateX(180deg) scale(1.008);
+      }
+
+      .side > .outside {
+        transform: rotate3d(1, -1, 0, 180deg) scale(1.008);
+      }
+
+      .lid > .outside {
+        transform: rotateY(180deg) scale(1.008);
+        outline: 1px solid transparent;
+      }
+
+      .garden {
+        transform: rotateZ(-45deg) rotateX(-90deg);
+      }
+
+      .paper {
+        --at: translate3d(
+          calc(var(--size) * var(--x)),
+          calc(var(--size) * var(--y)),
+          calc(var(--size) * var(--z))
+        );
+        /* At the bottom of the box. */
+        --in: translate3d(0, calc(var(--size) * -0.1), 0) scale(0);
+      }
+
+      :where(
+        .place,
+        .turn,
+        .rear,
+        .wall,
+        .lid,
+        .front,
+        .side,
+        .shade,
+        .cast,
+        .paper,
+        .words,
+        .step,
+        .scroll
+      ) {
+        /* No browser takes less than a millisecond for a duration, and all
+           of them forget it for the scroll. */
+        animation: 1ms linear both;
+        animation-timeline: --folding;
+        animation-range: contain;
+      }
+
+      /* The letters draw themselves as the page opens. */
+      .letter > * {
+        animation: draw 1.5s 0.35s cubic-bezier(0.6, 0, 0.2, 1) backwards;
+      }
+
+      .guide,
+      .sketch {
+        animation: show 0.8s backwards;
+      }
+
+      @keyframes draw {
+        from {
+          stroke-dasharray: 1;
+          stroke-dashoffset: 1;
+        }
+
+        to {
+          stroke-dasharray: 1;
+          stroke-dashoffset: 0;
+        }
+      }
+
+      @keyframes show {
+        from {
+          opacity: 0;
+        }
+      }
+
+      /* A sentence that is not being read is moved off the screen. Faded
+         alone, it may stay in view in Safari, which forgets to draw an
+         opacity of 0 that the scroll leads to: bug 324441 of WebKit. And
+         hidden, a screen reader would pass it over. */
+      .words {
+        animation-name: words;
+      }
+
+      .scroll {
+        animation-name: words;
+      }
+
+      .published {
+        animation-name: published;
+      }
+
+      .addressed {
+        animation-name: addressed;
+      }
+
+      .opened {
+        animation-name: opened;
+      }
+
+      @keyframes words {
+        0%,
+        2% {
+          opacity: 1;
+          transform: translateY(0);
+        }
+
+        9% {
+          opacity: 0;
+          transform: translateY(-3rem);
+        }
+
+        9.01%,
+        100% {
+          opacity: 0;
+          transform: translateY(-100svh);
+        }
+      }
+
+      @keyframes published {
+        0%,
+        7.99% {
+          opacity: 0;
+          transform: translateY(100svh);
+        }
+
+        8% {
+          opacity: 0;
+          transform: translateY(1rem);
+        }
+
+        14%,
+        31% {
+          opacity: 1;
+          transform: translateY(0);
+        }
+
+        36% {
+          opacity: 0;
+          transform: translateY(-3rem);
+        }
+
+        36.01%,
+        100% {
+          opacity: 0;
+          transform: translateY(-100svh);
+        }
+      }
+
+      @keyframes addressed {
+        0%,
+        35.99% {
+          opacity: 0;
+          transform: translateY(100svh);
+        }
+
+        36% {
+          opacity: 0;
+          transform: translateY(1rem);
+        }
+
+        42%,
+        57% {
+          opacity: 1;
+          transform: translateY(0);
+        }
+
+        62% {
+          opacity: 0;
+          transform: translateY(-3rem);
+        }
+
+        62.01%,
+        100% {
+          opacity: 0;
+          transform: translateY(-100svh);
+        }
+      }
+
+      @keyframes opened {
+        0%,
+        61.99% {
+          opacity: 0;
+          transform: translateY(100svh);
+        }
+
+        62% {
+          opacity: 0;
+          transform: translateY(1rem);
+        }
+
+        68%,
+        100% {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* The sheet tilts as it folds, comes near, hops once it is shut, and
+         goes back to let out what it holds. */
+      .place {
+        animation-name: place;
+      }
+
+      .turn {
+        animation-name: turn;
+      }
+
+      @keyframes place {
+        0%,
+        2% {
+          transform: translate3d(var(--flat-x), var(--flat-y), 0);
+          animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
+        }
+
+        24% {
+          transform: translate3d(0, var(--lift), 0);
+        }
+
+        46% {
+          transform: translate3d(0, var(--lift), 0);
+          animation-timing-function: cubic-bezier(0.3, 0, 0.6, 1);
+        }
+
+        50% {
+          transform: translate3d(0, calc(var(--lift) - 5svh), 0);
+          animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+        }
+
+        54% {
+          transform: translate3d(0, var(--lift), 0);
+          animation-timing-function: ease-in-out;
+        }
+
+        66%,
+        100% {
+          transform: translate3d(0, 0, 0);
+        }
+      }
+
+      @keyframes turn {
+        0%,
+        2% {
+          transform: scale(calc(var(--flat) / 1.5)) rotateX(0) rotateZ(0);
+          animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
+        }
+
+        24% {
+          transform: scale(0.7) rotateX(56deg) rotateZ(38deg);
+        }
+
+        46% {
+          transform: scale(0.92) rotateX(60deg) rotateZ(52deg);
+        }
+
+        54% {
+          transform: scale(0.92) rotateX(60deg) rotateZ(50deg);
+          animation-timing-function: ease-in-out;
+        }
+
+        76%,
+        100% {
+          transform: scale(0.7) rotateX(var(--tilt)) rotateZ(45deg);
+        }
+      }
+
+      /* Each face after the other, a little too far, then back. */
+      .rear {
+        --shading: shade-rear;
+        animation-name: rear;
+      }
+
+      .wall {
+        --shading: shade-wall;
+        animation-name: wall;
+      }
+
+      .front {
+        --shading: shade-near;
+        animation-name: front;
+      }
+
+      .side {
+        --shading: shade-near;
+        animation-name: side;
+      }
+
+      .lid {
+        --shading: shade-lid;
+        animation-name: lid;
+      }
+
+      @keyframes rear {
+        0%,
+        16% {
+          transform: rotateX(0);
+          animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1.15);
+        }
+
+        31%,
+        100% {
+          transform: rotateX(-90deg);
+        }
+      }
+
+      @keyframes wall {
+        0%,
+        14% {
+          transform: rotateY(0);
+          animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1.1);
+        }
+
+        29%,
+        100% {
+          transform: rotateY(90deg);
+        }
+      }
+
+      @keyframes front {
+        0%,
+        10% {
+          transform: rotateX(0);
+          animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1.15);
+        }
+
+        25%,
+        100% {
+          transform: rotateX(90deg);
+        }
+      }
+
+      @keyframes side {
+        0%,
+        21% {
+          transform: rotateY(0);
+          animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1.15);
+        }
+
+        36%,
+        100% {
+          transform: rotateY(-90deg);
+        }
+      }
+
+      @keyframes lid {
+        0%,
+        27% {
+          transform: rotateY(0);
+          animation-timing-function: cubic-bezier(0.5, 0, 0.7, 1);
+        }
+
+        45%,
+        55% {
+          transform: rotateY(90deg);
+          animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+        }
+
+        70%,
+        100% {
+          transform: rotateY(-42deg);
+        }
+      }
+
+      /* The shade of each face comes as it stands, and the shadow as the box
+         does. None goes down to 0, for the same bug. */
+      .shade {
+        animation-name: var(--shading);
+      }
+
+      .floor {
+        --shading: shade-floor;
+      }
+
+      .cast {
+        animation-name: cast;
+      }
+
+      @keyframes shade-floor {
+        0%,
+        17% {
+          opacity: 0.001;
+        }
+
+        36%,
+        100% {
+          opacity: var(--dark);
+        }
+      }
+
+      @keyframes shade-rear {
+        0%,
+        16% {
+          opacity: 0.001;
+        }
+
+        31%,
+        100% {
+          opacity: var(--dark);
+        }
+      }
+
+      @keyframes shade-wall {
+        0%,
+        14% {
+          opacity: 0.001;
+        }
+
+        29%,
+        100% {
+          opacity: var(--dark);
+        }
+      }
+
+      @keyframes shade-near {
+        0%,
+        10% {
+          opacity: 0.001;
+        }
+
+        34%,
+        100% {
+          opacity: var(--dark);
+        }
+      }
+
+      @keyframes shade-lid {
+        0%,
+        27% {
+          opacity: 0.001;
+        }
+
+        45%,
+        55% {
+          opacity: 0.5;
+        }
+
+        68%,
+        100% {
+          opacity: var(--dark);
+        }
+      }
+
+      @keyframes cast {
+        0%,
+        12% {
+          transform: translateZ(-2px) scale(0);
+        }
+
+        36%,
+        100% {
+          transform: translateZ(-2px) scale(1);
+        }
+      }
+
+      /* What was in the box comes out, one after the other. */
+      .site {
+        animation-name: site;
+      }
+
+      .glasshouse {
+        --in: translate3d(0, calc(var(--size) * -0.33), 0) scale(0);
+        animation-name: site;
+      }
+
+      .blades {
+        animation-name: blades;
+      }
+
+      .ferns {
+        animation-name: ferns;
+      }
+
+      .sun {
+        --in: translate3d(
+            calc(var(--size) * 0.2),
+            calc(var(--size) * -0.9),
+            calc(var(--size) * var(--z))
+          )
+          scale(0);
+        animation-name: sun;
+      }
+
+      .red-flower {
+        --in: translate3d(0, calc(var(--size) * -0.1), 0) rotate(30deg) scale(0);
+        animation-name: red-flower;
+      }
+
+      .pink-flower {
+        --in: translate3d(0, calc(var(--size) * -0.1), 0) rotate(-30deg)
+          scale(0);
+        animation-name: pink-flower;
+      }
+
+      @keyframes site {
+        0%,
+        56% {
+          transform: var(--in);
+          animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1.12);
+        }
+
+        78%,
+        100% {
+          transform: var(--at) scale(1);
+        }
+      }
+
+      @keyframes blades {
+        0%,
+        58% {
+          transform: var(--in);
+          animation-timing-function: cubic-bezier(0.2, 0, 0.2, 1.1);
+        }
+
+        82%,
+        100% {
+          transform: var(--at) scale(1);
+        }
+      }
+
+      @keyframes ferns {
+        0%,
+        59% {
+          transform: var(--in);
+          animation-timing-function: cubic-bezier(0.2, 0, 0.2, 1.1);
+        }
+
+        86%,
+        100% {
+          transform: var(--at) scale(1);
+        }
+      }
+
+      @keyframes sun {
+        0%,
+        62% {
+          transform: var(--in);
+        }
+
+        88%,
+        100% {
+          transform: var(--at) scale(1);
+        }
+      }
+
+      @keyframes red-flower {
+        0%,
+        62% {
+          transform: var(--in);
+          animation-timing-function: cubic-bezier(0.2, 0, 0.2, 1.1);
+        }
+
+        88%,
+        100% {
+          transform: var(--at) rotate(0) scale(1);
+        }
+      }
+
+      @keyframes pink-flower {
+        0%,
+        64% {
+          transform: var(--in);
+          animation-timing-function: cubic-bezier(0.2, 0, 0.2, 1.1);
+        }
+
+        92%,
+        100% {
+          transform: var(--at) rotate(0) scale(1);
+        }
+      }
+    }
+  }
+}

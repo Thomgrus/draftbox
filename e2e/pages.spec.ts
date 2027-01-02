@@ -1,7 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { takePictures } from "../dev/pictures.ts";
 import { APP, PORT } from "../playwright.config.ts";
+import { complaints, expectAccessible } from "./accessible.ts";
+import { scrollTo } from "./home.ts";
 import { prove } from "./identity.ts";
 import {
   fileOf,
@@ -10,43 +11,6 @@ import {
   publishVersion,
   unfold,
 } from "./publishing.ts";
-
-// Where the pages of the application complained in the console, of a file
-// one could not load or of a rule of its own it broke: nowhere, on a page
-// that is as meant. Not what the identity provider's pages complain of.
-function complaints(page: Page) {
-  const heard: string[] = [];
-  page.on("console", (message) => {
-    const { url } = message.location();
-    if (message.type() === "error" && url.startsWith(APP)) heard.push(url);
-  });
-  page.on("pageerror", () => heard.push(page.url()));
-  return heard;
-}
-
-// What axe asks of a target when it is told to: as much room as a finger
-// takes, more than what WCAG asks at level AA, be it by its own size or by
-// what is left around it. A link in a sentence is as tall as its line.
-const ROOMY = {
-  enabled: true,
-  checks: {
-    "target-size": { options: { minSize: 44 } },
-    "target-offset": { options: { minOffset: 44 } },
-  },
-};
-
-// Has axe look for what keeps someone from using the page, and for targets
-// that are hard to press. The page is no wider than its screen either.
-async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .options({ rules: { "target-size": ROOMY } })
-    .analyze();
-  expect(violations).toEqual([]);
-  const beside = await page
-    .locator("html")
-    .evaluate((html) => html.scrollWidth - html.clientWidth);
-  expect(beside).toBe(0);
-}
 
 // What leads to the pages that create a space and that add a prototype.
 const CREATE = /^(Create a space|Créer un espace)$/;
@@ -106,7 +70,11 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
 
         await page.goto("/");
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-        await expectAccessible(page);
+        // At its top, while a sentence is read and once all is out.
+        for (const part of [0, 0.22, 0.5, 1]) {
+          await scrollTo(page, part);
+          await expectAccessible(page);
+        }
         expect(heard).toEqual([]);
         const missing = await page.goto("/nowhere");
         await expectAccessible(page);

@@ -47,11 +47,19 @@ export async function deleteSpace(page: Page, space: string) {
   await expect(page).toHaveURL("/");
 }
 
-// Keeps what the page shows and what it tells a screen reader, under a
-// name and the name of the screen it was driven on.
-export async function capture(page: Page, name: string) {
+// Keeps what the page shows, all of it or what is on the screen, and what it
+// tells a screen reader, under a name and the name of the screen it was
+// driven on.
+export async function capture(
+  page: Page,
+  name: string,
+  shown: "page" | "screen" = "page",
+) {
   const file = `${EVIDENCE}/${name}-${test.info().project.name}`;
   mkdirSync(EVIDENCE, { recursive: true });
-  await page.screenshot({ path: `${file}.png`, fullPage: true });
+  await page.screenshot({
+    path: `${file}.png`,
+    fullPage: shown === "page",
+  });
   writeFileSync(`${file}.yml`, await page.locator("body").ariaSnapshot());
 }

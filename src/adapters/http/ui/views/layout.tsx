@@ -105,9 +105,11 @@ export function Layout(props: {
   readonly title: Message;
   // Where the page sends the browser on to by itself, at the application.
   readonly next?: string;
+  // The styles that this page alone has, over those of every page.
+  readonly styles?: "home.css";
   readonly children: Child;
 }) {
-  const { frame, next } = props;
+  const { frame, next, styles } = props;
   const say = (message: Message) => message[frame.language];
   return html`<!DOCTYPE html>${(
     <html lang={frame.language} data-theme={frame.theme}>
@@ -120,6 +122,9 @@ export function Layout(props: {
         )}
         <title>{`${say(props.title)} · draftbox`}</title>
         <link rel="stylesheet" href={assetPath(frame.version, "styles.css")} />
+        {styles === undefined ? null : (
+          <link rel="stylesheet" href={assetPath(frame.version, styles)} />
+        )}
         <link
           rel="icon"
           type="image/svg+xml"
