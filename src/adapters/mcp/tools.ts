@@ -495,8 +495,8 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
             .describe(
               "The page that asks the person to confirm before it makes the " +
                 "prototype public, for them to open. When it is public " +
-                "already, the page makes it private again. Absent where " +
-                "this draftbox lets no prototype be public.",
+                "already, the page offers to make it private again. Absent " +
+                "where this draftbox lets no prototype be public.",
             ),
         }),
         space: SpaceOutput,

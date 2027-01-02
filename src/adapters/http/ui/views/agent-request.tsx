@@ -58,6 +58,8 @@ export function AgentRequestPage(props: {
   readonly standing: Standing;
   readonly request: AgentRequest;
   readonly redirect: AnswerGoes;
+  // Whether a prototype may be public here.
+  readonly publicLinks: boolean;
 }) {
   const { frame, request, redirect } = props;
   const { language } = frame;
@@ -88,7 +90,7 @@ export function AgentRequestPage(props: {
           standing={props.standing}
         />
         <h2>{agentWillNotDo[language]}</h2>
-        <Cannot language={language} />
+        <Cannot language={language} publicLinks={props.publicLinks} />
         <dl class="facts">
           <dt>{agentDescribedAt[language]}</dt>
           <dd>

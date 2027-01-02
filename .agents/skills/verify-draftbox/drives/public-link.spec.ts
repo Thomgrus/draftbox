@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { agentOpenedAt } from "../../../../e2e/agent.ts";
 import { prove } from "../../../../e2e/identity.ts";
 import { folderOf } from "../../../../e2e/publishing.ts";
-import { allow, capture, OWNER, signInAs } from "../drive.ts";
+import { allow, capture, deleteSpace, OWNER, signInAs } from "../drive.ts";
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
@@ -89,6 +89,24 @@ test("an owner opens a prototype to anyone who has its link, after a page that s
   await visitor.getByRole("link", { name: "Open the prototype" }).click();
   await expect(heading(visitor)).toHaveText("It opens");
 
+  // Where the prototype is listed says so, and where the accesses are.
+  await page.goto(space);
+  const listed = page.getByRole("listitem");
+  await expect(listed).toContainText("Landing page");
+  await expect(listed).toContainText("Public");
+  await capture(page, "public-link-space");
+  await page.getByRole("link", { name: "Access", exact: true }).click();
+  const line = page.getByText("Anyone who has the link can open Landing page.");
+  await expect(line).toBeVisible();
+  await capture(page, "public-link-access");
+  await line.getByRole("link").click();
+  await expect(page).toHaveURL(prototype);
+  await page.goto("/");
+  await expect(listed.filter({ hasText: "Public on a" })).toContainText(
+    "1 public",
+  );
+  await capture(page, "public-link-spaces");
+
   // The page that asks tells an owner who comes back that it is done.
   await page.goto(`${prototype}/public`);
   await expect(heading(page)).toHaveText("Landing page is public");
@@ -104,9 +122,6 @@ test("an owner opens a prototype to anyone who has its link, after a page that s
   );
   await context.close();
 
-  // Other drives find the owner as they were.
   await revokeAll(page);
-  await page.goto(`${space}/deletion`);
-  await page.getByRole("button", { name: "Delete the space" }).click();
-  await expect(page).toHaveURL("/");
+  await deleteSpace(page, space);
 });

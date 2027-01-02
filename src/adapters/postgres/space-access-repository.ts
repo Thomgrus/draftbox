@@ -178,6 +178,7 @@ export function postgresSpaceAccessRepository(
         .select({
           slug: prototypes.spaceSlug,
           prototypes: count(),
+          madePublic: count(prototypes.publicSince),
           last: max(latest.createdAt),
           pictured: sql<
             string[]
@@ -200,6 +201,7 @@ export function postgresSpaceAccessRepository(
           stored(parseSpaceSlug(row.slug)),
           {
             prototypes: row.prototypes,
+            madePublic: row.madePublic,
             published:
               row.last === null
                 ? undefined

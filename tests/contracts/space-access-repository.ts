@@ -452,9 +452,18 @@ export function spaceAccessRepositoryContract(open: OpenStore): void {
         last: new Date(Date.UTC(2026, 1, day)),
         pictured: [],
       });
-      const all = { prototypes: 2, published: on(9) };
-      const one = { prototypes: 1, published: on(3) };
-      const unpublished = { prototypes: 1, published: undefined };
+      // Each is told of those that are public among what they can view.
+      await store.prototypes.open(pricing.id, owner, {
+        kind: "anyone",
+        since: new Date("2026-03-01T00:00:00Z"),
+      });
+      const all = { prototypes: 2, madePublic: 1, published: on(9) };
+      const one = { prototypes: 1, madePublic: 0, published: on(3) };
+      const unpublished = {
+        prototypes: 1,
+        madePublic: 0,
+        published: undefined,
+      };
       expect(await store.access.viewableBy(owner, 3)).toStrictEqual(
         new Map<SpaceSlug, Holdings>([
           [landing.slug, all],

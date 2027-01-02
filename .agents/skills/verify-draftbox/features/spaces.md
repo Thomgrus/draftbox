@@ -15,6 +15,8 @@ is a card, with up to three pictures of what was published last in it.
   person can view in them, and never tells who shared them.
 - `spaces-pictures` shows what was published last in each space, and to a
   guest only what they can view.
+- `spaces-public` counts in each space the public prototypes the person can
+  view: see [A prototype open to anyone](./public-link.md).
 - `spaces-nothing` tells who may not create spaces, and was let into none,
   what to do and which address they signed in with.
 

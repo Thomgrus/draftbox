@@ -1,5 +1,5 @@
 import { LIMITS } from "../../../../domain/limits.ts";
-import type { Prototype } from "../../../../domain/prototype.ts";
+import { isPublic, type Prototype } from "../../../../domain/prototype.ts";
 import type { Space } from "../../../../domain/space.ts";
 import { showsSomething } from "../../../../domain/text.ts";
 import type { LatestVersion } from "../../../../domain/version.ts";
@@ -16,6 +16,7 @@ import {
   prototypeLabel,
   prototypeNotAdded,
   prototypesTitle,
+  publicMark,
   tooManyPrototypes,
   verbatim,
   versionNumbered,
@@ -61,13 +62,18 @@ export function SpacePage(props: {
   readonly prototypes: readonly (Prototype & {
     readonly latest: (LatestVersion & { readonly site: string }) | undefined;
   })[];
+  // Whether a prototype may be public here.
+  readonly publicLinks: boolean;
 }) {
-  const { frame, space, owned, prototypes } = props;
+  const { frame, space, owned, prototypes, publicLinks } = props;
   const { language } = frame;
   const say = (message: Message) => message[language];
-  const items = prototypes.map(({ id, label, latest }) => ({
+  const items = prototypes.map(({ id, label, latest, openTo }) => ({
     href: owned ? prototypePath(space.slug, id) : latest?.site,
     name: label,
+    // To those who were invited too: whoever opens its address without
+    // signing in finds it out.
+    open: isPublic({ openTo }, publicLinks) ? publicMark : undefined,
     holds:
       latest === undefined ? nothingPublished : versionNumbered(latest.number),
     published: latest && {

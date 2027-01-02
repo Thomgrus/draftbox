@@ -122,6 +122,8 @@ type Item = {
   readonly href: string | undefined;
   readonly name: string;
   readonly holds: Message;
+  // What of it anyone who has its link opens, if anything is.
+  readonly open: Message | undefined;
   // Undefined when nothing was, which holds then tells.
   readonly published:
     | {
@@ -141,8 +143,8 @@ export const isPictured = (items: readonly Item[]) =>
 const Name = ({ href, name }: Pick<Item, "href" | "name">) =>
   href === undefined ? <strong>{name}</strong> : <a href={href}>{name}</a>;
 
-// Some things of one kind: of each its name, what is in it and the day of
-// its last publication, and what it looks like on a card.
+// Some things of one kind: of each its name, whether it is public, what is in
+// it and the day of its last publication, and what it looks like on a card.
 export function Listing(props: {
   readonly language: Language;
   readonly items: readonly Item[];
@@ -153,9 +155,12 @@ export function Listing(props: {
   const cards = props.as === "cards";
   return (
     <ul class={cards ? "cards" : "list"}>
-      {props.items.map(({ href, name, holds, published }) => (
+      {props.items.map(({ href, name, open, holds, published }) => (
         <li>
           <Name href={href} name={name} />
+          {open === undefined ? null : (
+            <span class="open">{open[language]}</span>
+          )}
           {cards ? (
             <span class="picture">
               {published?.pictures.map((src) => (

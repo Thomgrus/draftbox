@@ -88,7 +88,7 @@ describe("ListSpaceAccess", () => {
 
     expect(await listAs(owner)).toEqual({
       ok: true,
-      value: { space: landing, viewers: [], shares: [] },
+      value: { space: landing, viewers: [], openToAnyone: [], shares: [] },
     });
   });
 
@@ -106,12 +106,36 @@ describe("ListSpaceAccess", () => {
     expect(unwrap(await listAs(owner))).toEqual({
       space: landing,
       viewers: [zoe],
+      openToAnyone: [],
       shares: [
         { prototype: twin, viewers: [zoe] },
         { prototype: pricing, viewers: [anna] },
         { prototype: hero, viewers: [anna, zoe] },
       ],
     });
+  });
+
+  test("tells the owner the prototypes that are public, the newest first and by id at one instant, shared on their own or not", async () => {
+    const { listAs, store } = setup(shared([anna, hero]));
+    const since = new Date("2026-03-11T00:00:00Z");
+    for (const { id } of [hero, pricing, twin]) {
+      await store.prototypes.open(id, owner, { kind: "anyone", since });
+    }
+
+    const listed = unwrap(await listAs(owner));
+
+    expect(listed.openToAnyone.map(({ id }) => id)).toEqual([
+      twin.id,
+      pricing.id,
+      hero.id,
+    ]);
+    expect(listed.shares).toHaveLength(1);
+
+    // Where an installation lets none be.
+    const off = listSpaceAccess({ ...store, publicLinks: false });
+    expect(
+      unwrap(await off.execute({ actor: owner, space: landing.slug })),
+    ).toMatchObject({ openToAnyone: [], shares: [{ viewers: [anna] }] });
   });
 
   test("leaves out a prototype whose last share was taken back", async () => {
@@ -150,6 +174,7 @@ describe("ListSpaceAccess", () => {
         access: { ...store.access, ...removed },
         prototypes: store.prototypes,
         journal: store.journal,
+        publicLinks: true,
       });
 
       expect(await list.execute({ actor: owner, space: landing.slug })).toEqual(

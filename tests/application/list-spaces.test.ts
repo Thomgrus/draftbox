@@ -62,14 +62,21 @@ test("tells someone of the spaces they own, then of those shared with them, each
 
   expect(await list.execute({ actor: guest })).toStrictEqual({
     owned: [
-      { space: clients, holds: { prototypes: 1, published: undefined } },
+      {
+        space: clients,
+        holds: { prototypes: 1, madePublic: 0, published: undefined },
+      },
       { space: empty, holds: undefined },
     ],
     // Not the other prototype, nor when it was published, nor its picture.
     shared: [
       {
         space: landing,
-        holds: { prototypes: 1, published: { last: at(3), pictured: [] } },
+        holds: {
+          prototypes: 1,
+          madePublic: 0,
+          published: { last: at(3), pictured: [] },
+        },
       },
     ],
   });
@@ -79,6 +86,7 @@ test("tells someone of the spaces they own, then of those shared with them, each
         space: landing,
         holds: {
           prototypes: 2,
+          madePublic: 0,
           published: { last: at(9), pictured: [pricing.id] },
         },
       },

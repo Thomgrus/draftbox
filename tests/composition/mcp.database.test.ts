@@ -1091,8 +1091,16 @@ describe("where a browser is answered", () => {
         expect(answer.location).not.toContain("#open-to");
       }
     };
+    const api = `/api/prototypes/${hero.id}/public`;
+    const asked = async (method: string) => {
+      for (const headers of shown) {
+        const answer = await send(method, api, { ...form, ...headers }, "");
+        expect(answer.status).toBe(401);
+      }
+    };
 
     await sent(page);
+    await asked("PUT");
     expect(await openTo()).toBe("invited");
 
     // With the session of the person, the same form does.
@@ -1102,6 +1110,7 @@ describe("where a browser is answered", () => {
     expect(await openTo()).toBe("anyone");
 
     await sent(`${page}/removal`);
+    await asked("DELETE");
     expect(await openTo()).toBe("anyone");
   });
 

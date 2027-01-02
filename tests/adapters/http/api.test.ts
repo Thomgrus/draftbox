@@ -6,6 +6,10 @@ import { deletePrototype } from "../../../src/application/delete-prototype.ts";
 import { deleteSpace } from "../../../src/application/delete-space.ts";
 import { grantAccess } from "../../../src/application/grant-access.ts";
 import { listMySpaces } from "../../../src/application/list-my-spaces.ts";
+import {
+  makePrivate,
+  makePublic,
+} from "../../../src/application/open-prototype.ts";
 import { prepareVersion } from "../../../src/application/prepare-version.ts";
 import { publishVersion } from "../../../src/application/publish-version.ts";
 import { revokeAccess } from "../../../src/application/revoke-access.ts";
@@ -74,6 +78,9 @@ function setup(overrides: Overrides = {}) {
     listMySpaces: listMySpaces(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
     deletePrototype: deletePrototype({ ...store, clock }),
+    makePublic: makePublic({ ...store, clock }),
+    makePrivate: makePrivate(store),
+    publicLinks: store.publicLinks,
     deleteSpace: deleteSpace({ ...store, clock }),
     viewSpace: viewSpace(store),
     viewPrototype: viewPrototype(store),
@@ -540,6 +547,7 @@ describe("prototypes", () => {
       space: slug,
       label: "Hero v2",
       createdAt: now,
+      public: false,
     };
 
     const created = await call("POST", `/api/spaces/${slug}/prototypes`, {
@@ -763,9 +771,96 @@ describe("a prototype", () => {
         space: slug,
         label: "Hero v2",
         createdAt: now,
+        public: false,
         viewers: [viewer],
         versions: [{ number: 1, createdAt: now, files: 1, size: 120 }],
       },
+    });
+  });
+
+  test("is made public by the owner of its space, then private again, and whoever sees it in the space is told which", async () => {
+    const { call, seeded } = setup();
+    await seeded();
+    await call(
+      "PUT",
+      `/api/spaces/${slug}/viewers/${encodeURIComponent(viewer)}`,
+    );
+    const isPublic = async () => {
+      const told = await call("GET", prototype);
+      const listed = await call("GET", `/api/spaces/${slug}/prototypes`, {
+        as: viewer,
+      });
+      return [told.body.public, listed.body.prototypes[0].public];
+    };
+    const nothingSaid = {
+      status: 204,
+      type: null,
+      cache: "no-store",
+      body: undefined,
+    };
+
+    expect(await call("PUT", `${prototype}/public`)).toEqual(nothingSaid);
+    expect(await isPublic()).toEqual([true, true]);
+    // What is so already stays so.
+    expect(await call("PUT", `${prototype}/public`)).toEqual(nothingSaid);
+    expect(await call("DELETE", `${prototype}/public`)).toEqual(nothingSaid);
+    expect(await isPublic()).toEqual([false, false]);
+  });
+
+  test.each([["PUT"], ["DELETE"]])(
+    "is a missing one to whoever asks to %s it public and does not own its space, as is an id no prototype can have, and nothing changes",
+    async (method) => {
+      const { call, seeded, store } = setup();
+      await seeded();
+      await call(
+        "PUT",
+        `/api/spaces/${slug}/viewers/${encodeURIComponent(viewer)}`,
+      );
+      // So that either would change something.
+      if (method === "DELETE") await call("PUT", `${prototype}/public`);
+      const id = unwrap(parsePrototypeId(prototypeId));
+      const before = await store.prototypes.findById(id);
+      const at = `${prototype}/public`;
+
+      for (const answer of [
+        await call(method, at, { as: viewer }),
+        await call(method, at, { as: outsider }),
+        await call(method, "/api/prototypes/proto9xxxxxx/public"),
+        await call(method, "/api/prototypes/Not-An-Id/public"),
+      ]) {
+        expect(answer).toEqual(refusal(404, "prototype-not-found"));
+      }
+      expect(await call(method, at, { as: null })).toEqual(
+        refusal(401, "unauthenticated"),
+      );
+      expect(
+        await call(method, at, { origin: "https://elsewhere.example" }),
+      ).toEqual(refusal(403, "cross-origin"));
+      expect(await store.prototypes.findById(id)).toEqual(before);
+    },
+  );
+
+  test("is made public nowhere that public links are switched off, where one that was is told to be private and can be made so for good", async () => {
+    const { call, seeded, store } = setup({
+      publicLinks: false,
+      makePublic: {
+        execute: async () => ({ ok: false, error: "public-links-off" }),
+      },
+    });
+    await seeded();
+    const id = unwrap(parsePrototypeId(prototypeId));
+
+    expect(await call("PUT", `${prototype}/public`)).toEqual(
+      refusal(403, "public-links-off"),
+    );
+    await store.prototypes.open(id, unwrap(parseEmail(owner)), {
+      kind: "anyone",
+      since: new Date(now),
+    });
+    expect((await call("GET", prototype)).body.public).toBe(false);
+    expect((await call("DELETE", `${prototype}/public`)).status).toBe(204);
+    expect((await store.prototypes.findById(id))?.openTo).toEqual({
+      kind: "invited",
     });
   });
 

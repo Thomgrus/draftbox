@@ -475,6 +475,13 @@ describe("a ticket", () => {
         { ...sent, ...headers },
         "",
       );
+      const asked = await send(
+        "PUT",
+        `/api/prototypes/${hero.id}/public`,
+        { ...sent, ...headers },
+        "",
+      );
+      expect(asked.status).toBe(401);
     }
     expect(await store.prototypes.findById(hero.id)).toEqual(hero);
 

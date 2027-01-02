@@ -9,6 +9,10 @@ import { deletePrototype } from "../../src/application/delete-prototype.ts";
 import { deleteSpace } from "../../src/application/delete-space.ts";
 import { grantAccess } from "../../src/application/grant-access.ts";
 import { listMySpaces } from "../../src/application/list-my-spaces.ts";
+import {
+  makePrivate,
+  makePublic,
+} from "../../src/application/open-prototype.ts";
 import { prepareVersion } from "../../src/application/prepare-version.ts";
 import { publishVersion } from "../../src/application/publish-version.ts";
 import { revokeAccess } from "../../src/application/revoke-access.ts";
@@ -96,6 +100,9 @@ export async function setup(
     listMySpaces: listMySpaces(store),
     createPrototype: createPrototype({ ...store, ids, clock }),
     deletePrototype: deletePrototype({ ...store, clock }),
+    makePublic: makePublic({ ...store, clock }),
+    makePrivate: makePrivate(store),
+    publicLinks: store.publicLinks,
     deleteSpace: deleteSpace({ ...store, clock }),
     viewSpace: viewSpace(store),
     viewPrototype: view,

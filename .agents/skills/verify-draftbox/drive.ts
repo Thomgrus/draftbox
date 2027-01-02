@@ -37,6 +37,16 @@ export async function allow(
   return tokens.json();
 }
 
+// Deletes a space of who is signed in, at the address of its page, once a
+// drive is done with it: those that follow share the application, find what
+// it published on the pages of its owner, and have pictures taken of that
+// too, of which one run takes ten.
+export async function deleteSpace(page: Page, space: string) {
+  await page.goto(`${space}/deletion`);
+  await page.getByRole("button", { name: "Delete the space" }).click();
+  await expect(page).toHaveURL("/");
+}
+
 // Keeps what the page shows and what it tells a screen reader, under a
 // name and the name of the screen it was driven on.
 export async function capture(page: Page, name: string) {

@@ -484,6 +484,9 @@ type SpaceAccessView = {
   readonly space: Space;
   // Those who view the whole space, in the order of their characters.
   readonly viewers: readonly Email[];
+  // The prototypes of the space that are public, newest first and by id when
+  // created at the same instant.
+  readonly openToAnyone: readonly Prototype[];
   // Each prototype of the space that was shared on its own, newest first
   // and by id when created at the same instant, with those it was shared
   // with, in the order of their characters.

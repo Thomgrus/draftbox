@@ -5,6 +5,8 @@ import type {
   DeleteSpace,
   GrantAccess,
   ListMySpaces,
+  MakePrivate,
+  MakePublic,
   PrepareVersion,
   PublishVersion,
   RevokeAccess,
@@ -20,6 +22,8 @@ export type UseCases = {
   readonly listMySpaces: ListMySpaces;
   readonly createPrototype: CreatePrototype;
   readonly deletePrototype: DeletePrototype;
+  readonly makePublic: MakePublic;
+  readonly makePrivate: MakePrivate;
   readonly viewSpace: ViewSpace;
   readonly viewPrototype: ViewPrototype;
   readonly grantAccess: GrantAccess;
@@ -41,6 +45,7 @@ export type UseCaseError = ErrorOf<UseCases[keyof UseCases]>;
 // whether the answer is JSON or a page.
 export const STATUS = {
   "creator-not-allowed": 403,
+  "public-links-off": 403,
   "space-not-found": 404,
   "prototype-not-found": 404,
   "too-many-spaces": 409,
