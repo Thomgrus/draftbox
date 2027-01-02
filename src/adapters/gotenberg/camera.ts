@@ -19,7 +19,7 @@ export class CameraRefusalError extends Error {
 // holds what a page shows on a computer, and a second for what it draws once
 // it is loaded. Whoever opens it wants no motion: a page that heeds that shows
 // what it settles to, not the middle of its entrance, and is at rest when
-// Gotenberg shrinks its window for a moment to capture it. One that is busy
+// its window shrinks for a moment, as the capture has it do. One that is busy
 // drawing, and loads again on seeing that, leaves the capture without an end.
 const SHOT = {
   width: String(PREVIEW_SIZE.width * 2),
