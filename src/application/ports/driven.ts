@@ -1,7 +1,16 @@
 import type { Role, SpaceAccess, SpaceGrants } from "../../domain/access.ts";
-import type { Agent, ClientId, GrantId } from "../../domain/agent.ts";
+import type {
+  ProposalId,
+  ProposalNumber,
+} from "../../domain/access-proposal.ts";
+import type {
+  Agent,
+  ClientId,
+  ClientName,
+  GrantId,
+} from "../../domain/agent.ts";
 import type { AgentGrant } from "../../domain/agent-grant.ts";
-import type { Email } from "../../domain/email.ts";
+import type { Email, ProposedEmail } from "../../domain/email.ts";
 import type { Holdings } from "../../domain/listed-space.ts";
 import type {
   Pass,
@@ -450,6 +459,63 @@ export interface PublishingTicketRepository {
   deleteExpired(): Promise<void>;
 }
 
+// The accesses that agents propose to give, until the person each acts for
+// answers. The clock is that of the storage, as it is of the grants.
+export interface AccessProposalRepository {
+  // Stores a proposal to let email open the prototype, made under a grant,
+  // for that many milliseconds, or until the grant ends when that is sooner,
+  // and resolves to when it ends. grant-not-found or prototype-not-found, and
+  // nothing stored, when either is not stored: once a grant or a prototype is
+  // deleted, no proposal is left of it and none comes. too-many-proposals,
+  // and nothing stored, when as many as most already wait for an answer under
+  // the grant: counting and storing are one step that no other insert under
+  // that grant interleaves with. Rejects when a proposal already has this id,
+  // and keeps that one.
+  insert(
+    id: ProposalId,
+    proposal: {
+      readonly grant: GrantId;
+      readonly prototypeId: PrototypeId;
+      readonly email: ProposedEmail;
+    },
+    lasts: number,
+    most: number,
+  ): Promise<
+    Result<
+      Date,
+      "grant-not-found" | "prototype-not-found" | "too-many-proposals"
+    >
+  >;
+  // What is proposed to person, by whom, and how many milliseconds ago and
+  // for how many more. undefined once the proposal is over or gone, and for
+  // anyone but who gave the grant it was made under.
+  find(
+    id: ProposalId,
+    person: Email,
+  ): Promise<
+    | {
+        readonly prototypeId: PrototypeId;
+        readonly email: Email;
+        readonly client: ClientId;
+        readonly name: ClientName | undefined;
+        readonly ago: number;
+        readonly left: number;
+      }
+    | undefined
+  >;
+  // Hands a proposal over to person and deletes it, as one step: of several
+  // that take it at once, one gets it. undefined, and nothing deleted, where
+  // find knows none.
+  take(
+    id: ProposalId,
+    person: Email,
+  ): Promise<
+    { readonly prototypeId: PrototypeId; readonly email: Email } | undefined
+  >;
+  // Deletes each proposal whose time is over.
+  deleteExpired(): Promise<void>;
+}
+
 // What agents spend of their allowance, a person and a client together
 // whatever the grant. The clock is that of the storage, as it is of the
 // grants.
@@ -489,6 +555,12 @@ export interface PublishingTicketSecrets {
   // A ticket that nobody can guess.
   draw(): PublishingTicket;
   idOf(ticket: PublishingTicket): PublishingTicketId;
+}
+
+export interface ProposalNumbers {
+  // A number that nobody can guess.
+  draw(): ProposalNumber;
+  idOf(number: ProposalNumber): ProposalId;
 }
 
 export interface PassVerifiers {

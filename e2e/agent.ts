@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import type { Page } from "@playwright/test";
+import { type APIRequestContext, expect, type Page } from "@playwright/test";
 import { AGENT, clientAnsweredAt } from "../dev/agent.ts";
 
 // Has what comes after an answer say nothing, so that the page that goes
@@ -11,6 +11,31 @@ export async function stayAfterAnswer(page: Page) {
   const next = "**/oauth/authorize/*";
   await page.route(next, (route) => route.fulfill({ status: 204 }));
   return () => page.unroute(next);
+}
+
+// Has an agent propose to give someone access to a prototype, with a token
+// it was given. Gives the address of the page that it would show.
+export async function proposedBy(
+  request: APIRequestContext,
+  token: string,
+  asked: { readonly prototype: string; readonly email: string },
+): Promise<string> {
+  const answer = await request.post("/mcp", {
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/json, text/event-stream",
+    },
+    data: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "propose_access", arguments: asked },
+    },
+  });
+  // One message, whether it comes alone or as the one event of a stream.
+  const [message = ""] = /\{.*\}/.exec(await answer.text()) ?? [];
+  expect(message, `status ${answer.status()}`).toContain("confirmationUrl");
+  return JSON.parse(message).result.structuredContent.confirmationUrl;
 }
 
 // What the agent shows in the browser once it has its answer.

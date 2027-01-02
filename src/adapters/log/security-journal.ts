@@ -110,6 +110,18 @@ function written(event: SecurityEvent): {
           space: event.space,
         },
       };
+    case "access-proposed":
+      return {
+        level: "info",
+        message: "an agent proposed to give access",
+        fields: {
+          event: "authz_change",
+          change: "proposed",
+          client: hostOf(event.client),
+          space: event.space,
+          prototype: event.prototypeId,
+        },
+      };
     case "agent-token-reused":
       return {
         level: "warn",

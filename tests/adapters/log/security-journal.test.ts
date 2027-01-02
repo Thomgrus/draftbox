@@ -129,6 +129,18 @@ test.each<[SecurityEvent, object]>([
     },
   ],
   [
+    { kind: "access-proposed", client, space, prototypeId: prototype },
+    {
+      level: "info",
+      event: "authz_change",
+      change: "proposed",
+      client: "agent.example",
+      space,
+      prototype,
+      msg: "an agent proposed to give access",
+    },
+  ],
+  [
     { kind: "agent-token-reused", client },
     {
       level: "warn",

@@ -25,6 +25,7 @@ test("someone whom an agent sends here signs in, is asked, allows, and finds the
   await expect(page.getByRole("main").getByRole("listitem")).toHaveText([
     /^See the spaces and prototypes you can open, yours and/,
     /^Create spaces and prototypes, and publish versions/,
+    /^Propose to give someone access to one of your prototypes/,
     /^Share or delete/,
     /^See who a space or a prototype is shared with/,
   ]);

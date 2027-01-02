@@ -2,6 +2,7 @@ import type { Child } from "hono/jsx";
 import type { SpaceSlug } from "../../../../domain/space.ts";
 import {
   accessTitle,
+  justNow,
   type Message,
   problemTitle,
   prototypesTitle,
@@ -19,6 +20,21 @@ export function dayOf(date: Date, language: Language) {
     dateStyle: "long",
     timeZone: "UTC",
   }).format(date);
+}
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+
+// How long ago something was, for a time in milliseconds that is not above 0,
+// or in how long it is, as language writes it: in whole minutes. What is less
+// than one away was just now, or is in some seconds.
+export function fromNow(time: number, language: Language) {
+  const format = new Intl.RelativeTimeFormat(language);
+  const minutes = Math.trunc(time / MINUTE);
+  if (minutes === 0 && time <= 0) return justNow[language];
+  return minutes === 0
+    ? format.format(Math.trunc(time / SECOND), "second")
+    : format.format(minutes, "minute");
 }
 
 // The units a size of a thousand bytes or more is told in, the largest

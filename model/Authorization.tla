@@ -57,6 +57,20 @@ CONSTANTS
     TicketTied,
     \* A ticket ends no later than its grant.
     TicketEnds,
+    \* The number of a proposal opens nothing without the session of the
+    \* person it was made for.
+    ConfirmNeedsSession,
+    \* A proposal leaves the database in the one write that finds it there:
+    \* of several answers to it, one counts.
+    TakeOnce,
+    \* A proposal leaves the database with its grant, and cannot be stored
+    \* without it.
+    ProposalTied,
+    \* A proposal ends no later than its grant.
+    ProposalEnds,
+    \* A confirmation gives what the person may give when it comes, not what
+    \* they could when it was proposed.
+    RightsAtConfirm,
     \* /mcp does not look at the cookie of a session.
     McpBearerOnly,
     \* The routes of the browser do not look at a token.
@@ -83,6 +97,12 @@ VARIABLES
     access,     \* the access tokens the database has: grant and holder
     tickets,    \* the tickets to publish the database has, each good:
                 \* the grant and the party it was given to
+    proposal,   \* the one access proposed under each grant: "none" before,
+                \* who proposed it while the database has it, "gone" once it
+                \* was answered or is over
+    opened,     \* how many confirmations read the proposal of each grant,
+                \* found it good, and have not answered it yet
+    unasked,    \* the grants whose proposal gave access once it was gone
     knows,      \* the codes (0) and refresh tokens (1 and up) a party has
     reading,    \* how many requests of each party to the token endpoint
                 \* read the code of each grant, found it good, and have
@@ -92,8 +112,8 @@ VARIABLES
 
 vars ==
     <<session, rights, grant, state, over, code, uses,
-      took, refresh, first, split, access, tickets, knows, reading,
-      flight>>
+      took, refresh, first, split, access, tickets, proposal, opened,
+      unasked, knows, reading, flight>>
 
 Parties == {"agent", "rogue"}
 \* "use" stands for reading and publishing.
@@ -123,6 +143,9 @@ Init ==
     /\ split = {}
     /\ access = {}
     /\ tickets = {}
+    /\ proposal = [g \in Grants |-> "none"]
+    /\ opened = [g \in Grants |-> 0]
+    /\ unasked = {}
     /\ knows = [p \in Parties |-> {}]
     /\ reading = [g \in Grants |-> [p \in Parties |-> 0]]
     /\ flight = [p \in Parties |-> Idle]
@@ -130,8 +153,11 @@ Init ==
 Free == {g \in Grants : state[g] = "none"}
 Given == Grants \ Free
 
-\* The grant, its code, its tokens and its tickets leave the database
-\* together.
+\* A proposal that was made is no more: it was answered, or is over.
+Spent(g) == [proposal EXCEPT ![g] = IF @ \in Parties THEN "gone" ELSE @]
+
+\* The grant, its code, its tokens, its tickets and its proposals leave the
+\* database together.
 Wipe(gone) ==
     /\ state' = [g \in Grants |-> IF g \in gone THEN "gone" ELSE state[g]]
     /\ code' = [g \in Grants |-> IF g \in gone THEN "none" ELSE code[g]]
@@ -141,13 +167,19 @@ Wipe(gone) ==
     /\ access' = {t \in access : t[1] \notin gone}
     /\ tickets' =
         IF TicketTied THEN {t \in tickets : t[1] \notin gone} ELSE tickets
+    /\ proposal' =
+        IF ProposalTied
+            THEN [g \in Grants |->
+                IF g \in gone THEN Spent(g)[g] ELSE proposal[g]]
+            ELSE proposal
 
 SignIn ==
     /\ ~session
     /\ session' = TRUE
     /\ UNCHANGED
         <<rights, grant, state, over, code, uses, took, refresh, first,
-          split, access, tickets, knows, reading, flight>>
+          split, access, tickets, proposal, knows, reading, flight,
+          opened, unasked>>
 
 \* The person signs out, or the session reaches its end.
 SignOut ==
@@ -155,10 +187,10 @@ SignOut ==
     /\ session' = FALSE
     /\ IF SessionEnds = "grants"
         THEN Wipe({g \in Grants : state[g] = "live"})
-        ELSE UNCHANGED <<state, code, refresh, access, tickets>>
+        ELSE UNCHANGED <<state, code, refresh, access, tickets, proposal>>
     /\ UNCHANGED
         <<rights, grant, over, uses, took, first, split, knows, reading,
-          flight>>
+          flight, opened, unasked>>
 
 \* The space is deleted, or the person is no longer among those who may
 \* create: nothing is left of what they could do there.
@@ -167,7 +199,8 @@ Lose ==
     /\ rights' = {}
     /\ UNCHANGED
         <<session, grant, state, over, code, uses, took, refresh, first,
-          split, access, tickets, knows, reading, flight>>
+          split, access, tickets, proposal, knows, reading, flight,
+          opened, unasked>>
 
 \* A request a party sends the browser of the person to the
 \* authorization endpoint with. A client proves nothing of who it is: the
@@ -196,7 +229,7 @@ Issue(p, c, s, r, approved) ==
         /\ knows' = [knows EXCEPT ![p] = @ \union {<<g, 0>>}]
     /\ UNCHANGED
         <<session, rights, over, uses, took, refresh, first, split,
-          access, tickets, reading, flight>>
+          access, tickets, proposal, reading, flight, opened, unasked>>
 
 \* Whoever is at the browser approves a request. The person approves
 \* what they began with their agent, and a client that shows its own
@@ -235,13 +268,13 @@ Revoke(g) ==
     /\ CASE Revokes = "all" -> Wipe({g})
          [] Revokes = "grant" ->
             /\ state' = [state EXCEPT ![g] = "gone"]
-            /\ UNCHANGED <<code, refresh, access, tickets>>
+            /\ UNCHANGED <<code, refresh, access, tickets, proposal>>
          [] Revokes = "access" ->
             /\ access' = {t \in access : t[1] # g}
-            /\ UNCHANGED <<state, code, refresh, tickets>>
+            /\ UNCHANGED <<state, code, refresh, tickets, proposal>>
     /\ UNCHANGED
         <<session, rights, grant, uses, took, first, split, knows,
-          reading, flight>>
+          reading, flight, opened, unasked>>
 
 \* A grant comes to its end. The codes and tokens of it end no later.
 End(g) ==
@@ -253,9 +286,10 @@ End(g) ==
     /\ access' = {t \in access : t[1] # g}
     /\ tickets' =
         IF TicketEnds THEN {t \in tickets : t[1] # g} ELSE tickets
+    /\ proposal' = IF ProposalEnds THEN Spent(g) ELSE proposal
     /\ UNCHANGED
         <<session, rights, grant, uses, took, first, split, knows,
-          reading, flight>>
+          reading, flight, opened, unasked>>
 
 \* The rogue reads a code on its way to the agent, or a refresh token
 \* where the agent keeps it, once.
@@ -266,7 +300,8 @@ Leak(g, n) ==
     /\ knows' = [knows EXCEPT !["rogue"] = @ \union {<<g, n>>}]
     /\ UNCHANGED
         <<session, rights, grant, state, over, code, uses, took,
-          refresh, first, split, access, tickets, reading, flight>>
+          refresh, first, split, access, tickets, proposal, reading,
+          flight, opened, unasked>>
 
 \* The rogue has the agent take a code that answers a request of the
 \* rogue.
@@ -276,7 +311,8 @@ Plant(g) ==
     /\ knows' = [knows EXCEPT !["agent"] = @ \union {<<g, 0>>}]
     /\ UNCHANGED
         <<session, rights, grant, state, over, code, uses, took,
-          refresh, first, split, access, tickets, reading, flight>>
+          refresh, first, split, access, tickets, proposal, reading,
+          flight, opened, unasked>>
 
 \* A party presents a refresh token, whatever the answer.
 Presented(p, g, n) ==
@@ -293,14 +329,14 @@ PresentCode(p, g) ==
     /\ Pkce => p = grant[g].by
     /\ \/ /\ code[g] = "fresh" \/ (code[g] = "used" /\ ~CodeOnce)
           /\ reading' = [reading EXCEPT ![g][p] = @ + 1]
-          /\ UNCHANGED <<state, code, refresh, access, tickets>>
+          /\ UNCHANGED <<state, code, refresh, access, tickets, proposal>>
        \/ /\ code[g] = "used"
           /\ CodeOnce
           /\ Wipe({g})
           /\ UNCHANGED reading
     /\ UNCHANGED
         <<session, rights, grant, over, uses, took, first, split, knows,
-          flight>>
+          flight, opened, unasked>>
 
 \* The token endpoint uses the code up and stores the tokens.
 FinishCode(p, g) ==
@@ -308,7 +344,8 @@ FinishCode(p, g) ==
     /\ reading' = [reading EXCEPT ![g][p] = @ - 1]
     /\ IF Revokes = "all" /\ state[g] # "live"
         THEN UNCHANGED
-            <<state, code, refresh, access, tickets, uses, took, knows>>
+            <<state, code, refresh, access, tickets, proposal, uses,
+              took, knows>>
         ELSE IF ConsumeOnce /\ CodeOnce /\ code[g] # "fresh"
         THEN
             /\ Wipe({g})
@@ -321,8 +358,10 @@ FinishCode(p, g) ==
                 [refresh EXCEPT ![g][1] = IF @ = "none" THEN "live" ELSE @]
             /\ access' = access \union {<<g, p>>}
             /\ knows' = [knows EXCEPT ![p] = @ \union {<<g, 1>>}]
-            /\ UNCHANGED <<state, tickets>>
-    /\ UNCHANGED <<session, rights, grant, over, first, split, flight>>
+            /\ UNCHANGED <<state, tickets, proposal>>
+    /\ UNCHANGED
+        <<session, rights, grant, over, first, split, flight, opened,
+          unasked>>
 
 \* The token endpoint reads the refresh token a party sends.
 PresentRefresh(p, g, n) ==
@@ -331,7 +370,9 @@ PresentRefresh(p, g, n) ==
     /\ state[g] = "live"
     /\ \/ /\ refresh[g][n] = "live"
           /\ flight' = [flight EXCEPT ![p] = <<g, n>>]
-          /\ UNCHANGED <<state, code, refresh, access, tickets, first, split>>
+          /\ UNCHANGED
+                <<state, code, refresh, access, tickets, proposal, first,
+                  split>>
        \/ /\ refresh[g][n] = "used"
           /\ Refresh = "detect"
           /\ Wipe({g})
@@ -340,9 +381,11 @@ PresentRefresh(p, g, n) ==
        \/ /\ refresh[g][n] = "none" \/ Refresh # "detect"
           /\ refresh[g][n] # "live"
           /\ Presented(p, g, n)
-          /\ UNCHANGED <<state, code, refresh, access, tickets, flight>>
+          /\ UNCHANGED
+                <<state, code, refresh, access, tickets, proposal, flight>>
     /\ UNCHANGED
-        <<session, rights, grant, over, uses, took, knows, reading>>
+        <<session, rights, grant, over, uses, took, knows, reading,
+          opened, unasked>>
 
 \* The token endpoint uses the refresh token up and stores the tokens.
 \* Two requests that each replace the same refresh token leave two that
@@ -356,7 +399,8 @@ FinishRefresh(p) ==
     /\ flight' = [flight EXCEPT ![p] = Idle]
     /\ IF Revokes = "all" /\ state[g] # "live"
         THEN UNCHANGED
-            <<state, code, refresh, access, tickets, knows, first, split>>
+            <<state, code, refresh, access, tickets, proposal, knows,
+              first, split>>
         ELSE
             /\ Presented(p, g, n)
             /\ IF ConsumeOnce /\ Refresh # "keep" /\ refresh[g][n] # "live"
@@ -364,7 +408,8 @@ FinishRefresh(p) ==
                     /\ IF Refresh = "detect"
                         THEN Wipe({g})
                         ELSE UNCHANGED
-                            <<state, code, refresh, access, tickets>>
+                            <<state, code, refresh, access, tickets,
+                              proposal>>
                     /\ UNCHANGED knows
                 ELSE
                     /\ access' = access \union {<<g, p>>}
@@ -383,8 +428,10 @@ FinishRefresh(p) ==
                                     IF n < MaxGen
                                         THEN @ \union {<<g, n + 1>>}
                                         ELSE @]
-                    /\ UNCHANGED <<state, code, tickets>>
-    /\ UNCHANGED <<session, rights, grant, over, uses, took, reading>>
+                    /\ UNCHANGED <<state, code, tickets, proposal>>
+    /\ UNCHANGED
+        <<session, rights, grant, over, uses, took, reading, opened,
+          unasked>>
 
 \* The database forgets a refresh token that was used.
 Forget(g, n) ==
@@ -393,7 +440,8 @@ Forget(g, n) ==
     /\ refresh' = [refresh EXCEPT ![g][n] = "none"]
     /\ UNCHANGED
         <<session, rights, grant, state, over, code, uses, took, first,
-          split, access, tickets, knows, reading, flight>>
+          split, access, tickets, proposal, knows, reading, flight,
+          opened, unasked>>
 
 \* /mcp would answer this party doing this with a token of this grant.
 TokenAnswers(p, g, a) ==
@@ -409,7 +457,71 @@ Ticket(p, g) ==
     /\ tickets' = tickets \union {<<g, p>>}
     /\ UNCHANGED
         <<session, rights, grant, state, over, code, uses, took,
-          refresh, first, split, access, knows, reading, flight>>
+          refresh, first, split, access, proposal, knows, reading,
+          flight, opened, unasked>>
+
+\* A party has the application prepare giving someone access, which gives
+\* nobody any: it is stored for the person to answer, and the party gets
+\* the number of the page that asks them. One for each grant is followed.
+\* "use" is enough to propose.
+Propose(p, g) ==
+    /\ TokenAnswers(p, g, "use")
+    /\ proposal[g] = "none"
+    /\ proposal' = [proposal EXCEPT ![g] = p]
+    /\ UNCHANGED
+        <<session, rights, grant, state, over, code, uses, took,
+          refresh, first, split, access, tickets, knows, reading,
+          flight, opened, unasked>>
+
+\* A confirmation of the person, on their browser, would find the proposal
+\* good.
+ConfirmAnswers(g) ==
+    /\ proposal[g] \in Parties
+    /\ session
+    /\ RightsAtConfirm => "share" \in rights
+
+\* The person confirms: the proposal leaves the database, and the access is
+\* given.
+Confirm(g) ==
+    /\ TakeOnce
+    /\ ConfirmAnswers(g)
+    /\ proposal' = Spent(g)
+    /\ UNCHANGED
+        <<session, rights, grant, state, over, code, uses, took,
+          refresh, first, split, access, tickets, knows, reading,
+          flight, opened, unasked>>
+
+\* The same in two steps, as it would be if the proposal were read, then
+\* answered: the person confirms in two tabs, and may take the access back
+\* between the two.
+OpenConfirm(g) ==
+    /\ ~TakeOnce
+    /\ ConfirmAnswers(g)
+    /\ opened[g] < 2
+    /\ opened' = [opened EXCEPT ![g] = @ + 1]
+    /\ UNCHANGED
+        <<session, rights, grant, state, over, code, uses, took,
+          refresh, first, split, access, tickets, proposal, knows,
+          reading, flight, unasked>>
+
+FinishConfirm(g) ==
+    /\ opened[g] > 0
+    /\ opened' = [opened EXCEPT ![g] = @ - 1]
+    /\ unasked' =
+        IF proposal[g] \in Parties THEN unasked ELSE unasked \union {g}
+    /\ proposal' = Spent(g)
+    /\ UNCHANGED
+        <<session, rights, grant, state, over, code, uses, took,
+          refresh, first, split, access, tickets, knows, reading, flight>>
+
+\* The person refuses a proposal, or its time is over.
+Drop(g) ==
+    /\ proposal[g] \in Parties
+    /\ proposal' = Spent(g)
+    /\ UNCHANGED
+        <<session, rights, grant, state, over, code, uses, took,
+          refresh, first, split, access, tickets, knows, reading,
+          flight, opened, unasked>>
 
 Next ==
     \/ SignIn
@@ -424,10 +536,15 @@ Next ==
             \/ PresentCode(p, g)
             \/ FinishCode(p, g)
             \/ Ticket(p, g)
+            \/ Propose(p, g)
             \/ \E n \in Gens : PresentRefresh(p, g, n)
     \/ \E g \in Grants :
         \/ Revoke(g)
         \/ End(g)
+        \/ Confirm(g)
+        \/ OpenConfirm(g)
+        \/ FinishConfirm(g)
+        \/ Drop(g)
         \/ Plant(g)
         \/ \E n \in 0..MaxGen : Leak(g, n)
         \/ \E n \in Gens : Forget(g, n)
@@ -452,6 +569,9 @@ TypeOK ==
     /\ split \subseteq Grants
     /\ access \subseteq Grants \X Parties
     /\ tickets \subseteq Grants \X Parties
+    /\ proposal \in [Grants -> Parties \union {"none", "gone"}]
+    /\ opened \in [Grants -> 0..2]
+    /\ unasked \subseteq Grants
     /\ knows \in [Parties -> SUBSET (Grants \X (0..MaxGen))]
     /\ reading \in [Grants -> [Parties -> 0..MaxReads]]
     /\ flight \in [Parties -> (Grants \X Gens) \union {Idle}]
@@ -471,6 +591,13 @@ BrowserRouteAnswers(p, g, a) ==
     /\ ~ApiCookieOnly
     /\ <<g, p>> \in access \union tickets
     /\ a \in rights
+
+\* The page of a proposal would give access to the party that proposed it,
+\* were its number enough.
+NumberAnswers(p, g) ==
+    /\ ~ConfirmNeedsSession
+    /\ proposal[g] = p
+    /\ "share" \in rights
 
 \* /mcp would answer a page of the rogue open in the browser of the
 \* person, were it to take the cookie that comes with the request.
@@ -509,10 +636,24 @@ WithinRights ==
     \A p \in Parties, g \in Given, a \in Actions :
         Answers(p, g, a) => a \in rights
 
-\* A token never gives access to someone else.
+\* No token, no ticket and no number of a proposal ever gives access to
+\* someone else.
 NeverShares ==
     \A p \in Parties, g \in Given :
-        ~Answers(p, g, "share") /\ ~BrowserRouteAnswers(p, g, "share")
+        /\ ~Answers(p, g, "share")
+        /\ ~BrowserRouteAnswers(p, g, "share")
+        /\ ~NumberAnswers(p, g)
+
+\* A proposal gives access once, and none once it was refused or is over.
+ConfirmedOnce == unasked = {}
+
+\* Nothing is confirmed of a grant that the person revoked, or that came to
+\* its end.
+OverProposesNothing == \A g \in Given : ConfirmAnswers(g) => g \notin over
+
+\* A confirmation gives nothing the person may not give at that moment.
+ConfirmWithinRights ==
+    \A g \in Given : ConfirmAnswers(g) => "share" \in rights
 
 \* A token never opens a prototype to anyone who has its address.
 NeverMakesPublic ==

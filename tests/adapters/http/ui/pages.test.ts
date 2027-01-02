@@ -6,6 +6,13 @@ import { pages } from "../../../../src/adapters/http/ui/pages.tsx";
 import { parsePrivacySettings } from "../../../../src/adapters/http/ui/privacy-settings.ts";
 import * as routes from "../../../../src/adapters/http/ui/routes.ts";
 import type { AgentRequest } from "../../../../src/adapters/http/ui/views/agent-request.tsx";
+import { randomProposalNumbers } from "../../../../src/adapters/system/session-tokens.ts";
+import {
+  confirmProposal,
+  proposeAccess,
+  refuseProposal,
+  viewProposal,
+} from "../../../../src/application/access-proposal.ts";
 import { canCreateSpace } from "../../../../src/application/can-create-space.ts";
 import { createPrototype } from "../../../../src/application/create-prototype.ts";
 import { createSpace } from "../../../../src/application/create-space.ts";
@@ -22,6 +29,7 @@ import {
   makePrivate,
   makePublic,
 } from "../../../../src/application/open-prototype.ts";
+import type { ProposalView } from "../../../../src/application/ports/driving.ts";
 import { renameSpace } from "../../../../src/application/rename-space.ts";
 import { revokeAccess } from "../../../../src/application/revoke-access.ts";
 import { revokeAgent } from "../../../../src/application/revoke-agent.ts";
@@ -33,9 +41,19 @@ import {
   viewSpace,
 } from "../../../../src/application/view-space.ts";
 import { type AccessTarget, grant } from "../../../../src/domain/access.ts";
-import { clientNameOf, parseClientId } from "../../../../src/domain/agent.ts";
-import { parseEmail } from "../../../../src/domain/email.ts";
-import { parsePrototypeId } from "../../../../src/domain/prototype.ts";
+import {
+  allowed,
+  clientNameOf,
+  parseClientId,
+} from "../../../../src/domain/agent.ts";
+import {
+  parseEmail,
+  parseProposedEmail,
+} from "../../../../src/domain/email.ts";
+import {
+  parsePrototypeId,
+  parsePrototypeLabel,
+} from "../../../../src/domain/prototype.ts";
 import { parseSpaceSlug } from "../../../../src/domain/space.ts";
 import { parseManifest } from "../../../../src/domain/version.ts";
 import { inMemoryStore } from "../../../application/in-memory-store.ts";
@@ -104,6 +122,7 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
   // Who may not create spaces, which a test may change.
   const barred = new Set<string>([outsider]);
   const creators = { includes: (actor: string) => !barred.has(actor) };
+  const proposing = { ...store, proposalNumbers: randomProposalNumbers };
   const page = pages({
     resolveSession: session.resolveSession,
     closeSession: session.closeSession,
@@ -132,6 +151,12 @@ function setup(overrides: Partial<Parameters<typeof pages>[0]> = {}) {
     renameSpace: renameSpace(store),
     listAllowedAgents: listAllowedAgents(store),
     revokeAgent: revokeAgent(store),
+    viewProposal: viewProposal(proposing),
+    confirmProposal: confirmProposal({
+      ...proposing,
+      grantAccess: grantAccess(store),
+    }),
+    refuseProposal: refuseProposal(proposing),
     prototypesDomain: "prototypes.example",
     origin: ORIGIN,
     uploads: UPLOADS,
@@ -2560,16 +2585,16 @@ describe("a prototype that its owner opens to anyone", () => {
     const pricing = `<a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a>`;
     expect(before.body).not.toContain(titled);
     expect(one.body).toContain(
-      `<section>${titled}<p>Anyone who has the link can open ${hero}.</p></section></main>`,
+      `<section>${titled}<p>Anyone who has the link can open <bdi>${hero}</bdi>.</p></section></main>`,
     );
     expect(oneShared.body).toContain(
-      `<section>${titled}<p>Anyone who has the link can open ${hero}.</p><h3>${hero}</h3>`,
+      `<section>${titled}<p>Anyone who has the link can open <bdi>${hero}</bdi>.</p><h3>${hero}</h3>`,
     );
     expect(two.body).toContain(
-      `<section>${titled}<p>Anyone who has the link can open ${pricing} and ${hero}.</p><h3>${hero}</h3>`,
+      `<section>${titled}<p>Anyone who has the link can open <bdi>${pricing}</bdi> and <bdi>${hero}</bdi>.</p><h3>${hero}</h3>`,
     );
     expect(french.body).toContain(
-      `<p>Toute personne qui a le lien peut ouvrir ${pricing} et ${hero}.</p>`,
+      `<p>Toute personne qui a le lien peut ouvrir <bdi>${pricing}</bdi> et <bdi>${hero}</bdi>.</p>`,
     );
     expect((await ask(access, { as: outsider })).status).toBe(404);
   });
@@ -3981,11 +4006,12 @@ describe("the page about privacy", () => {
         "privacy@example.com",
         "What is kept, and for how long",
         "Neither your name, nor your photo, nor a password. Only:",
-        "Your e-mail address. It comes from the service you sign in with, or from the person who shares something with you. Inside draftbox, only that person sees it. It is kept for as long as anything below is.",
+        "Your e-mail address. It comes from the service you sign in with, from the person who shares something with you, or from an application that proposes it to that person. Inside draftbox, only that person sees it. It is kept for as long as anything below is.",
         "Your session: when it began, when you last used it and the prototypes you opened. Until you sign out, 7 days at most, 24 hours if you do not use it.",
         "Your spaces, your prototypes and what is shared with you. Until they are deleted, or the access is taken back.",
         "The applications that ask to use draftbox for you: their address, the name they give themselves, what you allow them and how much they use it. Until you revoke them, 30 days at most after you allow them. A request you do not allow ends at most 20 minutes after its last step.",
         "The address of an application that publishes a version for you. It stays with that version, for as long as the version is kept.",
+        "What an application proposes to share with you: your address and the prototype. Until the person it asks answers, 15 minutes at most.",
         "Opening a prototype that its owner made public takes no account. draftbox keeps nothing of who opens one, and sets no cookie for it.",
         "What is over or deleted opens nothing any more. A clean-up, meant to run each day, erases what is left of it.",
         "The logs of the application hold neither your e-mail address nor your IP address.",
@@ -4017,11 +4043,12 @@ describe("the page about privacy", () => {
         "privacy@example.com",
         "Ce qui est gardé, et combien de temps",
         "Ni votre nom, ni votre photo, ni aucun mot de passe. Seulement :",
-        "Votre adresse e-mail. Elle vient du service avec lequel vous vous connectez, ou de la personne qui partage quelque chose avec vous. Dans draftbox, seule cette personne la voit. Elle est gardée aussi longtemps que l’un des éléments suivants.",
+        "Votre adresse e-mail. Elle vient du service avec lequel vous vous connectez, de la personne qui partage quelque chose avec vous, ou d’une application qui le lui propose. Dans draftbox, seule cette personne la voit. Elle est gardée aussi longtemps que l’un des éléments suivants.",
         "Votre session : son début, sa dernière utilisation et les prototypes que vous avez ouverts. Jusqu’à votre déconnexion, 7 jours au plus, 24 heures si vous ne l’utilisez pas.",
         "Vos espaces, vos prototypes et ce qui est partagé avec vous. Jusqu’à leur suppression, ou au retrait de l’accès.",
         "Les applications qui demandent à utiliser draftbox pour vous : leur adresse, le nom qu’elles se donnent, ce que vous leur permettez et combien elles s’en servent. Jusqu’à ce que vous les révoquiez, 30 jours au plus après votre autorisation. Une demande que vous n’autorisez pas prend fin au plus 20 minutes après sa dernière étape.",
         "L’adresse d’une application qui publie une version pour vous. Elle reste avec cette version, aussi longtemps que celle-ci est gardée.",
+        "Ce qu’une application propose de partager avec vous : votre adresse et le prototype. Jusqu’à la réponse de la personne à qui elle le propose, 15 minutes au plus.",
         "Ouvrir un prototype que son propriétaire a rendu public ne demande aucun compte. draftbox ne garde rien de qui l’ouvre, et ne dépose aucun cookie pour cela.",
         "Ce qui est terminé ou supprimé ne donne plus accès à rien. Un nettoyage, prévu chaque jour, efface ce qu’il en reste.",
         "Les journaux de l’application ne contiennent ni votre adresse e-mail, ni votre adresse IP.",
@@ -4477,14 +4504,17 @@ describe("the request of an agent", () => {
         "creates": [
           "See the spaces and prototypes you can open, yours and those shared with you, and the versions of yours.",
           "Create spaces and prototypes, and publish versions in the spaces you own. A new version replaces at once the one that people see.",
+          "Propose to give someone access to one of your prototypes: you confirm it or refuse on a page of draftbox, and nothing is shared before.",
         ],
         "neither": [
           "See the spaces and prototypes you can open: for now, those shared with you.",
           "Create and publish, but only once you may yourself: for now, you own no space and may not create any. A new version would replace at once the one that people see.",
+          "Propose to give someone access to a prototype, but only once you own one: you confirm it or refuse on a page of draftbox, and nothing is shared before.",
         ],
         "owns": [
           "See the spaces and prototypes you can open, yours and those shared with you, and the versions of yours.",
           "Create prototypes and publish versions in the spaces you own, and create spaces if you are ever allowed to. A new version replaces at once the one that people see.",
+          "Propose to give someone access to one of your prototypes: you confirm it or refuse on a page of draftbox, and nothing is shared before.",
         ],
       }
     `);
@@ -4497,14 +4527,17 @@ describe("the request of an agent", () => {
         "creates": [
           "Voir les espaces et les prototypes que vous pouvez ouvrir, les vôtres et ceux partagés avec vous, et les versions des vôtres.",
           "Créer des espaces et des prototypes, et publier des versions dans vos espaces. Une nouvelle version remplace aussitôt celle que les gens voient.",
+          "Vous proposer de donner à quelqu’un accès à un de vos prototypes : vous confirmez ou refusez sur une page de draftbox, et rien n’est partagé avant.",
         ],
         "neither": [
           "Voir les espaces et les prototypes que vous pouvez ouvrir : pour l’instant, ceux partagés avec vous.",
           "Créer et publier, mais seulement quand vous en aurez vous-même le droit : pour l’instant, vous n’avez aucun espace à vous et ne pouvez pas en créer. Une nouvelle version remplacerait aussitôt celle que les gens voient.",
+          "Vous proposer de donner à quelqu’un accès à un prototype, mais seulement quand vous en aurez un à vous : vous confirmez ou refusez sur une page de draftbox, et rien n’est partagé avant.",
         ],
         "owns": [
           "Voir les espaces et les prototypes que vous pouvez ouvrir, les vôtres et ceux partagés avec vous, et les versions des vôtres.",
           "Créer des prototypes et publier des versions dans vos espaces, et créer des espaces si vous en obtenez un jour le droit. Une nouvelle version remplace aussitôt celle que les gens voient.",
+          "Vous proposer de donner à quelqu’un accès à un de vos prototypes : vous confirmez ou refusez sur une page de draftbox, et rien n’est partagé avant.",
         ],
       }
     `);
@@ -4664,6 +4697,7 @@ describe("the request of an agent", () => {
         "For 30 days at most, it will be able to",
         "See the spaces and prototypes you can open, yours and those shared with you, and the versions of yours.",
         "Create spaces and prototypes, and publish versions in the spaces you own. A new version replaces at once the one that people see.",
+        "Propose to give someone access to one of your prototypes: you confirm it or refuse on a page of draftbox, and nothing is shared before.",
         "It will not be able to",
         "Share or delete a space or a prototype, or make one public: the application can only give you the link to do it yourself.",
         "See who a space or a prototype is shared with.",
@@ -4688,6 +4722,7 @@ describe("the request of an agent", () => {
         "Pendant 30 jours au plus, elle pourra",
         "Voir les espaces et les prototypes que vous pouvez ouvrir, les vôtres et ceux partagés avec vous, et les versions des vôtres.",
         "Créer des espaces et des prototypes, et publier des versions dans vos espaces. Une nouvelle version remplace aussitôt celle que les gens voient.",
+        "Vous proposer de donner à quelqu’un accès à un de vos prototypes : vous confirmez ou refusez sur une page de draftbox, et rien n’est partagé avant.",
         "Elle ne pourra pas",
         "Partager ou supprimer un espace ou un prototype, ou rendre un prototype public : l’application peut seulement vous donner le lien pour le faire vous-même.",
         "Voir avec qui un espace ou un prototype est partagé.",
@@ -4828,6 +4863,348 @@ describe("the request of an agent", () => {
   });
 });
 
+describe("an access that an agent proposes", () => {
+  const LEA = unwrap(parseProposedEmail("lea@example.org"));
+  const AGENT = unwrap(parseClientId("https://agent.example/client.json"));
+  const FAKE = "n".repeat(43);
+
+  // The owner's prototype, Hero, and an agent of theirs.
+  async function proposing(overrides: Parameters<typeof setup>[0] = {}) {
+    const made = await withSpace(overrides);
+    await made.add("Hero");
+    const { store } = made;
+    const scopes = new Set(["publish"] as const);
+    const person = unwrap(parseEmail(owner));
+    const grantId = await store.allow({
+      person,
+      client: AGENT,
+      name: clientNameOf("Example Agent"),
+      scopes,
+      allowedAt: new Date(),
+      lasts: 3600,
+      holds: [],
+    });
+    const agent = { person, client: AGENT, scopes, grant: grantId };
+    return {
+      ...made,
+      // Where the page is that asks about an address.
+      async propose(email = LEA) {
+        const proposed = await proposeAccess({
+          ...store,
+          proposalNumbers: randomProposalNumbers,
+        }).execute({
+          actor: unwrap(allowed(agent, "publish")),
+          prototypeId: unwrap(parsePrototypeId("proto1xxxxxx")),
+          email,
+        });
+        return `/proposals/${unwrap(proposed).number}`;
+      },
+    };
+  }
+
+  // The page over a proposal that reads so.
+  async function shown(proposal: Partial<ProposalView>, asked: Asked = {}) {
+    const { ask } = setup({
+      viewProposal: {
+        execute: async () => ({
+          ok: true,
+          value: {
+            prototype: {
+              id: unwrap(parsePrototypeId("proto1xxxxxx")),
+              spaceId: unwrap(parseSpaceSlug("space1xxxxxx")),
+              label: unwrap(parsePrototypeLabel("Hero & co")),
+              createdAt: new Date(),
+              openTo: { kind: "invited" },
+            },
+            email: LEA,
+            client: AGENT,
+            name: clientNameOf("Example Agent"),
+            ago: 2 * 60_000,
+            left: 13 * 60_000 - 1,
+            asked: { kind: "to-answer", firstAtDomain: false },
+            ...proposal,
+          },
+        }),
+      },
+    });
+    const page = await ask(`/proposals/${FAKE}`, { as: owner, ...asked });
+    const [, main = ""] = /<main[^>]*>(.*)<\/main>/s.exec(page.body) ?? [];
+    return { ...page, main };
+  }
+
+  const answer = (decision: string, as: string | undefined = owner) => ({
+    method: "POST",
+    form: { decision },
+    ...(as && { as }),
+  });
+  const OVER = "<h1>Nothing to confirm here with this account</h1>";
+
+  test("is asked about with the address first, then what it opens and what proposes it, and offers to refuse first", async () => {
+    const page = await shown({});
+
+    expect(page.status).toBe(200);
+    expect(page.headers).toMatchObject({
+      ...PAGE_HEADERS,
+      "cache-control": "no-store",
+    });
+    // The address is not in what a browser keeps of a page.
+    expect(page.body).toContain(
+      "<title>Give access to this person? · draftbox</title>",
+    );
+    expect(page.main).toBe(
+      '<section class="asked"><h1>Give access to this person?</h1>' +
+        '<p class="whom">lea@<wbr/><strong>example.org</strong></p>' +
+        "<p>The domain of this address is <strong>example.org</strong>.</p>" +
+        '<dl class="facts"><dt>This person will be able to open</dt>' +
+        '<dd><bdi><a href="/spaces/space1xxxxxx/prototypes/proto1xxxxxx">Hero &amp; co</a></bdi>' +
+        "<small>Confirming gives access to nothing else in the space.</small></dd></dl>" +
+        '<p class="notice"><strong>Check the address letter by letter.</strong>' +
+        "An application that acts for you proposed it 2 minutes ago. It cannot give access itself.</p>" +
+        '<dl class="facts"><dt>The name it gives itself</dt>' +
+        "<dd><bdi>Example Agent</bdi><small>Nothing vouches for this name: anyone can choose it.</small></dd>" +
+        "<dt>It is described at</dt><dd><strong>agent.example</strong><small>/client.json</small></dd></dl>" +
+        `<form class="choice" method="post" action="/proposals/${FAKE}">` +
+        '<button class="button" type="submit" name="decision" value="refuse">Refuse</button>' +
+        '<button class="button" type="submit" name="decision" value="allow">Give access</button></form>' +
+        '<p class="hint">This request stops in 12 minutes.</p></section>',
+    );
+    // The bar says it is among the spaces.
+    expect(page.body).toContain('<a href="/" aria-current="true">Spaces</a>');
+  });
+
+  test("is asked about in French, with a word on a domain that is new to the space", async () => {
+    const asked = { kind: "to-answer", firstAtDomain: true } as const;
+
+    const french = await shown({ asked, name: undefined }, FRENCH);
+    const english = await shown({ asked });
+
+    expect(
+      french.main.split(/<[^>]*>/).filter((text) => text !== ""),
+    ).toMatchInlineSnapshot(`
+      [
+        "Donner accès à cette personne ?",
+        "lea@",
+        "example.org",
+        "Première adresse en example.org dans cet espace.",
+        "Personne ici n’en a encore : assurez-vous que c’est bien ce domaine.",
+        "Cette personne pourra ouvrir",
+        "Hero &amp; co",
+        "Confirmer ne donne accès à rien d’autre dans l’espace.",
+        "Vérifiez l’adresse lettre à lettre.",
+        "Une application qui agit pour vous l’a proposée il y a 2 minutes. Elle ne peut pas donner accès elle-même.",
+        "Le nom qu’elle se donne",
+        "Elle ne donne aucun nom qui puisse être affiché.",
+        "Elle est décrite sur",
+        "agent.example",
+        "/client.json",
+        "Refuser",
+        "Donner l’accès",
+        "Cette demande s’arrête dans 12 minutes.",
+      ]
+    `);
+    expect(english.main).toContain(
+      '<strong>example.org</strong></p><p class="notice"><strong>First address at example.org in this space.</strong>' +
+        "Nobody here has one yet: make sure that this is the domain you mean.</p>",
+    );
+  });
+
+  test.each([
+    [0, "just now", 999, "in 0 seconds"],
+    [59_999, "just now", 59_999, "in 59 seconds"],
+    [60_000, "1 minute ago", 60_000, "in 1 minute"],
+  ])(
+    "was proposed %i milliseconds ago, %s, and has %i more, %s",
+    async (ago, before, left, after) => {
+      const { main } = await shown({ ago, left });
+
+      expect(main).toContain(`proposed it ${before}.`);
+      expect(main).toContain(`This request stops ${after}.`);
+    },
+  );
+
+  test("says in French that it was proposed just now, and the domain of the address", async () => {
+    const { main } = await shown({ ago: 1000 }, FRENCH);
+
+    expect(main).toContain("l’a proposée à l’instant.");
+    expect(main).toContain(
+      "<p>Le domaine de cette adresse est <strong>example.org</strong>.</p>",
+    );
+  });
+
+  test.each([
+    [
+      "has-access",
+      "This person already has access",
+      "This person can already open",
+      "Cette personne a déjà accès",
+      "Cette personne peut déjà ouvrir",
+    ],
+    [
+      "own-address",
+      "This address is yours",
+      "You already own",
+      "Cette adresse est la vôtre",
+      "Vous êtes déjà propriétaire de",
+    ],
+  ] as const)(
+    "has nothing to answer and one way on when its address is %s",
+    async (kind, title, opens, titre, ouvre) => {
+      const page = await shown({ asked: { kind } });
+      const french = await shown({ asked: { kind } }, FRENCH);
+
+      expect(page.status).toBe(200);
+      expect(page.main).toBe(
+        `<section class="asked"><h1>${title}</h1>` +
+          '<p class="whom">lea@<wbr/><strong>example.org</strong></p>' +
+          `<dl class="facts"><dt>${opens}</dt><dd><bdi>Hero &amp; co</bdi></dd></dl>` +
+          '<p class="choice"><a class="button main" href="/spaces/space1xxxxxx/prototypes/proto1xxxxxx">See the prototype</a></p></section>',
+      );
+      expect(page.body).toContain(`<title>${title} · draftbox</title>`);
+      expect(french.main).toContain(`<h1>${titre}</h1>`);
+      expect(french.main).toContain(`<dt>${ouvre}</dt>`);
+      expect(french.main).toContain(">Voir le prototype</a>");
+    },
+  );
+
+  test("is given once the person confirms it, and the page of the prototype tells it with the address in no link", async () => {
+    const { ask, propose } = await proposing();
+    const at = await propose();
+    const before = await ask(at, { as: owner });
+    const again = await ask(at, { as: owner });
+
+    const given = await ask(at, answer("allow"));
+
+    expect(before.body).toContain("<h1>Give access to this person?</h1>");
+    expect(again.status).toBe(200);
+    expect(given.status).toBe(303);
+    expect(given.headers).toMatchObject({
+      location: `${PROTOTYPE}#just-done`,
+    });
+    const cookies = given.kept.map((cookie) => cookie.split(";")[0] ?? "");
+    const told = await ask(PROTOTYPE, { as: owner, cookies });
+    expect(told.body).toContain(
+      '<p id="done"><strong>lea@example.org</strong> can open this prototype',
+    );
+    const twice = await ask(at, answer("allow"));
+    expect(twice.status).toBe(404);
+    expect(twice.body).toContain(OVER);
+  });
+
+  test("is given to nobody once the person refuses it: they are back at the prototype", async () => {
+    const { ask, propose } = await proposing();
+    const at = await propose();
+
+    const refused = await ask(at, answer("refuse"));
+
+    expect(refused.status).toBe(303);
+    expect(refused.headers).toMatchObject({ location: PROTOTYPE });
+    expect(refused.kept).toEqual([]);
+    const page = await ask(PROTOTYPE, { as: owner });
+    expect(page.body).not.toContain("lea@example.org");
+    expect((await ask(at, answer("allow"))).body).toContain(OVER);
+    expect((await ask(at, answer("refuse"))).body).toContain(OVER);
+  });
+
+  test("reads as one that never was to another account, which burns nothing and may be changed for the right one", async () => {
+    const { ask, propose } = await proposing();
+    const at = await propose();
+    const unknown = `/proposals/${FAKE}`;
+    const same = async (path: string, asked: Asked) => {
+      const { status, kept, body } = await ask(path, asked);
+      return { status, kept, body: body.replaceAll(path.slice(11), "") };
+    };
+
+    for (const asked of [
+      { as: another },
+      { as: another, ...FRENCH },
+      answer("allow", another),
+      answer("refuse", another),
+    ]) {
+      expect(await same(at, asked)).toEqual(await same(unknown, asked));
+    }
+
+    const page = await ask(at, { as: another });
+    expect(page.status).toBe(404);
+    expect(page.body).toContain(OVER);
+    expect(page.body).toContain(
+      `<p>You are using the account <strong>${another}</strong>. Either the request is over or was answered, or it is for another account.</p>`,
+    );
+    const back = encodeURIComponent(at);
+    const change = `<a class="button main" href="/sign-in?return=${back}&amp;choose-account">Change account</a>`;
+    expect(page.body).toContain(change);
+    expect((await ask(at, answer("allow", another))).body).toContain(change);
+    expect((await ask(at, { as: another, ...FRENCH })).body).toContain(
+      "Soit la demande est terminée ou a déjà reçu sa réponse, soit elle s’adresse à un autre compte.</p>",
+    );
+    expect((await ask(at, answer("allow"))).status).toBe(303);
+  });
+
+  test("sends who is not signed in to sign in and back to the question, to see it and when they answer it", async () => {
+    const { ask, propose } = await proposing();
+    const at = await propose();
+    const signIn = `/sign-in?return=${encodeURIComponent(at)}`;
+
+    const seen = await ask(at);
+    const answered = await ask(at, {
+      method: "POST",
+      form: { decision: "allow" },
+    });
+
+    expect(seen.headers).toMatchObject({ location: signIn });
+    expect(goesOnTo(answered)).toEqual([signIn, signIn]);
+    expect((await ask(at, { as: owner })).status).toBe(200);
+  });
+
+  test("takes no answer that another site has the browser send, nor one that is neither", async () => {
+    const { ask, propose } = await proposing();
+    const at = await propose();
+
+    const elsewhere = await ask(at, {
+      ...answer("allow"),
+      origin: "https://elsewhere.example",
+    });
+    const neither = await ask(at, answer("perhaps"));
+
+    expect(elsewhere.status).toBe(403);
+    expect(neither.status).toBe(400);
+    expect((await ask(at, { as: owner })).status).toBe(200);
+  });
+
+  test("is not found at an address that is not one of a proposal, signed in or not", async () => {
+    const { ask } = setup();
+
+    for (const asked of [{}, { as: owner }, answer("allow")]) {
+      const page = await ask("/proposals/short", asked);
+      expect(page.status).toBe(404);
+      expect(page.body).toContain("<h1>Page not found</h1>");
+    }
+  });
+
+  test("is not given when the space gives as many accesses as it may: the page of the prototype says so, and keeps the address", async () => {
+    const { ask, propose } = await proposing({
+      confirmProposal: {
+        execute: async () => ({
+          ok: true,
+          value: {
+            space: unwrap(parseSpaceSlug("space1xxxxxx")),
+            prototypeId: unwrap(parsePrototypeId("proto1xxxxxx")),
+            email: LEA,
+            given: false,
+          },
+        }),
+      },
+    });
+    const at = await propose();
+
+    const full = await ask(at, answer("allow"));
+
+    expect(full.status).toBe(409);
+    expect(full.kept).toEqual([]);
+    expect(full.body).toContain("<h1>Hero</h1>");
+    expect(full.body).toContain('value="lea@example.org"');
+  });
+});
+
 describe("the applications that someone allowed", () => {
   const AGENT = "https://agent.example/client.json";
   const DAY = 24 * 60 * 60;
@@ -4890,6 +5267,7 @@ describe("the applications that someone allowed", () => {
       [
         expect.stringMatching(/^See the spaces .*, yours and those shared/),
         "Create spaces and prototypes, and publish versions in the spaces you own. A new version replaces at once the one that people see.",
+        "Propose to give someone access to one of your prototypes: you confirm it or refuse on a page of draftbox, and nothing is shared before.",
       ],
     ]);
     expect(linesOf(page.body, "cannot")).toEqual([NEVER]);
@@ -4952,6 +5330,7 @@ describe("the applications that someone allowed", () => {
     const third = unwrap(parseClientId("https://third.example/client.json"));
     const reads = expect.stringMatching(/^See /);
     const publishes = expect.stringMatching(/^Create /);
+    const proposes = expect.stringMatching(/^Propose /);
 
     await store.allow(allowed());
     await store.allow(allowed({ client: other }));
@@ -4959,11 +5338,11 @@ describe("the applications that someone allowed", () => {
     await store.allow(allowed({ client: third, scopes: new Set(["publish"]) }));
     const apart = await ask("/agents", { as: owner });
 
-    expect(linesOf(same.body, "can")).toEqual([[reads, publishes]]);
+    expect(linesOf(same.body, "can")).toEqual([[reads, publishes, proposes]]);
     expect(linesOf(apart.body, "can")).toEqual([
-      [reads, publishes],
-      [reads, publishes],
-      [publishes],
+      [reads, publishes, proposes],
+      [reads, publishes, proposes],
+      [publishes, proposes],
     ]);
     expect(same.body).toContain("<h2>What each can do</h2>");
     expect(apart.body).not.toContain("<h2>What each can do</h2>");
@@ -5218,6 +5597,7 @@ describe("a form sent once the session is over", () => {
     ["slug", "space1xxxxxx"],
     ["id", "proto1xxxxxx"],
     ["uid", "u1"],
+    ["number", "n".repeat(43)],
   ]);
   // The addresses of the pages and of their forms. One that names what is
   // not there would be found to have no form, whatever it has.
@@ -5296,6 +5676,7 @@ describe("a form sent once the session is over", () => {
       [`${SPACE}/deletion`]: `${SPACE}/deletion`,
       "/agents/revocation": "/agents",
       "/agents/requests/u1": "/agents/requests/u1",
+      [`/proposals/${"n".repeat(43)}`]: `/proposals/${"n".repeat(43)}`,
     });
   });
 });

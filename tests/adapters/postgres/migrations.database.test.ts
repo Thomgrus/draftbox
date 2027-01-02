@@ -19,6 +19,9 @@ import {
 } from "../../../src/adapters/postgres/migrations.ts";
 import { parseDatabaseUrl } from "../../../src/adapters/postgres/settings.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
+import { parseProposalId } from "../../../src/domain/access-proposal.ts";
+import { parseGrantId } from "../../../src/domain/agent.ts";
+import { parseProposedEmail } from "../../../src/domain/email.ts";
 import { relay } from "../../composition/installation.ts";
 import { hero, landing, pricing } from "../../contracts/store.ts";
 import { pictureOf } from "../../picture.ts";
@@ -148,6 +151,57 @@ describe("migrate", () => {
       { kind: "invited" },
       { kind: "invited" },
     ]);
+  });
+
+  test("brings up to date a database that version 0.10.0 filled, and what an agent then proposes goes with what that version still deletes", async () => {
+    const database = await fresh();
+    const older = await mkdtemp(join(tmpdir(), "draftbox-migrations-"));
+    onTestFinished(() => rm(older, { recursive: true }));
+    await cp("db/drizzle", older, { recursive: true });
+    const journal = join(older, "meta/_journal.json");
+    const { entries, ...rest } = JSON.parse(await readFile(journal, "utf8"));
+    await writeFile(
+      journal,
+      JSON.stringify({ ...rest, entries: entries.slice(0, 13) }),
+    );
+    await migrating(database.url, TIMES, older).done;
+    const filling = await holder(database.url);
+    await filling.query(`
+      INSERT INTO spaces VALUES ('${landing.slug}', 'Landing', 'owner@example.com', now());
+      INSERT INTO prototypes VALUES
+        ('${hero.id}', '${landing.slug}', 'Hero', now()),
+        ('${pricing.id}', '${landing.slug}', 'Pricing', now());
+      INSERT INTO authorization_grants (id, payload, expires_at)
+        SELECT id, '{"accountId": "owner@example.com", "clientId": "https://agent.example/client.json"}',
+          now() + interval '1 day'
+        FROM unnest(ARRAY['g1', 'g2']) AS id;
+    `);
+
+    await migrating(database.url).done;
+
+    const pool = new Pool({ connectionString: database.url });
+    onTestFinished(() => pool.end());
+    const { accessProposals } = postgresStore(postgresDatabase(pool));
+    const email = unwrap(parseProposedEmail("lea@example.org"));
+    for (const [digit, grant, { id: prototypeId }] of [
+      ["1", "g1", hero],
+      ["2", "g1", pricing],
+      ["3", "g2", pricing],
+    ] as const) {
+      const proposed = await accessProposals.insert(
+        unwrap(parseProposalId(digit.repeat(64))),
+        { grant: unwrap(parseGrantId(grant)), prototypeId, email },
+        60_000,
+        3,
+      );
+      expect(proposed.ok).toBe(true);
+    }
+    const left = async () =>
+      (await pool.query("SELECT left(id, 1) AS id FROM access_proposals")).rows;
+    await filling.query(`DELETE FROM prototypes WHERE id = '${hero.id}'`);
+    expect(await left()).toEqual([{ id: "2" }, { id: "3" }]);
+    await filling.query("DELETE FROM authorization_grants WHERE id = 'g1'");
+    expect(await left()).toEqual([{ id: "3" }]);
   });
 
   test("leaves a database that is up to date as it is", async () => {

@@ -21,10 +21,18 @@ import {
 import { postgresDatabase } from "../../../src/adapters/postgres/database.ts";
 import { PostgresRefusal } from "../../../src/adapters/postgres/failure.ts";
 import { postgresStore } from "../../../src/adapters/postgres/store.ts";
+import { randomProposalNumbers } from "../../../src/adapters/system/session-tokens.ts";
+import { confirmProposal } from "../../../src/application/access-proposal.ts";
+import { grantAccess } from "../../../src/application/grant-access.ts";
 import { sweep } from "../../../src/application/sweep.ts";
+import {
+  parseProposalId,
+  parseProposalNumber,
+} from "../../../src/domain/access-proposal.ts";
 import { parseClientId, parseGrantId } from "../../../src/domain/agent.ts";
-import { parseEmail } from "../../../src/domain/email.ts";
+import { parseEmail, parseProposedEmail } from "../../../src/domain/email.ts";
 import { parsePublishingTicketId } from "../../../src/domain/publishing-ticket.ts";
+import { accessProposalRepositoryContract } from "../../contracts/access-proposal-repository.ts";
 import { agentAllowanceRepositoryContract } from "../../contracts/agent-allowance-repository.ts";
 import {
   type Allowed,
@@ -67,7 +75,7 @@ beforeEach(async () => {
        prototype_versions, version_files, prototype_previews, sessions,
        prototype_sessions, passes, deleted_prototypes, loose_contents,
        authorization_grants, authorization_tokens, authorization_sessions,
-       publishing_tickets, agent_allowances`,
+       publishing_tickets, access_proposals, agent_allowances`,
   );
 });
 
@@ -567,6 +575,7 @@ describe("Postgres repositories of what agents were given", () => {
   });
   agentGrantRepositoryContract(open);
   publishingTicketRepositoryContract(open);
+  accessProposalRepositoryContract(open);
   agentAllowanceRepositoryContract(open);
 
   test("removes what was made from the grants it ends, those that can do nothing too", async () => {
@@ -736,6 +745,181 @@ describe("Postgres publishing tickets that several things end at once", () => {
   });
 });
 
+describe("Postgres accesses proposed that several things end at once", () => {
+  const store = postgresStore(database, now);
+  const owner = unwrap(parseEmail("owner@example.com"));
+  const client = unwrap(parseClientId("https://agent.example/client.json"));
+  const lea = unwrap(parseProposedEmail("lea@example.org"));
+  const MINUTE = 60_000;
+  const MOST = 3;
+  const number = unwrap(parseProposalNumber("n".repeat(43)));
+  const first = randomProposalNumbers.idOf(number);
+  const idOf = (digit: number) =>
+    unwrap(parseProposalId(String(digit).repeat(64)));
+  const under = (grant: string) => ({
+    grant: unwrap(parseGrantId(grant)),
+    prototypeId: hero.id,
+    email: lea,
+  });
+  const propose = (id: typeof first, grant = "g1") =>
+    store.accessProposals.insert(id, under(grant), MINUTE, MOST);
+
+  // A prototype, and two grants of its owner. Under the first, in the order
+  // of their ids, an access is proposed.
+  async function proposed() {
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    for (const grant of ["g2", "g1"]) {
+      await grants.upsert(grant, grantOf(grant), HOUR);
+    }
+    await propose(first);
+  }
+  const proposals = async () =>
+    (await pool.query("SELECT id FROM access_proposals")).rows;
+  const viewers = async () =>
+    (await pool.query("SELECT email FROM prototype_viewers")).rows;
+  const confirmation = () =>
+    confirmProposal({
+      ...store,
+      proposalNumbers: randomProposalNumbers,
+      grantAccess: grantAccess({ ...store, journal: { record: () => {} } }),
+    }).execute({ actor: owner, number });
+  const deletion = () => store.prototypes.delete(hero.id, () => START);
+  const revocation = () => store.agentGrants.revoke(owner, client);
+  const OVER = { ok: false, error: "proposal-over" };
+
+  test("are given by one of two confirmations at once, and the other finds nothing to confirm", async () => {
+    await proposed();
+
+    const confirmed = await crossing<unknown>(
+      "SELECT FROM access_proposals FOR UPDATE",
+      [confirmation, confirmation],
+    );
+
+    expect(confirmed).toMatchObject([
+      { status: "fulfilled", value: { ok: true, value: { given: true } } },
+      { status: "fulfilled", value: OVER },
+    ]);
+    expect(await viewers()).toEqual([{ email: lea }]);
+    expect(await proposals()).toEqual([]);
+  });
+
+  test("are given by no confirmation that comes while the grant is being revoked", async () => {
+    await proposed();
+
+    const ended = await crossing<unknown>(
+      "SELECT FROM access_proposals FOR UPDATE",
+      [revocation, confirmation],
+    );
+
+    expect(ended).toEqual([
+      { status: "fulfilled", value: true },
+      { status: "fulfilled", value: OVER },
+    ]);
+    expect(await viewers()).toEqual([]);
+  });
+
+  test("are no more than so many under one grant, however many come at once", async () => {
+    await proposed();
+
+    const made = await crossing<unknown>(
+      "SELECT FROM authorization_grants WHERE id = 'g1' FOR UPDATE",
+      [2, 3, 4, 5].map((digit) => () => propose(idOf(digit))),
+    );
+
+    const tooMany = { ok: false, error: "too-many-proposals" };
+    expect(made).toMatchObject([
+      { value: { ok: true } },
+      { value: { ok: true } },
+      { value: tooMany },
+      { value: tooMany },
+    ]);
+    expect(await proposals()).toHaveLength(MOST);
+  });
+
+  test.each([
+    ["the deletion first", [deletion, revocation]],
+    ["the revocation first", [revocation, deletion]],
+  ])(
+    "end with the tickets when their prototype is deleted beside the revocation of their grants, neither waiting for the other for ever, %s",
+    async (_, writes) => {
+      await proposed();
+      // Under the last grant: tickets dealt with before proposals would have
+      // it held before the first one.
+      await store.publishingTickets.insert(
+        unwrap(parsePublishingTicketId("a".repeat(64))),
+        { grant: unwrap(parseGrantId("g2")), prototypeId: hero.id },
+        MINUTE,
+      );
+
+      const ended = await crossing<unknown>(
+        "SELECT FROM authorization_grants WHERE id = 'g1' FOR UPDATE",
+        writes,
+      );
+
+      expect(ended.map(({ status }) => status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+      ]);
+      expect(await proposals()).toEqual([]);
+      expect(await rows()).toMatchObject({ grants: 0 });
+      expect(await store.prototypes.findById(hero.id)).toBeUndefined();
+    },
+  );
+
+  test("are not made for a grant or a prototype that is being removed", async () => {
+    await proposed();
+    const late = idOf(9);
+
+    const deleted = await crossing<unknown>(
+      "LOCK TABLE deleted_prototypes IN SHARE MODE",
+      [deletion, () => propose(late)],
+    );
+    await store.prototypes.insert(pricing, always);
+    const revoked = await crossing<unknown>(
+      "LOCK TABLE access_proposals IN SHARE MODE",
+      [
+        revocation,
+        () =>
+          store.accessProposals.insert(
+            late,
+            { ...under("g1"), prototypeId: pricing.id },
+            MINUTE,
+            MOST,
+          ),
+      ],
+    );
+
+    expect(deleted).toEqual([
+      { status: "fulfilled", value: true },
+      {
+        status: "fulfilled",
+        value: { ok: false, error: "prototype-not-found" },
+      },
+    ]);
+    expect(revoked).toEqual([
+      { status: "fulfilled", value: true },
+      { status: "fulfilled", value: { ok: false, error: "grant-not-found" } },
+    ]);
+    expect(await proposals()).toEqual([]);
+  });
+
+  test("end when their grants go beside a sweep of them, which waits for none that something else holds", async () => {
+    await proposed();
+    await propose(idOf(2));
+    after(60);
+
+    const ended = await crossing<unknown>(
+      "SELECT FROM access_proposals WHERE id = repeat('2', 64) FOR UPDATE",
+      [revocation],
+      () => store.accessProposals.deleteExpired(),
+    );
+
+    expect(ended).toMatchObject([{ status: "fulfilled" }]);
+    expect(await proposals()).toEqual([]);
+  });
+});
+
 describe("Sweep, on Postgres", () => {
   const unused = () => Promise.reject(new Error("no file to remove"));
   const useCase = sweep({
@@ -802,6 +986,37 @@ describe("Sweep, on Postgres", () => {
       "SELECT id FROM publishing_tickets",
     );
     expect(left).toEqual([{ id: "b".repeat(64) }]);
+  });
+
+  test("removes the accesses proposed that nobody answered in time, each with the address it has, and no other", async () => {
+    const store = postgresStore(database, now);
+    const owner = unwrap(parseEmail("owner@example.com"));
+    await store.spaces.insert(landing, owner, always);
+    await store.prototypes.insert(hero, always);
+    await grants.upsert("g1", grantOf("g1"), HOUR);
+    for (const [digit, name, lasts] of [
+      ["a", "over", 60_000],
+      ["b", "waits", 61_000],
+    ] as const) {
+      await store.accessProposals.insert(
+        unwrap(parseProposalId(digit.repeat(64))),
+        {
+          grant: unwrap(parseGrantId("g1")),
+          prototypeId: hero.id,
+          email: unwrap(parseProposedEmail(`${name}@example.org`)),
+        },
+        lasts,
+        2,
+      );
+    }
+
+    after(60);
+    await useCase.execute();
+
+    const { rows: left } = await pool.query(
+      "SELECT id, email FROM access_proposals",
+    );
+    expect(left).toEqual([{ id: "b".repeat(64), email: "waits@example.org" }]);
   });
 
   test("removes what agents spent of an allowance that began anew, and nothing else", async () => {

@@ -2,10 +2,12 @@ import { describe, expect, test } from "vitest";
 import {
   randomPassTickets,
   randomPassVerifiers,
+  randomProposalNumbers,
   randomPrototypeSessionTokens,
   randomPublishingTickets,
   randomSessionTokens,
 } from "../../../src/adapters/system/session-tokens.ts";
+import { parseProposalNumber } from "../../../src/domain/access-proposal.ts";
 import {
   parsePassTicket,
   parsePassVerifier,
@@ -45,6 +47,7 @@ describe.each([
   ["pass tickets", randomPassTickets.draw],
   ["pass verifiers", randomPassVerifiers.draw],
   ["publishing tickets", randomPublishingTickets.draw],
+  ["proposal numbers", randomProposalNumbers.draw],
 ])("random %s", (_, draw) => {
   test("are all different, and 32 bytes each", () => {
     const drawn = Array.from({ length: 1000 }, () => draw());
@@ -72,4 +75,10 @@ test("a publishing ticket is known by its SHA-256", () => {
   const ticket = unwrap(parsePublishingTicket("a".repeat(43)));
 
   expect(randomPublishingTickets.idOf(ticket)).toBe(DIGEST);
+});
+
+test("a proposal is known by the SHA-256 of its number", () => {
+  const number = unwrap(parseProposalNumber("a".repeat(43)));
+
+  expect(randomProposalNumbers.idOf(number)).toBe(DIGEST);
 });

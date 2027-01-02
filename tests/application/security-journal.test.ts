@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
 import {
+  randomProposalNumbers,
   randomPublishingTickets,
   randomSessionTokens,
 } from "../../src/adapters/system/session-tokens.ts";
+import { proposeAccess } from "../../src/application/access-proposal.ts";
 import { canViewPrototype } from "../../src/application/can-view-prototype.ts";
 import { createPrototype } from "../../src/application/create-prototype.ts";
 import { createSpace } from "../../src/application/create-space.ts";
@@ -35,7 +37,11 @@ import {
   parseClientId,
   parseGrantId,
 } from "../../src/domain/agent.ts";
-import { type Email, parseEmail } from "../../src/domain/email.ts";
+import {
+  type Email,
+  parseEmail,
+  parseProposedEmail,
+} from "../../src/domain/email.ts";
 import {
   type Prototype,
   type PrototypeId,
@@ -95,6 +101,7 @@ function setup() {
     identity: provider,
     tokens: randomSessionTokens,
     ticketSecrets: randomPublishingTickets,
+    proposalNumbers: randomProposalNumbers,
     creators: { includes: (email: Email) => email === owner },
     ids: { prototypeId: () => missing.id, spaceSlug: () => missing.slug },
     clock: { now: () => now },
@@ -153,6 +160,12 @@ const ON_A_PROTOTYPE: Record<
     issuePublishingTicket(deps).execute({
       actor: agentOf(actor),
       prototypeId,
+    }),
+  "has an agent propose to share": (deps, actor, prototypeId) =>
+    proposeAccess(deps).execute({
+      actor: agentOf(actor),
+      prototypeId,
+      email: unwrap(parseProposedEmail("lea@example.org")),
     }),
 };
 

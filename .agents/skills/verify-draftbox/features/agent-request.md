@@ -34,8 +34,9 @@ port of its own.
 
 - Ask: `page.goto(agent.asking)`, then `prove(page, email)` when nobody is
   signed in. The page is headed `Allow this application?` and shows
-  `Example Agent` as the name it gives itself, the address signed in, one line for each thing asked, seeing, then creating
-  and publishing, two lines for what no application can do, `agent.example`
+  `Example Agent` as the name it gives itself, the address signed in, one line
+  for seeing, one for creating and publishing and one for proposing to share,
+  which comes with publishing, two lines for what no application can do, `agent.example`
   and the rest of the address it is described at, and a warning that the
   answer goes to an application on this computer, with `127.0.0.1:<port>`.
 - Rights: `guest@example.com`, who may not create spaces and owns none,

@@ -2,7 +2,9 @@ import { describe, expect, test } from "vitest";
 import type { PrototypeFileStore } from "../../src/application/ports/driven.ts";
 import { sweep } from "../../src/application/sweep.ts";
 import { foundSpaceAccess } from "../../src/domain/access.ts";
-import { parseEmail } from "../../src/domain/email.ts";
+import { parseProposalId } from "../../src/domain/access-proposal.ts";
+import { parseClientId } from "../../src/domain/agent.ts";
+import { parseEmail, parseProposedEmail } from "../../src/domain/email.ts";
 import { LIMITS } from "../../src/domain/limits.ts";
 import { parsePassChallenge, parsePassId } from "../../src/domain/pass.ts";
 import {
@@ -373,5 +375,42 @@ describe("Sweep", () => {
 
     expect(await store.passes.take(expired)).toBeUndefined();
     expect(await store.passes.take(fresh)).toBeDefined();
+  });
+
+  test("removes the accesses proposed that nobody answered in time, and keeps the others", async () => {
+    let instant = now;
+    const store = inMemoryStore(
+      {
+        spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+        prototypes: [hero],
+      },
+      () => instant,
+    );
+    const grant = await store.allow({
+      person: owner,
+      client: unwrap(parseClientId("https://agent.example/client.json")),
+      name: undefined,
+      scopes: new Set(["publish"]),
+      allowedAt: now,
+      lasts: 3600,
+      holds: [],
+    });
+    const proposed = {
+      grant,
+      prototypeId: hero.id,
+      email: unwrap(parseProposedEmail("lea@example.org")),
+    };
+    const over = unwrap(parseProposalId("a".repeat(64)));
+    const waiting = unwrap(parseProposalId("b".repeat(64)));
+    await store.accessProposals.insert(over, proposed, 1000, 2);
+    await store.accessProposals.insert(waiting, proposed, 1001, 2);
+    instant = new Date(now.getTime() + 1000);
+
+    await sweep({ ...store, clock: { now: () => now }, stopwatch }).execute();
+
+    // Told of what is stored, whether it is over or not.
+    instant = now;
+    expect(await store.accessProposals.find(over, owner)).toBeUndefined();
+    expect(await store.accessProposals.find(waiting, owner)).toBeDefined();
   });
 });

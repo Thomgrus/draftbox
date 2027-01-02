@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseEmail } from "../../src/domain/email.ts";
+import { parseEmail, parseProposedEmail } from "../../src/domain/email.ts";
 
 describe("parseEmail", () => {
   test.each([
@@ -34,5 +34,44 @@ describe("parseEmail", () => {
     ["a second @", "alice@example.com@example.org"],
   ])("rejects %s", (_, input) => {
     expect(parseEmail(input)).toEqual({ ok: false, error: "invalid-email" });
+  });
+});
+
+describe("parseProposedEmail", () => {
+  test("takes an address of 64 characters, as parseEmail stores it, and refuses 65", () => {
+    const longest = `${"a".repeat(52)}@example.com`;
+
+    expect(parseProposedEmail(` ${longest.toUpperCase()} `)).toEqual({
+      ok: true,
+      value: longest,
+    });
+    expect(parseProposedEmail(`a${longest}`)).toEqual({
+      ok: false,
+      error: "invalid-proposed-email",
+    });
+  });
+
+  test("takes every sign that plain ASCII shows", () => {
+    expect(parseProposedEmail("!#$%&'*+/=?^_`{|}~-@example.com")).toMatchObject(
+      { ok: true },
+    );
+  });
+
+  test.each([
+    ["a letter of another script that looks like one of ours", "lé\u0430"],
+    ["a letter with an accent", "léa"],
+    ["a character that shows nothing", "le\u200ba"],
+  ])("refuses %s, in the name and in the domain", (_, input) => {
+    const refused = { ok: false, error: "invalid-proposed-email" };
+
+    expect(parseProposedEmail(`${input}@example.com`)).toEqual(refused);
+    expect(parseProposedEmail(`lea@${input}.com`)).toEqual(refused);
+  });
+
+  test("refuses what is no address", () => {
+    expect(parseProposedEmail("lea")).toEqual({
+      ok: false,
+      error: "invalid-proposed-email",
+    });
   });
 });

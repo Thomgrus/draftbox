@@ -2,10 +2,15 @@ import { createHash, randomBytes } from "node:crypto";
 import type {
   PassTickets,
   PassVerifiers,
+  ProposalNumbers,
   PrototypeSessionTokens,
   PublishingTicketSecrets,
   SessionTokens,
 } from "../../application/ports/driven.ts";
+import {
+  parseProposalId,
+  parseProposalNumber,
+} from "../../domain/access-proposal.ts";
 import {
   parsePassChallenge,
   parsePassId,
@@ -57,6 +62,11 @@ export const randomPassTickets: PassTickets = random(
 export const randomPublishingTickets: PublishingTicketSecrets = random(
   parsePublishingTicket,
   parsePublishingTicketId,
+);
+
+export const randomProposalNumbers: ProposalNumbers = random(
+  parseProposalNumber,
+  parseProposalId,
 );
 
 const verifiers = random(parsePassVerifier, parsePassChallenge);

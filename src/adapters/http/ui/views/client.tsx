@@ -1,11 +1,16 @@
 // What the pages tell of a client that acts, or would act, for someone:
 // where it is described, and what it can do.
-import type { AgentScope } from "../../../../domain/agent.ts";
+import type { AgentScope, ClientName } from "../../../../domain/agent.ts";
 import type { Standing } from "../../../../domain/space.ts";
 import {
+  agentName,
+  agentNameUnchecked,
   agentNeverShares,
   agentNeverSharesPublic,
   agentNeverTells,
+  agentNoName,
+  agentProposes,
+  agentProposesNothing,
   agentPublishes,
   agentPublishesInOwned,
   agentPublishesNothing,
@@ -20,16 +25,16 @@ import type { Language } from "../preferences.ts";
 // for what that is.
 const DOES = {
   read: {
-    creator: agentReads,
-    owner: agentReads,
-    neither: agentReadsShared,
+    creator: [agentReads],
+    owner: [agentReads],
+    neither: [agentReadsShared],
   },
   publish: {
-    creator: agentPublishes,
-    owner: agentPublishesInOwned,
-    neither: agentPublishesNothing,
+    creator: [agentPublishes, agentProposes],
+    owner: [agentPublishesInOwned, agentProposes],
+    neither: [agentPublishesNothing, agentProposesNothing],
   },
-} satisfies Record<AgentScope, Record<Standing, Message>>;
+} satisfies Record<AgentScope, Record<Standing, readonly Message[]>>;
 
 // What a client that holds scopes can do for someone of that standing.
 export function Can(props: {
@@ -39,9 +44,11 @@ export function Can(props: {
 }) {
   return (
     <ul class="can">
-      {props.scopes.map((scope) => (
-        <li>{DOES[scope][props.standing][props.language]}</li>
-      ))}
+      {props.scopes
+        .flatMap((scope) => DOES[scope][props.standing])
+        .map((does) => (
+          <li>{does[props.language]}</li>
+        ))}
     </ul>
   );
 }
@@ -58,6 +65,29 @@ export function Cannot(props: {
       <li>{shares[props.language]}</li>
       <li>{agentNeverTells[props.language]}</li>
     </ul>
+  );
+}
+
+// What a client calls itself, as facts of a list, for who is asked something
+// by it: nothing vouches for that.
+export function CallsItself(props: {
+  readonly language: Language;
+  readonly name: ClientName | undefined;
+}) {
+  const { language, name } = props;
+  return (
+    <>
+      <dt>{agentName[language]}</dt>
+      {name === undefined ? (
+        <dd class="unnamed">{agentNoName[language]}</dd>
+      ) : (
+        <dd>
+          {/* Whatever direction its characters ask for stays in it. */}
+          <bdi>{name}</bdi>
+          <small>{agentNameUnchecked[language]}</small>
+        </dd>
+      )}
+    </>
   );
 }
 

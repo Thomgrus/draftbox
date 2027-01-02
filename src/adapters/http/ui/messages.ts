@@ -900,6 +900,18 @@ export const agentPublishesNothing = {
   fr: "Créer et publier, mais seulement quand vous en aurez vous-même le droit : pour l’instant, vous n’avez aucun espace à vous et ne pouvez pas en créer. Une nouvelle version remplacerait aussitôt celle que les gens voient.",
 } satisfies Message;
 
+// What it can do beside, which shares nothing by itself.
+export const agentProposes = {
+  en: "Propose to give someone access to one of your prototypes: you confirm it or refuse on a page of draftbox, and nothing is shared before.",
+  fr: "Vous proposer de donner à quelqu’un accès à un de vos prototypes : vous confirmez ou refusez sur une page de draftbox, et rien n’est partagé avant.",
+} satisfies Message;
+
+// The same to someone who has no prototype of theirs.
+export const agentProposesNothing = {
+  en: "Propose to give someone access to a prototype, but only once you own one: you confirm it or refuse on a page of draftbox, and nothing is shared before.",
+  fr: "Vous proposer de donner à quelqu’un accès à un prototype, mais seulement quand vous en aurez un à vous : vous confirmez ou refusez sur une page de draftbox, et rien n’est partagé avant.",
+} satisfies Message;
+
 // What no client can do, whatever it was allowed and for whom.
 export const agentNeverShares = {
   en: "Share or delete a space or a prototype: the application can only give you the link to do it yourself.",
@@ -1035,6 +1047,102 @@ export const agentRequestFailedDetail = {
   fr: "L’application qui vous a envoyé ici a fait une demande à laquelle draftbox ne peut pas répondre, la demande est terminée, ou une erreur s’est produite. Retournez dans l’application et recommencez.",
 } satisfies Message;
 
+// The address of whom is under it, and in no title: that of a page stays in
+// the history of the browser.
+export const proposalTitle = {
+  en: "Give access to this person?",
+  fr: "Donner accès à cette personne ?",
+} satisfies Message;
+
+export const proposalFirstAtDomain = (domain: string) =>
+  ({
+    en: `First address at ${domain} in this space.`,
+    fr: `Première adresse en ${domain} dans cet espace.`,
+  }) satisfies Message;
+
+export const proposalFirstAtDomainDetail = {
+  en: "Nobody here has one yet: make sure that this is the domain you mean.",
+  fr: "Personne ici n’en a encore : assurez-vous que c’est bien ce domaine.",
+} satisfies Message;
+
+// Before what follows the @ of an address.
+export const proposalDomain = {
+  en: "The domain of this address is",
+  fr: "Le domaine de cette adresse est",
+} satisfies Message;
+
+// Each of these two is before the name of the prototype.
+export const proposalOpens = {
+  en: "This person will be able to open",
+  fr: "Cette personne pourra ouvrir",
+} satisfies Message;
+
+export const proposalOpensAlready = {
+  en: "This person can already open",
+  fr: "Cette personne peut déjà ouvrir",
+} satisfies Message;
+
+export const proposalOpensNoMore = {
+  en: "Confirming gives access to nothing else in the space.",
+  fr: "Confirmer ne donne accès à rien d’autre dans l’espace.",
+} satisfies Message;
+
+export const proposalCheck = {
+  en: "Check the address letter by letter.",
+  fr: "Vérifiez l’adresse lettre à lettre.",
+} satisfies Message;
+
+export const justNow = {
+  en: "just now",
+  fr: "à l’instant",
+} satisfies Message;
+
+// ago is how long ago, as the language writes it.
+export const proposalCheckDetail = (ago: string) =>
+  ({
+    en: `An application that acts for you proposed it ${ago}. It cannot give access itself.`,
+    fr: `Une application qui agit pour vous l’a proposée ${ago}. Elle ne peut pas donner accès elle-même.`,
+  }) satisfies Message;
+
+// left is in how long, as the language writes it.
+export const proposalEnds = (left: string) =>
+  ({
+    en: `This request stops ${left}.`,
+    fr: `Cette demande s’arrête ${left}.`,
+  }) satisfies Message;
+
+export const proposalHasAccessTitle = {
+  en: "This person already has access",
+  fr: "Cette personne a déjà accès",
+} satisfies Message;
+
+export const proposalOwnAddressTitle = {
+  en: "This address is yours",
+  fr: "Cette adresse est la vôtre",
+} satisfies Message;
+
+// Before the name of a prototype of whoever reads it.
+export const proposalOwned = {
+  en: "You already own",
+  fr: "Vous êtes déjà propriétaire de",
+} satisfies Message;
+
+export const seePrototype = {
+  en: "See the prototype",
+  fr: "Voir le prototype",
+} satisfies Message;
+
+export const proposalOverTitle = {
+  en: "Nothing to confirm here with this account",
+  fr: "Rien à confirmer ici avec ce compte",
+} satisfies Message;
+
+// The same whichever it is, as the page is not told.
+export const proposalOverDetail = {
+  en: "Either the request is over or was answered, or it is for another account.",
+  fr: "Soit la demande est terminée ou a déjà reçu sa réponse, soit elle s’adresse à un autre compte.",
+} satisfies Message;
+
 export const privacyTitle = {
   en: "Privacy",
   fr: "Confidentialité",
@@ -1068,8 +1176,8 @@ export const privacyKept = {
 } satisfies Message;
 
 export const privacyEmailKept = {
-  en: "Your e-mail address. It comes from the service you sign in with, or from the person who shares something with you. Inside draftbox, only that person sees it. It is kept for as long as anything below is.",
-  fr: "Votre adresse e-mail. Elle vient du service avec lequel vous vous connectez, ou de la personne qui partage quelque chose avec vous. Dans draftbox, seule cette personne la voit. Elle est gardée aussi longtemps que l’un des éléments suivants.",
+  en: "Your e-mail address. It comes from the service you sign in with, from the person who shares something with you, or from an application that proposes it to that person. Inside draftbox, only that person sees it. It is kept for as long as anything below is.",
+  fr: "Votre adresse e-mail. Elle vient du service avec lequel vous vous connectez, de la personne qui partage quelque chose avec vous, ou d’une application qui le lui propose. Dans draftbox, seule cette personne la voit. Elle est gardée aussi longtemps que l’un des éléments suivants.",
 } satisfies Message;
 
 // longest and idle are times, as the language writes them.
@@ -1090,6 +1198,13 @@ export const privacyClientsKept = (longest: string, unanswered: string) =>
   ({
     en: `The applications that ask to use draftbox for you: their address, the name they give themselves, what you allow them and how much they use it. Until you revoke them, ${longest} at most after you allow them. A request you do not allow ends at most ${unanswered} after its last step.`,
     fr: `Les applications qui demandent à utiliser draftbox pour vous\u00a0: leur adresse, le nom qu’elles se donnent, ce que vous leur permettez et combien elles s’en servent. Jusqu’à ce que vous les révoquiez, ${longest} au plus après votre autorisation. Une demande que vous n’autorisez pas prend fin au plus ${unanswered} après sa dernière étape.`,
+  }) satisfies Message;
+
+// longest is a time, as the language writes it.
+export const privacyProposalsKept = (longest: string) =>
+  ({
+    en: `What an application proposes to share with you: your address and the prototype. Until the person it asks answers, ${longest} at most.`,
+    fr: `Ce qu’une application propose de partager avec vous\u00a0: votre adresse et le prototype. Jusqu’à la réponse de la personne à qui elle le propose, ${longest} au plus.`,
   }) satisfies Message;
 
 export const privacyPublishersKept = {

@@ -1,6 +1,7 @@
 // The addresses of the pages, and of what they send their forms to. A page
 // links to nothing that is not spelled here.
 import type { AccountAsked } from "../../../application/ports/sign-in.ts";
+import type { ProposalNumber } from "../../../domain/access-proposal.ts";
 import type { PrototypeId } from "../../../domain/prototype.ts";
 import type { SpaceSlug } from "../../../domain/space.ts";
 import { CHOOSE_ACCOUNT, SIGN_IN } from "../sign-in-addresses.ts";
@@ -31,6 +32,8 @@ export const AGENT_REVOCATION = "/agents/revocation";
 // uid is what the authorization server knows a request by.
 export const AGENT_REQUEST = "/agents/requests/:uid";
 export const AGENT_REQUEST_FAILED = "/agents/requests";
+// Where the person an agent acts for answers an access that it proposes.
+export const PROPOSAL = "/proposals/:number";
 export const PREFERENCES = "/preferences";
 export const PRIVACY = "/privacy";
 export const SIGN_OUT = "/sign-out";
@@ -57,6 +60,7 @@ const SECTIONS: ReadonlyMap<string | undefined, Section> = new Map([
   ["", "spaces"],
   ["spaces", "spaces"],
   ["agents", "agents"],
+  ["proposals", "spaces"],
 ]);
 
 // The section that the page at path belongs to, if any.
@@ -160,6 +164,12 @@ export function spaceDeletionPath(slug: SpaceSlug): string {
 // form that answers is sent.
 export function agentRequestPath(uid: string): string {
   return `/agents/requests/${uid}`;
+}
+
+// Where someone is asked about an access that an agent proposes, and where
+// the form that answers is sent.
+export function proposalPath(number: ProposalNumber): string {
+  return `/proposals/${number}`;
 }
 
 // Where the page is that someone who cannot open a prototype is sent to.

@@ -7,10 +7,17 @@ import { randomIds } from "../adapters/system/random-ids.ts";
 import {
   randomPassTickets,
   randomPassVerifiers,
+  randomProposalNumbers,
   randomPrototypeSessionTokens,
   randomPublishingTickets,
   randomSessionTokens,
 } from "../adapters/system/session-tokens.ts";
+import {
+  confirmProposal,
+  proposeAccess,
+  refuseProposal,
+  viewProposal,
+} from "../application/access-proposal.ts";
 import { canCreateSpace } from "../application/can-create-space.ts";
 import { closeSession } from "../application/close-session.ts";
 import { createPrototype } from "../application/create-prototype.ts";
@@ -27,6 +34,7 @@ import { listSpacesSharedWithMe } from "../application/list-spaces-shared-with-m
 import { makePrivate, makePublic } from "../application/open-prototype.ts";
 import { beginPass, issuePass, redeemPass } from "../application/pass.ts";
 import type {
+  AccessProposalRepository,
   AgentAllowanceRepository,
   AgentGrantRepository,
   IdentityProvider,
@@ -85,6 +93,7 @@ export function draftbox(
     readonly passes: PassRepository;
     readonly agentGrants: AgentGrantRepository;
     readonly publishingTickets: PublishingTicketRepository;
+    readonly accessProposals: AccessProposalRepository;
     readonly agentAllowances: AgentAllowanceRepository;
     readonly identity: IdentityProvider;
     // What gives an agent its tokens.
@@ -112,6 +121,7 @@ export function draftbox(
     tickets: randomPassTickets,
     verifiers: randomPassVerifiers,
     ticketSecrets: randomPublishingTickets,
+    proposalNumbers: randomProposalNumbers,
     creators: { includes: (email: Email) => config.creators.has(email) },
     publicLinks: config.publicLinks,
   };
@@ -127,10 +137,12 @@ export function draftbox(
     prepareVersion: prepareVersion(deps),
     publishVersion: publishVersion(deps),
   };
+  const sharing = { grantAccess: grantAccess(deps) };
   return httpApp({
     ...reading,
     ...publishing,
     ...spending,
+    ...sharing,
     agents: agentTools(config, {
       ...reading,
       ...spending,
@@ -139,6 +151,7 @@ export function draftbox(
       publishTexts: publishTexts({ ...deps, ...publishing, wait }),
       viewPrototypeVersions: viewPrototypeVersions(deps),
       issuePublishingTicket: issuePublishingTicket(deps),
+      proposeAccess: proposeAccess(deps),
       given: adapters.authorizationServer.given,
       report: adapters.report,
     }),
@@ -172,7 +185,9 @@ export function draftbox(
     viewOwnedSpace: viewOwnedSpace(deps),
     renameSpace: renameSpace(deps),
     listSpaceAccess: listSpaceAccess(deps),
-    grantAccess: grantAccess(deps),
+    viewProposal: viewProposal(deps),
+    confirmProposal: confirmProposal({ ...deps, ...sharing }),
+    refuseProposal: refuseProposal(deps),
     revokeAccess: revokeAccess(deps),
     listAllowedAgents: listAllowedAgents(deps),
     revokeAgent: revokeAgent(deps),

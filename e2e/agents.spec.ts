@@ -1,8 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { APP } from "../playwright.config.ts";
 import {
   ANSWERED,
   agentOpenedAt,
+  proposedBy,
   startAgent,
   stayAfterAnswer,
 } from "./agent.ts";
@@ -12,6 +14,7 @@ const WORDS = {
   "en-GB": {
     allow: "Allow",
     refuse: "Refuse",
+    give: "Give access",
     goOn: "Go on",
     open: "Open the application",
     revokeAccess:
@@ -21,6 +24,7 @@ const WORDS = {
   "fr-FR": {
     allow: "Autoriser",
     refuse: "Refuser",
+    give: "Donner l’accès",
     goOn: "Continuer",
     open: "Ouvrir l’application",
     revokeAccess:
@@ -136,6 +140,54 @@ for (const locale of ["en-GB", "fr-FR"] as const) {
       expect(none.violations).toEqual([]);
       expect(refreshed.status()).toBe(400);
       expect(await refreshed.json()).toMatchObject({ error: "invalid_grant" });
+    });
+
+    test("someone to whom an agent proposes to share a prototype confirms it on a page that everyone can use, and the same link gives nothing more", async ({
+      page,
+      request,
+    }) => {
+      const agent = await startAgent();
+      await page.goto(agent.asking);
+      await prove(page, "owner@example.com");
+      await page.getByRole("button", { name: WORDS[locale].allow }).click();
+      await expect(page.getByText(ANSWERED)).toBeVisible();
+      await agent.stop();
+      const tokens = await request.post("/oauth/token", {
+        form: agent.exchanging(agent.answers[0]?.get("code") ?? ""),
+      });
+      const { access_token } = await tokens.json();
+      const created = async (path: string, data: unknown) =>
+        (
+          await page.request.post(path, { data, headers: { origin: APP } })
+        ).json();
+      const space = await created("/api/spaces", { name: `For ${locale}` });
+      const prototype = await created(`/api/spaces/${space.slug}/prototypes`, {
+        label: "Hero",
+      });
+      const asked = { prototype: prototype.id, email: "guest@example.com" };
+      const link = await proposedBy(request, access_token, asked);
+      const second = await proposedBy(request, access_token, asked);
+      const axe = async () =>
+        (await new AxeBuilder({ page }).analyze()).violations;
+
+      await page.goto(link);
+      const give = page.getByRole("button", { name: WORDS[locale].give });
+      await expect(give).toBeVisible();
+      await expect(page.getByText("guest@example.com")).toBeVisible();
+      const asking = await axe();
+      await give.click();
+      await expect(page.getByRole("region")).toContainText("guest@example.com");
+      await page.goto(second);
+      await expect(page.getByText("guest@example.com")).toBeVisible();
+      await expect(give).toBeHidden();
+      const already = await axe();
+      const answered = await page.goto(link);
+      const over = await axe();
+
+      expect(asking).toEqual([]);
+      expect(already).toEqual([]);
+      expect(answered?.status()).toBe(404);
+      expect(over).toEqual([]);
     });
 
     test("someone who refuses sends the agent back with nothing", async ({
