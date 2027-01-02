@@ -43,7 +43,7 @@ x-confined: &confined
 x-draftbox: &draftbox
   <<: *confined
   # Runs as a user of its own that is not root.
-  image: ghcr.io/thomgrus/draftbox:0.10.0@sha256:65a5e9c342d0470abbb2b222247503c5d53cb1107f19f14717bc9509a8687fbe
+  image: ghcr.io/thomgrus/draftbox:0.11.0@sha256:479dae9c4da9173ad0aac2a6ab8fd7f0b84508819ce78c1586eb33f8111e1e78
 
 x-versitygw: &versitygw
   <<: *confined
