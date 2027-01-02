@@ -53,13 +53,21 @@ function composePinned(...command: readonly string[]) {
   ]);
 }
 
-// The same with the image that mise run image built, and the camera.
+// The same with the image that mise run image built.
 const compose: typeof composePinned = (...command) =>
-  composePinned(
-    "--file=tests/image/camera.yaml",
-    "--file=tests/image/local.yaml",
-    ...command,
+  composePinned("--file=tests/image/local.yaml", ...command);
+
+// Takes pictures with the command that deploy/compose.yaml tells, on what
+// more files add to it. Of what it writes, the records of capture alone.
+async function capture(...files: readonly string[]) {
+  const { code, said } = await compose(
+    ...files,
+    ...["up", "--force-recreate", "--no-log-prefix", "--no-attach=camera"],
+    ...["--exit-code-from=capture", "capture", "camera"],
   );
+  const records = said.out.split("\n").filter((line) => line.startsWith("{"));
+  return { code, records: recordsOf(records.join("\n")) };
+}
 
 async function up(run: typeof composePinned) {
   const { code, said } = await run("up", "--detach", "--wait");
@@ -250,6 +258,9 @@ const psql = (command: string) =>
 
 // What Docker tells of a container that concerns how it is held.
 const Container = z.object({
+  Id: z.string(),
+  State: z.object({ Running: z.boolean(), StartedAt: z.string() }),
+  NetworkSettings: z.object({ Networks: z.record(z.string(), z.unknown()) }),
   Config: z.object({
     User: z.string(),
     Labels: z.object({ "com.docker.compose.service": z.string() }),
@@ -267,6 +278,21 @@ const Container = z.object({
     LogConfig: z.object({ Config: z.record(z.string(), z.string()) }),
   }),
 });
+
+// Each container of the installation, by its service.
+async function containers() {
+  const ids = (await compose("ps", "--all", "--quiet")).said.out;
+  const { said } = await docker(["inspect", ...ids.trim().split("\n")]);
+  return new Map(
+    z
+      .array(Container)
+      .parse(JSON.parse(said.out))
+      .map((container) => [
+        container.Config.Labels["com.docker.compose.service"],
+        container,
+      ]),
+  );
+}
 
 // What sites are made to look like, all in flat colours: a picture tells by
 // its bytes whether two pages look the same.
@@ -335,7 +361,9 @@ content="0; url=http://camera:3000/version">`,
 // The address that a network gives this machine, if it gives one.
 const Network = z.object({
   IPAM: z.object({
-    Config: z.array(z.object({ Gateway: z.string().optional() })),
+    Config: z.array(
+      z.object({ Subnet: z.string(), Gateway: z.string().optional() }),
+    ),
   }),
 });
 
@@ -362,6 +390,34 @@ describe("deploy/compose.yaml", () => {
       expect(refused.code).not.toBe(0);
       expect(refused.said.error).toContain(`${name} is missing a value`);
     }
+  });
+
+  test("starts the sweep, capture and the camera only when asked to", async () => {
+    const { said } = await compose("config", "--services");
+
+    expect(said.out.trim().split("\n").sort()).toEqual([
+      "application",
+      "database",
+      "entrance",
+      "migrate",
+      "storage",
+      "storage-volume",
+      "uploads",
+    ]);
+  });
+
+  test("moves the camera, and what it may reach, to the addresses that the installation sets", async () => {
+    const file = join(directory, "darkroom.env");
+    await writeFile(file, "DRAFTBOX_DARKROOM=10.9.8");
+    const config = ["--profile=previews", "config"];
+
+    const unset = await compose(...config);
+    const set = await compose(`--env-file=${file}`, ...config);
+
+    expect(unset.said.out).toContain("10.207.13.");
+    expect(set.said.out).toBe(
+      unset.said.out.replaceAll("10.207.13.", "10.9.8."),
+    );
   });
 
   test("gives the application a secret whole, whatever it holds", async () => {
@@ -437,31 +493,34 @@ describe("deploy/compose.yaml", () => {
   });
 
   test("holds each container to what it needs", async () => {
-    // Made and not started: how it is held is known from then on.
-    await compose("--profile=sweep", "create", "sweep");
-    const ids = (await compose("ps", "--all", "--quiet")).said.out;
-    const { said } = await docker(["inspect", ...ids.trim().split("\n")]);
-    const services = new Map(
-      z
-        .array(Container)
-        .parse(JSON.parse(said.out))
-        .map(({ Config, HostConfig }) => [
-          Config.Labels["com.docker.compose.service"],
-          { user: Config.User, ...HostConfig },
-        ]),
+    // Made and not started: how they are held is known from then on.
+    await compose(
+      ...["--profile=sweep", "--profile=previews"],
+      ...["create", "sweep", "capture", "camera"],
     );
+    const services = await containers();
     services.delete("entrance");
 
-    expect([...services.keys()].sort()).toEqual([
-      "application",
-      "database",
-      "migrate",
-      "storage",
-      "storage-volume",
-      "sweep",
-      "uploads",
+    const networks = [...services].map(([name, { NetworkSettings }]) => [
+      name,
+      Object.keys(NetworkSettings.Networks)
+        .map((network) => network.replace(`${PROJECT}_`, ""))
+        .sort(),
     ]);
-    for (const [name, held] of services) {
+    // A page that gets hold of the camera is stopped by nothing else from
+    // reaching what is on another network.
+    expect(Object.fromEntries(networks)).toEqual({
+      application: ["database", "entrance", "outside"],
+      camera: ["darkroom"],
+      capture: ["darkroom", "database", "entrance"],
+      database: ["database"],
+      migrate: ["database"],
+      storage: ["entrance"],
+      "storage-volume": ["none"],
+      sweep: ["database", "entrance"],
+      uploads: ["entrance"],
+    });
+    for (const [name, { Config, HostConfig: held }] of services) {
       const owning = name === "storage-volume";
       expect(held, name).toMatchObject({
         ReadonlyRootfs: true,
@@ -472,7 +531,7 @@ describe("deploy/compose.yaml", () => {
         PortBindings: {},
         LogConfig: { Config: { "max-size": "10m", "max-file": "3" } },
       });
-      expect(held.user, name).toMatch(
+      expect(Config.User, name).toMatch(
         owning ? /^root$/u : /^(postgres|[1-9][0-9]*:[1-9][0-9]*)$/u,
       );
       expect(held.Memory, name).toBeGreaterThan(0);
@@ -481,14 +540,20 @@ describe("deploy/compose.yaml", () => {
     }
   });
 
-  test("lets the application out, and neither the database, the storage nor the sweep", async () => {
+  test("lets the application out, and neither the database, the storage, the sweep, capture nor the camera", async () => {
     const ROUTES = "/proc/net/route";
     const reading = `console.log(fs.readFileSync("${ROUTES}", "utf8"))`;
+    // It starts the camera.
+    const capture = await compose(
+      ...["run", "--rm", "-T", "capture", "-e", reading],
+    );
     const routes = await Promise.all([
       compose("exec", "-T", "application", "/nodejs/bin/node", "-e", reading),
       compose("exec", "-T", "database", "cat", ROUTES),
       compose("exec", "-T", "storage", "cat", ROUTES),
       compose("run", "--rm", "-T", "sweep", "-e", reading),
+      capture,
+      compose("exec", "-T", "camera", "cat", ROUTES),
     ]);
 
     // Whether there is a way to every address: the route to 0.0.0.0.
@@ -496,20 +561,23 @@ describe("deploy/compose.yaml", () => {
       expect(code).toBe(0);
       return /^\S+\t00000000\t/mu.test(said.out);
     });
-    expect(out).toEqual([true, false, false, false]);
+    expect(out).toEqual([true, false, false, false, false, false]);
   });
 
   test("gives this machine no address on the networks that lead nowhere", async () => {
     const { said } = await docker([
       ...["network", "inspect", `${PROJECT}_database`, `${PROJECT}_entrance`],
-      `${PROJECT}_outside`,
+      ...[`${PROJECT}_darkroom`, `${PROJECT}_outside`],
     ]);
 
-    const gateways = z
-      .array(Network)
-      .parse(JSON.parse(said.out))
-      .map(({ IPAM }) => IPAM.Config.some(({ Gateway }) => Gateway));
-    expect(gateways).toEqual([false, false, true]);
+    const networks = z.array(Network).parse(JSON.parse(said.out));
+    expect(
+      networks.map(({ IPAM }) => IPAM.Config.some(({ Gateway }) => Gateway)),
+    ).toEqual([false, false, false, true]);
+    // Two addresses, for the camera and capture.
+    expect(networks[2]?.IPAM.Config).toEqual([
+      { Subnet: expect.stringMatching(/\/30$/u) },
+    ]);
   });
 
   test("gives the application a role that owns its database alone, and nobody a password of the administrator", async () => {
@@ -535,17 +603,38 @@ describe("the command that takes the pictures, with a real Gotenberg", () => {
   }
 
   test(
+    "is given a camera of its own at each run, which ends with it, and touches nothing of the application",
+    async () => {
+      const before = await containers();
+      const first = await capture();
+      const between = await containers();
+      const second = await capture();
+      const after = await containers();
+
+      expect([first.code, second.code]).toEqual([0, 0]);
+      const cameras = [between, after].map((all) => all.get("camera"));
+      expect(cameras.map((camera) => camera?.State.Running)).toEqual([
+        false,
+        false,
+      ]);
+      expect(cameras[1]?.Id).not.toBe(cameras[0]?.Id);
+      for (const name of ["application", "database", "storage"]) {
+        const { Id, State } = before.get(name) ?? {};
+        expect(after.get(name), name).toMatchObject({ Id, State });
+      }
+    },
+    START,
+  );
+
+  test(
     "blames no page for a camera that can reach none, and ends with a status that tells",
     async () => {
       const plain = await published(browser());
 
-      const ended = await compose(
-        "--file=tests/image/blind.yaml",
-        ...["run", "--rm", "--no-TTY", "capture"],
-      );
+      const ended = await capture("--file=tests/image/blind.yaml");
 
       expect(ended.code).toBe(1);
-      expect(recordsOf(ended.said.out)).toMatchObject([
+      expect(ended.records).toMatchObject([
         { level: "info", msg: "draftbox took pictures", taken: 0, failed: 0 },
         {
           level: "error",
@@ -573,7 +662,7 @@ describe("the command that takes the pictures, with a real Gotenberg", () => {
         leaving: await published(owner, { "index.html": HOSTILE.leaving }),
       };
 
-      const ended = await compose("run", "--rm", "--no-TTY", "capture");
+      const ended = await capture();
 
       const failure = (id: string, reason: string) => ({
         level: "warn",
@@ -582,8 +671,7 @@ describe("the command that takes the pictures, with a real Gotenberg", () => {
         number: 1,
         reason,
       });
-      const records = recordsOf(ended.said.out);
-      expect(records).toMatchObject([
+      expect(ended.records).toMatchObject([
         failure(hostile.leaving.id, "403"),
         failure(hostile.growing.id, "503"),
         failure(hostile.looping.id, "503"),

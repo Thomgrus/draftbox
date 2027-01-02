@@ -5,6 +5,11 @@
 #   docker compose up --detach --wait
 #   docker compose run --rm sweep     # each day, by the host's scheduler
 #
+# and every 5 minutes, by the same, for the pictures of the prototypes:
+#
+#   flock --nonblock . docker compose up --force-recreate \
+#     --exit-code-from capture capture camera
+#
 # What people reach is left out: names, certificates and HTTPS belong to a
 # reverse proxy or a tunnel, a service that compose.override.yaml adds next
 # to this file, which Compose reads by itself and git ignores. It joins two
@@ -63,6 +68,9 @@ x-bucket: &bucket
   DRAFTBOX_STORAGE_BUCKET: draftbox
   DRAFTBOX_STORAGE_ACCESS_KEY_ID: draftbox
   DRAFTBOX_STORAGE_SECRET_ACCESS_KEY: ${DRAFTBOX_STORAGE_SECRET_ACCESS_KEY:?set it in .env}
+
+# Where capture shows the camera what to picture, on the network of the two.
+x-shown-at: &shown-at ${DRAFTBOX_DARKROOM:-10.207.13}.2
 
 services:
   database:
@@ -212,13 +220,85 @@ services:
       <<: [*database-url, *bucket]
     networks: [database, entrance]
 
+  # Takes the pictures that prototypes are missing, once, with a camera that
+  # the command above makes for this run and stops at its end. Like the
+  # sweep, it starts nothing else that it needs. Without flock, a run that
+  # starts during another would replace the containers of that one.
+  capture:
+    <<: *draftbox
+    profiles: [previews]
+    command:
+      - --import
+      - ./dist/composition/telemetry.js
+      - dist/composition/capture.js
+    environment:
+      <<: [*database-url, *bucket]
+      DRAFTBOX_CAMERA: http://camera:3000
+    networks:
+      database:
+      entrance:
+      darkroom:
+        ipv4_address: *shown-at
+    depends_on:
+      camera:
+        condition: service_healthy
+
+  # The browser that opens the prototypes, which anyone who publishes wrote.
+  # Gotenberg runs it without its sandbox: this container is what holds
+  # a page that breaks out of it. What such a page leaves behind ends with
+  # the run, as the container does, and may see the other pages of that run.
+  camera:
+    <<: *confined
+    profiles: [previews]
+    image: gotenberg/gotenberg:9.19.1-chromium@sha256:51b0f3c0a1da684c9f1ab4ef7b7255a05e219c3d21cef939cd5871dc6ccc0d36
+    user: "1001:1001"
+    mem_limit: 768m
+    pids_limit: 256
+    environment:
+      API_DISABLE: libreoffice,convert,pdf,stages,webhook,download-from
+      # A page reaches its own files, which capture answers with, and nothing
+      # else.
+      OUTBOUND_DENY: all
+      OUTBOUND_DENY_EXCEPT: *shown-at
+      # A busy machine takes more than the 20 seconds that Chromium has to
+      # start unless told, and the page would be blamed for it. Less than
+      # the minute that capture waits for a picture.
+      API_TIMEOUT: 45s
+      CHROMIUM_START_TIMEOUT: 40s
+      CHROMIUM_MAX_QUEUE_SIZE: "1"
+      CHROMIUM_MAX_MEMORY: 512MB
+      # One Chromium for each page: what a page stores in it ends with it.
+      CHROMIUM_RESTART_AFTER: "1"
+      CHROMIUM_IDLE_SHUTDOWN_TIMEOUT: 10s
+      # Its warnings spell the addresses that pages ask for.
+      LOG_LEVEL: error
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+      - /home/gotenberg:size=64m,uid=1001,gid=1001
+    networks:
+      darkroom:
+        # Or it may be given that of capture, between two runs.
+        ipv4_address: ${DRAFTBOX_DARKROOM:-10.207.13}.1
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 1m
+      start_interval: 1s
+
 networks:
-  # Neither leads out, nor to the host, which has no address there.
+  # None but outside leads out, or to the host, which has no address there.
   database: &closed
     internal: true
     driver_opts:
       com.docker.network.bridge.gateway_mode_ipv4: isolated
   entrance: *closed
+  # The camera and capture alone, with room for no one else.
+  darkroom:
+    <<: *closed
+    ipam:
+      config:
+        - subnet: ${DRAFTBOX_DARKROOM:-10.207.13}.0/30
   # Out to the identity provider and to what describes the clients of
   # agents.
   outside:
