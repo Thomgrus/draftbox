@@ -64,7 +64,7 @@ async function shooting(origin: string, patience = PATIENCE) {
 }
 
 describe("the camera", () => {
-  test("has Gotenberg open the site at its root, in a window twice as wide as the picture, shows the site for the time of the shot, and hands the picture over", async () => {
+  test("has Gotenberg open the site at its root, in a window twice as wide as the picture and without motion, shows the site for the time of the shot, and hands the picture over", async () => {
     const picture = webp();
     const { origin, asked } = await standing((response) =>
       response.end(picture),
@@ -86,6 +86,7 @@ describe("the camera", () => {
           format: "webp",
           quality: "75",
           waitDelay: "1s",
+          emulatedMediaFeatures: '{"prefers-reduced-motion":"reduce"}',
         },
       },
     ]);

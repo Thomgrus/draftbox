@@ -18,11 +18,20 @@ export async function startCamera(): Promise<{
       const context = await browser.newContext({ viewport });
       try {
         const page = await context.newPage();
+        const devtools = await context.newCDPSession(page);
+        const wanted: Record<string, string> = JSON.parse(
+          String(asked.get("emulatedMediaFeatures")),
+        );
+        await devtools.send("Emulation.setEmulatedMedia", {
+          features: Object.entries(wanted).map(([name, value]) => ({
+            name,
+            value,
+          })),
+        });
         await page.goto(String(asked.get("url")));
         // Chromium has no picture of a page before it first draws it.
         await page.evaluate("new Promise(requestAnimationFrame)");
         // Playwright by itself writes no WebP.
-        const devtools = await context.newCDPSession(page);
         const { data } = await devtools.send("Page.captureScreenshot", {
           format: "webp",
           quality: number("quality"),

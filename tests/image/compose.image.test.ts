@@ -343,6 +343,22 @@ Promise.all(["/own.txt", ...${JSON.stringify(AROUND)}].map(reached))
   "own.txt": "own",
 };
 
+// The same for whoever wants no motion. For others it draws without a pause,
+// and loads again when its window shrinks, as a page does that has another
+// version for a small screen: the capture of the camera never ends then.
+const MOVING = `${SQUARES}<script>
+if (matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+  const draw = () => {
+    const end = performance.now() + 300;
+    while (performance.now() < end);
+    document.body.style.outline = Math.random() + "px solid";
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+  matchMedia("(min-width: 600px)").onchange = () => location.reload();
+}
+</script>`;
+
 const HOSTILE = {
   // Never lets go.
   looping: "<!doctype html><script>while (true) {}</script>",
@@ -648,13 +664,14 @@ describe("the command that takes the pictures, with a real Gotenberg", () => {
   );
 
   test(
-    "pictures a site with its folders, is brought down by no page that means harm, and shows none of them anything but its own files",
+    "pictures a site with its folders, and one that moves as it is without motion, is brought down by no page that means harm, and shows none of them anything but its own files",
     async () => {
       const owner = browser();
       const plain = await published(owner);
       const squares = await published(owner, { "index.html": SQUARES });
       const inFolders = await published(owner, IN_FOLDERS);
       const reaching = await published(owner, REACHING);
+      const moving = await published(owner, { "index.html": MOVING });
       // Published last, they come first.
       const hostile = {
         looping: await published(owner, { "index.html": HOSTILE.looping }),
@@ -684,6 +701,7 @@ describe("the command that takes the pictures, with a real Gotenberg", () => {
       expect(expected?.failures).toBe(0);
       expect(await preview(inFolders.id)).toEqual(expected);
       expect(await preview(reaching.id)).toEqual(expected);
+      expect(await preview(moving.id)).toEqual(expected);
       const other = await preview(plain.id);
       expect(other?.picture).toMatch(/^52494646/u);
       expect(other?.picture).not.toBe(expected?.picture);
