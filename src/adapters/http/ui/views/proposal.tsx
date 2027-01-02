@@ -8,6 +8,7 @@ import {
   type Message,
   proposalCheck,
   proposalCheckDetail,
+  proposalDomain,
   proposalEnds,
   proposalFirstAtDomain,
   proposalFirstAtDomainDetail,
@@ -32,13 +33,15 @@ function halves(email: Email) {
   return { name: email.slice(0, at), domain: email.slice(at + 1) };
 }
 
-// An address to be read letter by letter.
+// An address to be read letter by letter, where its domain stands out: what
+// comes before the @ may look like another. The line may break after the @,
+// which then says that more follows.
 function Whom({ email }: { readonly email: Email }) {
   const { name, domain } = halves(email);
   return (
     <p class="whom">
-      {name}
-      <wbr />@{domain}
+      {name}@<wbr />
+      <strong>{domain}</strong>
     </p>
   );
 }
@@ -91,7 +94,9 @@ export function ProposalPage(props: {
           <Whom email={email} />
           <dl class="facts">
             <dt>{say(opens)}</dt>
-            <dd>{prototype.label}</dd>
+            <dd>
+              <bdi>{prototype.label}</bdi>
+            </dd>
           </dl>
           <p class="choice">
             <a class="button main" href={page}>
@@ -112,11 +117,17 @@ export function ProposalPage(props: {
             <strong>{say(proposalFirstAtDomain(halves(email).domain))}</strong>
             {say(proposalFirstAtDomainDetail)}
           </p>
-        ) : null}
+        ) : (
+          <p>
+            {say(proposalDomain)} <strong>{halves(email).domain}</strong>.
+          </p>
+        )}
         <dl class="facts">
           <dt>{say(proposalOpens)}</dt>
           <dd>
-            <a href={page}>{prototype.label}</a>
+            <bdi>
+              <a href={page}>{prototype.label}</a>
+            </bdi>
             <small>{say(proposalOpensNoMore)}</small>
           </dd>
         </dl>

@@ -2585,16 +2585,16 @@ describe("a prototype that its owner opens to anyone", () => {
     const pricing = `<a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a>`;
     expect(before.body).not.toContain(titled);
     expect(one.body).toContain(
-      `<section>${titled}<p>Anyone who has the link can open ${hero}.</p></section></main>`,
+      `<section>${titled}<p>Anyone who has the link can open <bdi>${hero}</bdi>.</p></section></main>`,
     );
     expect(oneShared.body).toContain(
-      `<section>${titled}<p>Anyone who has the link can open ${hero}.</p><h3>${hero}</h3>`,
+      `<section>${titled}<p>Anyone who has the link can open <bdi>${hero}</bdi>.</p><h3>${hero}</h3>`,
     );
     expect(two.body).toContain(
-      `<section>${titled}<p>Anyone who has the link can open ${pricing} and ${hero}.</p><h3>${hero}</h3>`,
+      `<section>${titled}<p>Anyone who has the link can open <bdi>${pricing}</bdi> and <bdi>${hero}</bdi>.</p><h3>${hero}</h3>`,
     );
     expect(french.body).toContain(
-      `<p>Toute personne qui a le lien peut ouvrir ${pricing} et ${hero}.</p>`,
+      `<p>Toute personne qui a le lien peut ouvrir <bdi>${pricing}</bdi> et <bdi>${hero}</bdi>.</p>`,
     );
     expect((await ask(access, { as: outsider })).status).toBe(404);
   });
@@ -4509,7 +4509,7 @@ describe("the request of an agent", () => {
         "neither": [
           "See the spaces and prototypes you can open: for now, those shared with you.",
           "Create and publish, but only once you may yourself: for now, you own no space and may not create any. A new version would replace at once the one that people see.",
-          "Propose to give someone access to one of your prototypes: you confirm it or refuse on a page of draftbox, and nothing is shared before.",
+          "Propose to give someone access to a prototype, but only once you own one: you confirm it or refuse on a page of draftbox, and nothing is shared before.",
         ],
         "owns": [
           "See the spaces and prototypes you can open, yours and those shared with you, and the versions of yours.",
@@ -4532,7 +4532,7 @@ describe("the request of an agent", () => {
         "neither": [
           "Voir les espaces et les prototypes que vous pouvez ouvrir : pour l’instant, ceux partagés avec vous.",
           "Créer et publier, mais seulement quand vous en aurez vous-même le droit : pour l’instant, vous n’avez aucun espace à vous et ne pouvez pas en créer. Une nouvelle version remplacerait aussitôt celle que les gens voient.",
-          "Vous proposer de donner à quelqu’un accès à un de vos prototypes : vous confirmez ou refusez sur une page de draftbox, et rien n’est partagé avant.",
+          "Vous proposer de donner à quelqu’un accès à un prototype, mais seulement quand vous en aurez un à vous : vous confirmez ou refusez sur une page de draftbox, et rien n’est partagé avant.",
         ],
         "owns": [
           "Voir les espaces et les prototypes que vous pouvez ouvrir, les vôtres et ceux partagés avec vous, et les versions des vôtres.",
@@ -4953,9 +4953,10 @@ describe("an access that an agent proposes", () => {
     );
     expect(page.main).toBe(
       '<section class="asked"><h1>Give access to this person?</h1>' +
-        '<p class="whom">lea<wbr/>@example.org</p>' +
+        '<p class="whom">lea@<wbr/><strong>example.org</strong></p>' +
+        "<p>The domain of this address is <strong>example.org</strong>.</p>" +
         '<dl class="facts"><dt>This person will be able to open</dt>' +
-        '<dd><a href="/spaces/space1xxxxxx/prototypes/proto1xxxxxx">Hero &amp; co</a>' +
+        '<dd><bdi><a href="/spaces/space1xxxxxx/prototypes/proto1xxxxxx">Hero &amp; co</a></bdi>' +
         "<small>Confirming gives access to nothing else in the space.</small></dd></dl>" +
         '<p class="notice"><strong>Check the address letter by letter.</strong>' +
         "An application that acts for you proposed it 2 minutes ago. It cannot give access itself.</p>" +
@@ -4982,8 +4983,8 @@ describe("an access that an agent proposes", () => {
     ).toMatchInlineSnapshot(`
       [
         "Donner accès à cette personne ?",
-        "lea",
-        "@example.org",
+        "lea@",
+        "example.org",
         "Première adresse en example.org dans cet espace.",
         "Personne ici n’en a encore : assurez-vous que c’est bien ce domaine.",
         "Cette personne pourra ouvrir",
@@ -5002,14 +5003,14 @@ describe("an access that an agent proposes", () => {
       ]
     `);
     expect(english.main).toContain(
-      '@example.org</p><p class="notice"><strong>First address at example.org in this space.</strong>' +
+      '<strong>example.org</strong></p><p class="notice"><strong>First address at example.org in this space.</strong>' +
         "Nobody here has one yet: make sure that this is the domain you mean.</p>",
     );
   });
 
   test.each([
-    [500, "0 seconds ago", 999, "in 0 seconds"],
-    [1000, "1 second ago", 59_999, "in 59 seconds"],
+    [0, "just now", 999, "in 0 seconds"],
+    [59_999, "just now", 59_999, "in 59 seconds"],
     [60_000, "1 minute ago", 60_000, "in 1 minute"],
   ])(
     "was proposed %i milliseconds ago, %s, and has %i more, %s",
@@ -5020,6 +5021,15 @@ describe("an access that an agent proposes", () => {
       expect(main).toContain(`This request stops ${after}.`);
     },
   );
+
+  test("says in French that it was proposed just now, and the domain of the address", async () => {
+    const { main } = await shown({ ago: 1000 }, FRENCH);
+
+    expect(main).toContain("l’a proposée à l’instant.");
+    expect(main).toContain(
+      "<p>Le domaine de cette adresse est <strong>example.org</strong>.</p>",
+    );
+  });
 
   test.each([
     [
@@ -5045,8 +5055,8 @@ describe("an access that an agent proposes", () => {
       expect(page.status).toBe(200);
       expect(page.main).toBe(
         `<section class="asked"><h1>${title}</h1>` +
-          '<p class="whom">lea<wbr/>@example.org</p>' +
-          `<dl class="facts"><dt>${opens}</dt><dd>Hero &amp; co</dd></dl>` +
+          '<p class="whom">lea@<wbr/><strong>example.org</strong></p>' +
+          `<dl class="facts"><dt>${opens}</dt><dd><bdi>Hero &amp; co</bdi></dd></dl>` +
           '<p class="choice"><a class="button main" href="/spaces/space1xxxxxx/prototypes/proto1xxxxxx">See the prototype</a></p></section>',
       );
       expect(page.body).toContain(`<title>${title} · draftbox</title>`);

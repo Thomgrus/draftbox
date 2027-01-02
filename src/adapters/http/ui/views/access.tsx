@@ -52,7 +52,10 @@ function Linked(props: {
           return prototype === undefined ? (
             value
           ) : (
-            <a href={prototypePath(space.slug, prototype.id)}>{value}</a>
+            // Whatever direction its characters ask for stays in it.
+            <bdi>
+              <a href={prototypePath(space.slug, prototype.id)}>{value}</a>
+            </bdi>
           );
         })}
     </>

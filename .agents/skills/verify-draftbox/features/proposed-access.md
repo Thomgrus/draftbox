@@ -33,8 +33,9 @@ tokens of an agent that was allowed to publish, from `allow(page, agent)`.
 
 - Ask: `page.goto(link)`. The page is headed `Give access to this person?`
   and its main text starts with the address. Neither button has the focus.
-- First at a domain: the same for an address at a domain that no one of the
-  space has: `First address at <domain> in this space.`
+- Domain: under the address, `The domain of this address is <domain>.`, or,
+  when no one of the space has an address there, `First address at <domain>
+  in this space.`
 - Confirm: `getByRole("button", { name: "Give access" })`. The page of the
   prototype comes back, and its `getByRole("region")` says that the
   address can open it or, before any version, will.

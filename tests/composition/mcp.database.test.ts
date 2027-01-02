@@ -867,7 +867,7 @@ describe("an agent that proposes to share a prototype", () => {
     const page = await askedAt(confirmationUrl, someone, owner);
     expect(page.status).toBe(200);
     expect(page.body).toContain(ASKS);
-    expect(page.body).toContain("lea<wbr/>@example.org");
+    expect(page.body).toContain("lea@<wbr/><strong>example.org</strong>");
     expect(page.body).toContain("<bdi>Example Agent</bdi>");
     expect(await viewersOf(landing)).toEqual([]);
 

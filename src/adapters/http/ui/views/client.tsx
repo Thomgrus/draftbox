@@ -10,6 +10,7 @@ import {
   agentNeverTells,
   agentNoName,
   agentProposes,
+  agentProposesNothing,
   agentPublishes,
   agentPublishesInOwned,
   agentPublishesNothing,
@@ -31,7 +32,7 @@ const DOES = {
   publish: {
     creator: [agentPublishes, agentProposes],
     owner: [agentPublishesInOwned, agentProposes],
-    neither: [agentPublishesNothing, agentProposes],
+    neither: [agentPublishesNothing, agentProposesNothing],
   },
 } satisfies Record<AgentScope, Record<Standing, readonly Message[]>>;
 

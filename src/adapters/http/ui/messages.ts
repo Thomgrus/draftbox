@@ -906,6 +906,12 @@ export const agentProposes = {
   fr: "Vous proposer de donner à quelqu’un accès à un de vos prototypes : vous confirmez ou refusez sur une page de draftbox, et rien n’est partagé avant.",
 } satisfies Message;
 
+// The same to someone who has no prototype of theirs.
+export const agentProposesNothing = {
+  en: "Propose to give someone access to a prototype, but only once you own one: you confirm it or refuse on a page of draftbox, and nothing is shared before.",
+  fr: "Vous proposer de donner à quelqu’un accès à un prototype, mais seulement quand vous en aurez un à vous : vous confirmez ou refusez sur une page de draftbox, et rien n’est partagé avant.",
+} satisfies Message;
+
 // What no client can do, whatever it was allowed and for whom.
 export const agentNeverShares = {
   en: "Share or delete a space or a prototype: the application can only give you the link to do it yourself.",
@@ -1059,6 +1065,12 @@ export const proposalFirstAtDomainDetail = {
   fr: "Personne ici n’en a encore : assurez-vous que c’est bien ce domaine.",
 } satisfies Message;
 
+// Before what follows the @ of an address.
+export const proposalDomain = {
+  en: "The domain of this address is",
+  fr: "Le domaine de cette adresse est",
+} satisfies Message;
+
 // Each of these two is before the name of the prototype.
 export const proposalOpens = {
   en: "This person will be able to open",
@@ -1078,6 +1090,11 @@ export const proposalOpensNoMore = {
 export const proposalCheck = {
   en: "Check the address letter by letter.",
   fr: "Vérifiez l’adresse lettre à lettre.",
+} satisfies Message;
+
+export const justNow = {
+  en: "just now",
+  fr: "à l’instant",
 } satisfies Message;
 
 // ago is how long ago, as the language writes it.
