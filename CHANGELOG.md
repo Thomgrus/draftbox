@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.0](https://github.com/Thomgrus/draftbox/compare/v0.10.0...v0.11.0) (2027-01-02)
+
+
+### Features
+
+* open a prototype to anyone who has its link ([#160](https://github.com/Thomgrus/draftbox/issues/160)) ([adb82a1](https://github.com/Thomgrus/draftbox/commit/adb82a16ba672f51c1969e931f76d6117eee34f6))
+* say which prototypes are public where they are listed ([#163](https://github.com/Thomgrus/draftbox/issues/163)) ([79c0d10](https://github.com/Thomgrus/draftbox/commit/79c0d1003d8842d63be9e8b16542700fc07a34a3))
+
+
+### Bug Fixes
+
+* picture what a page settles to, for whoever wants no motion ([#164](https://github.com/Thomgrus/draftbox/issues/164)) ([aedd6db](https://github.com/Thomgrus/draftbox/commit/aedd6db251683e5ae82a621806e3aa85ac32061c))
+
 ## [0.10.0](https://github.com/Thomgrus/draftbox/compare/v0.9.0...v0.10.0) (2027-01-02)
 
 
