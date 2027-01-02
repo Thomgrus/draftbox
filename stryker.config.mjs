@@ -45,7 +45,12 @@ const groups = [
   ["src/adapters/http/**/*.ts"],
   ["src/adapters/mcp/**/*.ts", "src/domain/session.ts"],
   ["src/domain/**/*.ts"],
+  [
+    "src/adapters/postgres/prototype-*.ts",
+    "src/adapters/postgres/space-*.ts",
+  ],
   ["src/adapters/postgres/**/*.ts"],
+  ["src/adapters/authorization-server/**/*.ts", "src/adapters/s3/**/*.ts"],
   ["src/adapters/**/*.ts"],
   ["src/application/**/*.ts"],
 ];
