@@ -59,6 +59,9 @@ export type Config = {
   readonly prototypesDomain: HostName;
   // Who may create spaces.
   readonly creators: ReadonlySet<Email>;
+  // Whether the owner of a prototype may open it to anyone who has its
+  // address. Where not, those that were opened so are private again.
+  readonly publicLinks: boolean;
   // Where everything but the files of the prototypes is kept.
   readonly database: DatabaseUrl;
   // Where the files of the prototypes are kept.
@@ -117,6 +120,12 @@ function parseCreators(input: string): ReadonlySet<Email> | undefined {
   return creators;
 }
 
+const SWITCH: ReadonlyMap<string | undefined, boolean> = new Map([
+  [undefined, false],
+  ["off", false],
+  ["on", true],
+]);
+
 type ConfigError =
   | "missing-origin"
   | "invalid-origin"
@@ -125,6 +134,7 @@ type ConfigError =
   | "overlapping-prototypes-domain"
   | "missing-creators"
   | "invalid-creators"
+  | "invalid-public-links"
   | DatabaseUrlError
   | S3SettingsError
   | OidcSettingsError
@@ -207,11 +217,14 @@ export function parseUploadsConfig(
 }
 
 // DRAFTBOX_CREATORS lists e-mail addresses, separated by commas.
+// DRAFTBOX_PUBLIC_LINKS is on or off, and off unless set: what is public is
+// for whoever runs the installation to answer for, so they decide of it.
 export function parseConfig(
   env: KeptEnv &
     OriginEnv & {
       readonly DRAFTBOX_PROTOTYPES_DOMAIN?: string | undefined;
       readonly DRAFTBOX_CREATORS?: string | undefined;
+      readonly DRAFTBOX_PUBLIC_LINKS?: string | undefined;
       readonly DRAFTBOX_OIDC_ISSUER?: string | undefined;
       readonly DRAFTBOX_OIDC_CLIENT_ID?: string | undefined;
       readonly DRAFTBOX_OIDC_CLIENT_SECRET?: string | undefined;
@@ -237,6 +250,10 @@ export function parseConfig(
   if (list === undefined) return { ok: false, error: "missing-creators" };
   const creators = parseCreators(list);
   if (creators === undefined) return { ok: false, error: "invalid-creators" };
+  const publicLinks = SWITCH.get(env.DRAFTBOX_PUBLIC_LINKS);
+  if (publicLinks === undefined) {
+    return { ok: false, error: "invalid-public-links" };
+  }
   const kept = parseSweepConfig(env);
   if (!kept.ok) return kept;
   const identity = parseOidcSettings({
@@ -259,6 +276,7 @@ export function parseConfig(
       origin,
       prototypesDomain: domain,
       creators,
+      publicLinks,
       ...kept.value,
       identity: identity.value,
       privacy: privacy.value,

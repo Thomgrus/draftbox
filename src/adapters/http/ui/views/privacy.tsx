@@ -17,6 +17,7 @@ import {
   privacyKeptTitle,
   privacyLogs,
   privacyNever,
+  privacyPublic,
   privacyPublishersKept,
   privacyResponsible,
   privacyResponsibleTitle,
@@ -87,6 +88,7 @@ export function PrivacyPage(props: {
           <li>{say(privacyClientsKept(grant, unanswered))}</li>
           <li>{say(privacyPublishersKept)}</li>
         </ul>
+        <p>{say(privacyPublic)}</p>
         <p>{say(privacyErased)}</p>
         <p>{say(privacyLogs)}</p>
         <h2>{say(privacyWhy)}</h2>

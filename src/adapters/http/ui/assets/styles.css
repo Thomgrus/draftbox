@@ -211,6 +211,7 @@
   .back,
   .list a,
   .problem a,
+  .opens a,
   a.danger {
     display: flex;
     align-items: center;
@@ -559,6 +560,21 @@
     }
   }
 
+  /* What to know before answering, a thing each: apart from one another, for
+     none to be passed over. */
+  .points {
+    padding-left: 1.25rem;
+  }
+
+  .points li {
+    margin-top: 0.5rem;
+  }
+
+  .points ul {
+    margin-bottom: 0.5rem;
+    padding-left: 1.25rem;
+  }
+
   /* Things of one kind, a card each, as many side by side as there is room
      for. */
   .cards {
@@ -847,6 +863,20 @@
     margin: 2.5rem 0 0;
   }
 
+  /* Whom the prototype opens to, and the way to change that, close to what
+     it changes. */
+  .opens {
+    margin-bottom: 1rem;
+  }
+
+  .opens p {
+    margin-bottom: 0.25rem;
+  }
+
+  .opens form {
+    margin-top: 0.75rem;
+  }
+
   /* An address to copy: one click selects all of it, and no more. */
   .address {
     font-family: ui-monospace, monospace;
@@ -1120,8 +1150,7 @@
   }
 
   /* What draftbox says in the place of a name, which no name looks like. */
-  .asked .unnamed,
-  .agent .unnamed {
+  .unnamed {
     font-style: italic;
     font-weight: 400;
   }

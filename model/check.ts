@@ -65,6 +65,7 @@ const AUTHORIZATION = {
   TicketOutlasts: breaks("OverAnswersNothing"),
   CookieOnMcp: breaks("TokenOnly"),
   TokenOnBrowserRoutes: breaks("NeverShares"),
+  TokenMakesPublic: breaks("NeverMakesPublic"),
   // No fault of the design: the trace is an agent that goes on working
   // once the session of the person is over, which the design means to
   // allow.

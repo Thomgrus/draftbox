@@ -36,6 +36,7 @@ function prototype(id: string, label: string, createdAt: string): Prototype {
     spaceId: landing.slug,
     label: unwrap(parsePrototypeLabel(label)),
     createdAt: new Date(createdAt),
+    openTo: { kind: "invited" },
   };
 }
 

@@ -87,6 +87,7 @@ describe("a publishing ticket", () => {
         ticket: expect.stringMatching(/^[\w-]{43}$/),
         prototypeId: hero.id,
         endsAt: new Date(START.getTime() + 15 * MINUTES),
+        public: false,
       },
     });
     const { ticket } = unwrap(issued);
@@ -97,6 +98,26 @@ describe("a publishing ticket", () => {
     });
     after(15 * MINUTES);
     expect(await resolve.execute({ ticket })).toBeUndefined();
+  });
+
+  test("says when anyone who has the address sees what it publishes", async () => {
+    const { store, agent, issue } = await setup("publish");
+    const since = { kind: "anyone", since: START } as const;
+    await store.prototypes.open(hero.id, owner, since);
+    const asked = {
+      actor: unwrap(allowed(agent, "publish")),
+      prototypeId: hero.id,
+    };
+
+    const issued = await issue.execute(asked);
+    const switchedOff = await issuePublishingTicket({
+      ...store,
+      ticketSecrets: randomPublishingTickets,
+      publicLinks: false,
+    }).execute(asked);
+
+    expect(issued).toMatchObject({ value: { public: true } });
+    expect(switchedOff).toMatchObject({ value: { public: false } });
   });
 
   test("is given for no prototype that the person does not own", async () => {

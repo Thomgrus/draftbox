@@ -68,6 +68,21 @@ function written(event: SecurityEvent): {
         message: "access was taken back",
         fields: { event: "authz_change", change: "revoked", ...reached(event) },
       };
+    case "made-public":
+    case "made-private":
+      return {
+        level: "info",
+        message:
+          event.kind === "made-public"
+            ? "a prototype was made public"
+            : "a prototype was made private",
+        fields: {
+          event: "authz_change",
+          change: event.kind,
+          space: event.space,
+          prototype: event.prototypeId,
+        },
+      };
     case "agent-allowed":
       return {
         level: "info",

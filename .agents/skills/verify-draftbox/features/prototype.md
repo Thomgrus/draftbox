@@ -30,6 +30,8 @@ versions, and the way to delete it.
 - `prototype-viewers` lists who it is shared with on its own, or says
   nobody can open it, and how many see the whole space, with a link to the
   access of the space.
+- `prototype-open-to` says whom it opens to, and leads to what makes it
+  public: see [A prototype open to anyone](./public-link.md).
 - `prototype-share` shares it alone with someone by their e-mail address,
   says so once where it is done, and that draftbox sends no e-mail, with
   the address to send.
@@ -88,7 +90,8 @@ with a prototype `Landing page`.
   `Version <number>`, its day and its size. With more than three,
   `See the earlier version` or `See the <count> earlier versions` unfolds
   the others.
-- Viewers: `Nobody but you can open it.`, or each address in a list. When
+- Viewers: `Nobody but you can open it.`, or `Only you and the people
+  invited can open it.` over each address in a list. When
   someone sees the whole space, a sentence tells how many do, with a link
   `Access to the space`.
 - Share: `getByLabel("E-mail address").fill("guest@example.com")`, then

@@ -65,7 +65,11 @@ test("an owner publishes a prototype, shares it and replaces it; the guest alway
     }),
   );
   const open = (viewer: typeof owner, path: string) =>
-    app.serve.execute({ viewer, prototypeId: prototype.id, path });
+    app.serve.execute({
+      visitor: { kind: "person", email: viewer },
+      prototypeId: prototype.id,
+      path,
+    });
   const publish = async (files: readonly (typeof page)[]) => {
     const command = { actor: owner, prototypeId: prototype.id, files };
     for (const { content } of unwrap(await app.prepare.execute(command))) {

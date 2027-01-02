@@ -1,26 +1,11 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { clientAnsweredAt } from "../../../../dev/agent.ts";
 import { agentOpenedAt } from "../../../../e2e/agent.ts";
-import { capture, signInAs } from "../drive.ts";
+import { allow, capture, signInAs } from "../drive.ts";
 
 const REDIRECT = "com.example.agent:/callback";
 // What the buttons call the one that is revoked.
 const MINE = `Example Agent (${clientAnsweredAt(REDIRECT).replace("https://", "")})`;
-
-// Has an agent ask who is signed in, who allows, and get its tokens.
-async function allow(page: Page, agent: ReturnType<typeof agentOpenedAt>) {
-  await page.goto(agent.asking);
-  await page.getByRole("button", { name: "Allow" }).click();
-  const answered = page.waitForResponse("**/oauth/authorize/*");
-  await page.getByRole("link", { name: "Open the application" }).click();
-  const sent = await (await answered).headerValue("location");
-  const code = new URL(sent ?? "").searchParams.get("code") ?? "";
-  const tokens = await page.request.post("/oauth/token", {
-    form: agent.exchanging(code),
-  });
-  expect(tokens.status()).toBe(200);
-  return tokens.json();
-}
 
 test("someone finds the applications they allowed, revokes one, and it can do nothing more", async ({
   page,

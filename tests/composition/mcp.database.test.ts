@@ -118,6 +118,7 @@ const prototypeIn = ({ id, label, createdAt }: Prototype) => ({
   id,
   name: label,
   siteUrl: `https://${id}.prototypes.example/`,
+  public: false,
   createdAt: createdAt.toISOString(),
 });
 
@@ -410,6 +411,7 @@ describe("the tools", () => {
         ...prototypeIn(hero),
         url: `${APP}/spaces/${landing.slug}/prototypes/${hero.id}`,
         deletionUrl: `${APP}/spaces/${landing.slug}/prototypes/${hero.id}/deletion`,
+        makePublicUrl: `${APP}/spaces/${landing.slug}/prototypes/${hero.id}/public`,
       },
       space: spaceOf(landing),
       versions: [
@@ -459,6 +461,52 @@ describe("the tools", () => {
     expect(other.status).toBe(404);
     expect(await store.spaces.findBySlugs([landing.slug])).toEqual([landing]);
     expect(await store.prototypes.findById(hero.id)).toEqual(hero);
+  });
+
+  test("give the owner the page that asks before it makes a prototype public, where they sign in first, and say of each prototype whether it is", async () => {
+    const client = await agentOf(owner);
+    const view = async (from = client) => {
+      const { structuredContent } = await from.callTool({
+        name: "view_prototype",
+        arguments: { prototype: hero.id },
+      });
+      const { prototype } = z
+        .object({
+          prototype: z.object({
+            public: z.boolean(),
+            makePublicUrl: z.string().optional(),
+          }),
+        })
+        .parse(structuredContent);
+      return prototype;
+    };
+    const before = await view();
+    const asks = await askedAt(before.makePublicUrl ?? "", browser(), owner);
+    const untouched = await store.prototypes.findById(hero.id);
+
+    await store.prototypes.open(hero.id, person, {
+      kind: "anyone",
+      since: new Date(),
+    });
+    const after = await view();
+    const listed = await client.callTool({
+      name: "view_space",
+      arguments: { space: landing.slug },
+    });
+    const without = await serverWith({ publicLinks: "off" });
+    const switchedOff = await view(
+      await agentWith(await tokenOf(owner), { to: () => without.send }),
+    );
+
+    expect(asks.status).toBe(200);
+    expect(asks.body).toContain("<h1>Make Hero v2 public?</h1>");
+    expect(untouched).toEqual(hero);
+    expect(before.public).toBe(false);
+    expect(after).toEqual({ ...before, public: true });
+    expect(listed.structuredContent).toMatchObject({
+      prototypes: [{ id: hero.id, public: true }],
+    });
+    expect(switchedOff).toEqual({ public: false });
   });
 
   test("tell nothing of who a space or a prototype is shared with", async () => {
@@ -1019,6 +1067,44 @@ describe("what goes wrong while an agent is answered", () => {
 });
 
 describe("where a browser is answered", () => {
+  // As the form of the page would, from the page itself.
+  const form = {
+    origin: APP,
+    "sec-fetch-site": "same-origin",
+    "content-type": "application/x-www-form-urlencoded",
+  };
+
+  test("the token of an agent makes no prototype public, and none private, whatever it is shown as", async () => {
+    const token = await tokenOf(owner);
+    const page = `/spaces/${landing.slug}/prototypes/${hero.id}/public`;
+    const shown = [
+      bearer(token),
+      { cookie: `__Host-session=${token}` },
+      { cookie: `access_token=${token}` },
+    ];
+    const openTo = async () =>
+      (await store.prototypes.findById(hero.id))?.openTo.kind;
+    const sent = async (path: string) => {
+      for (const headers of shown) {
+        const answer = await send("POST", path, { ...form, ...headers }, "");
+        expect(answer.body).not.toContain(hero.label);
+        expect(answer.location).not.toContain("#open-to");
+      }
+    };
+
+    await sent(page);
+    expect(await openTo()).toBe("invited");
+
+    // With the session of the person, the same form does.
+    const someone = browser();
+    await connected(owner, someone);
+    await someone.go(page, {});
+    expect(await openTo()).toBe("anyone");
+
+    await sent(`${page}/removal`);
+    expect(await openTo()).toBe("anyone");
+  });
+
   test.each([
     ["the API", "/api/session", 401, ""],
     ["a page", `/spaces/${landing.slug}`, 303, "/sign-in"],

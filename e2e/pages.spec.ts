@@ -256,7 +256,7 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         expect(heard.filter((at) => !refused.test(at))).toEqual([]);
       });
 
-      test("the page of a prototype and the page that asks before deleting it can be used by everyone, before and after a version is published from it", async ({
+      test("the page of a prototype and the pages that ask before making it public and before deleting it can be used by everyone, before and after a version is published from it", async ({
         page,
       }, testInfo) => {
         const heard = complaints(page);
@@ -286,6 +286,19 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         await expectAccessible(page);
         await unfold(page);
         await expectAccessible(page);
+
+        // Public, then private again, each time through the page that asks.
+        const prototype = page.url().replace(/#.*$/, "");
+        for (const answer of [
+          /^(Make public|Rendre public)$/,
+          /^(Back to private|Repasser en privé)$/,
+        ]) {
+          await page.goto(`${prototype}/public`);
+          await expectAccessible(page);
+          await page.getByRole("button", { name: answer }).click();
+          await expect(page).toHaveURL(`${prototype}#open-to`);
+          await expectAccessible(page);
+        }
 
         await page
           .getByRole("link", {

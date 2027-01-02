@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, notInArray } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lte, notInArray } from "drizzle-orm";
 import type { PrototypeRepository } from "../../application/ports/driven.ts";
 import {
   type Prototype,
@@ -17,6 +17,10 @@ function prototypeOf(row: typeof prototypes.$inferSelect): Prototype {
     spaceId: stored(parseSpaceSlug(row.spaceSlug)),
     label: stored(parseStoredPrototypeLabel(row.label)),
     createdAt: row.createdAt,
+    openTo:
+      row.publicSince === null
+        ? { kind: "invited" }
+        : { kind: "anyone", since: row.publicSince },
   };
 }
 
@@ -89,6 +93,24 @@ export function postgresPrototypeRepository(
         await removePrototypes(transaction, [id], now());
         return true;
       }, LOCK_THEN_READ);
+    },
+    async open(id, owner, openTo) {
+      const opened = await database
+        .update(prototypes)
+        .set({ publicSince: openTo.kind === "anyone" ? openTo.since : null })
+        .from(spaces)
+        .where(
+          and(
+            eq(prototypes.id, id),
+            eq(spaces.slug, prototypes.spaceSlug),
+            eq(spaces.ownerEmail, owner),
+            (openTo.kind === "anyone" ? isNull : isNotNull)(
+              prototypes.publicSince,
+            ),
+          ),
+        )
+        .returning({ id: prototypes.id });
+      return opened.length > 0;
     },
     async sweep(deletedBy, remove) {
       // One transaction for each: what is done stays done when a later one

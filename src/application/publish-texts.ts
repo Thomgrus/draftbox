@@ -1,5 +1,9 @@
+import { isPublic } from "../domain/prototype.ts";
 import { type ClaimDeps, claimContents } from "./claim-contents.ts";
-import type { PrototypeFileStore } from "./ports/driven.ts";
+import type {
+  PrototypeFileStore,
+  PrototypeRepository,
+} from "./ports/driven.ts";
 import type { PublishTexts, PublishVersion } from "./ports/driving.ts";
 
 // How long it waits, each time in turn, before it goes through a
@@ -12,6 +16,8 @@ export function publishTexts(
   deps: ClaimDeps & {
     readonly publishVersion: PublishVersion;
     readonly files: Pick<PrototypeFileStore, "send">;
+    readonly prototypes: Pick<PrototypeRepository, "findById">;
+    readonly publicLinks: boolean;
     // Resolves that many milliseconds later.
     readonly wait: (milliseconds: number) => Promise<unknown>;
   },
@@ -55,7 +61,7 @@ export function publishTexts(
 
       async function published(
         waits: readonly number[],
-      ): ReturnType<PublishTexts["execute"]> {
+      ): ReturnType<typeof once> {
         const answer = await once();
         const [wait, ...longer] = waits;
         if (
@@ -70,7 +76,18 @@ export function publishTexts(
         return published(longer);
       }
 
-      return published(WAITS);
+      const answer = await published(WAITS);
+      if (!answer.ok) return answer;
+      // Read once it is published: who sees the version is known from then.
+      const prototype = await deps.prototypes.findById(prototypeId);
+      return {
+        ok: true,
+        value: {
+          version: answer.value,
+          public:
+            prototype !== undefined && isPublic(prototype, deps.publicLinks),
+        },
+      };
     },
   };
 }

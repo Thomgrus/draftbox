@@ -69,6 +69,9 @@ export const prototypes = pgTable(
     // prototype from the storage, to a value that no prototype had: what
     // was found in the storage before is not known to be there after.
     removal: bigint({ mode: "bigint" }).generatedByDefaultAsIdentity(),
+    // Since when anyone who has the address opens it. Null when only those
+    // it is shared with do.
+    publicSince: timestamp("public_since", { withTimezone: true }),
   },
   (table) => [
     check("prototypes_id_format", sql`${table.id} ~ '^[a-z0-9]{12}$'`),

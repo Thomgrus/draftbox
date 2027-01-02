@@ -1,26 +1,32 @@
 import { VERSIONS_ANCHOR } from "../../../../browser/contract.ts";
 import type { Email } from "../../../../domain/email.ts";
 import { LIMITS } from "../../../../domain/limits.ts";
-import type { Prototype } from "../../../../domain/prototype.ts";
+import { isPublic, type Prototype } from "../../../../domain/prototype.ts";
 import type { Space } from "../../../../domain/space.ts";
 import type { VersionSummary } from "../../../../domain/version.ts";
 import type { JustDone } from "../just-done.ts";
 import {
+  backToPrivate,
   canOpen,
+  canOpenByLink,
   canOpenLater,
   canOpenNoMore,
   canOpenStill,
   deletePrototype,
   earlierVersions,
   errorIn,
+  invitedAlone,
   type Message,
   manageAccess,
   noPrototypeViewers,
   noVersions,
   open,
   openPrototypeNamed,
+  openToAnyone,
   prototypeAddress,
   prototypeViewers,
+  publicSince,
+  publicSwitchedOff,
   removeFromPrototype,
   spaceViewersSeeIt,
   verbatim,
@@ -35,6 +41,8 @@ import {
   prototypeAccessRemovalPath,
   prototypeDeletionPath,
   prototypePath,
+  prototypePublicPath,
+  prototypePublicRemovalPath,
   spaceAccessPath,
   spacePath,
 } from "../routes.ts";
@@ -105,6 +113,49 @@ function Versions(props: {
   );
 }
 
+// What names, in an address, where the page tells whom the prototype opens
+// to: where its owner comes back to once they changed it.
+export const OPEN_TO_ANCHOR = "open-to";
+
+// Whom a prototype opens to, in words, and the way to change that: to public
+// through a page that asks first, back to private at once.
+function OpensTo(props: {
+  readonly language: Language;
+  readonly space: Space;
+  readonly prototype: Prototype;
+  readonly publicLinks: boolean;
+  // Whether anyone but the owner was let in.
+  readonly shared: boolean;
+}) {
+  const { language, space, prototype, publicLinks } = props;
+  const { openTo } = prototype;
+  if (openTo.kind === "invited") {
+    const alone = props.shared ? invitedAlone : noPrototypeViewers;
+    return (
+      <div class="opens" id={OPEN_TO_ANCHOR}>
+        <p class="none">{alone[language]}</p>
+        {publicLinks ? (
+          <a href={prototypePublicPath(space.slug, prototype.id)}>
+            {openToAnyone[language]}
+          </a>
+        ) : null}
+      </div>
+    );
+  }
+  const told = publicLinks ? publicSince : publicSwitchedOff;
+  return (
+    <div class="opens notice" id={OPEN_TO_ANCHOR}>
+      <p>{told(dayOf(openTo.since, language))[language]}</p>
+      <form
+        method="post"
+        action={prototypePublicRemovalPath(space.slug, prototype.id)}
+      >
+        <button type="submit">{backToPrivate[language]}</button>
+      </form>
+    </div>
+  );
+}
+
 // What the owner of a space finds at the address of one of its prototypes:
 // how to publish a version of it, where its site is, who can open it and how
 // to change that, its versions, and the way to delete it. Until it has a
@@ -121,11 +172,13 @@ export function PrototypePage(props: {
   readonly versions: readonly VersionSummary[];
   // Where its site is.
   readonly site: string;
+  // Whether a prototype may be public here.
+  readonly publicLinks: boolean;
   readonly refused: Refused<AccessRefusal> | undefined;
   readonly done: JustDone | undefined;
 }) {
   const { frame, space, prototype, viewers, spaceViewers } = props;
-  const { versions, site, refused } = props;
+  const { versions, site, publicLinks, refused } = props;
   const { language } = frame;
   const say = (message: Message) => message[language];
   const title = verbatim(`${prototype.label} · ${space.name}`);
@@ -183,13 +236,22 @@ export function PrototypePage(props: {
             otherwise={spaceViewers}
             says={{
               given: latest === undefined ? canOpenLater : canOpen,
-              takenBack: canOpenNoMore,
+              takenBack: isPublic(prototype, publicLinks)
+                ? canOpenByLink
+                : canOpenNoMore,
               keptOtherwise: canOpenStill,
             }}
           >
             <Address address={site} />
             <CopyAddress language={language} address={site} />
           </AccessDone>
+          <OpensTo
+            language={language}
+            space={space}
+            prototype={prototype}
+            publicLinks={publicLinks}
+            shared={viewers.length + spaceViewers.length > 0}
+          />
           {viewers.length === 0 ? null : (
             <Viewers
               language={language}
@@ -198,9 +260,6 @@ export function PrototypePage(props: {
               named={(email) => removeFromPrototype(email, prototype.label)}
             />
           )}
-          {viewers.length + spaceViewers.length === 0 ? (
-            <p class="none">{say(noPrototypeViewers)}</p>
-          ) : null}
           <GiveAccess
             language={language}
             action={prototypeAccessPath(space.slug, prototype.id)}

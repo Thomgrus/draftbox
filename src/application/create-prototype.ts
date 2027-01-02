@@ -32,6 +32,7 @@ export function createPrototype(
         spaceId: space,
         label: parsedLabel.value,
         createdAt: deps.clock.now(),
+        openTo: { kind: "invited" },
       };
       const inserted = await deps.prototypes.insert(prototype, mayAddPrototype);
       if (!inserted.ok) return inserted;

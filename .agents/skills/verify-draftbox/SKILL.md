@@ -78,7 +78,8 @@ new proof, with `rm -rf .dev/evidence`.
 
 ## Helpers
 
-- `drive.ts`: `signInAs`, `capture`, `OWNER`, imported by the drives.
+- `drive.ts`: `signInAs`, `capture`, `allow`, which has someone allow an
+  agent, and `OWNER`, imported by the drives.
 - `sites.ts`: sites worth a picture, one white and one black among them.
 - `playwright.config.ts`: the ports, the screens and how the application
   starts. `mise run verify` is its only caller.
