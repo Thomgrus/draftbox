@@ -47,6 +47,38 @@ export const pitchDetailPublic = {
   fr: "Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez, sauf si vous en décidez autrement.",
 } satisfies Message;
 
+// What draftbox does, a sentence at a time, as the home page tells it to the
+// owner of a space, who alone publishes there and opens it to others: someone
+// let into it only looks.
+export const homePublished = {
+  en: "Publish the folder of a site in a space of yours, or let an AI agent you have allowed do it for you.",
+  fr: "Publiez le dossier d’un site dans un de vos espaces, ou laissez un agent IA que vous avez autorisé le faire pour vous.",
+} satisfies Message;
+
+export const homeAddressed = {
+  en: "The site has an address of its own, the same for every version. It stays closed until you open it to someone.",
+  fr: "Le site a sa propre adresse, la même à chaque version. Il reste fermé tant que vous ne l’ouvrez à personne.",
+} satisfies Message;
+
+export const homeOpened = {
+  en: "It opens to the people you invite. An agent can propose to share it, and you are the one who confirms.",
+  fr: "Il s’ouvre aux personnes que vous invitez. Un agent peut proposer de le partager, et c’est vous qui confirmez.",
+} satisfies Message;
+
+// Where a prototype may be public.
+export const homeOpenedPublic = {
+  en: "It opens to the people you invite or, if you wish, to anyone who has its link. An agent can propose to share it, and you are the one who confirms.",
+  fr: "Il s’ouvre aux personnes que vous invitez ou, si vous le voulez, à toute personne qui a son lien. Un agent peut proposer de le partager, et c’est vous qui confirmez.",
+} satisfies Message;
+
+export const homeScroll = {
+  en: "Scroll to fold the sheet",
+  fr: "Faites défiler pour plier la feuille",
+} satisfies Message;
+
+// The title of the site that is drawn on the home page.
+export const homeSite = { en: "Greenhouse", fr: "La serre" } satisfies Message;
+
 export const spacesTitle = { en: "Spaces", fr: "Espaces" } satisfies Message;
 
 export const mySpaces = {

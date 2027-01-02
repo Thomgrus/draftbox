@@ -64,8 +64,9 @@ ignores. Keep it in `drives/` here only when it proves a feature of the map.
 ## Evidence
 
 `capture(page, name)` writes `.dev/evidence/<name>-<screen>.png`, the whole
-page, and `.yml`, what the page tells a screen reader. Look at the
-screenshots: a drive that passes says nothing of how a page looks.
+page or, given `"screen"`, what is on the screen, and `.yml`, what the page
+tells a screen reader. Look at the screenshots: a drive that passes says
+nothing of how a page looks.
 
 A proof goes the way a user goes: through the forms and links, never by
 calling the API to set things up for the page under proof. It captures the

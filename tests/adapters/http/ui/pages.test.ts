@@ -235,6 +235,16 @@ async function versionOf(ask: ReturnType<typeof setup>["ask"]) {
   return found?.[1] ?? "";
 }
 
+// The sentences of the home page under its first words.
+const stepsOf = ({ body }: { body: string }) =>
+  [...body.matchAll(/<p class="step [^"]*">([^<]*)<\/p>/g)].map(
+    ([, step]) => step,
+  );
+
+// What the home page says, then what it draws, hidden from a screen reader.
+const drawingOf = ({ body }: { body: string }) =>
+  body.split('<div class="scene" aria-hidden="true">');
+
 describe("the home page", () => {
   test("tells who is not signed in what draftbox is and how to sign in, in English unless asked otherwise", async () => {
     const { ask } = setup();
@@ -316,6 +326,77 @@ describe("the home page", () => {
     expect(home.body).toContain(`<html lang="${language}">`);
   });
 
+  test("has styles of its own, which no other page loads, and no script", async () => {
+    const { ask } = setup();
+    const version = await versionOf(ask);
+    const own = `<link rel="stylesheet" href="/assets/${version}/home.css"/>`;
+
+    const home = await ask("/");
+
+    expect(home.body).toContain(own);
+    expect(home.body).not.toContain("<script");
+    expect(home.body.match(/<h1/g)).toHaveLength(1);
+    expect((await ask("/", { as: owner })).body).not.toContain("home.css");
+    expect((await ask("/nowhere")).body).not.toContain("home.css");
+  });
+
+  test("tells how a site is published, where it is and whom it opens to, in that order", async () => {
+    const { ask } = setup();
+
+    expect(stepsOf(await ask("/"))).toEqual([
+      "Publish the folder of a site in a space of yours, or let an AI agent you have allowed do it for you.",
+      "The site has an address of its own, the same for every version. It stays closed until you open it to someone.",
+      "It opens to the people you invite or, if you wish, to anyone who has its link. An agent can propose to share it, and you are the one who confirms.",
+    ]);
+    expect(stepsOf(await ask("/", FRENCH))).toEqual([
+      "Publiez le dossier d’un site dans un de vos espaces, ou laissez un agent IA que vous avez autorisé le faire pour vous.",
+      "Le site a sa propre adresse, la même à chaque version. Il reste fermé tant que vous ne l’ouvrez à personne.",
+      "Il s’ouvre aux personnes que vous invitez ou, si vous le voulez, à toute personne qui a son lien. Un agent peut proposer de le partager, et c’est vous qui confirmez.",
+    ]);
+  });
+
+  test("draws a sheet that folds into a box, last, and for the eye alone", async () => {
+    const { ask } = setup();
+
+    const [told = "", scene = ""] = drawingOf(await ask("/"));
+    const [, french = ""] = drawingOf(await ask("/", FRENCH));
+
+    expect(told).toContain('<p class="scroll" aria-hidden="true">');
+    expect(told).toContain("Scroll to fold the sheet");
+    expect(told).toContain(stepsOf({ body: told }).at(-1));
+    // Each face has a part of the sheet of its own, and three are seen from
+    // the other side too, for b, o and x.
+    const faces = scene.split('<div class="face ').slice(1);
+    expect(
+      faces.map((face) => [
+        /^[a-z]+/.exec(face)?.[0],
+        /<svg viewBox="(\d+ \d+) 100 100"[^>]*><use/.exec(face)?.[1],
+        /<div class="outside"><svg[^>]*><(path|circle) class="print"/.test(
+          face,
+        ),
+      ]),
+    ).toEqual([
+      ["floor", "200 100", false],
+      ["rear", "200 0", false],
+      ["wall", "100 100", false],
+      ["lid", "0 100", true],
+      ["front", "200 200", true],
+      ["side", "300 100", true],
+    ]);
+    expect(scene.match(/class="outside"/g)).toHaveLength(3);
+    // An address as the prototypes have, at a domain that is no one's.
+    expect(
+      [...scene.matchAll(/<text class="address"[^>]*>([^<]*)</g)]
+        .map(([, part]) => part)
+        .join(""),
+    ).toMatch(/^[a-z0-9]{12}\.prototypes\.example$/);
+    expect(scene).toContain(">Greenhouse</text>");
+    expect(french).toContain(">La serre</text>");
+    expect((await ask("/", FRENCH)).body).toContain(
+      "Faites défiler pour plier la feuille",
+    );
+  });
+
   test("says that a prototype opens to none but those invited where none may be public", async () => {
     const { ask } = setup({ publicLinks: false });
 
@@ -324,6 +405,12 @@ describe("the home page", () => {
     );
     expect((await ask("/", FRENCH)).body).toContain(
       "<p>Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez.</p>",
+    );
+    expect(stepsOf(await ask("/")).at(-1)).toBe(
+      "It opens to the people you invite. An agent can propose to share it, and you are the one who confirms.",
+    );
+    expect(stepsOf(await ask("/", FRENCH)).at(-1)).toBe(
+      "Il s’ouvre aux personnes que vous invitez. Un agent peut proposer de le partager, et c’est vous qui confirmez.",
     );
   });
 
