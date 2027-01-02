@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.10.0](https://github.com/Thomgrus/draftbox/compare/v0.9.0...v0.10.0) (2027-01-02)
+
+
+### Features
+
+* run the camera of the prototypes with Compose ([#159](https://github.com/Thomgrus/draftbox/issues/159)) ([5debeff](https://github.com/Thomgrus/draftbox/commit/5debeff209987abf20e54237c3d87714aaf16335))
+* show the prototypes and the spaces as cards with their picture ([#155](https://github.com/Thomgrus/draftbox/issues/155)) ([334b6ac](https://github.com/Thomgrus/draftbox/commit/334b6ac107380c07aae978195d4c516ef96211a6))
+
+
+### Bug Fixes
+
+* go to what is said of an access just given, without a script too ([#157](https://github.com/Thomgrus/draftbox/issues/157)) ([b6ffd10](https://github.com/Thomgrus/draftbox/commit/b6ffd104fd7b9a0c548b7f9e592042c2cad58c32))
+
 ## [0.9.0](https://github.com/Thomgrus/draftbox/compare/v0.8.0...v0.9.0) (2027-01-01)
 
 
