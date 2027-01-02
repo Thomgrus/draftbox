@@ -29,6 +29,7 @@ import {
   privacyWhy,
   privacyWhyInterest,
   privacyWhyService,
+  privacyWhyServicePublic,
 } from "../messages.ts";
 import { type Language, PREFERENCES_KEPT_FOR } from "../preferences.ts";
 import type { PrivacySettings } from "../privacy-settings.ts";
@@ -59,8 +60,10 @@ const CNIL = "https://www.cnil.fr/fr/adresser-une-plainte";
 export function PrivacyPage(props: {
   readonly frame: Frame;
   readonly settings: PrivacySettings;
+  // Whether a prototype may be public here.
+  readonly publicLinks: boolean;
 }) {
-  const { frame, settings } = props;
+  const { frame, settings, publicLinks } = props;
   const { language } = frame;
   const say = (message: Message) => message[language];
   const session = lasting(LIMITS.sessionAge, "day", language);
@@ -88,12 +91,14 @@ export function PrivacyPage(props: {
           <li>{say(privacyClientsKept(grant, unanswered))}</li>
           <li>{say(privacyPublishersKept)}</li>
         </ul>
-        <p>{say(privacyPublic)}</p>
+        {publicLinks ? <p>{say(privacyPublic)}</p> : null}
         <p>{say(privacyErased)}</p>
         <p>{say(privacyLogs)}</p>
         <h2>{say(privacyWhy)}</h2>
         <ul>
-          <li>{say(privacyWhyService)}</li>
+          <li>
+            {say(publicLinks ? privacyWhyServicePublic : privacyWhyService)}
+          </li>
           <li>{say(privacyWhyInterest)}</li>
         </ul>
         <p>{say(privacyEmailNeeded)}</p>

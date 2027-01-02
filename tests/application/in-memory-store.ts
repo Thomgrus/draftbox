@@ -329,6 +329,8 @@ export function inMemoryStore(
           const last = shown[0]?.latest?.createdAt;
           held.set(slug, {
             prototypes: viewed.length,
+            madePublic: viewed.filter(({ openTo }) => openTo.kind === "anyone")
+              .length,
             published: last && {
               last,
               pictured: shown

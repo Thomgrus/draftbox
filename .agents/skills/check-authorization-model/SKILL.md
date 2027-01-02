@@ -159,14 +159,16 @@ The steps of the storage, PresentCode to Forget, were last read against
 the code on top of commit `9149ccc`. SignIn, SignOut and the lifetimes of
 Forget were last read against the code on top of commit `7d024de`, Request
 and Approve on top of commit `45105e6`, the browser routes on top of commit
-`334b6ac`, with those that make a prototype public and private again, Revoke, with the page that revokes, on top of commit `8a97fb7`,
-and Answers, to a token and to a ticket, on top of commit `00befb7`, with
-the allowance that is spent before each. End and Ticket were last read
-against the code on top of commit `c43e49e`, with what tickets changed of
-Forget, Revoke and the browser routes: the sweep removes the tickets that
-are over, a revoked grant takes its tickets along, and the page of connected
-agents shows a client for as long as it holds a ticket. Move these forward
-only after reading the steps against the code at the new commit.
+`adb82a1`, with the forms and the routes of the API that make a prototype
+public and private again, Revoke, with the page that revokes, on top of
+commit `8a97fb7`, and Answers, to a token and to a ticket, on top of commit
+`00befb7`, with the allowance that is spent before each. End and Ticket were
+last read against the code on top of commit `c43e49e`, with what tickets
+changed of Forget, Revoke and the browser routes: the sweep removes the
+tickets that are over, a revoked grant takes its tickets along, and the page
+of connected agents shows a client for as long as it holds a ticket. Move
+these forward only after reading the steps against the code at the new
+commit.
 
 Answers is two reads in the code, the token and then the rights: a grant
 revoked between them has that one call answered, as if it had come before.

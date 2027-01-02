@@ -623,10 +623,22 @@
     text-decoration: underline;
   }
 
-  .cards :is(.holds, time) {
+  /* That anyone opens it, beside its name: in words, and no louder than what
+     else is said of it. */
+  .cards li:has(> .open) > :first-child {
+    grid-column: 1;
+  }
+
+  .cards :is(.open, .holds, time) {
     margin-top: 0.125rem;
     color: var(--soft);
     font-size: 0.875rem;
+  }
+
+  .cards .open {
+    grid-area: 2 / 2;
+    justify-self: end;
+    margin-top: 0.625rem;
   }
 
   /* Its edge is its own, for a picture of the colour of the page. What is
@@ -750,8 +762,12 @@
     padding-block: 0.5rem;
   }
 
+  .list li:has(> .open) {
+    grid-template-columns: minmax(0, 1fr) auto 8rem 15rem;
+  }
+
   /* The row is the target, and sets its own height. */
-  .list a:has(+ .holds) {
+  .list a:has(~ .holds) {
     min-height: 0;
   }
 
@@ -792,7 +808,7 @@
     text-decoration: underline;
   }
 
-  .list :is(.holds, time) {
+  .list :is(.open, .holds, time) {
     color: var(--soft);
     font-size: 0.875rem;
   }
@@ -807,6 +823,10 @@
     color: var(--ink);
     font-style: italic;
     text-align: right;
+  }
+
+  .list .open ~ .holds:last-child {
+    grid-column: 3 / -1;
   }
 
   /* The tabs have their line already. */
@@ -829,6 +849,16 @@
       grid-column: 1 / -1;
     }
 
+    .list li:has(> .open) > :first-child {
+      grid-column: 1;
+      align-self: baseline;
+    }
+
+    .list .open {
+      align-self: baseline;
+      justify-self: end;
+    }
+
     .list .holds {
       grid-area: 2 / 2;
     }
@@ -838,7 +868,8 @@
       text-align: left;
     }
 
-    .list .holds:last-child {
+    .list .holds:last-child,
+    .list .open ~ .holds:last-child {
       grid-column: 1 / -1;
       text-align: left;
     }

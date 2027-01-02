@@ -233,7 +233,7 @@ exports[`the tools > are described to a model that knows nothing else of draftbo
                 "type": "string",
               },
               "makePublicUrl": {
-                "description": "The page that asks the person to confirm before it makes the prototype public, for them to open. When it is public already, the page makes it private again. Absent where this draftbox lets no prototype be public.",
+                "description": "The page that asks the person to confirm before it makes the prototype public, for them to open. When it is public already, the page offers to make it private again. Absent where this draftbox lets no prototype be public.",
                 "format": "uri",
                 "type": "string",
               },

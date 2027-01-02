@@ -1,9 +1,9 @@
 # The access of a space
 
 The owner of a space lets someone into the whole space by their e-mail
-address, sees who was, takes that back, and sees which prototypes were
-shared on their own. A share of one prototype is given and taken back on
-the page of the prototype.
+address, sees who was, takes that back, and sees which prototypes are
+public or were shared on their own. A share of one prototype is given and
+taken back on the page of the prototype.
 
 ## Sub-features
 
@@ -12,6 +12,8 @@ the page of the prototype.
   the address of the space to send.
 - `access-refused` refuses what is no address, and the owner's own.
 - `access-remove` takes an access back, and says so once.
+- `access-public` names those that are public: see [A prototype open to
+  anyone](./public-link.md).
 - `access-shares` lists the prototypes shared on their own, each a link
   to its page.
 

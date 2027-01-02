@@ -344,7 +344,13 @@ export function pages(deps: {
       return first && { mayCreate: false, spaces: [first, ...others] };
     };
     return c.html(
-      <Spaces frame={set} actor={actor} owned={mine()} shared={shared} />,
+      <Spaces
+        frame={set}
+        actor={actor}
+        owned={mine()}
+        shared={shared}
+        publicLinks={deps.publicLinks}
+      />,
     );
   }
 
@@ -382,6 +388,7 @@ export function pages(deps: {
             site: siteOf(prototype.id),
           },
         }))}
+        publicLinks={deps.publicLinks}
       />,
     );
   }
@@ -466,6 +473,7 @@ export function pages(deps: {
         frame={set}
         space={listed.value.space}
         viewers={listed.value.viewers}
+        openToAnyone={listed.value.openToAnyone}
         shares={listed.value.shares}
         address={`${deps.origin}${spacePath(slug)}`}
         refused={refused}
@@ -667,7 +675,7 @@ export function pages(deps: {
   app.get(HOME, async (c) => {
     const set = await frame(c);
     return set.actor === undefined
-      ? c.html(<Home frame={set} />)
+      ? c.html(<Home frame={set} publicLinks={deps.publicLinks} />)
       : spaces(c, set, set.actor);
   });
 
@@ -979,7 +987,12 @@ export function pages(deps: {
     const agents = await deps.listAllowedAgents.execute({ actor: set.actor });
     const standing = await deps.standingOf.execute({ actor: set.actor });
     return c.html(
-      <AgentsPage frame={set} agents={agents} standing={standing} />,
+      <AgentsPage
+        frame={set}
+        agents={agents}
+        standing={standing}
+        publicLinks={deps.publicLinks}
+      />,
     );
   });
 
@@ -1025,6 +1038,7 @@ export function pages(deps: {
         standing={await deps.standingOf.execute({ actor: set.actor })}
         request={request}
         redirect={pending.redirect}
+        publicLinks={deps.publicLinks}
       />,
     );
   });
@@ -1129,7 +1143,13 @@ export function pages(deps: {
   app.get(PRIVACY, async (c) =>
     deps.privacy === undefined
       ? c.notFound()
-      : c.html(<PrivacyPage frame={await frame(c)} settings={deps.privacy} />),
+      : c.html(
+          <PrivacyPage
+            frame={await frame(c)}
+            settings={deps.privacy}
+            publicLinks={deps.publicLinks}
+          />,
+        ),
   );
 
   app.post(PREFERENCES, async (c) => {

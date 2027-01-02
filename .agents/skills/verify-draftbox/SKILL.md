@@ -53,7 +53,9 @@ ignores. Keep it in `drives/` here only when it proves a feature of the map.
   The pages are in English unless the drive sets `test.use({ locale:
   "fr-FR" })`, and follow `colorScheme`.
 - The screens share one application and its data: give each what it creates
-  a name of its own, with `project.name`.
+  a name of its own, with `project.name`, and end with `deleteSpace(page,
+  space)` for a space where something was published: what it leaves is
+  pictured, and shown to `OWNER`, in the drives that follow.
 - `features/` says how to reach each feature and what proves it.
 - Nothing pictures the prototypes of a drive by itself. Publish what there is
   to picture, then `await takePictures(PORT)`, from `dev/pictures.ts` and
@@ -79,7 +81,7 @@ new proof, with `rm -rf .dev/evidence`.
 ## Helpers
 
 - `drive.ts`: `signInAs`, `capture`, `allow`, which has someone allow an
-  agent, and `OWNER`, imported by the drives.
+  agent, `deleteSpace` and `OWNER`, imported by the drives.
 - `sites.ts`: sites worth a picture, one white and one black among them.
 - `playwright.config.ts`: the ports, the screens and how the application
   starts. `mise run verify` is its only caller.

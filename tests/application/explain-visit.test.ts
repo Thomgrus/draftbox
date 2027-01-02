@@ -104,6 +104,34 @@ test("tells who was not invited to a public prototype whether it has a version, 
   expect(await told(anyone, missing)).toEqual(nothing);
 });
 
+test("looks no further for who did not sign in than whether the prototype is public", async () => {
+  const asked: string[] = [];
+  const never = async (): Promise<never> => {
+    throw new Error("looked further");
+  };
+  const store = inMemoryStore({
+    spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
+    prototypes: [hero],
+  });
+  const explain = explainVisit({
+    publicLinks: true,
+    prototypes: {
+      findById(id) {
+        asked.push(id);
+        return store.prototypes.findById(id);
+      },
+    },
+    access: { find: never },
+    versions: { recent: never },
+  });
+  const told = (prototypeId: PrototypeId) =>
+    explain.execute({ visitor: anyone, prototypeId });
+
+  expect(await told(hero.id)).toEqual(nothing);
+  expect(await told(missing)).toEqual(nothing);
+  expect(asked).toEqual([hero.id, missing]);
+});
+
 test("tells as of a private prototype where public links are switched off", async () => {
   const told = await setup("public", false);
 

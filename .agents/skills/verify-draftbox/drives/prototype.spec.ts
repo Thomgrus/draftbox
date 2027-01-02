@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { folderOf, unfold } from "../../../../e2e/publishing.ts";
-import { capture, OWNER, signInAs } from "../drive.ts";
+import { capture, deleteSpace, OWNER, signInAs } from "../drive.ts";
 
 // Where the application of a drive has a browser send a content, and
 // where the page asks which contents are missing.
@@ -196,6 +196,8 @@ test("an owner finds the address, the versions and the shares of a prototype on 
   // A second view of what was stored: the access of the space, whose
   // share leads back here.
   await page.getByRole("link", { name: /^Releases on/ }).click();
+  await expect(page).toHaveURL(/\/spaces\/[a-z0-9]{12}$/);
+  const space = page.url();
   await page.getByRole("link", { name: "Access", exact: true }).click();
   await expect(page.getByText("a.long.address@example.org")).toBeVisible();
   await expect(page.getByText("reviewer@example.com")).toHaveCount(0);
@@ -204,4 +206,5 @@ test("an owner finds the address, the versions and the shares of a prototype on 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Landing page",
   );
+  await deleteSpace(page, space);
 });

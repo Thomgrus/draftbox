@@ -10,6 +10,9 @@ one click, and counts from the next request.
   link can be passed on, the next versions are public too, with the
   applications that can publish them, what was seen is not taken back.
 - `public-open` makes it public, and its page says so, with the day.
+- `public-shown` marks it `Public` on the page of its space and counts it on
+  the one of the spaces, to whoever sees it there, and names it to its owner
+  on the access of the space.
 - `public-visit` opens it to who is not signed in, with no cookie.
 - `public-unpublished`, `public-no-page` tell such a visitor that nothing
   is published yet, or that the page is not there, and not the name of the
@@ -36,6 +39,10 @@ neither the link nor the page is there.
 - Open: `getByRole("button", { name: "Make public" })`. The page of the
   prototype comes back at `#open-to`, and reads `Anyone who has the link
   can open it, without signing in, since <day>.`
+- Shown: its row, or its card, reads `Public` after its name on the page of
+  the space, and that of the space `1 public` at `/`. `Access` reads
+  `Anyone who has the link can open Landing page.`, where the name leads to
+  the page of the prototype.
 - Visit: the address of the site, in a browser where nobody is signed in.
   It answers 200 and the browser holds no cookie.
 - Unpublished: the same before any version, which leads to `/visits/<id>`,
@@ -51,4 +58,4 @@ neither the link nor the page is there.
 - `OWNER` may have allowed applications in another drive: revoke them
   before a proof that none is named.
 - Where public links are switched off, a prototype that was made public is
-  private, and its page says so.
+  private: its page says so, and nothing else tells of it.

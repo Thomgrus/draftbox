@@ -17,6 +17,8 @@ leads to where one is added.
   site, or no link while nothing is published, with no tabs and no way to
   add one.
 - `prototypes-pictures` shows what the latest version of each looks like.
+- `prototypes-public` marks those that are public, to guests too: see [A
+  prototype open to anyone](./public-link.md).
 - `prototypes-delete` asks the owner before it deletes a prototype for good.
 
 ## How to get to it (user POV)

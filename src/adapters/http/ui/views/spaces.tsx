@@ -17,6 +17,7 @@ import {
   nothingShared,
   prototypeCount,
   prototypesUnpublished,
+  publicCount,
   sharedWithMe,
   spaceName,
   spaceNotCreated,
@@ -60,12 +61,14 @@ function holdsOf({ holds }: ListedSpace): Message {
     : prototypeCount(holds.prototypes);
 }
 
-const itemOf = (listed: ListedSpace) => {
+const itemOf = (listed: ListedSpace, publicLinks: boolean) => {
   const { slug, name } = listed.space;
   const published = listed.holds?.published;
+  const madePublic = publicLinks ? (listed.holds?.madePublic ?? 0) : 0;
   return {
     href: spacePath(slug),
     name,
+    open: madePublic === 0 ? undefined : publicCount(madePublic),
     holds: holdsOf(listed),
     published: published && {
       last: published.last,
@@ -84,12 +87,16 @@ export function Spaces(props: {
   readonly owned: OwnedSpaces | undefined;
   // Those of others that they were let into.
   readonly shared: readonly ListedSpace[];
+  // Whether a prototype may be public here.
+  readonly publicLinks: boolean;
 }) {
-  const { frame, owned } = props;
+  const { frame, owned, publicLinks } = props;
   const { language } = frame;
   const say = (message: Message) => message[language];
-  const own = (owned?.spaces ?? []).map(itemOf);
-  const shared = props.shared.map(itemOf);
+  const itemsOf = (spaces: readonly ListedSpace[]) =>
+    spaces.map((space) => itemOf(space, publicLinks));
+  const own = itemsOf(owned?.spaces ?? []);
+  const shared = itemsOf(props.shared);
   const as = isPictured([...own, ...shared]) ? "cards" : "rows";
   return (
     <Layout frame={frame} title={spacesTitle}>

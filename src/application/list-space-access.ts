@@ -1,5 +1,5 @@
 import type { Email } from "../domain/email.ts";
-import { newestFirst } from "../domain/prototype.ts";
+import { isPublic, newestFirst } from "../domain/prototype.ts";
 import { type ManagingDeps, managedSpace } from "./managed-space.ts";
 import type { PrototypeRepository, SpaceRepository } from "./ports/driven.ts";
 import type { ListSpaceAccess } from "./ports/driving.ts";
@@ -14,6 +14,7 @@ export function listSpaceAccess(
   deps: ManagingDeps & {
     readonly spaces: Pick<SpaceRepository, "findBySlugs">;
     readonly prototypes: Pick<PrototypeRepository, "findBySpace">;
+    readonly publicLinks: boolean;
   },
 ): ListSpaceAccess {
   return {
@@ -21,13 +22,16 @@ export function listSpaceAccess(
       const [space] = await deps.spaces.findBySlugs([slug]);
       const access = await managedSpace(deps, actor, slug);
       if (space === undefined || access === undefined) return NOT_FOUND;
-      const prototypes = await deps.prototypes.findBySpace(slug);
+      const prototypes = newestFirst(await deps.prototypes.findBySpace(slug));
       return {
         ok: true,
         value: {
           space,
           viewers: inOrder(access.viewers),
-          shares: newestFirst(prototypes)
+          openToAnyone: prototypes.filter((prototype) =>
+            isPublic(prototype, deps.publicLinks),
+          ),
+          shares: prototypes
             .map((prototype) => ({
               prototype,
               viewers: inOrder(access.prototypeViewers.get(prototype.id)),

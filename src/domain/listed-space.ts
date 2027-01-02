@@ -5,6 +5,9 @@ import type { Space } from "./space.ts";
 export type Holdings = {
   // How many prototypes, one at least.
   readonly prototypes: number;
+  // How many of them their owner made public, which an installation may not
+  // let any be.
+  readonly madePublic: number;
   // Undefined while none has a version.
   readonly published:
     | {

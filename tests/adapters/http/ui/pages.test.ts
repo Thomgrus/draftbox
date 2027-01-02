@@ -195,6 +195,12 @@ const NEVER = [
   "See who a space or a prototype is shared with.",
 ];
 
+// The same where no prototype may be public.
+const NEVER_WHERE_NONE_IS_PUBLIC = [
+  "Share or delete a space or a prototype: the application can only give you the link to do it yourself.",
+  "See who a space or a prototype is shared with.",
+];
+
 const FRENCH = { accept: "fr-CA,fr;q=0.9,en;q=0.8" };
 
 // Where the files are served for the assets of these tests.
@@ -283,6 +289,17 @@ describe("the home page", () => {
     const home = await ask("/", asked);
 
     expect(home.body).toContain(`<html lang="${language}">`);
+  });
+
+  test("says that a prototype opens to none but those invited where none may be public", async () => {
+    const { ask } = setup({ publicLinks: false });
+
+    expect((await ask("/")).body).toContain(
+      "<p>Each prototype gets an address of its own, open only to those you invite.</p>",
+    );
+    expect((await ask("/", FRENCH)).body).toContain(
+      "<p>Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez.</p>",
+    );
   });
 
   test("lets who is signed in sign out", async () => {
@@ -2453,6 +2470,106 @@ describe("a prototype that its owner opens to anyone", () => {
     expect(await openTo(made)).toEqual({ kind: "invited" });
   });
 
+  test("is marked as public on its space and on the spaces, to whoever sees it there", async () => {
+    const { ask, add, share, shareWith, publish } = await withPrototype();
+    await add("Pricing");
+    await publish([1]);
+    const before = await ask(SPACE, { as: owner });
+    await ask(PUBLIC, post);
+    await share();
+    await shareWith(another);
+
+    const spaces = await ask("/", { as: owner });
+    const day =
+      '<time datetime="2026-04-01T12:00:00.000Z"><span>Published on </span>April 1, 2026</time>';
+    const mark = '<span class="open">Public</span><span class="holds">';
+
+    expect(before.body).not.toContain('class="open"');
+    expect((await ask(SPACE, { as: owner })).body).toContain(
+      `<li><a href="${PROTOTYPE}">Hero &amp; &lt;more&gt;</a>${mark}Version 1</span>${day}</li><li><a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a><span class="holds">`,
+    );
+    expect((await ask(SPACE, { as: outsider })).body).toContain(
+      `<li><a href="${SITE}">Hero &amp; &lt;more&gt;</a>${mark}`,
+    );
+    expect((await ask(SPACE, { as: owner, ...FRENCH })).body).toContain(mark);
+    expect(spaces.body).toContain(
+      `<a href="${SPACE}">Clients</a><span class="open">1 public</span><span class="holds">2 prototypes</span>`,
+    );
+    // Of what they see of it alone.
+    expect((await ask("/", { as: another })).body).toContain(
+      `<a href="${SPACE}">Clients</a><span class="open">1 public</span><span class="holds">1 prototype</span>`,
+    );
+
+    await ask(`${SPACE}/prototypes/proto2xxxxxx/public`, post);
+
+    expect((await ask("/", { as: owner })).body).toContain(
+      '<span class="open">2 public</span>',
+    );
+    expect((await ask("/", { as: owner, ...FRENCH })).body).toContain(
+      '<span class="open">2 publics</span>',
+    );
+    expect((await ask("/", { as: another, ...FRENCH })).body).toContain(
+      '<span class="open">1 public</span>',
+    );
+  });
+
+  test("is marked as public on its card, between its name and its picture", async () => {
+    const { ask, keep } = await withPictures();
+    await keep("proto4xxxxxx", 1);
+    await ask(`${SPACE}/prototypes/proto4xxxxxx/public`, post);
+
+    const { body } = await ask(SPACE, { as: owner });
+
+    expect(body).toContain(
+      `Plain</a><span class="open">Public</span><span class="picture">${picture("proto4xxxxxx")}</span><span class="holds">Version 1</span>`,
+    );
+    expect(body.split('class="open"')).toHaveLength(2);
+  });
+
+  test("is marked nowhere where public links are switched off", async () => {
+    const { ask, store } = await withPrototype({ publicLinks: false });
+    await store.prototypes.open(first, unwrap(parseEmail(owner)), {
+      kind: "anyone",
+      since: new Date("2026-03-07T12:00:00Z"),
+    });
+
+    for (const path of [SPACE, "/"]) {
+      const { body } = await ask(path, { as: owner });
+      expect(body).toContain('class="holds"');
+      expect(body).not.toContain('class="open"');
+    }
+  });
+
+  test("is told to the owner on the access of the space, with a link to its page, the newest first, over the prototypes that were shared", async () => {
+    const { ask, add, shareWith } = await withPrototype();
+    await add("Pricing");
+    await add("Draft");
+    const access = `${SPACE}/access`;
+    const titled = "<h2>Who can open a single prototype</h2>";
+
+    const before = await ask(access, { as: owner });
+    await ask(PUBLIC, post);
+    const one = await ask(access, { as: owner });
+    await ask(`${SPACE}/prototypes/proto2xxxxxx/public`, post);
+    await shareWith("guest@example.com");
+    const two = await ask(access, { as: owner });
+    const french = await ask(access, { as: owner, ...FRENCH });
+
+    const hero = `<a href="${PROTOTYPE}">Hero &amp; &lt;more&gt;</a>`;
+    const pricing = `<a href="${SPACE}/prototypes/proto2xxxxxx">Pricing</a>`;
+    expect(before.body).not.toContain(titled);
+    expect(one.body).toContain(
+      `<section>${titled}<p>Anyone who has the link can open ${hero}.</p></section></main>`,
+    );
+    expect(two.body).toContain(
+      `<section>${titled}<p>Anyone who has the link can open ${pricing} and ${hero}.</p><h3>${hero}</h3>`,
+    );
+    expect(french.body).toContain(
+      `<p>Toute personne qui a le lien peut ouvrir ${pricing} et ${hero}.</p>`,
+    );
+    expect((await ask(access, { as: outsider })).status).toBe(404);
+  });
+
   test("is not found by a form sent as public links are switched off", async () => {
     const { ask } = await withPrototype({
       makePublic: {
@@ -2490,7 +2607,7 @@ describe("the deletion of a prototype", () => {
       "<title>Delete Hero &amp; &lt;more&gt;? · draftbox</title>",
     );
     expect(english.body).toContain(
-      `<main id="main"><a class="back" href="${PROTOTYPE}">Hero &amp; &lt;more&gt;</a><div class="top"><h1>Delete Hero &amp; &lt;more&gt;?</h1></div><p>Its versions and its files are deleted, and https://proto1xxxxxx.prototypes.example/ stops answering, for you and for everyone it is shared with.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${DELETION}"><a class="button" href="${PROTOTYPE}">Cancel</a><button class="button danger" type="submit">Delete the prototype</button></form></main>`,
+      `<main id="main"><a class="back" href="${PROTOTYPE}">Hero &amp; &lt;more&gt;</a><div class="top"><h1>Delete Hero &amp; &lt;more&gt;?</h1></div><p>Its versions and its files are deleted, and https://proto1xxxxxx.prototypes.example/ stops answering, for you and for everyone else.</p><p><strong>This cannot be undone.</strong></p><form class="choice" method="post" action="${DELETION}"><a class="button" href="${PROTOTYPE}">Cancel</a><button class="button danger" type="submit">Delete the prototype</button></form></main>`,
     );
     expect(english.body).toContain(
       `<input type="hidden" name="return" value="${DELETION}"/>`,
@@ -2499,7 +2616,7 @@ describe("the deletion of a prototype", () => {
       "<title>Supprimer Hero &amp; &lt;more&gt; ? · draftbox</title>",
     );
     expect(french.body).toContain(
-      `<main id="main"><a class="back" href="${PROTOTYPE}">Hero &amp; &lt;more&gt;</a><div class="top"><h1>Supprimer Hero &amp; &lt;more&gt; ?</h1></div><p>Ses versions et ses fichiers sont supprimés, et https://proto1xxxxxx.prototypes.example/ ne répond plus, pour vous comme pour les personnes avec qui il est partagé.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${DELETION}"><a class="button" href="${PROTOTYPE}">Annuler</a><button class="button danger" type="submit">Supprimer le prototype</button></form></main>`,
+      `<main id="main"><a class="back" href="${PROTOTYPE}">Hero &amp; &lt;more&gt;</a><div class="top"><h1>Supprimer Hero &amp; &lt;more&gt; ?</h1></div><p>Ses versions et ses fichiers sont supprimés, et https://proto1xxxxxx.prototypes.example/ ne répond plus, pour vous comme pour toute autre personne.</p><p><strong>Cette action est définitive.</strong></p><form class="choice" method="post" action="${DELETION}"><a class="button" href="${PROTOTYPE}">Annuler</a><button class="button danger" type="submit">Supprimer le prototype</button></form></main>`,
     );
     // Asking deletes nothing.
     expect(after.body).toContain("Hero &amp; &lt;more&gt;</a>");
@@ -3211,13 +3328,13 @@ describe("the deletion of a space", () => {
     ],
     [
       1,
-      "Its only prototype is deleted with it, and its address stops answering, for you and for everyone it is shared with.",
-      "Son seul prototype est supprimé avec lui, et son adresse ne répond plus, pour vous comme pour les personnes avec qui il est partagé.",
+      "Its only prototype is deleted with it, and its address stops answering, for you and for everyone else.",
+      "Son seul prototype est supprimé avec lui, et son adresse ne répond plus, pour vous comme pour toute autre personne.",
     ],
     [
       3,
-      "Its 3 prototypes are deleted with it, and their addresses stop answering, for you and for everyone they are shared with.",
-      "Ses 3 prototypes sont supprimés avec lui, et leurs adresses ne répondent plus, pour vous comme pour les personnes avec qui ils sont partagés.",
+      "Its 3 prototypes are deleted with it, and their addresses stop answering, for you and for everyone else.",
+      "Ses 3 prototypes sont supprimés avec lui, et leurs adresses ne répondent plus, pour vous comme pour toute autre personne.",
     ],
   ])(
     "is asked of the owner first, with what goes when the space holds %i prototypes and the way back, and deletes nothing yet",
@@ -3844,13 +3961,14 @@ describe("the page about privacy", () => {
   test("tells in both languages who is responsible, what is kept, for how long and why, and what the installation says of itself, as text", async () => {
     const { ask } = setup({ privacy });
     // The words of the page, without those around every page.
-    const read = async (language = {}) => {
-      const { body } = await ask("/privacy", language);
+    const read = async (language = {}, asked = ask) => {
+      const { body } = await asked("/privacy", language);
       const [, main = ""] = /<main[^>]*>(.*)<\/main>/s.exec(body) ?? [];
       return main.split(/<[^>]*>/).filter((text) => text.trim() !== "");
     };
 
-    expect(await read()).toMatchInlineSnapshot(`
+    const told = await read();
+    expect(told).toMatchInlineSnapshot(`
       [
         "Privacy",
         "Who is responsible",
@@ -3885,7 +4003,8 @@ describe("the page about privacy", () => {
         "In France, complain to the CNIL",
       ]
     `);
-    expect(await read(FRENCH)).toMatchInlineSnapshot(`
+    const toldInFrench = await read(FRENCH);
+    expect(toldInFrench).toMatchInlineSnapshot(`
       [
         "Confidentialité",
         "Qui est responsable",
@@ -3920,6 +4039,27 @@ describe("the page about privacy", () => {
         "En France, adresser une plainte à la CNIL",
       ]
     `);
+
+    // Where no prototype may be public, the same, without what comes with it.
+    const closed = setup({ privacy, publicLinks: false });
+    const without = (words: readonly string[], opening: RegExp, but: string) =>
+      words
+        .filter((text) => !opening.test(text))
+        .map((text) => text.replace(but, ""));
+    expect(await read({}, closed.ask)).toEqual(
+      without(
+        told,
+        /^Opening a prototype/,
+        ", unless its owner opens it to anyone",
+      ),
+    );
+    expect(await read(FRENCH, closed.ask)).toEqual(
+      without(
+        toldInFrench,
+        /^Ouvrir un prototype/,
+        ", sauf si son propriétaire l’ouvre à tout le monde",
+      ),
+    );
   });
 });
 
@@ -4091,6 +4231,7 @@ describe("the request of an agent", () => {
       | "answered"
       | undefined,
     local?: "listener" | "application",
+    publicLinks = true,
   ) {
     const did: unknown[][] = [];
     const exchange = anExchange();
@@ -4099,6 +4240,7 @@ describe("the request of an agent", () => {
       return to;
     };
     const made = setup({
+      publicLinks,
       authorizationServer: {
         async pending(given, uid, person) {
           did.push(["pending", given, uid, person]);
@@ -4475,6 +4617,20 @@ describe("the request of an agent", () => {
     expect(answer.body).toContain(">Continuer</a>");
   });
 
+  test("says nothing of making a prototype public where none may be", async () => {
+    const { ask, exchange } = asking(question, undefined, false);
+
+    const english = await ask(AT, { as: owner, exchange });
+    const french = await ask(AT, { as: owner, exchange, ...FRENCH });
+
+    expect(linesOf(english.body, "cannot")).toEqual([
+      NEVER_WHERE_NONE_IS_PUBLIC,
+    ]);
+    expect(linesOf(french.body, "cannot")[0]?.[0]).toBe(
+      "Partager ou supprimer un espace ou un prototype : l’application peut seulement vous donner le lien pour le faire vous-même.",
+    );
+  });
+
   test("reads so in both languages, whether or not the client gives a name, and once it is over", async () => {
     const named = asking(
       { ...question, scopes: ["read", "publish"] },
@@ -4740,6 +4896,11 @@ describe("the applications that someone allowed", () => {
     );
     expect(french.body).toContain("rien ne le garantit");
     expect(french.body).toContain("même après votre déconnexion");
+
+    const closed = setup({ publicLinks: false });
+    await closed.store.allow(allowed());
+    const { body } = await closed.ask("/agents", { as: owner });
+    expect(linesOf(body, "cannot")).toEqual([NEVER_WHERE_NONE_IS_PUBLIC]);
   });
 
   test("are told by words of draftbox that look like no name when they give none, over the host as for the others", async () => {

@@ -37,6 +37,12 @@ export const pitch = {
 } satisfies Message;
 
 export const pitchDetail = {
+  en: "Each prototype gets an address of its own, open only to those you invite.",
+  fr: "Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez.",
+} satisfies Message;
+
+// Where a prototype may be public.
+export const pitchDetailPublic = {
   en: "Each prototype gets an address of its own, open only to those you invite, unless you decide otherwise.",
   fr: "Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez, sauf si vous en décidez autrement.",
 } satisfies Message;
@@ -92,6 +98,16 @@ export const prototypesUnpublished = (count: number) => {
     fr: `${counted.fr}, rien de publié`,
   } satisfies Message;
 };
+
+// On a prototype that anyone who has its link opens.
+export const publicMark = { en: "Public", fr: "Public" } satisfies Message;
+
+// On a space, how many of its prototypes are.
+export const publicCount = (count: number) =>
+  ({
+    en: `${count} public`,
+    fr: count === 1 ? "1 public" : `${count} publics`,
+  }) satisfies Message;
 
 export const createSpaceTitle = {
   en: "Create a space",
@@ -367,8 +383,8 @@ export const deletePrototypeTitle = (label: string) =>
 // address is where the site of the prototype is.
 export const deletionLoses = (address: string) =>
   ({
-    en: `Its versions and its files are deleted, and ${address} stops answering, for you and for everyone it is shared with.`,
-    fr: `Ses versions et ses fichiers sont supprimés, et ${address} ne répond plus, pour vous comme pour les personnes avec qui il est partagé.`,
+    en: `Its versions and its files are deleted, and ${address} stops answering, for you and for everyone else.`,
+    fr: `Ses versions et ses fichiers sont supprimés, et ${address} ne répond plus, pour vous comme pour toute autre personne.`,
   }) satisfies Message;
 
 export const deletionIsFinal = {
@@ -410,6 +426,12 @@ export const noSpaceViewers = {
 export const sharedPrototypes = {
   en: "Who can open a single prototype",
   fr: "Qui peut ouvrir un seul prototype",
+} satisfies Message;
+
+// Before the prototypes that are public.
+export const anyoneCanOpen = {
+  en: "Anyone who has the link can open",
+  fr: "Toute personne qui a le lien peut ouvrir",
 } satisfies Message;
 
 export const remove = { en: "Remove", fr: "Retirer" } satisfies Message;
@@ -621,13 +643,13 @@ export const spaceDeletionLoses = (count: number) => {
   }
   if (count === 1) {
     return {
-      en: "Its only prototype is deleted with it, and its address stops answering, for you and for everyone it is shared with.",
-      fr: "Son seul prototype est supprimé avec lui, et son adresse ne répond plus, pour vous comme pour les personnes avec qui il est partagé.",
+      en: "Its only prototype is deleted with it, and its address stops answering, for you and for everyone else.",
+      fr: "Son seul prototype est supprimé avec lui, et son adresse ne répond plus, pour vous comme pour toute autre personne.",
     } satisfies Message;
   }
   return {
-    en: `Its ${count} prototypes are deleted with it, and their addresses stop answering, for you and for everyone they are shared with.`,
-    fr: `Ses ${count} prototypes sont supprimés avec lui, et leurs adresses ne répondent plus, pour vous comme pour les personnes avec qui ils sont partagés.`,
+    en: `Its ${count} prototypes are deleted with it, and their addresses stop answering, for you and for everyone else.`,
+    fr: `Ses ${count} prototypes sont supprimés avec lui, et leurs adresses ne répondent plus, pour vous comme pour toute autre personne.`,
   } satisfies Message;
 };
 
@@ -880,6 +902,12 @@ export const agentPublishesNothing = {
 
 // What no client can do, whatever it was allowed and for whom.
 export const agentNeverShares = {
+  en: "Share or delete a space or a prototype: the application can only give you the link to do it yourself.",
+  fr: "Partager ou supprimer un espace ou un prototype : l’application peut seulement vous donner le lien pour le faire vous-même.",
+} satisfies Message;
+
+// Where a prototype may be public.
+export const agentNeverSharesPublic = {
   en: "Share or delete a space or a prototype, or make one public: the application can only give you the link to do it yourself.",
   fr: "Partager ou supprimer un espace ou un prototype, ou rendre un prototype public : l’application peut seulement vous donner le lien pour le faire vous-même.",
 } satisfies Message;
@@ -1069,6 +1097,7 @@ export const privacyPublishersKept = {
   fr: "L’adresse d’une application qui publie une version pour vous. Elle reste avec cette version, aussi longtemps que celle-ci est gardée.",
 } satisfies Message;
 
+// Where a prototype may be public, as privacyWhyServicePublic.
 export const privacyPublic = {
   en: "Opening a prototype that its owner made public takes no account. draftbox keeps nothing of who opens one, and sets no cookie for it.",
   fr: "Ouvrir un prototype que son propriétaire a rendu public ne demande aucun compte. draftbox ne garde rien de qui l’ouvre, et ne dépose aucun cookie pour cela.",
@@ -1087,6 +1116,11 @@ export const privacyLogs = {
 export const privacyWhy = { en: "Why", fr: "Pourquoi" } satisfies Message;
 
 export const privacyWhyService = {
+  en: "To sign you in, to show a prototype only to the people it is shared with, and to let the applications you allow act for you. This is the service you ask for (GDPR, article 6.1.b).",
+  fr: "Pour vous connecter, ne montrer un prototype qu’aux personnes avec qui il est partagé, et laisser agir pour vous les applications que vous autorisez. C’est le service que vous demandez (RGPD, article 6.1.b).",
+} satisfies Message;
+
+export const privacyWhyServicePublic = {
   en: "To sign you in, to show a prototype only to the people it is shared with, unless its owner opens it to anyone, and to let the applications you allow act for you. This is the service you ask for (GDPR, article 6.1.b).",
   fr: "Pour vous connecter, ne montrer un prototype qu’aux personnes avec qui il est partagé, sauf si son propriétaire l’ouvre à tout le monde, et laisser agir pour vous les applications que vous autorisez. C’est le service que vous demandez (RGPD, article 6.1.b).",
 } satisfies Message;

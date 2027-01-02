@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { prove } from "../../../../e2e/identity.ts";
 import { folderOf } from "../../../../e2e/publishing.ts";
-import { capture, OWNER, signInAs } from "../drive.ts";
+import { capture, deleteSpace, OWNER, signInAs } from "../drive.ts";
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
@@ -75,6 +75,7 @@ test("someone who opens a prototype with the wrong account is told so, changes i
   await visitor.getByRole("link", { name: "Open the prototype" }).click();
   await expect(heading(visitor)).toHaveText("It opens");
   await context.close();
+  await deleteSpace(page, settings.replace(/\/prototypes\/.*$/, ""));
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
