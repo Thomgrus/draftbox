@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/Thomgrus/draftbox/compare/v0.11.0...v0.12.0) (2027-01-02)
+
+
+### Features
+
+* let an agent propose to share a prototype ([#166](https://github.com/Thomgrus/draftbox/issues/166)) ([8d903ed](https://github.com/Thomgrus/draftbox/commit/8d903ed50a4f6e13ce768a0abb57508318694a1f))
+
 ## [0.11.0](https://github.com/Thomgrus/draftbox/compare/v0.10.0...v0.11.0) (2027-01-02)
 
 
