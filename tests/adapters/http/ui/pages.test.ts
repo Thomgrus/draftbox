@@ -364,13 +364,25 @@ describe("the home page", () => {
     expect(told).toContain('<p class="scroll" aria-hidden="true">');
     expect(told).toContain("Scroll to fold the sheet");
     expect(told).toContain(stepsOf({ body: told }).at(-1));
-    // Each face has a part of the sheet of its own.
+    // Each face has a part of the sheet of its own, and three are seen from
+    // the other side too, for b, o and x.
+    const faces = scene.split('<div class="face ').slice(1);
     expect(
-      [...scene.matchAll(/<svg viewBox="(\d+ \d+) 100 100"[^>]*><use/g)].map(
-        ([, from]) => from,
-      ),
-    ).toEqual(["200 100", "200 0", "100 100", "0 100", "200 200", "300 100"]);
-    // Three are seen from the other side too, for b, o and x.
+      faces.map((face) => [
+        /^[a-z]+/.exec(face)?.[0],
+        /<svg viewBox="(\d+ \d+) 100 100"[^>]*><use/.exec(face)?.[1],
+        /<div class="outside"><svg[^>]*><(path|circle) class="print"/.test(
+          face,
+        ),
+      ]),
+    ).toEqual([
+      ["floor", "200 100", false],
+      ["rear", "200 0", false],
+      ["wall", "100 100", false],
+      ["lid", "0 100", true],
+      ["front", "200 200", true],
+      ["side", "300 100", true],
+    ]);
     expect(scene.match(/class="outside"/g)).toHaveLength(3);
     // An address as the prototypes have, at a domain that is no one's.
     expect(
