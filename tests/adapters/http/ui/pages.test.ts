@@ -4967,6 +4967,8 @@ describe("an access that an agent proposes", () => {
         '<button class="button" type="submit" name="decision" value="allow">Give access</button></form>' +
         '<p class="hint">This request stops in 12 minutes.</p></section>',
     );
+    // The bar says it is among the spaces.
+    expect(page.body).toContain('<a href="/" aria-current="true">Spaces</a>');
   });
 
   test("is asked about in French, with a word on a domain that is new to the space", async () => {

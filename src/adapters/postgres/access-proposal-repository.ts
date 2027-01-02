@@ -32,7 +32,7 @@ export function postgresAccessProposalRepository(
           .for("no key update");
         if (held === undefined) return { ok: false, error: "grant-not-found" };
         const [shared] = await transaction
-          .select({ id: prototypes.id })
+          .select()
           .from(prototypes)
           .where(eq(prototypes.id, prototypeId))
           .for("key share");

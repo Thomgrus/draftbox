@@ -75,7 +75,7 @@ export async function removePrototypes(
       .where(proposed),
   );
   await transaction
-    .select({ id: authorizationGrants.id })
+    .select()
     .from(authorizationGrants)
     .where(inArray(authorizationGrants.id, holders))
     .orderBy(asc(authorizationGrants.id))
