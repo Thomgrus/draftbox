@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/Thomgrus/draftbox/compare/v0.12.0...v0.13.0) (2027-01-02)
+
+
+### Features
+
+* fold a draft into a box on the home page ([#169](https://github.com/Thomgrus/draftbox/issues/169)) ([099396a](https://github.com/Thomgrus/draftbox/commit/099396ab56463eef6e023186ab45d43588b6160d))
+
 ## [0.12.0](https://github.com/Thomgrus/draftbox/compare/v0.11.0...v0.12.0) (2027-01-02)
 
 
