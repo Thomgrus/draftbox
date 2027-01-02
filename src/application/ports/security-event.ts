@@ -42,6 +42,14 @@ export type SecurityEvent =
       readonly client: ClientId;
       readonly space: SpaceSlug;
     }
+  // An agent asked the person it acts for to let someone open a prototype.
+  // Nobody was let in for that.
+  | {
+      readonly kind: "access-proposed";
+      readonly client: ClientId;
+      readonly space: SpaceSlug;
+      readonly prototypeId: PrototypeId;
+    }
   // A code or a refresh token of the client came back once used: two hold
   // it, or the client sent it twice. Its grant is over.
   | { readonly kind: "agent-token-reused"; readonly client: ClientId };

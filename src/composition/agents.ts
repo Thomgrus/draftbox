@@ -15,6 +15,7 @@ import { signedInWith } from "../adapters/http/session-cookie.ts";
 import {
   AGENT_REQUEST_FAILED,
   agentRequestPath,
+  proposalPath,
   prototypeDeletionPath,
   prototypePath,
   prototypePublicPath,
@@ -98,6 +99,7 @@ export function agentTools(
         `${origin}${prototypeDeletionPath(slug, id)}`,
       prototypePublic: (slug, id) =>
         `${origin}${prototypePublicPath(slug, id)}`,
+      proposal: (number) => `${origin}${proposalPath(number)}`,
       site: (id) => `${originAt(origin, `${id}.${prototypesDomain}`)}/`,
       publisher: `${origin}${PUBLISHER}`,
       versions: `${origin}${TICKETED_VERSIONS}`,

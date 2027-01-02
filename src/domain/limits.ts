@@ -3,6 +3,9 @@
 export const LIMITS = {
   // The longest address a mail server takes (RFC 5321).
   emailLength: 254,
+  // The longest address an agent may propose to give access to. A longer one
+  // is not read whole at a glance, and the person types it themselves.
+  proposedEmailLength: 64,
   // OAuth sets no bound. A client is known by the address of a document
   // that describes it, and an address is rarely taken past this.
   clientIdLength: 2048,
@@ -112,6 +115,12 @@ export const LIMITS = {
   // In milliseconds. How long an agent has to publish a folder with the
   // ticket it was given: as long as a content has to be sent.
   publishingTicketAge: 15 * 60 * 1000,
+  // In milliseconds. How long someone has to answer an access that an agent
+  // proposes: they are in the middle of talking to it.
+  accessProposalTime: 15 * 60 * 1000,
+  // How many of them wait for an answer at once under one grant. A person who
+  // is asked more confirms by habit.
+  accessProposalsPerGrant: 3,
   // In milliseconds. What one consent gives ends this long after it was
   // given, however much it is used: its refresh tokens end with it, and
   // the client then asks the person again.

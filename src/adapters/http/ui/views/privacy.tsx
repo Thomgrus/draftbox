@@ -17,6 +17,7 @@ import {
   privacyKeptTitle,
   privacyLogs,
   privacyNever,
+  privacyProposalsKept,
   privacyPublic,
   privacyPublishersKept,
   privacyResponsible,
@@ -70,6 +71,7 @@ export function PrivacyPage(props: {
   const idle = lasting(LIMITS.sessionIdleTime, "hour", language);
   const grant = lasting(LIMITS.agentGrantAge, "day", language);
   const unanswered = lasting(LIMITS.authorizationTime, "minute", language);
+  const proposal = lasting(LIMITS.accessProposalTime, "minute", language);
   const chosen = lasting(PREFERENCES_KEPT_FOR * 1000, "year", language);
   const told = lasting(JUST_DONE_KEPT_FOR * 1000, "minute", language);
   const address = <a href={`mailto:${settings.contact}`}>{settings.contact}</a>;
@@ -90,6 +92,7 @@ export function PrivacyPage(props: {
           <li>{say(privacySpacesKept)}</li>
           <li>{say(privacyClientsKept(grant, unanswered))}</li>
           <li>{say(privacyPublishersKept)}</li>
+          <li>{say(privacyProposalsKept(proposal))}</li>
         </ul>
         {publicLinks ? <p>{say(privacyPublic)}</p> : null}
         <p>{say(privacyErased)}</p>

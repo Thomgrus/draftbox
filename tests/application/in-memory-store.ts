@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type {
+  AccessProposalRepository,
   AgentAllowanceRepository,
   AgentGrantRepository,
   AuthorizationRecords,
@@ -86,6 +87,7 @@ export function inMemoryStore(
   readonly authorization: AuthorizationRecords;
   readonly agentGrants: AgentGrantRepository;
   readonly publishingTickets: PublishingTicketRepository;
+  readonly accessProposals: AccessProposalRepository;
   readonly agentAllowances: AgentAllowanceRepository;
   // What the installation decides: here, that a prototype may be public.
   readonly publicLinks: boolean;
@@ -655,6 +657,7 @@ export function inMemoryStore(
     authorization: { async deleteExpired() {} },
     agentGrants: agents.repository,
     publishingTickets: agents.tickets,
+    accessProposals: agents.proposals,
     agentAllowances: inMemoryAgentAllowances(now),
     publicLinks: true,
     allow: agents.allow,

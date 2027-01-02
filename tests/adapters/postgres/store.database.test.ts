@@ -61,7 +61,7 @@ async function open(): Promise<Store> {
     `TRUNCATE spaces, space_viewers, prototypes, prototype_viewers,
        prototype_versions, version_files, prototype_previews, sessions,
        prototype_sessions, passes, deleted_prototypes, loose_contents,
-       publishing_tickets`,
+       publishing_tickets, access_proposals`,
   );
   // A pool opens its connections as it goes, and a first connection that is
   // already open would be done before the others start. With all of them

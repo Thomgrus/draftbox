@@ -1,5 +1,6 @@
 import { describe } from "vitest";
 import { inMemoryStore } from "../application/in-memory-store.ts";
+import { accessProposalRepositoryContract } from "./access-proposal-repository.ts";
 import { agentAllowanceRepositoryContract } from "./agent-allowance-repository.ts";
 import { agentGrantRepositoryContract } from "./agent-grant-repository.ts";
 import { passRepositoryContract } from "./pass-repository.ts";
@@ -43,5 +44,6 @@ describe("in-memory store", () => {
   }
   agentGrantRepositoryContract(timed);
   publishingTicketRepositoryContract(timed);
+  accessProposalRepositoryContract(timed);
   agentAllowanceRepositoryContract(timed);
 });

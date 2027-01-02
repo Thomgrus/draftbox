@@ -377,6 +377,34 @@ export const publishingTickets = pgTable(
   ],
 );
 
+// An access that an agent proposes to give, until the person who gave the
+// grant answers or its time is over: the one place that keeps the address of
+// someone who may never hear of draftbox. It goes with the grant and with the
+// prototype, whichever goes first: a version of the application that knows of
+// no proposal deletes both as this one does.
+export const accessProposals = pgTable(
+  "access_proposals",
+  {
+    id: text().primaryKey(),
+    grantId: text("grant_id")
+      .notNull()
+      .references(() => authorizationGrants.id, { onDelete: "cascade" }),
+    prototypeId: text("prototype_id")
+      .notNull()
+      .references(() => prototypes.id, { onDelete: "cascade" }),
+    email: text().notNull(),
+    proposedAt: timestamp("proposed_at", { withTimezone: true }).notNull(),
+    expiresAt: expiresAt(),
+  },
+  (table) => [
+    check("access_proposals_id_format", sql`${table.id} ~ '^[0-9a-f]{64}$'`),
+    check("access_proposals_email_present", sql`${table.email} <> ''`),
+    index("access_proposals_grant_id").on(table.grantId),
+    index("access_proposals_prototype_id").on(table.prototypeId),
+    index("access_proposals_expires_at").on(table.expiresAt),
+  ],
+);
+
 // What the agents of one person that go through one client spent of their
 // allowance since the window they are in began. Tied to no grant: a new one
 // gives no new allowance. No index on the end of the window, which every

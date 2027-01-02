@@ -3,6 +3,7 @@ import { expiredSince } from "../domain/pass.ts";
 import { sweptSince } from "../domain/prototype.ts";
 import { deadSince } from "../domain/session.ts";
 import type {
+  AccessProposalRepository,
   AgentAllowanceRepository,
   AuthorizationRecords,
   Clock,
@@ -41,6 +42,7 @@ export function sweep(deps: {
   readonly passes: Pick<PassRepository, "deleteIssuedBy">;
   readonly authorization: AuthorizationRecords;
   readonly publishingTickets: Pick<PublishingTicketRepository, "deleteExpired">;
+  readonly accessProposals: Pick<AccessProposalRepository, "deleteExpired">;
   readonly agentAllowances: Pick<AgentAllowanceRepository, "deleteOver">;
   readonly clock: Clock;
   readonly stopwatch: Stopwatch;
@@ -48,12 +50,14 @@ export function sweep(deps: {
   return {
     async execute() {
       const now = deps.clock.now();
-      // A session that is over, a pass or a ticket that expired and what
-      // the authorization server stored for a time that is over are refused
-      // when they come back, and most never do: only this removes them.
+      // A session that is over, a pass, a ticket or a proposal that expired
+      // and what the authorization server stored for a time that is over are
+      // refused when they come back, and most never do: only this removes
+      // them, with the address that a proposal has of someone.
       await deps.sessions.deleteDead(deadSince(now));
       await deps.passes.deleteIssuedBy(expiredSince(now));
       await deps.publishingTickets.deleteExpired();
+      await deps.accessProposals.deleteExpired();
       await deps.authorization.deleteExpired();
       // Of an agent that never calls again, only this removes what it spent.
       await deps.agentAllowances.deleteOver();

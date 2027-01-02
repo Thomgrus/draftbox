@@ -1,6 +1,6 @@
 ---
 name: check-authorization-model
-description: Check a change against the TLA+ model of what an agent may do for someone through /mcp and how it gets its tokens (grants, codes, refresh tokens, publishing tickets, revocation, the rights of the person at each call). Use when a change touches the configuration of the authorization server, the consent or the check of the session before it, the token checks on /mcp, revoking a grant, refresh tokens, the tickets that publish a folder, scopes, the page of connected agents, or what removes stored grants and tokens.
+description: Check a change against the TLA+ model of what an agent may do for someone through /mcp and how it gets its tokens (grants, codes, refresh tokens, publishing tickets, proposals to share, revocation, the rights of the person at each call). Use when a change touches the configuration of the authorization server, the consent or the check of the session before it, the token checks on /mcp, revoking a grant, refresh tokens, the tickets that publish a folder, what an agent proposes to share and the page that confirms it, scopes, the page of connected agents, or what removes stored grants and tokens.
 ---
 
 # Check the model of what an agent may do through /mcp
@@ -8,7 +8,8 @@ description: Check a change against the TLA+ model of what an agent may do for s
 `model/Authorization.tla` follows one person, who owns one space, through
 every order of these steps: sign in, sign out, lose their rights, approve a
 request, revoke a grant, have a grant come to its end, present a code or a
-refresh token, use it up, ask for a ticket to publish.
+refresh token, use it up, ask for a ticket to publish, propose to share,
+confirm that or drop it.
 Two parties run software of their own: the agent the person means to
 connect, and a rogue. The rogue has a client of its own, starts requests
 under the name of either client, takes a code or a refresh token of the
@@ -17,7 +18,9 @@ approval gives one client. A call to `/mcp` is no step, since none changes
 anything that is followed here, a grant, a token or a right, whatever it
 creates or publishes: the model says in which states one would be answered.
 A call with a ticket is answered in the same way, for the grant that the
-ticket was asked under.
+ticket was asked under. A proposal is the one thing an agent leaves that
+changes a right later, once the person confirms it: proposing and confirming
+are steps.
 TLC checks it with `mise run model`, which is part of `mise run check`.
 
 ## What is checked
@@ -44,7 +47,16 @@ TLC checks it with `mise run model`, which is part of `mise run check`.
 - **WithinRights.** An agent does nothing the person may not do when the
   call comes. Broken, an agent still reads a space after its share was
   taken back.
-- **NeverShares.** No token and no ticket gives access to someone else, on any route.
+- **NeverShares.** No token, no ticket and no number of a proposal gives
+  access to someone else, on any route. Broken, whoever reads the link that
+  an agent gave shares a prototype of the person.
+- **ConfirmedOnce.** A proposal is confirmed once. Broken, an access taken
+  back comes again from a link that was used.
+- **OverProposesNothing.** A grant that the person revoked, or that came to
+  its end, has nothing left to confirm. Broken, they remove an agent, and
+  what it proposed still waits for a click.
+- **ConfirmWithinRights.** A confirmation gives nothing that the person may
+  not give when it comes. Broken, they lose a space and still share it.
 - **NeverMakesPublic.** No token and no ticket makes a prototype public, on
   any route. Broken, an agent opens a prototype to anyone who has its
   address.
@@ -98,6 +110,21 @@ the model breaks without each.
 - `TicketEnds`: a ticket ends no later than its grant. Without it
   (`TicketOutlasts.cfg`), the grant comes to its end and a ticket asked for
   just before still publishes.
+- `ConfirmNeedsSession`: a proposal is confirmed with the session of the
+  person, and its number alone gives nothing. Without it
+  (`ProposalIsBearer.cfg`), the agent, which made the link, follows it.
+- `TakeOnce`: confirming takes the proposal in one write, and who finds it
+  gone gives nothing. Without it (`ProposalRaced.cfg`), two confirmations at
+  once both find it, and both give the access.
+- `ProposalTied`: a proposal leaves the database with its grant, and cannot
+  be stored without it. Without it (`ProposalUntied.cfg`), the person revokes
+  the grant and what it proposed can still be confirmed.
+- `ProposalEnds`: a proposal ends no later than its grant. Without it
+  (`ProposalOutlasts.cfg`), the grant comes to its end and a proposal made
+  just before can still be confirmed.
+- `RightsAtConfirm`: what the person may share is read when they confirm.
+  With what they could share at the proposal (`RightsAtProposal.cfg`), they
+  lose the space and still give access to it.
 - `McpBearerOnly`: `/mcp` does not look at the cookie of a session. Looking
   at it (`CookieOnMcp.cfg`), it answers any page the browser has open.
 - `ApiCookieOnly`: the routes of the browser do not look at a token or a
@@ -133,8 +160,11 @@ choice than a constant says changes the constant first, in
 | FinishRefresh | `Refresh`, `ConsumeOnce` | the same file, as for a code | Adapter `consume`, then `upsert` of each token |
 | Forget | `KeepUsed` | `src/adapters/postgres/authorization-records.ts`, which `src/application/sweep.ts` runs: it removes a row past its time and no other. `ttl` in `server.ts`, from `src/domain/limits.ts`: a refresh token ends when its grant does, and an access token no later | `ttl.RefreshToken` giving what is left of the grant |
 | Revoke | `Revokes` | `removeGrants` in `src/adapters/postgres/grant-removal.ts`, one statement that removes grants and, with them, their rows. The page of connected agents calls it through `src/application/revoke-agent.ts` and `revoke` of `src/adapters/postgres/agent-grant-repository.ts`, for every grant that who is signed in gave one client; the authorization server through `destroy` and `revokeByGrantId` of `authorization-adapter.ts`, for one grant | Adapter `destroy` of the grant. `revokeGrantPolicy` changes nothing here: the adapter removes the grant whenever the provider revokes its tokens |
-| End | `TicketEnds` | `withinGrant` in `src/adapters/authorization-server/server.ts`: an access token ends no later than its grant, and a refresh token with it. `insert` of `src/adapters/postgres/publishing-ticket-repository.ts`: the same of a ticket, by the clock of the database, which `find` reads too | `ttl` |
+| End | `TicketEnds`, `ProposalEnds` | `withinGrant` in `src/adapters/authorization-server/server.ts`: an access token ends no later than its grant, and a refresh token with it. `insert` of `src/adapters/postgres/publishing-ticket-repository.ts`: the same of a ticket, by the clock of the database, which `find` reads too. `insert` of `access-proposal-repository.ts` does as much for a proposal (`ProposalEnds`) | `ttl` |
 | Ticket | `TicketTied` | the tool `publish_folder` in `src/adapters/mcp/tools.ts`, then `issuePublishingTicket` in `src/application/publishing-ticket.ts` and `insert` of the same repository, one transaction that holds the grant, then the prototype, before it stores the ticket. `publishing_tickets` in `schema.ts` ties each row to its grant and to its prototype | none: the provider knows nothing of tickets |
+| Propose | `ProposalTied` | the tool `propose_access` in `src/adapters/mcp/tools.ts`, then `proposeAccess` in `src/application/access-proposal.ts` and `insert` of `src/adapters/postgres/access-proposal-repository.ts`, one transaction that holds the grant, which has the proposals of one grant counted one after the other, then the prototype, before it stores the proposal. `access_proposals` in `schema.ts` ties each row to its grant and to its prototype | none: the provider knows nothing of proposals |
+| Confirm | `ConfirmNeedsSession`, `TakeOnce`, `RightsAtConfirm` | `PROPOSAL` in `src/adapters/http/ui/pages.tsx`, which reads the cookie only and passes the check of a form sent from another site, then `confirmProposal` in `src/application/access-proposal.ts`: `take` of the same repository is one statement that removes the proposal of who is signed in and gives what it held, and `grant-access.ts` then reads what they may share as it does for a form | none |
+| Drop | none | the same page, for who refuses, which takes the proposal and gives nothing. Past its time `find` and `take` no longer see it, and `deleteExpired`, which `src/application/sweep.ts` runs, removes the row | none |
 | Answers, to a ticket | `RightsAtCall` | `src/adapters/http/publishing.ts`: it takes the ticket from the `Authorization` header alone, at each request, and hands `prepareVersion` and `publishVersion` what `resolvePublishingTicket` found: the agent, through `allowed`, and the one prototype of the ticket. Both read the rights of the person when they run | none |
 | Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | `src/adapters/mcp/server.ts`: `verified` takes the token from the `Authorization` header alone, at each request, asks `given` of `src/adapters/authorization-server/server.ts` for it and compares its audience. `src/adapters/mcp/tools.ts`: each tool runs through `needing`, which names its scope, `read` or `publish`, and hands its use case the agent and never the person. `src/domain/agent.ts`: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing, for making a prototype public, for deleting and for what is done to a space that exists take a person alone. Creating a space takes `publish`, and `src/application/create-space.ts` reads the list of creators when it runs | `AccessToken.find`, which reads the row of the token: past its time or gone with its grant, there is none |
 | A browser route answering a token or a ticket | `ApiCookieOnly` | `src/adapters/http/api.ts` and the pages, which read the cookie only: `tests/composition/mcp.database.test.ts` sends them a token, and `mcp-folder.installation.test.ts` a ticket | none |
@@ -166,8 +196,11 @@ commit `8a97fb7`, and Answers, to a token and to a ticket, on top of commit
 last read against the code on top of commit `c43e49e`, with what tickets
 changed of Forget, Revoke and the browser routes: the sweep removes the
 tickets that are over, a revoked grant takes its tickets along, and the page
-of connected agents shows a client for as long as it holds a ticket. Move
-these forward only after reading the steps against the code at the new
+of connected agents shows a client for as long as it holds a ticket. Propose,
+Confirm and Drop were written on top of commit `79c0d10`, with what they
+changed of Revoke, End and the browser routes: a revoked grant takes its
+proposals along, and a proposal keeps no client on the page of connected
+agents, as it lets an application do nothing. Move these forward only after reading the steps against the code at the new
 commit.
 
 Answers is two reads in the code, the token and then the rights: a grant
@@ -184,6 +217,12 @@ browser, while the request waits, is not asked twice. It stores the grant,
 then its code, in two writes: whatever revokes the grant between them has
 the code refused for want of it, and a process that ends there leaves a
 grant that gives nothing.
+
+Confirm is two writes in the code: the proposal is taken, then the access is
+given, which reads the rights of the person again. A process that ends
+between them gives nothing, and the proposal is gone: the person shares from
+the page of the prototype. A grant revoked between them has that one
+confirmation go on, as if it had come before.
 
 ## Run it
 
@@ -220,11 +259,15 @@ it, and its line in `model/check.ts`.
 One person and one space. `Authorization.cfg` has one grant, three refresh
 tokens one after the other, two requests reading its code at once, and the
 rogue taking one thing. `TwoGrants.cfg` has two grants, one refresh token
-each, one request at a time for a code, and nothing taken. Reading and
+each, one request at a time for a code, and nothing taken. A grant has one
+proposal at a time. Another account that follows a link is not in it, as there
+is one person: `tests/contracts/access-proposal-repository.ts` tries that one.
+Reading and
 publishing are one scope. Rights are lost all at once and never come back.
 
 The model has no clock. A grant may come to its end at any step, and
-nothing else expires in it: a code, an access token, a ticket. A rogue that uses a refresh token before the agent keeps the grant
+nothing else expires in it but a proposal: not a code, an access token, a
+ticket. A rogue that uses a refresh token before the agent keeps the grant
 until the agent next sends its own, and the lifetime of a grant is the
 only bound on that. An access token taken from the agent is not followed
 either: its lifetime bounds it. Neither is a ticket, a bearer as well: it publishes

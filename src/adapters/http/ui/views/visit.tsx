@@ -1,4 +1,5 @@
 import type { Child } from "hono/jsx";
+import type { ProposalNumber } from "../../../../domain/access-proposal.ts";
 import type { Email } from "../../../../domain/email.ts";
 import type {
   PrototypeId,
@@ -20,6 +21,8 @@ import {
   notPublishedPublicDetail,
   notPublishedTitle,
   openPrototype,
+  proposalOverDetail,
+  proposalOverTitle,
   seeMySpaces,
   signIn,
   signInToOpenDetail,
@@ -29,7 +32,12 @@ import {
   unfinishedTitle,
   yourAccount,
 } from "../messages.ts";
-import { changeAccountPath, HOME } from "../routes.ts";
+import {
+  changeAccountPath,
+  HOME,
+  proposalPath,
+  signInPath,
+} from "../routes.ts";
 import { type Frame, Layout } from "./layout.tsx";
 import { Answers } from "./parts.tsx";
 
@@ -85,6 +93,30 @@ export function NothingToOpenPage(props: {
         {nothingToOpenDetail[language]}
       </p>
       <p>{askWhichAddress[language]}</p>
+    </Stopped>
+  );
+}
+
+// For someone with nothing to answer where an agent is said to propose an
+// access: it is over or answered, there never was any, or it is someone
+// else's to answer. The page cannot tell them which, as it is not told.
+export function ProposalOverPage(props: {
+  readonly frame: Frame & { readonly actor: Email };
+  readonly number: ProposalNumber;
+}) {
+  const { frame } = props;
+  const { language } = frame;
+  const here = proposalPath(props.number);
+  return (
+    <Stopped
+      frame={frame}
+      title={proposalOverTitle}
+      next={{ href: signInPath(here, "chosen"), text: changeAccount }}
+    >
+      <p>
+        {yourAccount[language]} <strong>{frame.actor}</strong>.{" "}
+        {proposalOverDetail[language]}
+      </p>
     </Stopped>
   );
 }

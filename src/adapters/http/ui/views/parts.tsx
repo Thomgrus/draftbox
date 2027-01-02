@@ -21,6 +21,20 @@ export function dayOf(date: Date, language: Language) {
   }).format(date);
 }
 
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+
+// How long ago something was, for a time in milliseconds below 0, or in how
+// long it is, as language writes it: in whole minutes, or in seconds when it
+// is not one.
+export function fromNow(time: number, language: Language) {
+  const format = new Intl.RelativeTimeFormat(language);
+  const minutes = Math.trunc(time / MINUTE);
+  return minutes === 0
+    ? format.format(Math.trunc(time / SECOND), "second")
+    : format.format(minutes, "minute");
+}
+
 // The units a size of a thousand bytes or more is told in, the largest
 // first.
 const LARGE_UNITS = [

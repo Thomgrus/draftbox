@@ -8,6 +8,7 @@ import { z } from "zod";
 import type {
   CanCreateSpace,
   CloseSession,
+  ConfirmProposal,
   CreatePrototype,
   CreateSpace,
   DeletePrototype,
@@ -18,6 +19,7 @@ import type {
   ListSpaces,
   MakePrivate,
   MakePublic,
+  RefuseProposal,
   RenameSpace,
   ResolveSession,
   RevokeAccess,
@@ -25,11 +27,16 @@ import type {
   ShowPreview,
   StandingOf,
   ViewOwnedSpace,
+  ViewProposal,
   ViewPrototype,
   ViewSpace,
 } from "../../../application/ports/driving.ts";
 import type { ExplainVisit } from "../../../application/ports/visiting.ts";
 import type { AccessTarget } from "../../../domain/access.ts";
+import {
+  type ProposalNumber,
+  parseProposalNumber,
+} from "../../../domain/access-proposal.ts";
 import { parseClientId } from "../../../domain/agent.ts";
 import { type Email, parseEmail } from "../../../domain/email.ts";
 import {
@@ -97,6 +104,7 @@ import {
   newPrototypePath,
   PREFERENCES,
   PRIVACY,
+  PROPOSAL,
   PROTOTYPE,
   PROTOTYPE_ACCESS,
   PROTOTYPE_ACCESS_REMOVAL,
@@ -104,6 +112,7 @@ import {
   PROTOTYPE_PREVIEW,
   PROTOTYPE_PUBLIC,
   PROTOTYPE_PUBLIC_REMOVAL,
+  proposalPath,
   prototypePath,
   prototypePublicPath,
   SIGN_IN,
@@ -138,6 +147,7 @@ import type { Frame } from "./views/layout.tsx";
 import type { Refused } from "./views/parts.tsx";
 import { PrivacyPage } from "./views/privacy.tsx";
 import { Problem } from "./views/problem.tsx";
+import { ProposalPage } from "./views/proposal.tsx";
 import { OPEN_TO_ANCHOR, PrototypePage } from "./views/prototype.tsx";
 import { PublicLinkPage } from "./views/public-link.tsx";
 import { type RenameRefusal, SettingsPage } from "./views/settings.tsx";
@@ -156,6 +166,7 @@ import {
 import {
   NothingServedPage,
   NothingToOpenPage,
+  ProposalOverPage,
   SignInToOpenPage,
   TryAgainPage,
 } from "./views/visit.tsx";
@@ -190,7 +201,8 @@ function versionOf(assets: Assets): string {
   return createHash("sha256").update(told).digest("hex").slice(0, 16);
 }
 
-// The button of the page that asks whether a client may act for someone.
+// The button of a page where someone answers what a client asks: to act for
+// them, or to have them give an access.
 const DecisionInput = z.object({ decision: z.enum(["allow", "refuse"]) });
 
 // Who to let into a space.
@@ -242,6 +254,9 @@ export function pages(deps: {
   readonly listSpaceAccess: ListSpaceAccess;
   readonly grantAccess: GrantAccess;
   readonly revokeAccess: RevokeAccess;
+  readonly viewProposal: ViewProposal;
+  readonly confirmProposal: ConfirmProposal;
+  readonly refuseProposal: RefuseProposal;
   readonly renameSpace: RenameSpace;
   readonly listAllowedAgents: ListAllowedAgents;
   readonly revokeAgent: RevokeAgent;
@@ -518,6 +533,12 @@ export function pages(deps: {
     );
   }
 
+  // Sends the owner who just gave email an access to page, which tells it.
+  function toldGiven(c: Context<Env>, page: string, email: Email) {
+    addCookie(c, justDoneCookie(page, { did: "gave", email }));
+    return c.redirect(`${page}#${JUST_DONE_ANCHOR}`, 303);
+  }
+
   // Lets the address a form sent view target in space, for actor, the
   // owner, and sends them to page; or answers with again, told what kept
   // that from being done.
@@ -542,11 +563,7 @@ export function pages(deps: {
       email: email.value,
       target,
     });
-    if (granted.ok) {
-      const done = { did: "gave", email: email.value } as const;
-      addCookie(c, justDoneCookie(page, done));
-      return c.redirect(`${page}#${JUST_DONE_ANCHOR}`, 303);
-    }
+    if (granted.ok) return toldGiven(c, page, email.value);
     if (granted.error === "space-not-found") return c.notFound();
     return again({ sent, why: granted.error });
   }
@@ -1061,6 +1078,64 @@ export function pages(deps: {
         : GoingOnPage;
     const next = await pending[input.data.decision]();
     return c.html(<Next frame={set} next={next} />);
+  });
+
+  // What someone finds where nothing is theirs to answer, whatever the
+  // reason.
+  const nothingProposed = (
+    c: Context<Env>,
+    set: Frame,
+    actor: Email,
+    number: ProposalNumber,
+  ) =>
+    c.html(<ProposalOverPage frame={{ ...set, actor }} number={number} />, 404);
+
+  app.get(PROPOSAL, async (c) => {
+    const set = await frame(c);
+    const number = parseProposalNumber(c.req.param("number"));
+    if (!number.ok) return c.notFound();
+    const { actor } = set;
+    if (actor === undefined) return toSignIn(c, set, set.path);
+    const viewed = await deps.viewProposal.execute({
+      actor,
+      number: number.value,
+    });
+    return viewed.ok
+      ? c.html(
+          <ProposalPage
+            frame={set}
+            number={number.value}
+            proposal={viewed.value}
+          />,
+        )
+      : nothingProposed(c, set, actor, number.value);
+  });
+
+  app.post(PROPOSAL, async (c) => {
+    const set = await frame(c);
+    const parsed = parseProposalNumber(c.req.param("number"));
+    if (!parsed.ok) return c.notFound();
+    const number = parsed.value;
+    const { actor } = set;
+    // Back to the page that asks, once signed in.
+    if (actor === undefined) return toSignIn(c, set, proposalPath(number));
+    const input = DecisionInput.safeParse(await c.req.parseBody());
+    if (!input.success) return c.body(null, 400);
+    if (input.data.decision === "refuse") {
+      const refused = await deps.refuseProposal.execute({ actor, number });
+      if (!refused.ok) return nothingProposed(c, set, actor, number);
+      const { space, prototypeId } = refused.value;
+      return c.redirect(prototypePath(space, prototypeId), 303);
+    }
+    const confirmed = await deps.confirmProposal.execute({ actor, number });
+    if (!confirmed.ok) return nothingProposed(c, set, actor, number);
+    const { space, prototypeId, email, given } = confirmed.value;
+    return given
+      ? toldGiven(c, prototypePath(space, prototypeId), email)
+      : prototypePage(c, set, actor, space, prototypeId, {
+          sent: email,
+          why: "too-many-grants",
+        });
   });
 
   // Where the authorization server sends a browser that it cannot send

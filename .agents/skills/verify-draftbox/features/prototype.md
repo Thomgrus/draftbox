@@ -101,6 +101,8 @@ with a prototype `Landing page`.
   `guest@example.com can open this prototype.`, with the address and the
   button that copies it. Read again, the page says it no more. The access
   of the space lists the address under a link `Landing page`.
+  An agent can prepare it too: see
+  [An access that an agent proposes](./proposed-access.md).
 - Refused: `owner@example.com`, or `guest@example`, which a browser lets
   through. Same proof as a refused space, on the field `E-mail address`.
 - Unshare: press that button. The line is gone, here and on the access of

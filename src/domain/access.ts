@@ -56,6 +56,19 @@ export function canViewPrototype(
   );
 }
 
+const domainOf = (email: Email) => email.slice(email.lastIndexOf("@") + 1);
+
+// Whether nobody who was let in the space, nor its owner, has an address at
+// the domain of this one: that of a stranger, or a colleague's mistyped.
+export function isFirstAtItsDomain(access: SpaceAccess, email: Email): boolean {
+  const known = [
+    access.owner,
+    ...access.viewers,
+    ...[...access.prototypeViewers.values()].flatMap((each) => [...each]),
+  ];
+  return !known.some((other) => domainOf(other) === domainOf(email));
+}
+
 // Each viewer of the space is one grant, and so is each share of a prototype:
 // someone who was shared two prototypes holds two.
 function grantCount(access: SpaceAccess): number {

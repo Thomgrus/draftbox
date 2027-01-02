@@ -6,9 +6,6 @@ import {
   agentActsAs,
   agentAnswerGoesTo,
   agentDescribedAt,
-  agentName,
-  agentNameUnchecked,
-  agentNoName,
   agentOnThisComputer,
   agentOnThisComputerDetail,
   agentRequestTitle,
@@ -19,7 +16,7 @@ import {
   refuse,
 } from "../messages.ts";
 import { agentRequestPath } from "../routes.ts";
-import { Can, Cannot, ClientAddress } from "./client.tsx";
+import { CallsItself, Can, Cannot, ClientAddress } from "./client.tsx";
 import { type Frame, Layout } from "./layout.tsx";
 import { Answers } from "./parts.tsx";
 
@@ -69,16 +66,7 @@ export function AgentRequestPage(props: {
       <section class="asked">
         <h1>{agentRequestTitle[language]}</h1>
         <dl class="facts">
-          <dt>{agentName[language]}</dt>
-          {name === undefined ? (
-            <dd class="unnamed">{agentNoName[language]}</dd>
-          ) : (
-            <dd>
-              {/* Whatever direction its characters ask for stays in it. */}
-              <bdi>{name}</bdi>
-              <small>{agentNameUnchecked[language]}</small>
-            </dd>
-          )}
+          <CallsItself language={language} name={name} />
         </dl>
         <p>
           {agentActsAs[language]} <strong>{props.person}</strong>

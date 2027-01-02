@@ -317,7 +317,7 @@ describe("an agent that the person did not allow to read", () => {
 });
 
 describe("the tools", () => {
-  test("are three that only read and four that write, which nothing changes while a client is there", async () => {
+  test("are three that only read and five that write, which nothing changes while a client is there", async () => {
     const client = await agentOf(owner);
 
     const { tools } = await client.listTools();
@@ -354,6 +354,14 @@ describe("the tools", () => {
       {
         name: "publish_folder",
         annotations: { ...writing, destructiveHint: true },
+      },
+      {
+        name: "propose_access",
+        annotations: {
+          ...writing,
+          destructiveHint: false,
+          idempotentHint: false,
+        },
       },
     ]);
     // No connection waits for what never comes.
@@ -816,6 +824,208 @@ describe("an agent that asks for a space", () => {
   });
 });
 
+describe("an agent that proposes to share a prototype", () => {
+  const EMAIL = "lea@example.org";
+  const Proposed = z.strictObject({
+    confirmationUrl: z.url(),
+    expiresAt: z.iso.datetime(),
+  });
+  const proposing = async (
+    token: string,
+    email = EMAIL,
+    prototype: string = hero.id,
+  ) =>
+    (await agentWith(token)).callTool({
+      name: "propose_access",
+      arguments: { prototype, email },
+    });
+  // Where the page is that asks the owner, in the application.
+  const pageOf = async (token: string, email?: string) => {
+    const { structuredContent } = await proposing(token, email);
+    const { confirmationUrl } = Proposed.parse(structuredContent);
+    return confirmationUrl.replace(APP, "");
+  };
+  const viewersOf = async (of: Space) => {
+    const { prototypeViewers } = present(await store.access.find(of.slug));
+    return [...prototypeViewers.values()].flatMap((viewers) => [...viewers]);
+  };
+  const ASKS = "<h1>Give access to this person?</h1>";
+
+  test("gives the page where the person confirms it, signed in, and shares nothing before", async () => {
+    const token = await tokenOf(owner);
+    const before = Date.now();
+
+    const proposed = await proposing(token);
+
+    const { confirmationUrl, expiresAt } = Proposed.parse(
+      proposed.structuredContent,
+    );
+    expect(confirmationUrl).toMatch(/^https:\/\/[^/]+\/proposals\/[\w-]{43}$/);
+    const lasts = Date.parse(expiresAt) - before;
+    expect(Math.round(lasts / 60_000)).toBe(15);
+    const someone = browser();
+    const page = await askedAt(confirmationUrl, someone, owner);
+    expect(page.status).toBe(200);
+    expect(page.body).toContain(ASKS);
+    expect(page.body).toContain("lea<wbr/>@example.org");
+    expect(page.body).toContain("<bdi>Example Agent</bdi>");
+    expect(await viewersOf(landing)).toEqual([]);
+
+    const given = await someone.go(confirmationUrl.replace(APP, ""), {
+      decision: "allow",
+    });
+
+    const itsPage = `/spaces/${landing.slug}/prototypes/${hero.id}`;
+    expect(given.location).toBe(`${itsPage}#just-done`);
+    expect((await someone.go(itsPage)).body).toContain(
+      `<strong>${EMAIL}</strong> can open this prototype`,
+    );
+    expect(await viewersOf(landing)).toEqual([EMAIL]);
+    expect(events.map(({ kind }) => kind)).toEqual([
+      "signed-in",
+      "agent-allowed",
+      "access-proposed",
+      "signed-in",
+      "access-granted",
+    ]);
+    expect(JSON.stringify([events, routed])).not.toContain("lea");
+    expect(reported).toEqual([]);
+    const { rows } = await pool.query("SELECT * FROM access_proposals");
+    expect(rows).toEqual([]);
+  });
+
+  test("has nothing confirmed by what it holds, by another account nor by another site, whose tries cost the person nothing", async () => {
+    const token = await tokenOf(owner);
+    const path = await pageOf(token);
+    const other = browser();
+    await connected(stranger, other);
+    const form = {
+      origin: APP,
+      "sec-fetch-site": "same-origin",
+      "content-type": "application/x-www-form-urlencoded",
+    };
+    const theirs = { cookie: other.cookiesFor(path) };
+    const unknown = `/proposals/${"n".repeat(43)}`;
+    const shown = async (to: string) => {
+      const { status, body } = await send("GET", to, theirs);
+      return { status, body: body.replaceAll(to.slice(11), "") };
+    };
+
+    for (const decision of ["decision=allow", "decision=refuse"]) {
+      for (const headers of [
+        bearer(token),
+        { cookie: `__Host-session=${token}` },
+        { cookie: `__Host-session=${path.slice(11)}` },
+      ]) {
+        const answer = await send(
+          "POST",
+          path,
+          { ...form, ...headers },
+          decision,
+        );
+        // To sign in, as anyone who shows no session.
+        expect(answer.body).toContain("/sign-in?return=");
+      }
+      const answer = await send("POST", path, { ...form, ...theirs }, decision);
+      expect(answer.status).toBe(404);
+    }
+    expect(await shown(path)).toEqual(await shown(unknown));
+    expect(await viewersOf(landing)).toEqual([]);
+
+    const someone = browser();
+    await connected(owner, someone);
+    const elsewhere = await send(
+      "POST",
+      path,
+      {
+        ...form,
+        origin: "https://elsewhere.example",
+        "sec-fetch-site": "cross-site",
+        cookie: someone.cookiesFor(path),
+      },
+      "decision=allow",
+    );
+    expect(elsewhere.status).toBe(403);
+    expect((await someone.go(path)).body).toContain(ASKS);
+    expect((await someone.go(path, { decision: "allow" })).status).toBe(303);
+  });
+
+  test("is told the same of an address that has access already, and of that of the person", async () => {
+    await share(landing, person, onlooker);
+    const token = await tokenOf(owner);
+
+    const told = [
+      await proposing(token),
+      await proposing(token, onlooker),
+      await proposing(token, owner),
+    ].map(({ structuredContent, isError, content }) => {
+      const { confirmationUrl, expiresAt } = Proposed.parse(structuredContent);
+      const number = confirmationUrl.slice(-43);
+      return {
+        isError,
+        content: textOf({ content }).replace(number, "").replace(expiresAt, ""),
+      };
+    });
+
+    expect(told[1]).toEqual(told[0]);
+    expect(told[2]).toEqual(told[0]);
+  });
+
+  test("has nothing left to confirm once the person revoked it", async () => {
+    const path = await pageOf(await tokenOf(owner));
+    const someone = browser();
+    await connected(owner, someone);
+    expect((await someone.go(path)).body).toContain(ASKS);
+
+    await someone.go("/agents/revocation", { client: CLIENT });
+
+    for (const answer of [
+      await someone.go(path),
+      await someone.go(path, { decision: "allow" }),
+    ]) {
+      expect(answer.status).toBe(404);
+    }
+    expect(await viewersOf(landing)).toEqual([]);
+  });
+
+  test("is refused, and told what to do, for an address it may not propose, a prototype that is not theirs and one proposal too many", async () => {
+    const token = await tokenOf(owner);
+
+    const refusals = [
+      await proposing(token, "lea"),
+      await proposing(token, "l\u0435a@example.org"),
+      await proposing(token, EMAIL, portal.id),
+      await proposing(token, EMAIL, "nothing"),
+    ];
+    for (let each = 0; each < LIMITS.accessProposalsPerGrant; each += 1) {
+      await pageOf(token);
+    }
+    refusals.push(await proposing(token));
+
+    expect(refusals.map(({ isError }) => isError)).toEqual(
+      refusals.map(() => true),
+    );
+    expect(refusals.map(textOf)).toEqual([
+      expect.stringContaining("in plain ASCII"),
+      expect.stringContaining("in plain ASCII"),
+      expect.stringContaining("owns no prototype with this id"),
+      expect.stringContaining("owns no prototype with this id"),
+      expect.stringContaining("3 proposals wait for an answer at most"),
+    ]);
+  });
+
+  test("needs to be allowed to publish", async () => {
+    const token = await tokenOf(owner, { scope: "read" });
+
+    const answer = await call(bearer(token), { name: "propose_access" });
+
+    expect(answer.status).toBe(403);
+    expect(answer.headers["www-authenticate"]).toContain(
+      'scope="publish read"',
+    );
+  });
+});
+
 describe("the rights of an agent", () => {
   test("are those of the person at each call, and not at the one before", async () => {
     await share(clients, stranger, person);
@@ -882,7 +1092,7 @@ describe("how agents are answered", () => {
     });
 
     expect(client.getNegotiatedProtocolVersion()).toBe(version);
-    expect((await client.listTools()).tools).toHaveLength(7);
+    expect((await client.listTools()).tools).toHaveLength(8);
     expect(await client.callTool({ name: "list_spaces" })).toMatchObject({
       structuredContent: { spaces: [{ slug: landing.slug }] },
     });

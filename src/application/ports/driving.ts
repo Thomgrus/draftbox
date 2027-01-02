@@ -1,13 +1,15 @@
 import type { AccessTarget } from "../../domain/access.ts";
+import type { ProposalNumber } from "../../domain/access-proposal.ts";
 import type {
   Actor,
   Agent,
   AgentScope,
   Allowed,
   ClientId,
+  ClientName,
 } from "../../domain/agent.ts";
 import type { AgentGrant } from "../../domain/agent-grant.ts";
-import type { Email } from "../../domain/email.ts";
+import type { Email, ProposedEmail } from "../../domain/email.ts";
 import type { ListedSpace } from "../../domain/listed-space.ts";
 import type {
   PassChallenge,
@@ -424,6 +426,87 @@ export interface ResolvePublishingTicket {
         readonly prototypeId: PrototypeId;
       }
     | undefined
+  >;
+}
+
+// Has an agent propose that the person it acts for, the owner of the
+// prototype's space, lets email open that one prototype. Nobody is let in
+// before that person confirms it on the page that the number names. What
+// comes back is the same whether email has access already or not, and nothing
+// tells the agent what the person answered. A missing prototype and a person
+// who does not own its space both read as prototype-not-found.
+// grant-not-found when the grant ended since the agent was known by it, and
+// too-many-proposals when as many as the limits say wait for an answer.
+export interface ProposeAccess {
+  execute(command: {
+    readonly actor: Allowed<"publish">;
+    readonly prototypeId: PrototypeId;
+    readonly email: ProposedEmail;
+  }): Promise<
+    Result<
+      { readonly number: ProposalNumber; readonly endsAt: Date },
+      "prototype-not-found" | "grant-not-found" | "too-many-proposals"
+    >
+  >;
+}
+
+// What the person an access is proposed to reads before they answer.
+export type ProposalView = {
+  readonly prototype: Prototype;
+  readonly email: Email;
+  // What proposed it, and what that called itself when it was allowed.
+  readonly client: ClientId;
+  readonly name: ClientName | undefined;
+  // How many milliseconds ago it did, and for how many more it waits.
+  readonly ago: number;
+  readonly left: number;
+  // Whether there is anything to answer, and then whether the address is
+  // the first at its domain that the space hears of.
+  readonly asked:
+    | { readonly kind: "own-address" | "has-access" }
+    | { readonly kind: "to-answer"; readonly firstAtDomain: boolean };
+};
+
+// The actor is who the proposal was made to, in a session of theirs. One
+// that is unknown, that is over, that was answered and that was made to
+// someone else all read as proposal-over, here and where it is answered.
+// Reading it changes nothing.
+export interface ViewProposal {
+  execute(query: {
+    readonly actor: Email;
+    readonly number: ProposalNumber;
+  }): Promise<Result<ProposalView, "proposal-over">>;
+}
+
+// Of several answers to one proposal, one counts, and the others read as
+// proposal-over. What is given is what the actor may give when they confirm.
+// given is false when the space already holds as many grants as it may.
+export interface ConfirmProposal {
+  execute(command: {
+    readonly actor: Email;
+    readonly number: ProposalNumber;
+  }): Promise<
+    Result<
+      {
+        readonly space: SpaceSlug;
+        readonly prototypeId: PrototypeId;
+        readonly email: Email;
+        readonly given: boolean;
+      },
+      "proposal-over"
+    >
+  >;
+}
+
+export interface RefuseProposal {
+  execute(command: {
+    readonly actor: Email;
+    readonly number: ProposalNumber;
+  }): Promise<
+    Result<
+      { readonly space: SpaceSlug; readonly prototypeId: PrototypeId },
+      "proposal-over"
+    >
   >;
 }
 

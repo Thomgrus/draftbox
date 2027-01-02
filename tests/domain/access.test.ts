@@ -5,6 +5,7 @@ import {
   canViewPrototype,
   foundSpaceAccess,
   grant,
+  isFirstAtItsDomain,
   isMember,
   revoke,
   roleOf,
@@ -56,6 +57,26 @@ describe("isMember", () => {
 
     expect(isMember(access, viewer)).toBe(false);
     expect(isMember(access, outsider)).toBe(false);
+  });
+});
+
+describe("isFirstAtItsDomain", () => {
+  const stranger = unwrap(parseEmail("stranger@example.org"));
+  const another = unwrap(parseEmail("another@example.org"));
+
+  test("knows the domains of the owner, of who views the space and of who views a prototype of it", () => {
+    expect(isFirstAtItsDomain(founded, viewer)).toBe(false);
+    expect(isFirstAtItsDomain(founded, stranger)).toBe(true);
+    for (const target of [wholeSpace, onePrototype]) {
+      const access = granted(founded, another, target);
+      expect(isFirstAtItsDomain(access, stranger)).toBe(false);
+    }
+  });
+
+  test("takes a domain whole: neither one above it nor one that ends alike is the same", () => {
+    for (const input of ["a@mail.example.com", "a@an-example.com"]) {
+      expect(isFirstAtItsDomain(founded, unwrap(parseEmail(input)))).toBe(true);
+    }
   });
 });
 

@@ -36,6 +36,10 @@ export function scopesOf(payload: unknown): ReadonlySet<AgentScope> {
   return new Set(AGENT_SCOPES.filter((scope) => given.has(scope)));
 }
 
+// What the client called itself when it was given the grant.
+export const clientNameIn = (payload: unknown) =>
+  clientNameOf(Granted.parse(payload).clientName);
+
 // now is the instant the database reads on its clock, as it is written in
 // a query: the same clock ends a row, whichever instance stored it.
 export function postgresAgentGrantRepository(
@@ -90,10 +94,10 @@ export function postgresAgentGrantRepository(
         )
         .groupBy(grants.id);
       return rows.map(({ client, payload, endsAt }) => {
-        const { clientName, iat } = Granted.parse(payload);
+        const { iat } = Granted.parse(payload);
         return {
           client: stored(parseClientId(client)),
-          name: clientNameOf(clientName),
+          name: clientNameIn(payload),
           scopes: scopesOf(payload),
           allowedAt: new Date(iat * 1000),
           endsAt,
