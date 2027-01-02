@@ -129,10 +129,11 @@
     left: -100vw;
   }
 
+  /* Over all that a page lifts, 1 at most. */
   .skip:focus {
     left: 1rem;
     top: 0.5rem;
-    z-index: 1;
+    z-index: 2;
     padding: 0.5rem 0.75rem;
     background: var(--paper);
     border-radius: var(--radius);

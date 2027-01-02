@@ -34,6 +34,8 @@ Preconditions: nobody is signed in.
 - `capture` takes the whole page, and the drawing is in one screen of it:
   give it `"screen"` here.
 - The letters of the sheet draw themselves for two seconds as the page opens.
+- A short screen shows the still page, unless it is wide: `scrollTo` waits for
+  a motion that is not there, and fails.
 - The WebKit of Playwright draws no depth: it shows the floor of the box and
   nothing that stands. Safari has to be looked at on a device.
 - `styles.css` is for every page, `home.css` for this one alone.

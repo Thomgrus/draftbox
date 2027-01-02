@@ -39,8 +39,10 @@
     --unit: min(20vw, (100svh - 5rem) / 3.25);
     --margin: max(1.25rem, 5vw);
     --gap: clamp(1.25rem, 5svh, 3rem);
-    /* How far the eye is over the floor of the box. */
+    /* How far the eye is over the floor of the box, and the lid from where
+       it goes straight up. */
     --tilt: 62deg;
+    --ajar: 42deg;
   }
 
   body {
@@ -201,7 +203,8 @@
 
   /* Seen from above and from a corner. Without depth, what is high is only
      flattened, and a face that stands goes up by this much of both sides of
-     the floor. */
+     the floor. Every browser that knows light-dark, which all the colours
+     here rest on, works out these angles. */
   .turn {
     --size: calc(var(--unit) * 1.05);
     --up: calc(tan(var(--tilt)) / sqrt(2));
@@ -253,7 +256,14 @@
     --dark: 0.001;
     inset: 0 100% 0 -100%;
     transform-origin: 100% 50%;
-    transform: matrix(1.246, -0.669, 0, 1, 0, 0);
+    transform: matrix(
+      calc(cos(var(--ajar)) + sin(var(--ajar)) / var(--up)),
+      calc(-1 * sin(var(--ajar))),
+      0,
+      1,
+      0,
+      0
+    );
   }
 
   .front {
@@ -367,7 +377,14 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    transform: matrix(0.707, -0.707, var(--up), var(--up), 0, 0);
+    transform: matrix(
+      cos(45deg),
+      calc(-1 * sin(45deg)),
+      var(--up),
+      var(--up),
+      0,
+      0
+    );
   }
 
   /* How wide it is, and where its foot is from the middle of the floor, in
@@ -383,7 +400,7 @@
     transform-origin: 50% 100%;
     transform: translate(
       calc(var(--size) * var(--x)),
-      calc(var(--size) * (var(--y) + var(--z) * 0.532))
+      calc(var(--size) * (var(--y) + var(--z) / tan(var(--tilt))))
     );
   }
 
@@ -552,12 +569,15 @@
   }
 
   /* -- The motion: one clock for all, the scroll, from 0% at the top of the
-     page to 100% at its foot. Where there is no room for a sentence beside
-     the drawing, all stays still. -- */
+     page to 100% at its foot. Where the longest sentence, the button and the
+     drawing have no room on one screen, all stays still: a short screen has
+     it only if it is wide, for the words to take fewer lines. -- */
 
   @media screen and (prefers-reduced-motion: no-preference) and (
-      (min-aspect-ratio: 5 / 4) or (height >= 30rem)
-    ) and (height >= 20rem) {
+      (height >= 30rem) or ((width >= 40rem) and (height >= 26rem)) or (
+        (width >= 48rem) and (height >= 20rem)
+      )
+    ) {
     @supports (animation-timeline: view()) and
       (animation-range: contain) and
       (transform-style: preserve-3d) {
@@ -587,13 +607,16 @@
       .stage {
         position: sticky;
         top: 0;
-        height: 100svh;
-        grid-template-rows: minmax(0, 1fr) auto;
+        /* As high as the screen, and higher only for words that would not
+           fit: they then go on under it, where the scroll leads, never
+           over its top, where nothing does. */
+        min-height: 100svh;
+        grid-template-rows: 1fr auto;
         padding-bottom: 0;
       }
 
       .scene {
-        height: 100%;
+        height: 100svh;
       }
 
       .place {
@@ -604,6 +627,11 @@
       .words,
       .step {
         grid-area: 1 / 1 / auto / 3;
+      }
+
+      /* Under the name of draftbox, which goes with the first scroll. */
+      .words {
+        padding-top: 3.5rem;
       }
 
       .step {
@@ -634,8 +662,10 @@
 
       @media (max-aspect-ratio: 5 / 4) or (width < 36rem) {
         :root {
-          /* As high as the longest sentence, and the button, leave it. */
-          --room: calc(100svh - 20rem);
+          /* As high as the longest sentence, and the button, leave it: they
+             grow with the width, up to where their letters do. A test holds
+             it in every language. */
+          --room: calc(100svh - 14.75rem - var(--gap) - min(25vw, 12rem));
           --unit: min(36vw, 18svh, var(--room) / 2.85);
           --flat: 0.68;
           --flat-x: calc(var(--unit) * 0.34);
@@ -691,6 +721,7 @@
       /* A phone on its side: the first words are beside the sheet. */
       @media (min-aspect-ratio: 5 / 4) and (height < 32rem) {
         :root {
+          --unit: min(15vw, (100svh - 5rem) / 3.25);
           --flat: 0.8;
           --flat-x: 5vw;
           --flat-y: -27svh;
@@ -700,8 +731,18 @@
           left: 71%;
         }
 
+        /* As far as the sheet, whose left edge is two and a half faces from
+           its middle. */
         .words {
-          max-width: 38vw;
+          max-width: calc(
+            71vw +
+            var(--flat-x) -
+            2.5 *
+            var(--flat) *
+            var(--unit) -
+            var(--margin) -
+            1.5rem
+          );
         }
 
         .scroll span {
@@ -818,7 +859,10 @@
         }
       }
 
-      /* A sentence that is not being read is moved off the screen. Faded
+      /* Each sentence comes at the stop where the one before it is gone,
+         9%, 36% and 62%: a stop is the same in both of its keyframes.
+
+         A sentence that is not being read is moved off the screen. Faded
          alone, it may stay in view in Safari, which forgets to draw an
          opacity of 0 that the scroll leads to: bug 324441 of WebKit. And
          hidden, a screen reader would pass it over. */
@@ -863,12 +907,12 @@
 
       @keyframes published {
         0%,
-        7.99% {
+        8.99% {
           opacity: 0;
           transform: translateY(100svh);
         }
 
-        8% {
+        9% {
           opacity: 0;
           transform: translateY(1rem);
         }
@@ -1101,12 +1145,14 @@
 
         70%,
         100% {
-          transform: rotateY(-42deg);
+          transform: rotateY(calc(-1 * var(--ajar)));
         }
       }
 
       /* The shade of each face comes as it stands, and the shadow as the box
-         does. None goes down to 0, for the same bug. */
+         does: shade-rear, shade-wall and shade-lid stop where rear, wall and
+         lid do, shade-near starts with front, and shade-floor and cast end
+         with side. None goes down to 0, for the same bug. */
       .shade {
         animation-name: var(--shading);
       }
@@ -1178,7 +1224,7 @@
           opacity: 0.5;
         }
 
-        68%,
+        70%,
         100% {
           opacity: var(--dark);
         }

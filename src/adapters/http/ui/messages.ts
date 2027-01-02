@@ -47,8 +47,9 @@ export const pitchDetailPublic = {
   fr: "Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez, sauf si vous en décidez autrement.",
 } satisfies Message;
 
-// What draftbox does, a sentence at a time, as the home page shows it. True
-// for who may not create a space here too, and may still be let into one.
+// What draftbox does, a sentence at a time, as the home page tells it to the
+// owner of a space, who alone publishes there and opens it to others: someone
+// let into it only looks.
 export const homePublished = {
   en: "Publish the folder of a site in a space of yours, or let an AI agent you have allowed do it for you.",
   fr: "Publiez le dossier d’un site dans un de vos espaces, ou laissez un agent IA que vous avez autorisé le faire pour vous.",
