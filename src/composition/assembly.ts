@@ -35,8 +35,8 @@ const STORAGE_PATIENCE = 10_000;
 // How long the camera has to take a connection, in milliseconds.
 const CAMERA_PATIENCE = 10_000;
 
-// How long a shot may take, in milliseconds: twice what Gotenberg gives
-// itself unless told otherwise, so that it is the one that gives up.
+// How long a shot may take, in milliseconds: longer than a Gotenberg should
+// give itself, so that it is the one that gives up.
 const SHOT_PATIENCE = 60_000;
 
 // How long the database has to answer whether the instance can serve, in
