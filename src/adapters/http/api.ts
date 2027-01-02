@@ -2,12 +2,18 @@ import { Hono } from "hono";
 import type {
   CloseSession,
   GrantAccess,
+  MakePrivate,
+  MakePublic,
   ResolveSession,
   RevokeAccess,
 } from "../../application/ports/driving.ts";
 import type { AccessTarget } from "../../domain/access.ts";
 import { type Email, parseEmail } from "../../domain/email.ts";
-import { type Prototype, parsePrototypeId } from "../../domain/prototype.ts";
+import {
+  isPublic,
+  type Prototype,
+  parsePrototypeId,
+} from "../../domain/prototype.ts";
 import { parseSpaceSlug, type Space } from "../../domain/space.ts";
 import { prototypeTarget, WHOLE_SPACE } from "./access-targets.ts";
 import { jsonInput, PrototypeInput, SpaceInput } from "./inputs.ts";
@@ -27,15 +33,6 @@ function spaceBody(space: Space) {
   };
 }
 
-function prototypeBody(prototype: Prototype) {
-  return {
-    id: prototype.id,
-    space: prototype.spaceId,
-    label: prototype.label,
-    createdAt: prototype.createdAt.toISOString(),
-  };
-}
-
 // The JSON API of the application, as a function from a request to its
 // response. It is meant to be the only thing on its origin: it trusts a
 // request that names that origin, unless the browser says it comes from
@@ -45,6 +42,8 @@ export function httpApi(
     readonly resolveSession: ResolveSession;
     readonly closeSession: CloseSession;
     readonly origin: string;
+    // Whether a prototype may be public here.
+    readonly publicLinks: boolean;
     // Told each error that a request ends on without an answer of its own.
     readonly report: (error: unknown) => void;
     readonly routed?: Routed | undefined;
@@ -52,6 +51,13 @@ export function httpApi(
 ): (request: Request) => Promise<Response> {
   const app = new Hono<{ Variables: { actor: Email } }>().basePath("/api");
   const versions = versionCalls(deps);
+  const prototypeBody = (prototype: Prototype) => ({
+    id: prototype.id,
+    space: prototype.spaceId,
+    label: prototype.label,
+    createdAt: prototype.createdAt.toISOString(),
+    public: isPublic(prototype, deps.publicLinks),
+  });
   app.use(telling(deps.routed));
 
   app.onError((error) => {
@@ -214,6 +220,29 @@ export function httpApi(
     });
     return deleted.ok ? done() : failure(deleted.error);
   });
+
+  async function changeOpening(
+    useCase: MakePublic | MakePrivate,
+    actor: Email,
+    id: string,
+  ) {
+    const prototypeId = parsePrototypeId(id);
+    if (!prototypeId.ok) return failure("prototype-not-found");
+    const changed = await useCase.execute({
+      actor,
+      prototypeId: prototypeId.value,
+    });
+    return changed.ok ? done() : failure(changed.error);
+  }
+
+  const PROTOTYPE_PUBLIC = "/prototypes/:id/public";
+
+  app.put(PROTOTYPE_PUBLIC, (c) =>
+    changeOpening(deps.makePublic, c.var.actor, c.req.param("id")),
+  );
+  app.delete(PROTOTYPE_PUBLIC, (c) =>
+    changeOpening(deps.makePrivate, c.var.actor, c.req.param("id")),
+  );
 
   app.post("/prototypes/:id/versions/prepare", async (c) => {
     const prototypeId = parsePrototypeId(c.req.param("id"));

@@ -1,5 +1,6 @@
 import type { AccessTarget } from "../../domain/access.ts";
 import type { AgentScope, ClientId } from "../../domain/agent.ts";
+import type { PrototypeId } from "../../domain/prototype.ts";
 import type { SpaceSlug } from "../../domain/space.ts";
 
 // What part of the application was reached for.
@@ -22,6 +23,13 @@ export type SecurityEvent =
   | ({ readonly kind: "access-refused" } & Reached)
   | ({ readonly kind: "access-granted" } & Reached)
   | ({ readonly kind: "access-revoked" } & Reached)
+  // The owner of a prototype opened it to anyone who has its address, or took
+  // that back.
+  | {
+      readonly kind: "made-public" | "made-private";
+      readonly space: SpaceSlug;
+      readonly prototypeId: PrototypeId;
+    }
   | {
       readonly kind: "agent-allowed";
       readonly client: ClientId;

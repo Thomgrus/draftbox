@@ -217,6 +217,39 @@ test("an owner lets a guest in from the pages of the space, then takes that back
   );
 });
 
+test("an owner opens a prototype to anyone: someone who is not signed in browses it, until the owner takes that back and a reload asks them to sign in", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, OWNER);
+  const { space, prototype, site } = await publish(page.context(), "Public");
+  await page.goto(`/spaces/${space.slug}/prototypes/${prototype.id}`);
+  const context = await browser.newContext();
+  const passer = await context.newPage();
+
+  await page.getByRole("link", { name: "Open it to anyone" }).click();
+  await page.getByRole("button", { name: "Make public" }).click();
+  await expect(page.getByText("Anyone who has the link can")).toBeVisible();
+  await passer.goto(`${site}/`);
+
+  await expect(passer).toHaveURL(`${site}/`);
+  await expect(passer.locator("h1")).toHaveText("Hero");
+  await expect(passer.locator("h1")).toHaveCSS("color", "rgb(0, 128, 0)");
+  await passer.getByRole("link", { name: "Pricing" }).click();
+  await expect(passer.locator("h1")).toHaveText("Pricing");
+  // Nobody asked who they are, nor keeps anything in their browser.
+  expect(await context.cookies()).toEqual([]);
+
+  await page.getByRole("button", { name: "Back to private" }).click();
+  await expect(page.getByText("Nobody but you can open it.")).toBeVisible();
+  await passer.reload();
+
+  await prove(passer, "passer@example.com");
+  await expect(passer.locator("h1")).toHaveText(
+    "Nothing to open here with this account",
+  );
+});
+
 test("a guest who reloads sees the version the owner has just published", async ({
   page,
   browser,

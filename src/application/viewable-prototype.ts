@@ -7,42 +7,51 @@ import type {
   SpaceAccessRepository,
 } from "./ports/driven.ts";
 
-export type ViewingDeps = {
+type AccessDeps = { readonly access: Pick<SpaceAccessRepository, "find"> };
+
+export type ViewingDeps = AccessDeps & {
   readonly prototypes: Pick<PrototypeRepository, "findById">;
-  readonly access: Pick<SpaceAccessRepository, "find">;
   readonly journal: SecurityJournal;
 };
 
-// The prototype that has this id, and whether the viewer may view it.
-export async function lookedAt(
-  deps: Omit<ViewingDeps, "journal">,
+// Whether the viewer was let in the prototype, or undefined when its space is
+// gone, deleted since the prototype was found.
+export async function isInvited(
+  deps: AccessDeps,
   viewer: Email,
-  prototypeId: PrototypeId,
-): Promise<
-  { readonly prototype: Prototype; readonly viewable: boolean } | undefined
-> {
-  const prototype = await deps.prototypes.findById(prototypeId);
-  if (prototype === undefined) return undefined;
-  const access = await deps.access.find(prototype.spaceId);
-  if (access === undefined) return undefined;
-  const viewable = canViewPrototype(access, prototypeId, viewer);
-  return { prototype, viewable };
+  { id, spaceId }: Prototype,
+): Promise<boolean | undefined> {
+  const access = await deps.access.find(spaceId);
+  return access && canViewPrototype(access, id, viewer);
 }
 
-// The prototype that has this id, when the viewer may view it.
+// As isInvited, for who reaches for the prototype: the journal is told of a
+// refusal.
+export async function isLetIn(
+  deps: Omit<ViewingDeps, "prototypes">,
+  viewer: Email,
+  prototype: Prototype,
+): Promise<boolean> {
+  const invited = await isInvited(deps, viewer, prototype);
+  if (invited === false) {
+    deps.journal.record({
+      kind: "access-refused",
+      space: prototype.spaceId,
+      target: { scope: "prototype", prototypeId: prototype.id },
+    });
+  }
+  return invited === true;
+}
+
+// The prototype that has this id, when the viewer was let in it. That it is
+// public changes nothing here.
 export async function viewablePrototype(
   deps: ViewingDeps,
   viewer: Email,
   prototypeId: PrototypeId,
 ): Promise<Prototype | undefined> {
-  const found = await lookedAt(deps, viewer, prototypeId);
-  if (found === undefined) return undefined;
-  const { prototype, viewable } = found;
-  if (viewable) return prototype;
-  deps.journal.record({
-    kind: "access-refused",
-    space: prototype.spaceId,
-    target: { scope: "prototype", prototypeId },
-  });
-  return undefined;
+  const prototype = await deps.prototypes.findById(prototypeId);
+  return prototype && (await isLetIn(deps, viewer, prototype))
+    ? prototype
+    : undefined;
 }

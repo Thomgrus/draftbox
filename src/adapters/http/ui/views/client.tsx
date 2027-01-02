@@ -4,6 +4,7 @@ import type { AgentScope } from "../../../../domain/agent.ts";
 import type { Standing } from "../../../../domain/space.ts";
 import {
   agentNeverShares,
+  agentNeverSharesPublic,
   agentNeverTells,
   agentPublishes,
   agentPublishesInOwned,
@@ -46,10 +47,15 @@ export function Can(props: {
 }
 
 // What no client can do for anyone.
-export function Cannot(props: { readonly language: Language }) {
+export function Cannot(props: {
+  readonly language: Language;
+  // Whether a prototype may be public here.
+  readonly publicLinks: boolean;
+}) {
+  const shares = props.publicLinks ? agentNeverSharesPublic : agentNeverShares;
   return (
     <ul class="cannot">
-      <li>{agentNeverShares[props.language]}</li>
+      <li>{shares[props.language]}</li>
       <li>{agentNeverTells[props.language]}</li>
     </ul>
   );

@@ -11,6 +11,10 @@ import { deleteSpace } from "../../src/application/delete-space.ts";
 import { explainVisit } from "../../src/application/explain-visit.ts";
 import { grantAccess } from "../../src/application/grant-access.ts";
 import { listSpaceAccess } from "../../src/application/list-space-access.ts";
+import {
+  makePrivate,
+  makePublic,
+} from "../../src/application/open-prototype.ts";
 import type { SecurityEvent } from "../../src/application/ports/security-event.ts";
 import { prepareVersion } from "../../src/application/prepare-version.ts";
 import { publishVersion } from "../../src/application/publish-version.ts";
@@ -64,6 +68,7 @@ const hero: Prototype = {
   spaceId: landing.slug,
   label: unwrap(parsePrototypeLabel("Hero v2")),
   createdAt: now,
+  openTo: { kind: "invited" },
 };
 const missing = {
   slug: unwrap(parseSpaceSlug("zzzzzzzzzzzz")),
@@ -141,6 +146,9 @@ const ON_A_PROTOTYPE: Record<
     prepareVersion(deps).execute({ actor, prototypeId, files: [] }),
   "publishes a version of": (deps, actor, prototypeId) =>
     publishVersion(deps).execute({ actor, prototypeId, files: [] }),
+  // It is private already: its owner changes nothing.
+  "makes private": (deps, actor, prototypeId) =>
+    makePrivate(deps).execute({ actor, prototypeId }),
   "has an agent ask for a ticket to publish": (deps, actor, prototypeId) =>
     issuePublishingTicket(deps).execute({
       actor: agentOf(actor),
@@ -220,7 +228,11 @@ describe("what the journal is told of who views", () => {
     [
       "opens a file of a prototype",
       (deps, viewer, prototypeId) =>
-        servePrototypeFile(deps).execute({ viewer, prototypeId, path: "" }),
+        servePrototypeFile(deps).execute({
+          visitor: { kind: "person", email: viewer },
+          prototypeId,
+          path: "",
+        }),
     ],
   ])("tells of who %s they may not view, and of no other", async (_, act) => {
     const { deps, events } = setup();
@@ -237,7 +249,7 @@ describe("what the journal is told of who views", () => {
     const { deps, events } = setup();
 
     await explainVisit(deps).execute({
-      viewer: stranger,
+      visitor: { kind: "person", email: stranger },
       prototypeId: hero.id,
     });
 
@@ -302,6 +314,33 @@ describe("what the journal is told of sharing", () => {
       expect(events).toEqual([{ kind: "access-refused", ...reached.space }]);
     },
   );
+});
+
+describe("what the journal is told of a public prototype", () => {
+  test("tells once that its owner made it public, then private, however many times they ask", async () => {
+    const { deps, events } = setup();
+    const asked = { actor: owner, prototypeId: hero.id };
+
+    await makePrivate(deps).execute(asked);
+    await makePublic(deps).execute(asked);
+    await makePublic(deps).execute(asked);
+    await makePrivate(deps).execute(asked);
+
+    const which = { space: landing.slug, prototypeId: hero.id };
+    expect(events).toEqual<SecurityEvent[]>([
+      { kind: "made-public", ...which },
+      { kind: "made-private", ...which },
+    ]);
+  });
+
+  test("tells of who would make public one that is not theirs, even one they view", async () => {
+    const { deps, events } = setup();
+
+    await makePublic(deps).execute({ actor: viewer, prototypeId: hero.id });
+    await makePublic(deps).execute({ actor: owner, prototypeId: missing.id });
+
+    expect(events).toEqual([{ kind: "access-refused", ...reached.prototype }]);
+  });
 });
 
 describe("what the journal is told of people and their agents", () => {

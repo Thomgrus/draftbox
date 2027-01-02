@@ -256,9 +256,11 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         expect(heard.filter((at) => !refused.test(at))).toEqual([]);
       });
 
-      test("the page of a prototype and the page that asks before deleting it can be used by everyone, before and after a version is published from it", async ({
+      test("the page of a prototype and the pages that ask before making it public and before deleting it can be used by everyone, before and after a version is published from it", async ({
         page,
       }, testInfo) => {
+        // axe looks at it many times over.
+        test.slow();
         const heard = complaints(page);
         await page.goto("/sign-in");
         await prove(page, "owner@example.com");
@@ -286,6 +288,24 @@ for (const { colorScheme, screen, viewport } of SCREENS) {
         await expectAccessible(page);
         await unfold(page);
         await expectAccessible(page);
+
+        // Public, then private again, each time through the page that asks.
+        const prototype = page.url().replace(/#.*$/, "");
+        const space = prototype.replace(/\/prototypes\/.*$/, "");
+        const answer = async (button: RegExp) => {
+          await page.goto(`${prototype}/public`);
+          await expectAccessible(page);
+          await page.getByRole("button", { name: button }).click();
+          await expect(page).toHaveURL(`${prototype}#open-to`);
+          await expectAccessible(page);
+        };
+        await answer(/^(Make public|Rendre public)$/);
+        // Public is said wherever it is listed.
+        for (const at of [APP, space, `${space}/access`]) {
+          await page.goto(at);
+          await expectAccessible(page);
+        }
+        await answer(/^(Back to private|Repasser en privé)$/);
 
         await page
           .getByRole("link", {

@@ -1,6 +1,7 @@
+import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { servePrototypeFile } from "../../src/application/serve-prototype-file.ts";
-import { foundSpaceAccess } from "../../src/domain/access.ts";
+import { foundSpaceAccess, grant } from "../../src/domain/access.ts";
 import { parseEmail } from "../../src/domain/email.ts";
 import {
   type Prototype,
@@ -34,6 +35,7 @@ function prototypeOf(id: string, spaceOf: Space): Prototype {
     spaceId: spaceOf.slug,
     label: unwrap(parsePrototypeLabel("Hero v2")),
     createdAt: new Date("2026-01-02T00:00:00Z"),
+    openTo: { kind: "invited" },
   };
 }
 
@@ -66,8 +68,34 @@ async function setup() {
   store.upload(hero.id, { hash: docs.hash, size: page.length }, page);
   const serve = servePrototypeFile(store);
   return (viewer: typeof owner, prototype: Prototype, path: string) =>
-    serve.execute({ viewer, prototypeId: prototype.id, path });
+    serve.execute({
+      visitor: { kind: "person", email: viewer },
+      prototypeId: prototype.id,
+      path,
+    });
 }
+
+const viewer = unwrap(parseEmail("viewer@example.com"));
+const guest = unwrap(parseEmail("guest@example.com"));
+const since = new Date("2026-03-02T00:00:00Z");
+
+// Who may come, and whether they were invited to hero.
+const VISITORS = [
+  { visitor: { kind: "person", email: owner }, invited: true },
+  { visitor: { kind: "person", email: viewer }, invited: true },
+  { visitor: { kind: "person", email: guest }, invited: true },
+  { visitor: { kind: "person", email: stranger }, invited: false },
+  { visitor: { kind: "anyone" }, invited: false },
+] as const;
+
+const shared = unwrap(
+  grant(
+    unwrap(grant(foundSpaceAccess(owner), owner, viewer, { scope: "space" })),
+    owner,
+    guest,
+    { scope: "prototype", prototypeId: hero.id },
+  ),
+);
 
 describe("ServePrototypeFile", () => {
   test("answers someone who may view the prototype with the file", async () => {
@@ -132,5 +160,61 @@ describe("ServePrototypeFile", () => {
       ok: false,
       error: "file-not-found",
     });
+  });
+
+  test("opens a prototype to who was invited and, while it is public where that is let, to anyone, and tells the journal of who it refuses alone", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...VISITORS),
+        fc.constantFrom({ kind: "invited" }, { kind: "anyone", since }),
+        fc.boolean(),
+        async ({ visitor, invited }, openTo, publicLinks) => {
+          const store = inMemoryStore({
+            spaces: [{ space: landing, access: shared }],
+            prototypes: [{ ...hero, openTo }],
+          });
+
+          const served = await servePrototypeFile({
+            ...store,
+            publicLinks,
+          }).execute({ visitor, prototypeId: hero.id, path: "" });
+
+          const opens = invited || (publicLinks && openTo.kind === "anyone");
+          expect(served).toEqual({
+            ok: false,
+            error: opens ? "file-not-found" : "prototype-not-found",
+          });
+          const refused = opens || visitor.kind === "anyone" ? 0 : 1;
+          expect(store.events).toHaveLength(refused);
+        },
+      ),
+    );
+  });
+
+  test("looks no further for who did not sign in than whether the prototype is public", async () => {
+    const asked: string[] = [];
+    const never = async (): Promise<never> => {
+      throw new Error("looked further");
+    };
+    const store = inMemoryStore({
+      spaces: [{ space: landing, access: shared }],
+      prototypes: [hero],
+    });
+    const serve = servePrototypeFile({
+      ...store,
+      prototypes: {
+        findById(id) {
+          asked.push(id);
+          return store.prototypes.findById(id);
+        },
+      },
+      access: { find: never },
+      versions: { latest: never },
+    });
+    const open = (prototypeId: typeof hero.id) =>
+      serve.execute({ visitor: { kind: "anyone" }, prototypeId, path: "" });
+
+    expect(await open(hero.id)).toEqual(await open(gone.id));
+    expect(asked).toEqual([hero.id, gone.id]);
   });
 });

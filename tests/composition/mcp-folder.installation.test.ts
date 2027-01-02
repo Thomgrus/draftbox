@@ -465,6 +465,25 @@ describe("a ticket", () => {
     }
     expect((await call(bearer(ticket), { to: send })).status).toBe(401);
     expect(await recent()).toEqual([]);
+    for (const headers of [
+      bearer(ticket),
+      { cookie: `__Host-session=${ticket}` },
+    ]) {
+      await send(
+        "POST",
+        `/spaces/${landing.slug}/prototypes/${hero.id}/public`,
+        { ...sent, ...headers },
+        "",
+      );
+      const asked = await send(
+        "PUT",
+        `/api/prototypes/${hero.id}/public`,
+        { ...sent, ...headers },
+        "",
+      );
+      expect(asked.status).toBe(401);
+    }
+    expect(await store.prototypes.findById(hero.id)).toEqual(hero);
 
     expect(await publish(folderOf(site))).toMatchObject({ status: 0 });
     expect(await recent()).toHaveLength(1);

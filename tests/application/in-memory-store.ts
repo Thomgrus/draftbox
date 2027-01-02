@@ -87,6 +87,8 @@ export function inMemoryStore(
   readonly agentGrants: AgentGrantRepository;
   readonly publishingTickets: PublishingTicketRepository;
   readonly agentAllowances: AgentAllowanceRepository;
+  // What the installation decides: here, that a prototype may be public.
+  readonly publicLinks: boolean;
   readonly journal: SecurityJournal;
   // What the journal was told, the first first.
   readonly events: readonly SecurityEvent[];
@@ -327,6 +329,8 @@ export function inMemoryStore(
           const last = shown[0]?.latest?.createdAt;
           held.set(slug, {
             prototypes: viewed.length,
+            madePublic: viewed.filter(({ openTo }) => openTo.kind === "anyone")
+              .length,
             published: last && {
               last,
               pictured: shown
@@ -358,6 +362,18 @@ export function inMemoryStore(
       findById: async (id) => prototypes.find((p) => p.id === id),
       findBySpace: async (space) =>
         prototypes.filter((p) => p.spaceId === space),
+      async open(id, owner, openTo) {
+        const at = prototypes.findIndex(
+          (p) =>
+            p.id === id &&
+            stored.get(p.spaceId)?.access.owner === owner &&
+            p.openTo.kind !== openTo.kind,
+        );
+        const found = prototypes[at];
+        if (found === undefined) return false;
+        prototypes[at] = { ...found, openTo };
+        return true;
+      },
       async sweep(deletedBy, remove) {
         const due = [...deleted]
           .filter(([, at]) => at <= deletedBy)
@@ -640,6 +656,7 @@ export function inMemoryStore(
     agentGrants: agents.repository,
     publishingTickets: agents.tickets,
     agentAllowances: inMemoryAgentAllowances(now),
+    publicLinks: true,
     allow: agents.allow,
     age(milliseconds) {
       clock += milliseconds;

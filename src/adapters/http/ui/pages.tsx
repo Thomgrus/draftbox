@@ -12,11 +12,12 @@ import type {
   CreateSpace,
   DeletePrototype,
   DeleteSpace,
-  ExplainVisit,
   GrantAccess,
   ListAllowedAgents,
   ListSpaceAccess,
   ListSpaces,
+  MakePrivate,
+  MakePublic,
   RenameSpace,
   ResolveSession,
   RevokeAccess,
@@ -27,6 +28,7 @@ import type {
   ViewPrototype,
   ViewSpace,
 } from "../../../application/ports/driving.ts";
+import type { ExplainVisit } from "../../../application/ports/visiting.ts";
 import type { AccessTarget } from "../../../domain/access.ts";
 import { parseClientId } from "../../../domain/agent.ts";
 import { type Email, parseEmail } from "../../../domain/email.ts";
@@ -100,7 +102,10 @@ import {
   PROTOTYPE_ACCESS_REMOVAL,
   PROTOTYPE_DELETION,
   PROTOTYPE_PREVIEW,
+  PROTOTYPE_PUBLIC,
+  PROTOTYPE_PUBLIC_REMOVAL,
   prototypePath,
+  prototypePublicPath,
   SIGN_IN,
   SIGN_OUT,
   SPACE,
@@ -133,7 +138,8 @@ import type { Frame } from "./views/layout.tsx";
 import type { Refused } from "./views/parts.tsx";
 import { PrivacyPage } from "./views/privacy.tsx";
 import { Problem } from "./views/problem.tsx";
-import { PrototypePage } from "./views/prototype.tsx";
+import { OPEN_TO_ANCHOR, PrototypePage } from "./views/prototype.tsx";
+import { PublicLinkPage } from "./views/public-link.tsx";
 import { type RenameRefusal, SettingsPage } from "./views/settings.tsx";
 import type { AccessRefusal } from "./views/sharing.tsx";
 import {
@@ -227,6 +233,10 @@ export function pages(deps: {
   readonly showPreview: ShowPreview;
   readonly explainVisit: ExplainVisit;
   readonly createPrototype: CreatePrototype;
+  readonly makePublic: MakePublic;
+  readonly makePrivate: MakePrivate;
+  // Whether a prototype may be public here.
+  readonly publicLinks: boolean;
   readonly deletePrototype: DeletePrototype;
   readonly deleteSpace: DeleteSpace;
   readonly listSpaceAccess: ListSpaceAccess;
@@ -334,7 +344,13 @@ export function pages(deps: {
       return first && { mayCreate: false, spaces: [first, ...others] };
     };
     return c.html(
-      <Spaces frame={set} actor={actor} owned={mine()} shared={shared} />,
+      <Spaces
+        frame={set}
+        actor={actor}
+        owned={mine()}
+        shared={shared}
+        publicLinks={deps.publicLinks}
+      />,
     );
   }
 
@@ -372,6 +388,7 @@ export function pages(deps: {
             site: siteOf(prototype.id),
           },
         }))}
+        publicLinks={deps.publicLinks}
       />,
     );
   }
@@ -456,6 +473,7 @@ export function pages(deps: {
         frame={set}
         space={listed.value.space}
         viewers={listed.value.viewers}
+        openToAnyone={listed.value.openToAnyone}
         shares={listed.value.shares}
         address={`${deps.origin}${spacePath(slug)}`}
         refused={refused}
@@ -492,6 +510,7 @@ export function pages(deps: {
         frame={set}
         {...viewed.value}
         site={siteOf(prototypeId.value)}
+        publicLinks={deps.publicLinks}
         refused={refused}
         done={refused ? undefined : justDone(c, page)}
       />,
@@ -656,7 +675,7 @@ export function pages(deps: {
   app.get(HOME, async (c) => {
     const set = await frame(c);
     return set.actor === undefined
-      ? c.html(<Home frame={set} />)
+      ? c.html(<Home frame={set} publicLinks={deps.publicLinks} />)
       : spaces(c, set, set.actor);
   });
 
@@ -767,6 +786,63 @@ export function pages(deps: {
     }
     return takeBack(c, set.actor, space, target, page);
   });
+
+  app.get(PROTOTYPE_PUBLIC, async (c) => {
+    const set = await frame(c);
+    if (set.actor === undefined) return toSignIn(c, set, set.path);
+    const { actor } = set;
+    const at = named(c.req.param("slug"), c.req.param("id"));
+    if (at === undefined || !deps.publicLinks) return c.notFound();
+    const found = await owned(actor, at.space, at.target.prototypeId);
+    if (found === undefined) return c.notFound();
+    const agents = await deps.listAllowedAgents.execute({ actor });
+    return c.html(
+      <PublicLinkPage
+        frame={set}
+        space={found.space}
+        prototype={found.prototype}
+        site={siteOf(found.prototype.id)}
+        publishers={agents.filter(({ scopes }) => scopes.has("publish"))}
+      />,
+    );
+  });
+
+  // Does to a prototype what its owner asks with a form that holds nothing,
+  // and sends them to where its page tells whom it opens to. Who has to sign
+  // in first comes back to the page that leads from does.
+  async function opening(
+    c: Context<Env, typeof PROTOTYPE_PUBLIC | typeof PROTOTYPE_PUBLIC_REMOVAL>,
+    use: Pick<MakePublic | MakePrivate, "execute">,
+    from: (space: SpaceSlug, id: PrototypeId) => string,
+  ) {
+    const set = await frame(c);
+    const at = named(c.req.param("slug"), c.req.param("id"));
+    if (at === undefined) return c.notFound();
+    const { space, target } = at;
+    const { prototypeId } = target;
+    if (set.actor === undefined) {
+      return toSignIn(c, set, from(space, prototypeId));
+    }
+    // The address names the space too: none but the one that holds it.
+    if ((await owned(set.actor, space, prototypeId)) === undefined) {
+      return c.notFound();
+    }
+    const done = await use.execute({ actor: set.actor, prototypeId });
+    return done.ok
+      ? c.redirect(
+          `${prototypePath(space, prototypeId)}#${OPEN_TO_ANCHOR}`,
+          303,
+        )
+      : c.notFound();
+  }
+
+  app.post(PROTOTYPE_PUBLIC, (c) =>
+    opening(c, deps.makePublic, prototypePublicPath),
+  );
+
+  app.post(PROTOTYPE_PUBLIC_REMOVAL, (c) =>
+    opening(c, deps.makePrivate, prototypePath),
+  );
 
   app.get(PROTOTYPE_DELETION, async (c) => {
     const set = await frame(c);
@@ -911,7 +987,12 @@ export function pages(deps: {
     const agents = await deps.listAllowedAgents.execute({ actor: set.actor });
     const standing = await deps.standingOf.execute({ actor: set.actor });
     return c.html(
-      <AgentsPage frame={set} agents={agents} standing={standing} />,
+      <AgentsPage
+        frame={set}
+        agents={agents}
+        standing={standing}
+        publicLinks={deps.publicLinks}
+      />,
     );
   });
 
@@ -957,6 +1038,7 @@ export function pages(deps: {
         standing={await deps.standingOf.execute({ actor: set.actor })}
         request={request}
         redirect={pending.redirect}
+        publicLinks={deps.publicLinks}
       />,
     );
   });
@@ -996,17 +1078,20 @@ export function pages(deps: {
     const site = siteOf(prototypeId);
     const set = await frame(c);
     const { actor } = set;
-    // Not sent to sign in: a browser that keeps no session would go round.
-    if (actor === undefined) {
-      return c.html(<SignInToOpenPage frame={set} site={site} />, 404);
-    }
     const told = await deps.explainVisit.execute({
-      viewer: actor,
+      visitor:
+        actor === undefined
+          ? { kind: "anyone" }
+          : { kind: "person", email: actor },
       prototypeId,
     });
     return c.html(
       told.ok ? (
         <NothingServedPage frame={set} site={site} {...told.value} />
+      ) : actor === undefined ? (
+        // Not sent to sign in: a browser that keeps no session would go
+        // round.
+        <SignInToOpenPage frame={set} site={site} />
       ) : (
         <NothingToOpenPage
           frame={{ ...set, actor }}
@@ -1058,7 +1143,13 @@ export function pages(deps: {
   app.get(PRIVACY, async (c) =>
     deps.privacy === undefined
       ? c.notFound()
-      : c.html(<PrivacyPage frame={await frame(c)} settings={deps.privacy} />),
+      : c.html(
+          <PrivacyPage
+            frame={await frame(c)}
+            settings={deps.privacy}
+            publicLinks={deps.publicLinks}
+          />,
+        ),
   );
 
   app.post(PREFERENCES, async (c) => {

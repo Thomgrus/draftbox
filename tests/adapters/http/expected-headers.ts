@@ -79,4 +79,6 @@ export const PROTOTYPE_HEADERS = {
   "referrer-policy": "same-origin",
   "permissions-policy": DENIED.map((feature) => `${feature}=()`).join(", "),
   "cache-control": "private, no-cache",
+  // Of every prototype, so that it does not tell which are public.
+  "x-robots-tag": "noindex, nofollow",
 };

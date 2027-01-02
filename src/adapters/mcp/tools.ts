@@ -23,6 +23,7 @@ import {
 } from "../../domain/agent.ts";
 import { LIMITS } from "../../domain/limits.ts";
 import {
+  isPublic,
   type Prototype,
   type PrototypeId,
   parsePrototypeId,
@@ -52,12 +53,16 @@ export type ToolDeps = {
   readonly publishTexts: PublishTexts;
   readonly issuePublishingTicket: IssuePublishingTicket;
   readonly spendAllowance: SpendAllowance;
+  // Whether a prototype may be public here.
+  readonly publicLinks: boolean;
   readonly addresses: {
     readonly space: (slug: SpaceSlug) => string;
     readonly prototype: (slug: SpaceSlug, id: PrototypeId) => string;
     // The pages that ask before they delete.
     readonly spaceDeletion: (slug: SpaceSlug) => string;
     readonly prototypeDeletion: (slug: SpaceSlug, id: PrototypeId) => string;
+    // The page that asks before it makes a prototype public.
+    readonly prototypePublic: (slug: SpaceSlug, id: PrototypeId) => string;
     readonly site: (id: PrototypeId) => string;
     // The script that publishes a folder, and what it is told to call.
     readonly publisher: string;
@@ -71,15 +76,18 @@ export type ToolDeps = {
 // What a model reads before anything else, whichever tool it is about to
 // call.
 const INSTRUCTIONS =
-  "draftbox keeps prototypes of websites, seen only by the people they are " +
-  "shared with. A space groups prototypes and has one owner. A prototype is " +
-  "a site at an address of its own, which shows its latest version. You act " +
+  "draftbox keeps prototypes of websites. A space groups prototypes and has " +
+  "one owner. A prototype is a site at an address of its own, which shows " +
+  "its latest version: to the people it is shared with alone or, when " +
+  "`public` is true, to anyone who has the address. You act " +
   "for one person: you see what they may see, and in the spaces they own " +
   "you can create prototypes and publish versions of them. You can also " +
-  "create a space, which they own, when they ask for one. Everyone a " +
-  "prototype is shared with sees a new version at once, in place of the one " +
+  "create a space, which they own, when they ask for one. Everyone who can " +
+  "open a prototype sees a new version at once, in place of the one " +
   "before: publish when the person asks for it. No tool shares a space or a " +
-  "prototype: the person does, on its page. No tool deletes a prototype " +
+  "prototype: the person does, on its page. Nor does any make a prototype " +
+  "public: when the person asks for it, give them the makePublicUrl that " +
+  "view_prototype has. No tool deletes a prototype " +
   "or a space, and only the owner of the space can: when the person asks " +
   "for it in a space they own, give them the deletionUrl that view_space " +
   "has for the space, or view_prototype for the prototype: its page tells " +
@@ -213,6 +221,13 @@ const PUBLICATION_REFUSALS: OwnRefusals = {
 const READING: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 const WRITING: ToolAnnotations = { readOnlyHint: false, openWorldHint: false };
 
+// What both tools that publish say of who sees what they publish.
+const SEEN_AT_ONCE =
+  "Everyone who can open the prototype sees the new version at once, in " +
+  "place of the one before. When `public` is true in what view_prototype " +
+  "answers, that is anyone who has the address: say so to the person before " +
+  "you publish.";
+
 // Hidden, so that it is not published with a folder it was saved in.
 const SCRIPT = ".draftbox-publish.mjs";
 
@@ -225,6 +240,12 @@ const SpaceOutput = z.object({
   url: z.url().describe("The page of the space, for the person to open."),
   createdAt: When,
 });
+const Public = z
+  .boolean()
+  .describe(
+    "Whether anyone who has siteUrl opens it, without signing in, and not " +
+      "only the people it is shared with.",
+  );
 const PrototypeOutput = z.object({
   id: z
     .string()
@@ -233,9 +254,10 @@ const PrototypeOutput = z.object({
   siteUrl: z
     .url()
     .describe(
-      "The prototype itself, for the person to open once signed in. " +
-        "Nothing is there until a version is published.",
+      "The prototype itself, for the person to open, once signed in unless " +
+        "it is public. Nothing is there until a version is published.",
     ),
+  public: Public,
   createdAt: When,
 });
 
@@ -251,10 +273,14 @@ const spaceOutput = ({ addresses }: ToolDeps, space: Space) => ({
   createdAt: space.createdAt.toISOString(),
 });
 
-const prototypeOutput = ({ addresses }: ToolDeps, prototype: Prototype) => ({
+const prototypeOutput = (
+  { addresses, publicLinks }: ToolDeps,
+  prototype: Prototype,
+) => ({
   id: prototype.id,
   name: named(prototype.label, prototype.id),
   siteUrl: addresses.site(prototype.id),
+  public: isPublic(prototype, publicLinks),
   createdAt: prototype.createdAt.toISOString(),
 });
 
@@ -463,6 +489,15 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
               "The page that asks the person to confirm before it deletes " +
                 "the prototype, for them to open.",
             ),
+          makePublicUrl: z
+            .url()
+            .optional()
+            .describe(
+              "The page that asks the person to confirm before it makes the " +
+                "prototype public, for them to open. When it is public " +
+                "already, the page offers to make it private again. Absent " +
+                "where this draftbox lets no prototype be public.",
+            ),
         }),
         space: SpaceOutput,
         versions: z.array(
@@ -495,6 +530,12 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
               space.slug,
               prototype.id,
             ),
+            ...(deps.publicLinks && {
+              makePublicUrl: deps.addresses.prototypePublic(
+                space.slug,
+                prototype.id,
+              ),
+            }),
           },
           space: spaceOutput(deps, space),
           versions: versions.map(({ number, createdAt, files, size }) => ({
@@ -595,8 +636,7 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
         "before: a file you leave out is not in the new version. The " +
         "address of the prototype shows index.html, which has to be there, " +
         "and serves every other file at its path, with the type that its " +
-        "extension tells. Everyone the prototype is shared with sees the " +
-        "new version at once, in place of the one before. A prototype keeps " +
+        `extension tells. ${SEEN_AT_ONCE} A prototype keeps ` +
         `${LIMITS.versionsPerPrototype} versions: past that number, ` +
         "publishing deletes the oldest for good. When the answer of a call " +
         "was lost, look at the latest version with view_prototype before " +
@@ -644,6 +684,7 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
         siteUrl: z
           .url()
           .describe("The prototype itself, for the person to open."),
+        public: Public,
       }),
       annotations: { ...WRITING, destructiveHint: true },
       scopeChallenge: publishing.scopeChallenge,
@@ -661,10 +702,14 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
         }
         return published;
       }
-      const { number, prototypeId } = published.value;
+      const { version } = published.value;
       return {
         ok: true,
-        value: { version: number, siteUrl: deps.addresses.site(prototypeId) },
+        value: {
+          version: version.number,
+          siteUrl: deps.addresses.site(version.prototypeId),
+          public: published.value.public,
+        },
       };
     }, PUBLICATION_REFUSALS),
   );
@@ -685,8 +730,7 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
         "person publishes from the page of the prototype. The folder is the " +
         "whole site and not a change to the version before, with index.html " +
         "at its root. Hidden files, as .git or .env, and links that lead " +
-        "out of the folder are never sent. Everyone the prototype is shared " +
-        "with sees the new version at once, in place of the one before. A " +
+        `out of the folder are never sent. ${SEEN_AT_ONCE} A ` +
         `prototype keeps ${LIMITS.versionsPerPrototype} versions: past that ` +
         "number, publishing deletes the oldest for good. The first command " +
         "downloads a script, which you may read before you run it; the " +
@@ -721,6 +765,7 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
         siteUrl: z
           .url()
           .describe("The prototype itself, for the person to open."),
+        public: Public,
       }),
       annotations: { ...WRITING, destructiveHint: true },
       scopeChallenge: publishing.scopeChallenge,
@@ -741,6 +786,7 @@ export function toolsFor(agent: Agent, deps: ToolDeps): McpServer {
           publish: `${TICKET_VARIABLE}=${ticket} node ${SCRIPT} ${versions}`,
           expiresAt: endsAt.toISOString(),
           siteUrl: site(prototypeId),
+          public: issued.value.public,
         },
       };
     }),

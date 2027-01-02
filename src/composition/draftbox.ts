@@ -24,6 +24,7 @@ import { listMySpaces } from "../application/list-my-spaces.ts";
 import { listSpaceAccess } from "../application/list-space-access.ts";
 import { listSpaces } from "../application/list-spaces.ts";
 import { listSpacesSharedWithMe } from "../application/list-spaces-shared-with-me.ts";
+import { makePrivate, makePublic } from "../application/open-prototype.ts";
 import { beginPass, issuePass, redeemPass } from "../application/pass.ts";
 import type {
   AgentAllowanceRepository,
@@ -112,6 +113,7 @@ export function draftbox(
     verifiers: randomPassVerifiers,
     ticketSecrets: randomPublishingTickets,
     creators: { includes: (email: Email) => config.creators.has(email) },
+    publicLinks: config.publicLinks,
   };
   const reading = {
     listMySpaces: listMySpaces(deps),
@@ -161,6 +163,9 @@ export function draftbox(
     canCreateSpace: canCreateSpace(deps),
     standingOf: standingOf(deps),
     listSpaces: listSpaces({ ...deps, ...reading }),
+    publicLinks: config.publicLinks,
+    makePublic: makePublic(deps),
+    makePrivate: makePrivate(deps),
     deletePrototype: deletePrototype(deps),
     deleteSpace: deleteSpace(deps),
     viewPrototype: viewPrototype(deps),

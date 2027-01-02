@@ -37,6 +37,7 @@ describe("parseConfig", () => {
         origin: "https://draftbox.example",
         prototypesDomain: "prototypes.example",
         creators: new Set(["owner@example.com", "second@example.com"]),
+        publicLinks: false,
         database: "postgres://user:secret@db.example/draftbox",
         storage: {
           publicEndpoint: "https://s3.eu-west-3.amazonaws.com",
@@ -55,6 +56,25 @@ describe("parseConfig", () => {
       },
     });
   });
+
+  test.each([
+    ["on", true],
+    ["off", false],
+  ])("reads whether a prototype may be public: %s", (value, publicLinks) => {
+    expect(parseConfig({ ...env, DRAFTBOX_PUBLIC_LINKS: value })).toMatchObject(
+      { ok: true, value: { publicLinks } },
+    );
+  });
+
+  test.each(["", "true", "ON", "1", " on", "onoff"])(
+    "refuses a setting of public links that is neither on nor off: '%s'",
+    (value) => {
+      expect(parseConfig({ ...env, DRAFTBOX_PUBLIC_LINKS: value })).toEqual({
+        ok: false,
+        error: "invalid-public-links",
+      });
+    },
+  );
 
   test("has nothing to say of privacy when an installation says nothing", () => {
     const parsed = parseConfig(env);

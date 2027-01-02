@@ -135,6 +135,41 @@ export function prototypeRepositoryContract(open: OpenStore): void {
       expect(await store.prototypes.findBySpace(landing.slug)).toHaveLength(1);
     });
 
+    test("opens a prototype to anyone for the owner of its space alone, since the first instant they asked, until they take it back", async () => {
+      const store = await open();
+      await store.spaces.insert(landing, owner, always);
+      await store.spaces.insert(clients, guest, always);
+      for (const one of [hero, pricing, portal]) {
+        await store.prototypes.insert(one, always);
+      }
+      const anyone = (day: number) =>
+        ({ kind: "anyone", since: new Date(Date.UTC(2026, 3, day)) }) as const;
+      const invited = { kind: "invited" } as const;
+      const { prototypes } = store;
+
+      expect(await prototypes.open(hero.id, guest, anyone(1))).toBe(false);
+      expect(await prototypes.open(portal.id, owner, anyone(1))).toBe(false);
+      expect(await prototypes.open(portalOfLanding.id, owner, anyone(1))).toBe(
+        false,
+      );
+      expect(await prototypes.findById(hero.id)).toEqual(hero);
+
+      expect(await prototypes.open(hero.id, owner, anyone(2))).toBe(true);
+      expect(await prototypes.open(hero.id, owner, anyone(3))).toBe(false);
+      const opened = { ...hero, openTo: anyone(2) };
+      expect(await prototypes.findById(hero.id)).toEqual(opened);
+      expect(await prototypes.findBySpace(landing.slug)).toEqual(
+        expect.arrayContaining([opened, pricing]),
+      );
+      expect(await prototypes.findById(portal.id)).toEqual(portal);
+
+      expect(await prototypes.open(hero.id, guest, invited)).toBe(false);
+      expect(await prototypes.findById(hero.id)).toEqual(opened);
+      expect(await prototypes.open(hero.id, owner, invited)).toBe(true);
+      expect(await prototypes.open(hero.id, owner, invited)).toBe(false);
+      expect(await prototypes.findById(hero.id)).toEqual(hero);
+    });
+
     test("deletes a prototype with its versions, what shares it and the prototype sessions at its address", async () => {
       const store = await inUse(open);
 

@@ -41,6 +41,12 @@ export const pitchDetail = {
   fr: "Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez.",
 } satisfies Message;
 
+// Where a prototype may be public.
+export const pitchDetailPublic = {
+  en: "Each prototype gets an address of its own, open only to those you invite, unless you decide otherwise.",
+  fr: "Chaque prototype a sa propre adresse, ouverte aux seules personnes que vous invitez, sauf si vous en décidez autrement.",
+} satisfies Message;
+
 export const spacesTitle = { en: "Spaces", fr: "Espaces" } satisfies Message;
 
 export const mySpaces = {
@@ -92,6 +98,16 @@ export const prototypesUnpublished = (count: number) => {
     fr: `${counted.fr}, rien de publié`,
   } satisfies Message;
 };
+
+// On a prototype that anyone who has its link opens.
+export const publicMark = { en: "Public", fr: "Public" } satisfies Message;
+
+// On a space, how many of its prototypes are.
+export const publicCount = (count: number) =>
+  ({
+    en: `${count} public`,
+    fr: count === 1 ? "1 public" : `${count} publics`,
+  }) satisfies Message;
 
 export const createSpaceTitle = {
   en: "Create a space",
@@ -367,8 +383,8 @@ export const deletePrototypeTitle = (label: string) =>
 // address is where the site of the prototype is.
 export const deletionLoses = (address: string) =>
   ({
-    en: `Its versions and its files are deleted, and ${address} stops answering, for you and for everyone it is shared with.`,
-    fr: `Ses versions et ses fichiers sont supprimés, et ${address} ne répond plus, pour vous comme pour les personnes avec qui il est partagé.`,
+    en: `Its versions and its files are deleted, and ${address} stops answering, for you and for everyone else.`,
+    fr: `Ses versions et ses fichiers sont supprimés, et ${address} ne répond plus, pour vous comme pour toute autre personne.`,
   }) satisfies Message;
 
 export const deletionIsFinal = {
@@ -412,6 +428,12 @@ export const sharedPrototypes = {
   fr: "Qui peut ouvrir un seul prototype",
 } satisfies Message;
 
+// Before the prototypes that are public.
+export const anyoneCanOpen = {
+  en: "Anyone who has the link can open",
+  fr: "Toute personne qui a le lien peut ouvrir",
+} satisfies Message;
+
 export const remove = { en: "Remove", fr: "Retirer" } satisfies Message;
 
 // What a button that takes back someone's access to the whole space is
@@ -446,6 +468,11 @@ export const canOpenNoMore = {
   fr: "ne peut plus ouvrir ce prototype.",
 } satisfies Message;
 
+export const canOpenByLink = {
+  en: "no longer has an access of their own, but can still open this prototype, as anyone who has its link can.",
+  fr: "n’a plus d’accès à part, mais peut encore ouvrir ce prototype, comme toute personne qui a son lien.",
+} satisfies Message;
+
 export const canOpenStill = {
   en: "no longer has an access of their own, but can still open this prototype, as they see the whole space.",
   fr: "n’a plus d’accès à part, mais peut encore ouvrir ce prototype, car cette personne voit tout l’espace.",
@@ -464,6 +491,95 @@ export const seesSpaceNoMore = {
 export const opensSomeStill = {
   en: "no longer sees the whole space, but can still open what is shared with them below.",
   fr: "ne voit plus tout l’espace, mais peut encore ouvrir ce qui est partagé avec cette personne ci-dessous.",
+} satisfies Message;
+
+// Whom a prototype opens to, when others than its owner were invited.
+export const invitedAlone = {
+  en: "Only you and the people invited can open it.",
+  fr: "Seules les personnes invitées et vous pouvez l’ouvrir.",
+} satisfies Message;
+
+// Leads to the page that asks first.
+export const openToAnyone = {
+  en: "Open it to anyone who has the link…",
+  fr: "L’ouvrir à toute personne qui a le lien…",
+} satisfies Message;
+
+// day is the day it was made public, as the language writes it.
+export const publicSince = (day: string) =>
+  ({
+    en: `Anyone who has the link can open it, without signing in, since ${day}.`,
+    fr: `Toute personne qui a le lien peut l’ouvrir, sans se connecter, depuis le ${day}.`,
+  }) satisfies Message;
+
+export const publicSwitchedOff = (day: string) =>
+  ({
+    en: `You made it public on ${day}, but public links are now switched off here: only you and the people invited can open it.`,
+    fr: `Vous l’avez rendu public le ${day}, mais les liens publics sont désormais désactivés ici : seules les personnes invitées et vous pouvez l’ouvrir.`,
+  }) satisfies Message;
+
+export const backToPrivate = {
+  en: "Back to private",
+  fr: "Repasser en privé",
+} satisfies Message;
+
+export const makePublic = {
+  en: "Make public",
+  fr: "Rendre public",
+} satisfies Message;
+
+export const makePublicTitle = (label: string) =>
+  ({
+    en: `Make ${label} public?`,
+    fr: `Rendre ${label} public ?`,
+  }) satisfies Message;
+
+// Before the address of the prototype.
+export const makePublicOpens = {
+  en: "Anyone who has this link will open it, without signing in:",
+  fr: "Toute personne qui a ce lien l’ouvrira, sans se connecter :",
+} satisfies Message;
+
+export const publicLinkPassedOn = {
+  en: "The link can be passed on, and you will not know who opens it. Someone whose access you took back can open it again.",
+  fr: "Le lien peut être transmis, et vous ne saurez pas qui l’ouvre. Une personne à qui vous avez retiré l’accès peut de nouveau l’ouvrir.",
+} satisfies Message;
+
+export const publicNextVersions = {
+  en: "The next versions are public too, as soon as they are published, also when an application publishes them for you.",
+  fr: "Les prochaines versions sont publiques aussi, dès leur publication, y compris quand une application les publie pour vous.",
+} satisfies Message;
+
+// Before the applications that can.
+export const publicPublishers = {
+  en: "The applications that can for now:",
+  fr: "Les applications qui le peuvent pour l’instant :",
+} satisfies Message;
+
+export const publicPublishersRevoke = {
+  en: "See them, or revoke one",
+  fr: "Les voir, ou en révoquer une",
+} satisfies Message;
+
+export const publicSeenStays = {
+  en: "You can go back to private at any time. The link then opens it to the people invited alone, but what others saw or copied is not taken back. Made public again, it has the same link.",
+  fr: "Vous pouvez repasser en privé à tout moment. Le lien ne l’ouvre alors plus qu’aux personnes invitées, mais ce que d’autres ont vu ou copié n’est pas repris. Rendu public de nouveau, il garde le même lien.",
+} satisfies Message;
+
+export const publicSearchEngines = {
+  en: "Search engines are asked not to list it, and may not obey.",
+  fr: "Il est demandé aux moteurs de recherche de ne pas le référencer, mais ils peuvent ne pas en tenir compte.",
+} satisfies Message;
+
+export const alreadyPublicTitle = (label: string) =>
+  ({
+    en: `${label} is public`,
+    fr: `${label} est public`,
+  }) satisfies Message;
+
+export const keepPublic = {
+  en: "Keep it public",
+  fr: "Le laisser public",
 } satisfies Message;
 
 export const emailAddress = {
@@ -527,13 +643,13 @@ export const spaceDeletionLoses = (count: number) => {
   }
   if (count === 1) {
     return {
-      en: "Its only prototype is deleted with it, and its address stops answering, for you and for everyone it is shared with.",
-      fr: "Son seul prototype est supprimé avec lui, et son adresse ne répond plus, pour vous comme pour les personnes avec qui il est partagé.",
+      en: "Its only prototype is deleted with it, and its address stops answering, for you and for everyone else.",
+      fr: "Son seul prototype est supprimé avec lui, et son adresse ne répond plus, pour vous comme pour toute autre personne.",
     } satisfies Message;
   }
   return {
-    en: `Its ${count} prototypes are deleted with it, and their addresses stop answering, for you and for everyone they are shared with.`,
-    fr: `Ses ${count} prototypes sont supprimés avec lui, et leurs adresses ne répondent plus, pour vous comme pour les personnes avec qui ils sont partagés.`,
+    en: `Its ${count} prototypes are deleted with it, and their addresses stop answering, for you and for everyone else.`,
+    fr: `Ses ${count} prototypes sont supprimés avec lui, et leurs adresses ne répondent plus, pour vous comme pour toute autre personne.`,
   } satisfies Message;
 };
 
@@ -790,6 +906,12 @@ export const agentNeverShares = {
   fr: "Partager ou supprimer un espace ou un prototype : l’application peut seulement vous donner le lien pour le faire vous-même.",
 } satisfies Message;
 
+// Where a prototype may be public.
+export const agentNeverSharesPublic = {
+  en: "Share or delete a space or a prototype, or make one public: the application can only give you the link to do it yourself.",
+  fr: "Partager ou supprimer un espace ou un prototype, ou rendre un prototype public : l’application peut seulement vous donner le lien pour le faire vous-même.",
+} satisfies Message;
+
 export const agentNeverTells = {
   en: "See who a space or a prototype is shared with.",
   fr: "Voir avec qui un espace ou un prototype est partagé.",
@@ -975,6 +1097,12 @@ export const privacyPublishersKept = {
   fr: "L’adresse d’une application qui publie une version pour vous. Elle reste avec cette version, aussi longtemps que celle-ci est gardée.",
 } satisfies Message;
 
+// Where a prototype may be public, as privacyWhyServicePublic.
+export const privacyPublic = {
+  en: "Opening a prototype that its owner made public takes no account. draftbox keeps nothing of who opens one, and sets no cookie for it.",
+  fr: "Ouvrir un prototype que son propriétaire a rendu public ne demande aucun compte. draftbox ne garde rien de qui l’ouvre, et ne dépose aucun cookie pour cela.",
+} satisfies Message;
+
 export const privacyErased = {
   en: "What is over or deleted opens nothing any more. A clean-up, meant to run each day, erases what is left of it.",
   fr: "Ce qui est terminé ou supprimé ne donne plus accès à rien. Un nettoyage, prévu chaque jour, efface ce qu’il en reste.",
@@ -990,6 +1118,11 @@ export const privacyWhy = { en: "Why", fr: "Pourquoi" } satisfies Message;
 export const privacyWhyService = {
   en: "To sign you in, to show a prototype only to the people it is shared with, and to let the applications you allow act for you. This is the service you ask for (GDPR, article 6.1.b).",
   fr: "Pour vous connecter, ne montrer un prototype qu’aux personnes avec qui il est partagé, et laisser agir pour vous les applications que vous autorisez. C’est le service que vous demandez (RGPD, article 6.1.b).",
+} satisfies Message;
+
+export const privacyWhyServicePublic = {
+  en: "To sign you in, to show a prototype only to the people it is shared with, unless its owner opens it to anyone, and to let the applications you allow act for you. This is the service you ask for (GDPR, article 6.1.b).",
+  fr: "Pour vous connecter, ne montrer un prototype qu’aux personnes avec qui il est partagé, sauf si son propriétaire l’ouvre à tout le monde, et laisser agir pour vous les applications que vous autorisez. C’est le service que vous demandez (RGPD, article 6.1.b).",
 } satisfies Message;
 
 export const privacyWhyInterest = {
@@ -1090,8 +1223,8 @@ export const signInToOpenTitle = {
 } satisfies Message;
 
 export const signInToOpenDetail = {
-  en: "draftbox opens a prototype only to the people invited to see it.",
-  fr: "draftbox n’ouvre un prototype qu’aux personnes invitées à le voir.",
+  en: "draftbox opens a private prototype only to the people invited to see it.",
+  fr: "draftbox n’ouvre un prototype privé qu’aux personnes invitées à le voir.",
 } satisfies Message;
 
 export const notPublishedTitle = {
@@ -1105,6 +1238,13 @@ export const notPublishedDetail = (label: string) =>
     fr: `Vous avez accès à ${label}, qui n’a pas encore de version. Réessayez quand une version sera publiée.`,
   }) satisfies Message;
 
+// To who opens a prototype because it is public: its name is not theirs to
+// know.
+export const notPublishedPublicDetail = {
+  en: "This prototype has no version yet. Try again once one is published.",
+  fr: "Ce prototype n’a pas encore de version. Réessayez quand une version sera publiée.",
+} satisfies Message;
+
 export const noSuchPageTitle = {
   en: "No page to show here",
   fr: "Aucune page à montrer ici",
@@ -1116,6 +1256,11 @@ export const noSuchPageDetail = (label: string) =>
     en: `You have access to ${label}, but the page you asked for may not be in its latest version. Open it from its first page.`,
     fr: `Vous avez accès à ${label}, mais la page demandée n’est peut-être pas dans sa dernière version. Ouvrez-le par sa première page.`,
   }) satisfies Message;
+
+export const noSuchPagePublicDetail = {
+  en: "The page you asked for may not be in the latest version of this prototype. Open it from its first page.",
+  fr: "La page demandée n’est peut-être pas dans la dernière version de ce prototype. Ouvrez-le par sa première page.",
+} satisfies Message;
 
 export const unfinishedTitle = {
   en: "Sign-in did not finish",

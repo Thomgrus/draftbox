@@ -19,6 +19,9 @@ export const PROTOTYPE_ACCESS = "/spaces/:slug/prototypes/:id/access";
 export const PROTOTYPE_ACCESS_REMOVAL =
   "/spaces/:slug/prototypes/:id/access/removal";
 export const PROTOTYPE_DELETION = "/spaces/:slug/prototypes/:id/deletion";
+export const PROTOTYPE_PUBLIC = "/spaces/:slug/prototypes/:id/public";
+export const PROTOTYPE_PUBLIC_REMOVAL =
+  "/spaces/:slug/prototypes/:id/public/removal";
 export const SPACE_ACCESS = "/spaces/:slug/access";
 export const SPACE_ACCESS_REMOVAL = "/spaces/:slug/access/removal";
 export const SPACE_SETTINGS = "/spaces/:slug/settings";
@@ -114,6 +117,20 @@ export function prototypeDeletionPath(
   id: PrototypeId,
 ): string {
   return `/spaces/${slug}/prototypes/${id}/deletion`;
+}
+
+// Where the page that asks whether to open a prototype of a space to anyone
+// who has its address is, and where its form is sent.
+export function prototypePublicPath(slug: SpaceSlug, id: PrototypeId): string {
+  return `/spaces/${slug}/prototypes/${id}/public`;
+}
+
+// Where the form that takes that back is sent.
+export function prototypePublicRemovalPath(
+  slug: SpaceSlug,
+  id: PrototypeId,
+): string {
+  return `/spaces/${slug}/prototypes/${id}/public/removal`;
 }
 
 // Where the page of who was let into a space is, and where the form that

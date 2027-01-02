@@ -98,7 +98,7 @@ vars ==
 Parties == {"agent", "rogue"}
 \* "use" stands for reading and publishing.
 Scopes == {"use"}
-Actions == Scopes \union {"share"}
+Actions == Scopes \union {"share", "make-public"}
 \* "other" is any resource that is not /mcp.
 Resources == {"mcp", "other"}
 Grants == 1..MaxGrants
@@ -513,6 +513,12 @@ WithinRights ==
 NeverShares ==
     \A p \in Parties, g \in Given :
         ~Answers(p, g, "share") /\ ~BrowserRouteAnswers(p, g, "share")
+
+\* A token never opens a prototype to anyone who has its address.
+NeverMakesPublic ==
+    \A p \in Parties, g \in Given :
+        /\ ~Answers(p, g, "make-public")
+        /\ ~BrowserRouteAnswers(p, g, "make-public")
 
 \* Nothing but a token has /mcp answer.
 TokenOnly == ~McpAnswersCookie

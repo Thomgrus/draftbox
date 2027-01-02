@@ -34,7 +34,6 @@ import type {
   SignInStart,
   SignInTransaction,
 } from "./sign-in.ts";
-import type { ServedContent } from "./site.ts";
 import type { Upload } from "./upload.ts";
 
 // The actor of a use case is who runs it. An Email is a person who signed
@@ -172,6 +171,30 @@ export interface ViewPrototypeVersions {
 // files from then on; the storage loses them later. A missing prototype and
 // an actor who does not own its space both read as prototype-not-found.
 export interface DeletePrototype {
+  execute(command: {
+    readonly actor: Email;
+    readonly prototypeId: PrototypeId;
+  }): Promise<Result<void, "prototype-not-found">>;
+}
+
+// The actor, the owner of the prototype's space, makes the prototype public:
+// anyone who has its address opens it, without signing in, until MakePrivate.
+// It gives nothing else, in the pages, the API or to an agent. An agent makes
+// nothing public, whatever it was allowed: no Actor here. Made public again,
+// a prototype stays so since it was. A missing prototype and an actor who
+// does not own its space both read as prototype-not-found. public-links-off
+// where the installation lets no prototype be public.
+export interface MakePublic {
+  execute(command: {
+    readonly actor: Email;
+    readonly prototypeId: PrototypeId;
+  }): Promise<Result<void, "prototype-not-found" | "public-links-off">>;
+}
+
+// Takes back what MakePublic did, from the next request on: the prototype
+// opens to those it is shared with alone. It works wherever an installation
+// stands on public links, and on a private one it changes nothing.
+export interface MakePrivate {
   execute(command: {
     readonly actor: Email;
     readonly prototypeId: PrototypeId;
@@ -333,7 +356,8 @@ export interface PublishVersion {
 // or another request on the same contents is in the way, it is gone through
 // again a few times, for seconds: removal-under-way or files-missing when one
 // still is. Rejects when the storage does not take a content. Whatever it ends
-// with, it can be asked again with the same files.
+// with, it can be asked again with the same files. public tells whether
+// anyone who has the address now sees the version.
 export interface PublishTexts {
   execute(command: {
     readonly actor: Actor<"publish">;
@@ -345,7 +369,7 @@ export interface PublishTexts {
     }[];
   }): Promise<
     Result<
-      PrototypeVersion,
+      { readonly version: PrototypeVersion; readonly public: boolean },
       | "prototype-not-found"
       | "removal-under-way"
       | ManifestError
@@ -360,7 +384,8 @@ export interface PublishTexts {
 // over, or as soon as the grant of the agent or the prototype is gone. A
 // missing prototype and a person who does not own its space both read as
 // prototype-not-found. grant-not-found when the grant ended since the
-// agent was known by it.
+// agent was known by it. public tells whether anyone who has the address
+// sees what is published there, as of now.
 export interface IssuePublishingTicket {
   execute(command: {
     readonly actor: Allowed<"publish">;
@@ -371,6 +396,7 @@ export interface IssuePublishingTicket {
         readonly ticket: PublishingTicket;
         readonly prototypeId: PrototypeId;
         readonly endsAt: Date;
+        readonly public: boolean;
       },
       "prototype-not-found" | "grant-not-found"
     >
@@ -401,19 +427,6 @@ export interface ResolvePublishingTicket {
   >;
 }
 
-// What the prototype's latest version answers to a request for path, the
-// decoded path of the URL without its leading slash. A missing prototype and
-// a viewer who may not see it both read as prototype-not-found, whatever
-// versions it has: only who may see it is told that it has no version, or no
-// file at path, by file-not-found.
-export interface ServePrototypeFile {
-  execute(query: {
-    readonly viewer: Email;
-    readonly prototypeId: PrototypeId;
-    readonly path: string;
-  }): Promise<Result<ServedContent, "prototype-not-found" | "file-not-found">>;
-}
-
 // The picture of the prototype's latest version, which answers only what
 // is asked: picture reads it, and resolves to undefined when a newer one
 // took its place meanwhile. A missing prototype, one that another space
@@ -430,22 +443,6 @@ export interface ShowPreview {
         readonly picture: () => Promise<PreviewPicture | undefined>;
       }
     | undefined
-  >;
-}
-
-// What someone may be told of a prototype whose address showed them nothing:
-// the prototype, and whether it has a version. A missing prototype and a
-// viewer who may not see it both read as prototype-not-found. The journal is
-// told nothing: it was when they were refused at that address.
-export interface ExplainVisit {
-  execute(query: {
-    readonly viewer: Email;
-    readonly prototypeId: PrototypeId;
-  }): Promise<
-    Result<
-      { readonly prototype: Prototype; readonly published: boolean },
-      "prototype-not-found"
-    >
   >;
 }
 
@@ -487,6 +484,9 @@ type SpaceAccessView = {
   readonly space: Space;
   // Those who view the whole space, in the order of their characters.
   readonly viewers: readonly Email[];
+  // The prototypes of the space that are public, newest first and by id when
+  // created at the same instant.
+  readonly openToAnyone: readonly Prototype[];
   // Each prototype of the space that was shared on its own, newest first
   // and by id when created at the same instant, with those it was shared
   // with, in the order of their characters.

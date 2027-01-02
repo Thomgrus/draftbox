@@ -55,8 +55,11 @@ type Call = {
   readonly headers?: Record<string, string>;
 };
 
-// What is at the address of the prototype.
-type Contents = "published" | "empty" | "missing";
+// What is at the address of the prototype. One that is private again was
+// public for a while, and one that is switched off is public where the
+// installation lets none be.
+type Contents =
+  "published" | "empty" | "missing" | "private-again" | "switched-off";
 
 type Overrides = Partial<Parameters<typeof prototypeSite>[0]>;
 
@@ -65,7 +68,7 @@ async function setup(overrides: Overrides = {}, there: Contents = "published") {
     spaces: [{ space: landing, access: foundSpaceAccess(owner) }],
     prototypes: there === "missing" ? [pricing] : [hero, pricing],
   });
-  if (there === "published")
+  if (there !== "empty" && there !== "missing")
     await publishIn(store, hero.id, (latest) =>
       versionAfter(latest, {
         prototypeId: hero.id,
@@ -86,7 +89,10 @@ async function setup(overrides: Overrides = {}, there: Contents = "published") {
   };
   const issue = issuePass(passes);
   const site = prototypeSite({
-    servePrototypeFile: servePrototypeFile(store),
+    servePrototypeFile: servePrototypeFile({
+      ...store,
+      publicLinks: there !== "switched-off",
+    }),
     resolvePrototypeSession: session.resolvePrototypeSession,
     beginPass: beginPass(passes),
     redeemPass: redeemPass(passes),
@@ -136,7 +142,14 @@ async function setup(overrides: Overrides = {}, there: Contents = "published") {
       await get(`${SITE}${PASS_RETURN}${query}`, { as: null, headers }),
     );
   }
-  return { get, upload, reported, session, passFor, visit, back };
+  // Stands for the owner, who makes the prototype public or private.
+  const open = (kind: "anyone" | "invited") =>
+    store.prototypes.open(
+      hero.id,
+      owner,
+      kind === "anyone" ? { kind, since: new Date() } : { kind },
+    );
+  return { get, upload, reported, session, passFor, visit, back, open, store };
 }
 
 // What a browser says when someone goes to an address.
@@ -898,6 +911,124 @@ describe("coming to a prototype without a session", () => {
   });
 });
 
+describe("a public prototype", () => {
+  const anyone = { as: null };
+
+  async function opened(overrides: Overrides = {}) {
+    const made = await setup(overrides);
+    made.upload();
+    await made.open("anyone");
+    return made;
+  }
+
+  test("is served to who shows no session, with the headers of a private one and no cookie", async () => {
+    const { get } = await opened();
+
+    const page = await get(`${SITE}/`, { ...anyone, headers: VISIT });
+    const part = await get(`${SITE}/styles/caf%C3%A9.css`, {
+      ...anyone,
+      headers: { "sec-fetch-site": "same-origin", "sec-fetch-dest": "style" },
+    });
+
+    expect(page.status).toBe(200);
+    expect(await page.text()).toBe(HOME);
+    expect(Object.fromEntries(page.headers)).toEqual({
+      "content-type": "text/html; charset=utf-8",
+      "content-length": String(HOME.length),
+      etag: ETAG,
+      ...PROTOTYPE_HEADERS,
+    });
+    expect(await part.text()).toBe(STYLE);
+    expect(part.headers.getSetCookie()).toEqual([]);
+  });
+
+  test("answers who asks for the headers, or with the tag of what they have", async () => {
+    const { get } = await opened();
+
+    const head = await get(`${SITE}/`, { ...anyone, method: "HEAD" });
+    const same = await get(`${SITE}/`, {
+      ...anyone,
+      headers: { "if-none-match": ETAG },
+    });
+
+    expect(head.status).toBe(200);
+    expect(head.headers.get("etag")).toBe(ETAG);
+    expect(same.status).toBe(304);
+  });
+
+  test.each<[string, (session: ReturnType<typeof signIn>) => Promise<string>]>([
+    ["of someone who was not invited", (it) => it.cookieAt(hero.id, stranger)],
+    ["of its owner", (it) => it.cookieAt(hero.id, owner)],
+    ["of another prototype", (it) => it.cookieAt(pricing.id, stranger)],
+    [
+      "that nobody has",
+      async () => `__Host-prototype-session=${"a".repeat(43)}`,
+    ],
+    ["that is none", async () => "__Host-prototype-session=x"],
+  ])(
+    "gives who shows a session %s the same answer, and the journal nothing",
+    async (_, held) => {
+      const { get, session, store } = await opened();
+      const answer = async (headers: Record<string, string>) => {
+        const response = await get(`${SITE}/`, {
+          ...anyone,
+          headers: { ...VISIT, ...headers },
+        });
+        return [
+          response.status,
+          Object.fromEntries(response.headers),
+          await response.text(),
+        ];
+      };
+
+      expect(await answer({ cookie: await held(session) })).toEqual(
+        await answer({}),
+      );
+      expect(store.events).toEqual([]);
+    },
+  );
+
+  test("opens to nobody else from the first request that follows its way back to private, even one that only asks whether the file changed", async () => {
+    const { get, open, visit } = await opened();
+    const again = {
+      ...anyone,
+      headers: { "sec-fetch-mode": "cors", "if-none-match": ETAG },
+    };
+    const before = await get(`${SITE}/`, again);
+
+    await open("invited");
+
+    expect(before.status).toBe(304);
+    expect((await get(`${SITE}/`, again)).status).toBe(401);
+    expect((await visit(`${SITE}/`)).location).toMatch(/\/pass\?prototype=/);
+  });
+
+  test.each([
+    ["a worker", { "service-worker": "script" }],
+    ["a page elsewhere", { "sec-fetch-site": "cross-site" }],
+  ])("is not handed to %s, as a private one is not", async (_, headers) => {
+    const { get } = await opened();
+
+    const response = await get(`${SITE}/`, { ...anyone, headers });
+
+    expect(response.status).toBe(403);
+  });
+
+  test("sends who goes to a page it has not to the one that tells so, and a script nowhere", async () => {
+    const { get, visit } = await opened();
+
+    const visited = await visit(`${SITE}/missing.html`);
+    const asked = await get(`${SITE}/missing.html`, anyone);
+
+    expect(visited).toMatchObject({
+      status: 303,
+      location: nothingAt(hero.id),
+      cookies: [],
+    });
+    expect(asked.status).toBe(404);
+  });
+});
+
 describe("going to a prototype that opens nothing", () => {
   const whole = async (response: Response) => ({
     status: response.status,
@@ -910,6 +1041,10 @@ describe("going to a prototype that opens nothing", () => {
   // prototype has none, so that the browser then shows one of nothing.
   async function asStranger(there: Contents) {
     const made = await setup({ beginPass: { execute: () => LEFT } }, there);
+    if (there === "private-again" || there === "switched-off") {
+      await made.open("anyone");
+    }
+    if (there === "private-again") await made.open("invited");
     const cookie =
       there === "missing"
         ? `__Host-prototype-session=${"a".repeat(43)}`
@@ -973,6 +1108,11 @@ describe("going to a prototype that opens nothing", () => {
       expect(await answer("published", true)).toEqual(nobody);
       expect(await answer("empty", true)).toEqual(nobody);
       expect(await answer("missing", true)).toEqual(nobody);
+      expect(await answer("private-again", true)).toEqual(nobody);
+      expect(await answer("switched-off", true)).toEqual(nobody);
+      expect(await answer("missing", false)).toEqual(nobody);
+      expect(await answer("private-again", false)).toEqual(nobody);
+      expect(await answer("switched-off", false)).toEqual(nobody);
     },
   );
 

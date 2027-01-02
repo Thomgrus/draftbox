@@ -45,6 +45,9 @@ TLC checks it with `mise run model`, which is part of `mise run check`.
   call comes. Broken, an agent still reads a space after its share was
   taken back.
 - **NeverShares.** No token and no ticket gives access to someone else, on any route.
+- **NeverMakesPublic.** No token and no ticket makes a prototype public, on
+  any route. Broken, an agent opens a prototype to anyone who has its
+  address.
 
 These rules of the design make them hold, and `model/check.ts` checks that
 the model breaks without each.
@@ -99,7 +102,8 @@ the model breaks without each.
   at it (`CookieOnMcp.cfg`), it answers any page the browser has open.
 - `ApiCookieOnly`: the routes of the browser do not look at a token or a
   ticket.
-  Looking at it (`TokenOnBrowserRoutes.cfg`), an agent shares a space.
+  Looking at it, an agent shares a space (`TokenOnBrowserRoutes.cfg`), and
+  makes a prototype public (`TokenMakesPublic.cfg`).
 
 `SessionEnds = "nothing"` is a choice, and no rule: the end of a
 session leaves the grants of the person as they are.
@@ -132,7 +136,7 @@ choice than a constant says changes the constant first, in
 | End | `TicketEnds` | `withinGrant` in `src/adapters/authorization-server/server.ts`: an access token ends no later than its grant, and a refresh token with it. `insert` of `src/adapters/postgres/publishing-ticket-repository.ts`: the same of a ticket, by the clock of the database, which `find` reads too | `ttl` |
 | Ticket | `TicketTied` | the tool `publish_folder` in `src/adapters/mcp/tools.ts`, then `issuePublishingTicket` in `src/application/publishing-ticket.ts` and `insert` of the same repository, one transaction that holds the grant, then the prototype, before it stores the ticket. `publishing_tickets` in `schema.ts` ties each row to its grant and to its prototype | none: the provider knows nothing of tickets |
 | Answers, to a ticket | `RightsAtCall` | `src/adapters/http/publishing.ts`: it takes the ticket from the `Authorization` header alone, at each request, and hands `prepareVersion` and `publishVersion` what `resolvePublishingTicket` found: the agent, through `allowed`, and the one prototype of the ticket. Both read the rights of the person when they run | none |
-| Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | `src/adapters/mcp/server.ts`: `verified` takes the token from the `Authorization` header alone, at each request, asks `given` of `src/adapters/authorization-server/server.ts` for it and compares its audience. `src/adapters/mcp/tools.ts`: each tool runs through `needing`, which names its scope, `read` or `publish`, and hands its use case the agent and never the person. `src/domain/agent.ts`: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing, for deleting and for what is done to a space that exists take a person alone. Creating a space takes `publish`, and `src/application/create-space.ts` reads the list of creators when it runs | `AccessToken.find`, which reads the row of the token: past its time or gone with its grant, there is none |
+| Answers | `CheckAudience`, `RightsAtCall`, `McpBearerOnly` | `src/adapters/mcp/server.ts`: `verified` takes the token from the `Authorization` header alone, at each request, asks `given` of `src/adapters/authorization-server/server.ts` for it and compares its audience. `src/adapters/mcp/tools.ts`: each tool runs through `needing`, which names its scope, `read` or `publish`, and hands its use case the agent and never the person. `src/domain/agent.ts`: `allowed` is the only way from an agent to the actor of a use case, each use case names its scope in `src/application/ports/driving.ts` and reads the rights of the person when it runs, and those for sharing, for making a prototype public, for deleting and for what is done to a space that exists take a person alone. Creating a space takes `publish`, and `src/application/create-space.ts` reads the list of creators when it runs | `AccessToken.find`, which reads the row of the token: past its time or gone with its grant, there is none |
 | A browser route answering a token or a ticket | `ApiCookieOnly` | `src/adapters/http/api.ts` and the pages, which read the cookie only: `tests/composition/mcp.database.test.ts` sends them a token, and `mcp-folder.installation.test.ts` a ticket | none |
 | Leak, Plant | `Theft` | none: what the rogue does | none |
 
@@ -155,14 +159,16 @@ The steps of the storage, PresentCode to Forget, were last read against
 the code on top of commit `9149ccc`. SignIn, SignOut and the lifetimes of
 Forget were last read against the code on top of commit `7d024de`, Request
 and Approve on top of commit `45105e6`, the browser routes on top of commit
-`a54f0cb`, Revoke, with the page that revokes, on top of commit `8a97fb7`,
-and Answers, to a token and to a ticket, on top of commit `00befb7`, with
-the allowance that is spent before each. End and Ticket were last read
-against the code on top of commit `c43e49e`, with what tickets changed of
-Forget, Revoke and the browser routes: the sweep removes the tickets that
-are over, a revoked grant takes its tickets along, and the page of connected
-agents shows a client for as long as it holds a ticket. Move these forward
-only after reading the steps against the code at the new commit.
+`adb82a1`, with the forms and the routes of the API that make a prototype
+public and private again, Revoke, with the page that revokes, on top of
+commit `8a97fb7`, and Answers, to a token and to a ticket, on top of commit
+`00befb7`, with the allowance that is spent before each. End and Ticket were
+last read against the code on top of commit `c43e49e`, with what tickets
+changed of Forget, Revoke and the browser routes: the sweep removes the
+tickets that are over, a revoked grant takes its tickets along, and the page
+of connected agents shows a client for as long as it holds a ticket. Move
+these forward only after reading the steps against the code at the new
+commit.
 
 Answers is two reads in the code, the token and then the rights: a grant
 revoked between them has that one call answered, as if it had come before.

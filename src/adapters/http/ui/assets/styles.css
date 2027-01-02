@@ -211,6 +211,7 @@
   .back,
   .list a,
   .problem a,
+  .opens a,
   a.danger {
     display: flex;
     align-items: center;
@@ -559,6 +560,21 @@
     }
   }
 
+  /* What to know before answering, a thing each: apart from one another, for
+     none to be passed over. */
+  .points {
+    padding-left: 1.25rem;
+  }
+
+  .points li {
+    margin-top: 0.5rem;
+  }
+
+  .points ul {
+    margin-bottom: 0.5rem;
+    padding-left: 1.25rem;
+  }
+
   /* Things of one kind, a card each, as many side by side as there is room
      for. */
   .cards {
@@ -607,10 +623,22 @@
     text-decoration: underline;
   }
 
-  .cards :is(.holds, time) {
+  /* That anyone opens it, beside its name: in words, and no louder than what
+     else is said of it. */
+  .cards li:has(> .open) > :first-child {
+    grid-column: 1;
+  }
+
+  .cards :is(.open, .holds, time) {
     margin-top: 0.125rem;
     color: var(--soft);
     font-size: 0.875rem;
+  }
+
+  .cards .open {
+    grid-area: 2 / 2;
+    justify-self: end;
+    margin-top: 0.625rem;
   }
 
   /* Its edge is its own, for a picture of the colour of the page. What is
@@ -734,8 +762,12 @@
     padding-block: 0.5rem;
   }
 
+  .list li:has(> .open) {
+    grid-template-columns: minmax(0, 1fr) auto 8rem 15rem;
+  }
+
   /* The row is the target, and sets its own height. */
-  .list a:has(+ .holds) {
+  .list a:has(~ .holds) {
     min-height: 0;
   }
 
@@ -776,7 +808,7 @@
     text-decoration: underline;
   }
 
-  .list :is(.holds, time) {
+  .list :is(.open, .holds, time) {
     color: var(--soft);
     font-size: 0.875rem;
   }
@@ -791,6 +823,10 @@
     color: var(--ink);
     font-style: italic;
     text-align: right;
+  }
+
+  .list .open ~ .holds:last-child {
+    grid-column: 3 / -1;
   }
 
   /* The tabs have their line already. */
@@ -813,6 +849,16 @@
       grid-column: 1 / -1;
     }
 
+    .list li:has(> .open) > :first-child {
+      grid-column: 1;
+      align-self: baseline;
+    }
+
+    .list .open {
+      align-self: baseline;
+      justify-self: end;
+    }
+
     .list .holds {
       grid-area: 2 / 2;
     }
@@ -822,7 +868,8 @@
       text-align: left;
     }
 
-    .list .holds:last-child {
+    .list .holds:last-child,
+    .list .open ~ .holds:last-child {
       grid-column: 1 / -1;
       text-align: left;
     }
@@ -845,6 +892,20 @@
   /* What ends with the thing the page is about, away from the rest. */
   .end {
     margin: 2.5rem 0 0;
+  }
+
+  /* Whom the prototype opens to, and the way to change that, close to what
+     it changes. */
+  .opens {
+    margin-bottom: 1rem;
+  }
+
+  .opens p {
+    margin-bottom: 0.25rem;
+  }
+
+  .opens form {
+    margin-top: 0.75rem;
   }
 
   /* An address to copy: one click selects all of it, and no more. */
@@ -1120,8 +1181,7 @@
   }
 
   /* What draftbox says in the place of a name, which no name looks like. */
-  .asked .unnamed,
-  .agent .unnamed {
+  .unnamed {
     font-style: italic;
     font-weight: 400;
   }

@@ -2,8 +2,8 @@ import type {
   BeginPass,
   RedeemPass,
   ResolvePrototypeSession,
-  ServePrototypeFile,
 } from "../../application/ports/driving.ts";
+import type { ServePrototypeFile } from "../../application/ports/visiting.ts";
 import { agentEndpoints } from "./agents.ts";
 import { httpApi } from "./api.ts";
 import { authorizationEndpoints, type Exchange } from "./authorization.ts";

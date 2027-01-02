@@ -1,0 +1,1 @@
+ALTER TABLE "prototypes" ADD COLUMN "public_since" timestamp with time zone;

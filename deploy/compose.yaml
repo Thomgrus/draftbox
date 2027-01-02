@@ -177,6 +177,7 @@ services:
       DRAFTBOX_OIDC_CLIENT_SECRET: ${DRAFTBOX_OIDC_CLIENT_SECRET:?set it in .env}
       # Of no value here: each is passed on as .env has it, and left out
       # when .env does not.
+      DRAFTBOX_PUBLIC_LINKS:
       DRAFTBOX_PUBLISHER:
       DRAFTBOX_CONTACT:
       DRAFTBOX_PRIVACY_EN:

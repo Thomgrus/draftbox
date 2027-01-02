@@ -110,6 +110,8 @@ export function AgentsPage(props: {
   readonly agents: readonly AgentGrant[];
   // What whoever is signed in may do.
   readonly standing: Standing;
+  // Whether a prototype may be public here.
+  readonly publicLinks: boolean;
 }) {
   const { frame, agents, standing } = props;
   const { language } = frame;
@@ -149,7 +151,7 @@ export function AgentsPage(props: {
             </>
           )}
           <h2>{say(agentsDoNot)}</h2>
-          <Cannot language={language} />
+          <Cannot language={language} publicLinks={props.publicLinks} />
         </>
       )}
     </Layout>

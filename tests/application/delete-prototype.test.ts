@@ -33,6 +33,7 @@ function prototypeOf(id: string, spaceOf: Space): Prototype {
     spaceId: spaceOf.slug,
     label: unwrap(parsePrototypeLabel("Hero v2")),
     createdAt: new Date("2026-01-02T00:00:00Z"),
+    openTo: { kind: "invited" },
   };
 }
 

@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { takePictures } from "../../../../dev/pictures.ts";
 import { prove } from "../../../../e2e/identity.ts";
 import { folderOf, unfold } from "../../../../e2e/publishing.ts";
-import { capture, OWNER, signInAs } from "../drive.ts";
+import { capture, deleteSpace, OWNER, signInAs } from "../drive.ts";
 import { PORT } from "../playwright.config.ts";
 import { SITES } from "../sites.ts";
 
@@ -148,7 +148,6 @@ test("the prototypes and the spaces are rows until one of them has a picture, th
   await guests.close();
 
   for (const space of [library, pair, single]) {
-    await page.goto(`${space}/deletion`);
-    await page.getByRole("button", { name: "Delete the space" }).click();
+    await deleteSpace(page, space);
   }
 });
